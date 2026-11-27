@@ -15,6 +15,7 @@
 #include <string>
 
 #include "../api/api_server.h"
+#include "../lab.h"
 #include "zilloscope_config.h"
 
 using zilloscope::Controller;
@@ -335,6 +336,11 @@ EMSCRIPTEN_KEEPALIVE void zs_ota_end(int success) { g_controller->on_ota_end(suc
 EMSCRIPTEN_KEEPALIVE void zs_ota_resume() {
   g_publish_paused = false;
   g_controller->on_ota_resume();
+}
+
+// Test bench (sim/lab.h): 1 if applied.
+EMSCRIPTEN_KEEPALIVE int zs_lab(const char *kind, const char *name, const char *type, const char *params) {
+  return zilloscope::apply_lab(*g_controller, kind, name, type, params) ? 1 : 0;
 }
 
 // args: "name=value" lines.

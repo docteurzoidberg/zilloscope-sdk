@@ -249,6 +249,34 @@ void test_mirror() {
                                       std::to_string(fresh_differences) + " different)");
   }
 
+  // A device without the time: the waiting screen says so ("SYNCING TIME"), and its mirror, whose own clock is set,
+  // must say the same until the device gets the time.
+  {
+    Device waiting;
+    waiting.controller.set_time(WallClock{});
+    Controller follower(config, late_registry);
+    configure(follower);
+    follower.setup();
+    follower.set_mirror_mode();
+    int waiting_differences = 0;
+    auto follow = [&](uint32_t steps) {
+      for (uint32_t i = 0; i < steps; i++) {
+        waiting.tick();
+        follower.set_time(noon());
+        follower.mirror(waiting.controller.display_state(), waiting.controller.notification_text());
+        follower.tick(waiting.step);
+        if (frame_hash(follower.frame()) != frame_hash(waiting.controller.frame()))
+          waiting_differences++;
+      }
+    };
+    follow(kStartSteps + 60);  // splash, then waiting without the time
+    check(std::string(state_name(waiting.controller.state())) == "waiting", "mirror: the device waits for the time");
+    waiting.controller.set_time(noon());
+    follow(40);
+    check(waiting_differences == 0, "mirror: the waiting screen tells the device's time (" +
+                                        std::to_string(waiting_differences) + " different)");
+  }
+
   mirror.set_offline(true, "SINCE 14:32");
   mirror.tick(device.step + 1);
   const uint8_t *p = mirror.frame().data() + (size_t(g_height - 1) * g_width + g_width - 1) * 3;

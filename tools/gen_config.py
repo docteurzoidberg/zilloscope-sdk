@@ -9,7 +9,8 @@ written next to the YAML). The result goes to build/generated/<project>/:
 
 - zilloscope_config.h: the same calls as the ESPHome binding (set_screen, add_mode, add_effect, the registration
   functions), compiled into the simulator and the mirrors of the project;
-- config.json: what the Node server needs (size, names and icons of the entities, fingerprint).
+- config.json: what the Node server needs (size, names and icons of the entities, fingerprint, and the catalog of
+  the page's test bench: the compiled types and their options, registry.catalog).
 
 The fingerprint identifies the configuration: a mirror built from another YAML than the device's can tell.
 
@@ -177,6 +178,7 @@ def generate(shared, out_root, check_device=False):
         **settings,
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
+        "catalog": registry.catalog(config, identity),
         "entities": {
             key: value
             for key, value in {

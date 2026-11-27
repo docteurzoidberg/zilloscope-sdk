@@ -1,0 +1,130 @@
+/* Test bench: try every type the display's build knows, with its options, without changing the YAML. An effect
+   (by its type, as the effect "lab"), a screen (by its slot) or a mode's view, defined again on the simulated device and on this page's mirror
+   (sim/lab.h); "back to the YAML" restarts without them. Common to every project: the page builds its forms from
+   the catalog of config.json (components/zilloscope/registry.py, catalog). */
+import type { Catalog, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../shared/messages.js';
+
+type Target = { kind: LabDefinition['kind']; name: string; label: string; types: Record<string, TypeInfo>;
+                current?: { type: string; params: Record<string, string> }; how: string };
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {},
+                                                    ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+/* How each slot is seen once defined */
+const SLOT_HOW: Record<string, string> = {
+  splash: 'Tests: restart',
+  waiting: 'Tests: restart without time',
+  notification: 'Notification: send',
+  ota: 'Tests: OTA ok / OTA error',
+  stream_waiting: 'Modes: stream (no source)',
+  stream_remote: 'Modes: stream with a source, then Tests: hide the relayed frames',
+  offline: 'Tests: offline',
+};
+
+function targets(catalog: Catalog): Target[] {
+  const list: Target[] = [];
+  // Effects by type, not by the YAML's instances (several per type): tried as the effect "lab".
+  list.push({ kind: 'effect', name: 'lab', label: 'effect', types: catalog.effects, how: 'started at once (as "lab")' });
+  for (const s of catalog.configured.screens) {
+    const types = s.slot === 'notification' ? catalog.notifications : Object.fromEntries(
+      Object.entries(catalog.screens).filter(([, t]) => !t.slots?.length || t.slots.includes(s.slot)));
+    list.push({ kind: 'screen', name: s.slot, label: `screen: ${s.slot}`, types,
+      current: { type: s.type, params: s.params }, how: SLOT_HOW[s.slot] ?? '' });
+  }
+  for (const m of catalog.configured.modes) {
+    const views = catalog.views[m.type];
+    if (!views || !m.view) continue;
+    list.push({ kind: 'mode', name: m.name, label: `view: ${m.name} (${m.type})`, types: views,
+      current: { type: m.view.type, params: m.view.options }, how: 'shown at once' });
+  }
+  return list;
+}
+
+/* One option's control: empty = the type's default (not sent) */
+function control(option: OptionInfo, value: string | undefined): { node: HTMLElement; read: () => string | undefined } {
+  const title = [option.hint, option.default !== undefined ? `default ${option.default}` : '']
+    .filter(Boolean).join(' · ');
+  if (option.kind === 'bool' || option.kind === 'choice') {
+    const values = option.kind === 'bool' ? ['true', 'false'] : option.choices ?? [];
+    const select = el('select', { title },
+      el('option', { value: '', textContent: option.default !== undefined ? `(${option.default})` : '(default)' }),
+      ...values.map((v) => el('option', { value: v, textContent: v })));
+    select.value = value ?? '';
+    return { node: select, read: () => select.value || undefined };
+  }
+  if (option.kind === 'color') {
+    const use = el('input', { type: 'checkbox', checked: value !== undefined, title: 'set (else the default)' });
+    const color = el('input', { type: 'color', value: value ?? '#ffffff', title });
+    color.oninput = () => { use.checked = true; };
+    return { node: el('span', {}, use, color), read: () => (use.checked ? color.value : undefined) };
+  }
+  const numeric = option.kind === 'int' || option.kind === 'float';
+  const input = el('input', { type: numeric ? 'number' : 'text', value: value ?? '', title,
+    placeholder: option.default ?? (option.hint ? option.hint.split(' ')[0] : '') });
+  if (numeric) {
+    input.step = option.kind === 'int' ? '1' : '0.05';
+    if (option.min !== undefined) input.min = String(option.min);
+    if (option.max !== undefined) input.max = String(option.max);
+  }
+  if (!numeric) input.size = 28;
+  return { node: input, read: () => input.value.trim() || undefined };
+}
+
+export function buildLab(catalog: Catalog, send: (message: PageMessage) => void): HTMLElement {
+  const all = targets(catalog);
+  const target = el('select', {}, ...all.map((t, i) => el('option', { value: String(i), textContent: t.label })));
+  const type = el('select');
+  const form = el('div', { className: 'row lab-options' });
+  const how = el('div', { className: 'row lab-how' });
+  let readers: [string, () => string | undefined][] = [];
+
+  const showOptions = () => {
+    const t = all[Number(target.value)];
+    const info = t.types[type.value];
+    const same = t.current && t.current.type === type.value ? t.current.params : {};
+    readers = [];
+    form.replaceChildren(...(info?.options ?? []).map((option) => {
+      const c = control(option, same[option.name]);
+      readers.push([option.name, c.read]);
+      return el('label', {}, option.name, c.node);
+    }));
+    if (!info?.options.length) form.append(el('span', { className: 'muted', textContent: 'no options' }));
+    how.textContent = t.how ? `seen: ${t.how}` : '';
+  };
+  const showTypes = () => {
+    const t = all[Number(target.value)];
+    type.replaceChildren(...Object.keys(t.types).map((name) => el('option', { value: name, textContent: name })));
+    if (t.current && t.types[t.current.type]) type.value = t.current.type;
+    showOptions();
+  };
+  target.onchange = showTypes;
+  type.onchange = showOptions;
+  showTypes();
+
+  const apply = () => {
+    const t = all[Number(target.value)];
+    const params: Record<string, string> = {};
+    for (const [name, read] of readers) {
+      const value = read();
+      if (value !== undefined) params[name] = value;
+    }
+    if (t.kind === 'mode') {
+      // A mode keeps its own options (its platform's); the view's come with `view` = its type (registry.py).
+      const mode = catalog.configured.modes.find((m) => m.name === t.name)!;
+      send({ t: 'lab', definition: { kind: 'mode', name: t.name, type: mode.type,
+        params: { ...mode.params, ...params, view: type.value } } });
+    } else {
+      send({ t: 'lab', definition: { kind: t.kind, name: t.name, type: type.value, params } });
+    }
+  };
+  const node = el('div', { className: 'card wide' }, el('h2', {}, 'Test bench'),
+    el('div', { className: 'row' }, el('label', {}, 'what', target), el('label', {}, 'type', type),
+      el('button', { textContent: 'apply', onclick: apply }),
+      el('button', { textContent: 'back to the YAML', onclick: () => send({ t: 'lab_reset' }) })),
+    form, how);
+  return node;
+}

@@ -13,6 +13,45 @@ export interface ServiceInfo {
   args: ServiceArgInfo[];
 }
 
+/* Test bench: the types compiled into the display's simulator, with their options (components/zilloscope/
+   registry.py, catalog), and what the YAML configured. Option values travel as text, as params.h reads them. */
+export interface OptionInfo {
+  name: string;
+  kind: 'bool' | 'int' | 'float' | 'choice' | 'color' | 'text';
+  min?: number;
+  max?: number;
+  choices?: string[];
+  default?: string;
+  hint?: string;
+}
+
+export interface TypeInfo {
+  options: OptionInfo[];
+  slots?: string[];  // screens: the slots it can fill (empty: any)
+}
+
+export interface Catalog {
+  effects: Record<string, TypeInfo>;
+  screens: Record<string, TypeInfo>;
+  notifications: Record<string, TypeInfo>;
+  views: Record<string, Record<string, TypeInfo>>;  // by mode type
+  configured: {
+    screens: { slot: string; type: string; params: Record<string, string> }[];
+    modes: { name: string; type: string; params: Record<string, string>;
+             view: { type: string; options: Record<string, string> } | null }[];
+    effects: { name: string; type: string; params: Record<string, string> }[];
+  };
+}
+
+/* A definition changed by the test bench (sim/lab.h): an effect (replaced or added), a screen by its slot, a mode
+   (its type and options, the view's included as params.h gets them) */
+export interface LabDefinition {
+  kind: 'effect' | 'screen' | 'mode';
+  name: string;
+  type: string;
+  params: Record<string, string>;
+}
+
 export interface Description {
   services: ServiceInfo[];
   modes: string[];
@@ -26,6 +65,8 @@ export interface Description {
   inputs: string[];
   /* LED look of the page (<project>.simulator.json "led": a preset and overrides, common/display.ts) */
   led?: LedSettings;
+  /* Test bench (config.json, catalog) */
+  catalog?: Catalog;
 }
 
 export interface Status {
@@ -57,7 +98,10 @@ export interface DisplayState {
 }
 
 export type ServerMessage =
-  | { t: 'describe'; description: Description; inputs: Record<string, string>; display: DisplayState }
+  | { t: 'describe'; description: Description; inputs: Record<string, string>; display: DisplayState;
+      lab: LabDefinition[] }
+  /* A test bench definition the device applied: the mirrors apply it too */
+  | { t: 'lab'; definition: LabDefinition }
   | { t: 'status'; status: Status }
   | { t: 'event'; key: string; value: string }
   | { t: 'log'; line: string };
@@ -67,6 +111,10 @@ export type PageMessage =
   | { t: 'input'; key: string; value: string }
   | { t: 'brightness'; value: number }  // percent, as the Brightness number of Home Assistant
   | { t: 'display'; on: boolean }
-  | { t: 'restart' }
+  /* no_time_ms: the time withheld that long after the start (the waiting screen) */
+  | { t: 'restart'; no_time_ms?: number }
+  /* Test bench: apply a definition (an effect is started at once), or restart without any */
+  | { t: 'lab'; definition: LabDefinition }
+  | { t: 'lab_reset' }
   /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
   | { t: 'ota'; outcome: 'success' | 'error' };

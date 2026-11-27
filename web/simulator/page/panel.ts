@@ -1,6 +1,7 @@
 /* Control panel: the same services as Home Assistant, the simulated Home Assistant inputs, and display options. */
 import type { Description, PageMessage, Status } from '../shared/messages.js';
 import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
+import { buildLab } from './lab.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
   'hail', 'lightning', 'lightning-rainy', 'fog', 'windy', 'windy-variant', 'exceptional'];
@@ -20,6 +21,8 @@ function card(title: string, ...rows: HTMLElement[]): HTMLElement {
    is unavailable) */
 export interface PanelTests {
   setOffline(on: boolean): void;
+  /* Stream mode: the frames relayed by the server hidden, as a card without relay (the stream_remote screen) */
+  setHideRelay(on: boolean): void;
 }
 
 export function buildPanel(root: HTMLElement, description: Description, inputs: Record<string, string>,
@@ -96,15 +99,19 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const device = card('Device',
     el('div', { className: 'row' }, el('label', {}, power, 'display on'),
       el('label', {}, 'brightness', brightness, percent)),
-    el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels'),
-      button('restart (splash + waiting)', () => send({ t: 'restart' }))));
+    el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels')));
 
   // Tests: an OTA played by the simulated device (its frames shown meanwhile), the mirror's offline screen.
   const offline = el('input', { type: 'checkbox', onchange: () => tests.setOffline(offline.checked) });
+  const hideRelay = el('input', { type: 'checkbox', onchange: () => tests.setHideRelay(hideRelay.checked) });
   const testCard = card('Tests',
+    el('div', { className: 'row' }, button('restart', () => send({ t: 'restart' })),
+      button('restart without time (10 s)', () => send({ t: 'restart', no_time_ms: 10000 }))),
     el('div', { className: 'row' }, button('OTA ok', () => send({ t: 'ota', outcome: 'success' })),
       button('OTA error', () => send({ t: 'ota', outcome: 'error' }))),
-    el('div', { className: 'row' }, el('label', {}, offline, 'offline (as a card sees an unavailable device)')));
+    el('div', { className: 'row' }, el('label', {}, offline, 'offline (as a card sees an unavailable device)')),
+    el('div', { className: 'row' }, el('label', {}, hideRelay, 'hide the relayed frames (stream: as a card without relay)')));
+  const labCard = description.catalog ? [buildLab(description.catalog, send)] : [];
 
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;
@@ -149,7 +156,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const log = card('Native API log', logList);
   log.classList.add('wide');
 
-  root.replaceChildren(modes, effects, notify, ...inputCards, device, testCard, leds, log);
+  root.replaceChildren(modes, effects, notify, ...inputCards, device, testCard, ...labCard, leds, log);
 
   return {
     update(status: Status) {

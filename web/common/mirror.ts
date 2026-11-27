@@ -151,6 +151,13 @@ export class Mirror {
     this.m.ccall('zsm_offline', null, ['number', 'string'], [on ? 1 : 0, since]);
   }
 
+  /* Test bench of the simulator page (sim/lab.h): a definition the device applied. kind: effect, screen (by slot)
+     or mode; false if refused. */
+  lab(kind: string, name: string, type: string, params: Record<string, string>): boolean {
+    const text = Object.entries(params).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    return (this.m.ccall('zsm_lab', 'number', ['string', 'string', 'string', 'string'], [kind, name, type, text]) as number) === 1;
+  }
+
   input(key: string, value: string): void {
     this.m.ccall('zsm_input', null, ['string', 'string'], [key, value]);
   }

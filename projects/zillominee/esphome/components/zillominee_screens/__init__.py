@@ -34,6 +34,7 @@ registry.register_notification(
 )
 
 
+@registry.option_kind("color")
 def _color(value):
     """A colour as 0xRRGGBB (a number in YAML) or "#RRGGBB", given to the C++ as "#RRGGBB"."""
     if isinstance(value, str):
@@ -65,6 +66,7 @@ registry.register_view(
 )
 
 
+@registry.option_kind("text", hint="below:#rrggbb;...;:#rrggbb (ascending, the last one without below)")
 def _temp_colors(value):
     """The temperature's colours by steps: a list of {below: °C, color}, ascending, the last one without `below`
     (the warmest). Given to the C++ view as "below:#rrggbb;...;:#rrggbb"."""

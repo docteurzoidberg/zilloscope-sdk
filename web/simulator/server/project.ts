@@ -26,6 +26,7 @@ export interface ProjectConfig {
   e131_universe: number;
   modes: string[];
   effects: string[];
+  catalog?: import('../shared/messages.js').Catalog;
   entities: Partial<Record<
     'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
     'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;

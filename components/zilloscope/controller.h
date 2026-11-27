@@ -44,6 +44,12 @@ class Controller {
   bool set_screen(const std::string &slot, const std::string &type, const Params &params);
   bool add_mode(const std::string &name, const std::string &type, const Params &params);
   bool add_effect(const std::string &name, const std::string &type, const Params &params);
+  // Test bench of the simulator page (never called on the device): a definition changed while running, the same
+  // call on the simulated device and on its mirrors. set_screen may also be called at any time (splash and waiting
+  // take it at their next start). An effect is replaced, or added; the running one restarts with it (on the
+  // device side: a mirror waits for the display state that restarts it). A mode is replaced (its view and options).
+  bool redefine_effect(const std::string &name, const std::string &type, const Params &params);
+  bool redefine_mode(const std::string &name, const std::string &type, const Params &params);
   // Every slot has a screen and there is a mode: the controller can run (it draws nothing otherwise).
   bool ready() const;
   // The Home Assistant values the modes read (the binding subscribes to them).
@@ -104,7 +110,7 @@ class Controller {
   // Encoded display state: everything a mirror needs, apart from the notification text. Under 255 characters
   // (a Home Assistant state):
   //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-  //    seed;live"
+  //    seed;live;clock"  (clock: whether the device has the time, shown by the waiting screen)
   // `at` being the step from which it applies. The first four fields name the display and its configuration; the
   // mirror reads the rest, and still reads the older "1;at;…" (without them). Every change applies from the start of a step: lifecycle changes
   // at the step they are decided in, before drawing; services and settings at the next step.
@@ -239,6 +245,8 @@ class Controller {
   bool stream_muted_{false};  // stop_stream or another mode: the current stream is ignored until it ends
   // Stream mode: frames are coming (else the waiting screen). Decided by the device, published to the mirrors.
   bool stream_live_{false};
+  // Whether the device has the time (published: the waiting screen shows it, a mirror's own clock is always set).
+  bool clock_published_{false};
   std::string mode_before_stream_;
 
   std::deque<Notification> queue_;

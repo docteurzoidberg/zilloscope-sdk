@@ -58,6 +58,24 @@ Un nouvel afficheur reçoit des ports libres dans son `simulator.json`. `run` re
 - `test mirror` rejoue en temps virtuel : `0 / N steps differ` attendu pour chaque mode. C'est la référence.
 - Pas de compilation ni de téléversement de firmware ici : skill `esphome`, sur demande explicite seulement.
 
+## Tests et banc d'options (page du simulateur)
+
+Communs à tous les projets, tirés du socle :
+
+- carte **Tests** :
+  - `restart` : accueil puis mode ;
+  - `restart without time (10 s)` : l'écran d'attente ;
+  - `OTA ok` / `OTA error` : une OTA jouée par l'appareil simulé en 8 s, puis OK et redémarrage, ou ERR à 60 % et
+    retour au mode. Ses images sont montrées pendant ce temps, car il ne publie rien ;
+  - `offline` : l'écran hors ligne du miroir, comme une carte devant un appareil indisponible ;
+  - `hide the relayed frames` : en mode stream avec une source, l'écran `stream_remote` du miroir.
+- carte **Test bench** : un effet par son type (essayé sous le nom `lab`), un écran par son emplacement ou la vue d'un
+  mode, redéfinis avec un type et ses options, sur l'appareil simulé et sur le miroir de la page
+  (`sim/lab.h`). Ils restent appliqués après un `restart` ; `back to the YAML` redémarre sans eux. Les formulaires
+  viennent du catalogue de `config.json` (`registry.catalog` : types compilés et options décrites depuis leurs
+  schémas). Un validateur maison s'y décrit avec `@registry.option_kind("color")` (ou `"text"`, `hint=`). Les
+  cartes HA ne connaissent pas ces définitions : elles ne suivent plus pendant un essai.
+
 ## Carte HA
 
 `cd web && npm run card` construit la carte et rassemble les modules miroirs dans `build/card/`

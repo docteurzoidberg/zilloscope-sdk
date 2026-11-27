@@ -9,7 +9,7 @@ import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parse } from 'yaml';
 
-import type { PageMessage, ServerMessage, Status } from '../shared/messages.js';
+import type { LabDefinition, PageMessage, ServerMessage, Status } from '../shared/messages.js';
 import { startApi } from './api.js';
 import { startE131 } from './e131.js';
 import { Firmware, ROOT } from './firmware.js';
@@ -48,11 +48,17 @@ const KEY_FILE = join(STATE_DIR, 'api_key');
 const storedKey = () => (existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '');
 
 let inputs: Record<string, string> = {};
+/* Test bench definitions, applied again after each restart (until lab_reset) */
+let lab: LabDefinition[] = [];
+/* Restart test: the time withheld until then (the waiting screen) */
+let noTimeUntil = 0;
 let firmware: Firmware;
 let bootedAt = 0;
 
 async function boot(): Promise<void> {
   firmware = await Firmware.load({ ...deviceSettings(config, settings), ...storedDisplay(), api_key: storedKey() });
+  // Before the first step: the splash and the waiting screen take their definition at their start.
+  for (const definition of lab) firmware.lab(definition);
   // A first step at once: the display state a page receives on (re)connection is then the splash's, at its step,
   // not the not-yet-started one (step 0).
   firmware.step(0, Date.now());
@@ -122,7 +128,7 @@ function broadcast(message: ServerMessage | Uint8Array): void {
 }
 
 wss.on('connection', (ws) => {
-  send(ws, { t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
+  send(ws, { t: 'describe', description: { ...firmware.describe(), led: settings.led, catalog: config.catalog }, inputs, display: firmware.display(), lab });
   for (const line of logHistory) send(ws, { t: 'log', line });
   ws.on('message', async (data, isBinary) => {
     if (isBinary) return;
@@ -148,6 +154,25 @@ wss.on('connection', (ws) => {
         firmware.setDisplayOn(message.on);
         break;
       case 'restart':
+        noTimeUntil = message.no_time_ms ? Date.now() + message.no_time_ms : 0;
+        await restart();
+        break;
+      case 'lab': {
+        const definition = message.definition;
+        if (!firmware.lab(definition)) {
+          apiLog(`lab: ${definition.kind} ${definition.name} (${definition.type}) refused`);
+          break;
+        }
+        lab = [...lab.filter((d) => d.kind !== definition.kind || d.name !== definition.name), definition];
+        broadcast({ t: 'lab', definition });
+        apiLog(`lab: ${definition.kind} ${definition.name} = ${definition.type} ${JSON.stringify(definition.params)}`);
+        if (definition.kind === 'effect') firmware.service('start_effect', { name: definition.name });
+        else if (definition.kind === 'mode') firmware.service('mode', { name: definition.name });
+        break;
+      }
+      case 'lab_reset':
+        lab = [];
+        apiLog('lab: back to the YAML');
         await restart();
         break;
       case 'ota':
@@ -164,7 +189,7 @@ wss.on('connection', (ws) => {
 async function restart(): Promise<void> {
   api.reset();
   await boot();
-  broadcast({ t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
+  broadcast({ t: 'describe', description: { ...firmware.describe(), led: settings.led, catalog: config.catalog }, inputs, display: firmware.display(), lab });
 }
 
 /* A simulated OTA (page, Device card): the progress as the device smooths it, then the outcome shown, then a reboot
@@ -222,7 +247,8 @@ setInterval(() => {
   // One clock numbers the display steps and gives the time shown, as on the mirrors: the PC's (NTP). The time
   // counts as set once Home Assistant gave it, or after a short delay without it (the waiting screen shows the wait).
   const epochMs = Date.now();
-  if (firmware.haTime() || epochMs - bootedAt >= TIME_SYNC_DELAY_MS) firmware.setTime(new Date(firmware.stepStart(epochMs)));
+  if (epochMs >= noTimeUntil && (firmware.haTime() || epochMs - bootedAt >= TIME_SYNC_DELAY_MS))
+    firmware.setTime(new Date(firmware.stepStart(epochMs)));
   void otaTick(now);
   firmware.step(dt, epochMs);
   const key = firmware.apiTakeKey();

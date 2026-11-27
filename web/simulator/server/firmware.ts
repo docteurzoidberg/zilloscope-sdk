@@ -103,6 +103,13 @@ export class Firmware {
     this.wasm.ccall('zs_ota_resume', null, [], []);
   }
 
+  /* Test bench (sim/lab.h): false if refused (unknown slot or type) */
+  lab(definition: import('../shared/messages.js').LabDefinition): boolean {
+    const text = Object.entries(definition.params).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    return (this.wasm.ccall('zs_lab', 'number', ['string', 'string', 'string', 'string'],
+      [definition.kind, definition.name, definition.type, text]) as number) === 1;
+  }
+
   service(name: string, args: Record<string, string>): boolean {
     const text = Object.entries(args).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
     return (this.wasm.ccall('zs_service', 'number', ['string', 'string'], [name, text]) as number) === 1;

@@ -16,11 +16,12 @@ let panel: ReturnType<typeof buildPanel> | undefined;
 let mirror: Mirror | undefined;
 let sync = '';  // result of the last comparison with the device's frame
 let offlineTest = false;  // Tests card: the mirror shows its offline screen, not compared with the device
+let hideRelay = false;    // Tests card: the relayed stream frames hidden (the mirror's stream_remote screen)
 let compared = 0, differed = 0;
 /* Stream mode: frames relayed by the server (the mirror cannot compute an outside stream) */
 let relayFrame: Uint8Array | undefined;
 let relayAt = 0;
-const relayActive = () => performance.now() - relayAt < 300;
+const relayActive = () => !hideRelay && performance.now() - relayAt < 300;
 const differing: number[] = [];  // steps where the mirror differed (debugging: window.zsDiffering)
 (window as unknown as { zsDiffering: number[] }).zsDiffering = differing;
 /* How far in the past the mirror shows the device (?delay=ms): a state must arrive before its step is drawn */
@@ -80,6 +81,9 @@ function connect(): void {
           pending.clear();
           mirror?.setOffline(on);
         },
+        setHideRelay: (on) => {
+          hideRelay = on;
+        },
       });
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
@@ -88,6 +92,7 @@ function connect(): void {
         mirror = m;
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
+        for (const d of message.lab) m.lab(d.kind, d.name, d.type, d.params);
         m.setState(message.display.state, message.display.text);
         m.setOffline(offlineTest);
       });
@@ -98,6 +103,12 @@ function connect(): void {
         mirror?.input(message.key.slice(6), message.value);
         panel?.setInput(message.key.slice(6), message.value);
       }
+    } else if (message.t === 'lab') {
+      const d = message.definition;
+      mirror?.lab(d.kind, d.name, d.type, d.params);
+      pending.clear();
+      compared = differed = 0;  // the comparison starts again with the new definition
+      sync = '';
     } else if (message.t === 'status') {
       showStatus(message.status);
     } else if (message.t === 'log') {

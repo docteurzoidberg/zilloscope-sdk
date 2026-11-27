@@ -14,6 +14,14 @@ using zilloscope_test::PacketSpec;
 
 namespace {
 
+// The "live" field of a published display state (controller.h: "2;project;…;seed;live;clock").
+char live_field(const std::string &state) {
+  size_t at = 0;
+  for (int i = 0; i < 16; i++)
+    at = state.find(';', at) + 1;
+  return state[at];
+}
+
 int g_failures = 0;
 
 void check(bool ok, const std::string &what) {
@@ -93,7 +101,7 @@ void test_auto_enter_and_timeout() {
   b.stream(3, 200);
   check(b.mode() == "stream" && b.controller.stream_live(), "auto: the first frames enter the stream mode");
   check(b.pixel(0) == 200 && b.pixel(int(b.config.width) * b.config.height * 3 - 1) == 200, "auto: the frame is shown");
-  check(b.controller.display_state().back() == '1', "auto: published as live");
+  check(live_field(b.controller.display_state()) == '1', "auto: published as live");
   b.tick(kTimeoutSteps - 4);
   check(b.mode() == "stream", "auto: still there just before the timeout");
   b.tick(4);
@@ -118,7 +126,7 @@ void test_held() {
   check(b.controller.call("start_stream", {}), "held: start_stream");
   b.tick();
   check(b.mode() == "stream" && !b.controller.stream_live(), "held: waiting screen without a source");
-  check(b.controller.display_state().back() == '0', "held: published as waiting");
+  check(live_field(b.controller.display_state()) == '0', "held: published as waiting");
   b.stream(3, 120);
   check(b.mode() == "stream" && b.pixel(0) == 120, "held: the source is shown");
   b.tick(kTimeoutSteps + 5);

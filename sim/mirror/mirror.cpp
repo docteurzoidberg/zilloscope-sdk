@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 
+#include "../lab.h"
 #include "zilloscope_config.h"
 
 using zilloscope::Controller;
@@ -48,6 +49,11 @@ EMSCRIPTEN_KEEPALIVE int zsm_mirror(const char *display_state, const char *notif
 // on: the device's display state is unavailable, show the offline screen; since: its optional last line.
 EMSCRIPTEN_KEEPALIVE void zsm_offline(int on, const char *since) {
   g_controller->set_offline(on != 0, since != nullptr ? since : "");
+}
+
+// Test bench of the simulator page (sim/lab.h), as the simulated device applied it.
+EMSCRIPTEN_KEEPALIVE int zsm_lab(const char *kind, const char *name, const char *type, const char *params) {
+  return zilloscope::apply_lab(*g_controller, kind, name, type, params) ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void zsm_input(const char *key, const char *value) { g_controller->set_input(key, value); }

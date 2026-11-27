@@ -254,3 +254,102 @@ def configuration(full):
     project = str(block["project"])
     text = json.dumps([project, settings, registers, [list(call) for call in calls]], sort_keys=True)
     return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}")
+
+
+# ---- the catalog of the simulator page's test bench: every type the display's build knows, with its options
+
+def option_kind(kind, **extra):
+    """Marks a custom option validator for the test bench (e.g. option_kind("color")): its kind and hints."""
+
+    def mark(validator):
+        validator.zs_option = {"kind": kind, **extra}
+        return validator
+
+    return mark
+
+
+def _describe_validator(validator):
+    import voluptuous as vol
+    from esphome.schema_extractors import SCHEMA_EXTRACT
+
+    marked = getattr(validator, "zs_option", None)
+    if marked:
+        return dict(marked)
+    if validator is cv.boolean:
+        return {"kind": "bool"}
+    if isinstance(validator, vol.All):
+        described = {"kind": "text"}
+        for inner in validator.validators:
+            if inner is cv.int_ or getattr(inner, "type", None) is int:
+                described["kind"] = "int"
+            elif inner is cv.float_ or getattr(inner, "type", None) is float:
+                described["kind"] = "float"
+            elif isinstance(inner, vol.Range):
+                if inner.min is not None:
+                    described["min"] = inner.min
+                if inner.max is not None:
+                    described["max"] = inner.max
+        return described
+    if validator is cv.int_:
+        return {"kind": "int"}
+    if validator is cv.float_:
+        return {"kind": "float"}
+    if callable(validator) and "one_of" in getattr(validator, "__qualname__", ""):
+        try:
+            values = validator(SCHEMA_EXTRACT)
+        except Exception:  # noqa: BLE001 - not a one_of after all
+            values = None
+        if isinstance(values, (list, tuple)):
+            return {"kind": "choice", "choices": [str(v) for v in values]}
+    return {"kind": "text"}
+
+
+def describe_options(schema):
+    """The options of a type's schema: name, kind (bool, int, float, choice, color, text), bounds, choices, default;
+    their values travel as text, as params.h reads them."""
+    import voluptuous as vol
+
+    options = []
+    for key, validator in schema.schema.items():
+        option = {"name": str(key), **_describe_validator(validator)}
+        default = getattr(key, "default", vol.UNDEFINED)
+        if default is not vol.UNDEFINED:
+            option["default"] = _option_text(default() if callable(default) else default)
+        options.append(option)
+    return options
+
+
+def catalog(full, identity):
+    """The test bench's catalog (tools/gen_config.py, config.json): the types compiled into the display's simulator
+    (their registration function is called) that accept its size, with their options, and what the YAML configured."""
+    block = full["zilloscope"]
+    width, height = int(block["width"]), int(block["height"])
+    compiled = set(identity.registers)
+    types = {"effects": {}, "screens": {}, "notifications": {}, "views": {}}
+    for (kind, name), info in sorted(_TYPES.items()):
+        if info.register not in compiled or not info.sizes.accepts(width, height):
+            continue
+        entry = {"options": describe_options(info.schema)}
+        if kind == KIND_EFFECT:
+            types["effects"][name] = entry
+        elif kind == KIND_SCREEN:
+            types["screens"][name] = {**entry, "slots": list(info.slots)}
+        elif kind == KIND_NOTIFICATION:
+            types["notifications"][name] = entry
+        elif kind.startswith("view."):
+            types["views"].setdefault(kind[len("view."):], {})[name] = entry
+    modes = []
+    for mode in full.get("zilloscope_mode", []):
+        info = mode_platform(mode["platform"])
+        platform_params = dict(info.params(mode) if info.params else {})
+        view = mode.get("view")
+        modes.append({"name": mode["name"], "type": info.mode_type, "params": platform_params,
+                      "view": {"type": view["type"], "options": dict(view["options"])} if view else None})
+    configured = {
+        "screens": [{"slot": slot, "type": ref["type"], "params": dict(ref["options"])}
+                    for slot, ref in block["screens"].items()],
+        "modes": modes,
+        "effects": [{"name": e["name"], "type": e["effect"]["type"], "params": dict(e["effect"]["options"])}
+                    for e in full.get("zilloscope_effects", [])],
+    }
+    return {**types, "configured": configured}

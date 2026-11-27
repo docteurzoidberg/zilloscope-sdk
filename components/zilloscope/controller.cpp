@@ -97,6 +97,35 @@ bool Controller::add_effect(const std::string &name, const std::string &type, co
   return true;
 }
 
+bool Controller::redefine_effect(const std::string &name, const std::string &type, const Params &params) {
+  if (name.empty() || name == "none" || !registry_.effects().has(type))
+    return false;
+  for (size_t i = 0; i < effects_.size(); i++) {
+    if (effects_[i].name != name)
+      continue;
+    effects_[i].type = type;
+    effects_[i].params = params;
+    if (!mirror_ && effect_ && effect_index_ == int(i))
+      start_effect_(int(i));
+    return true;
+  }
+  effects_.push_back({name, type, params});
+  return true;
+}
+
+bool Controller::redefine_mode(const std::string &name, const std::string &type, const Params &params) {
+  const int index = mode_index_(name);
+  if (index < 0)
+    return add_mode(name, type, params);
+  std::unique_ptr<Mode> mode = registry_.modes().make(type, params, registry_);
+  if (!mode)
+    return false;
+  mode->set_name(name);
+  modes_[size_t(index)].mode = std::move(mode);
+  changed_();
+  return true;
+}
+
 bool Controller::ready() const {
   if (modes_.empty() || !notification_screen_)
     return false;
@@ -294,6 +323,11 @@ void Controller::run_step_(uint32_t step) {
   step_ = step;
   in_step_ = true;
   if (!mirror_) {
+    // The waiting screen tells whether the time is there (render_state_): a mirror learns it from the display state.
+    if (clock_.valid != clock_published_) {
+      clock_published_ = clock_.valid;
+      changed_();
+    }
     advance_lifecycle_();
     advance_stream_();
   }
@@ -394,7 +428,8 @@ void Controller::render_state_() {
     case State::SPLASH:
     case State::WAITING:
       if (stateful_screen_) {
-        const char *status = state_ == State::SPLASH ? "" : clock_.valid ? "STARTING" : "SYNCING TIME";
+        const bool synced = mirror_ ? clock_published_ : clock_.valid;  // the device's, for a mirror
+        const char *status = state_ == State::SPLASH ? "" : synced ? "STARTING" : "SYNCING TIME";
         const ScreenContext ctx{elapsed, kStepMs, clock_, screen_rng_, status};
         stateful_screen_->render(canvas_, ctx);
       }
@@ -543,12 +578,12 @@ void Controller::show_next_notification_() {
 std::string Controller::display_state() const {
   const bool notify = state_ == State::NOTIFY;
   char text[250];
-  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d", config_.project.c_str(),
+  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d;%d", config_.project.c_str(),
                 unsigned(config_.width), unsigned(config_.height), config_.fingerprint.c_str(), unsigned(changed_at_),
                 state_name(state_), unsigned(state_since_),
                 mode_.c_str(), effect().c_str(), unsigned(effect_since_), notify ? current_.type : -1,
                 unsigned(notify ? current_.since_step : 0), unsigned(notify ? current_.timeout_ms : 0),
-                unsigned(brightness_), unsigned(config_.seed), stream_live_ ? 1 : 0);
+                unsigned(brightness_), unsigned(config_.seed), stream_live_ ? 1 : 0, clock_published_ ? 1 : 0);
   return text;
 }
 
@@ -614,6 +649,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   config_.seed = uint32_t(std::strtoul(f[11].c_str(), nullptr, 16));
   brightness_ = uint8_t(std::atoi(f[10].c_str()));
   stream_live_ = f.size() < 13 || f[12] == "1";  // a device before the waiting screen: always live
+  clock_published_ = f.size() < 14 || f[13] == "1";  // a device before this field: its time taken as set
 
   State state = state_;
   for (State s : kStates)
