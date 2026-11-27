@@ -2,7 +2,7 @@
 
 Scénarios communs aux deux versions de l'arbitrage des sources : le code commun du firmware
 (`firmware/components/megazillo/e131_arbiter.*`, appareil et simulateur) et le relais (`relay/src/arbiter.rs`).
-Les règles sont celles de la PR ESPHome esphome/esphome#23329 (`esphome-pr/e131-arbitrate-sources/`), décrites en
+Les règles sont celles de la PR ESPHome esphome/esphome#23329 (`upstream/esphome-e131-priority/`), décrites en
 tête de `e131_arbiter.h`. Chaque version rejoue tous les fichiers `*.txt` de ce dossier.
 
 Format, une instruction par ligne (`#` : commentaire jusqu'à la fin de la ligne) :

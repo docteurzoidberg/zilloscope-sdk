@@ -2,7 +2,7 @@
 
 Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'affichage lié à la résolution), les
 **projets** d'afficheurs dans `projects/<nom>/` (écrans, animations, YAML, matériel, documents). Plan :
-`PLAN-SOCLE-COMMUN.md` (pour l'instant dans `~/projects/megazillo/`). Chaque projet a son propre `CLAUDE.md`.
+`PLAN-SOCLE-COMMUN.md` (à la racine ; celui de la Zillominee dans `projects/zillominee/`). Chaque projet a son propre `CLAUDE.md`.
 
 ## Noms
 

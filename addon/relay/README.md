@@ -3,9 +3,9 @@
 Proxy E1.31 (sACN) placé devant l'afficheur. Les émetteurs (outil de stream, xLights, agents) visent le relais ;
 lui renvoie les paquets à l'appareil et sert les images aux cartes Home Assistant, qui ne peuvent pas recevoir
 d'UDP. Il tourne dans l'add-on Home Assistant « Zilloscope Cast » (`../zilloscope_cast/`) ; voir aussi « Flux E1.31 » dans
-`../PLAN-SIM.md`. Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
+`docs/history/PLAN-SIM.md` du socle. Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
 mêmes réglages et même sortie) ; il arbitre les sources comme l'appareil. Plan et étapes :
-`../PLAN-RELAY.md`.
+`docs/history/PLAN-RELAY.md` du socle.
 
 ```mermaid
 flowchart LR

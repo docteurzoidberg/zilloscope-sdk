@@ -11,11 +11,12 @@ Noms :
 - **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
 - **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
 
-Créé le 2026-11-27. L'étude et les étapes sont dans deux plans, rangés pour l'instant dans le dépôt de Megazillo
-(`~/projects/megazillo/`) :
+Créé le 2026-11-27. L'étude et les étapes sont dans deux plans, venus du dépôt de Megazillo le 2026-11-27 :
 
 - `PLAN-SOCLE-COMMUN.md` : le socle, et Megazillo qui déménage dessus ;
-- `PLAN-ZILLOMINEE.md` : le portage de la Zillominee sur le même socle.
+- `projects/zillominee/PLAN-ZILLOMINEE.md` : le portage de la Zillominee sur le même socle.
+
+Les plans d'avant le socle (`PLAN-SIM.md`, `PLAN-RELAY.md`) sont gardés pour l'historique dans `docs/history/`.
 
 Disposition :
 
@@ -25,6 +26,8 @@ sim/  web/         simulateur (WebAssembly + serveur Node), page, carte HA, miro
 tools/             configuration des projets, compilation, polices, nouvel afficheur, déploiement de la carte
 addon/             add-on Home Assistant « Zilloscope Cast » : relais E1.31 et diffusion DLNA, plusieurs afficheurs
 tests/             tests natifs et afficheur de test du socle (testbed, 192 x 64)
+docs/              documents communs : normes (standards/e131/), plans d'avant le socle (history/)
+upstream/          contributions aux projets amont (esphome-e131-priority/ : PR ESPHome des priorités sACN)
 .claude/skills/    skills Claude Code du dépôt, chargés dans les sessions ouvertes ici
 projects/
   zillominee/      35 x 25, WS2812
