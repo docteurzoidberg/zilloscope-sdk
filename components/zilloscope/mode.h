@@ -1,0 +1,59 @@
+#pragma once
+// Modes: what the display shows in its main state. A mode holds data and behaviour (time, Home Assistant inputs);
+// its view, brought by the project, draws them (one view interface per mode type, e.g. ClockView). The "effects"
+// mode and the "stream" pseudo-mode are handled by the controller itself.
+//
+// Determinism: a mode and its view draw from the step's time and their data only, without state of their own.
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "../zilloscope_gfx/canvas.h"
+#include "inputs.h"
+#include "types.h"
+
+namespace zilloscope {
+
+struct ModeContext {
+  uint32_t now_ms;  // the step's time (step x kStepMs)
+  uint32_t dt_ms;   // kStepMs
+  const WallClock &clock;
+  const Inputs &inputs;  // a mode reads its own under its name: "<name>.<field>"
+};
+
+// What a view receives besides its mode's data. A view keeps no state from one step to the next.
+struct ViewContext {
+  uint32_t now_ms;
+  uint32_t dt_ms;
+};
+
+// A Home Assistant value a mode reads: the state of `entity`, or its `attribute`, stored in Inputs under `key`.
+// The ESPHome binding subscribes to it, the simulator offers it in its page.
+struct InputSpec {
+  std::string key;  // "<mode name>.<field>", e.g. "meteo.condition"
+  std::string entity;
+  std::string attribute;  // empty: the state
+};
+
+class Mode {
+ public:
+  virtual ~Mode() = default;
+  virtual const char *type() const = 0;
+  virtual void render(Canvas &canvas, const ModeContext &ctx) = 0;
+  virtual std::vector<InputSpec> inputs() const { return {}; }
+  const std::string &name() const { return name_; }
+  void set_name(const std::string &name) { name_ = name; }
+
+ private:
+  std::string name_;  // seen by Home Assistant (services, sensors)
+};
+
+
+// The "effects" mode: draws nothing itself, the controller shows the current effect (registered by the core).
+class EffectsMode : public Mode {
+ public:
+  const char *type() const override { return "effects"; }
+  void render(Canvas &canvas, const ModeContext &ctx) override {}
+};
+
+}  // namespace zilloscope

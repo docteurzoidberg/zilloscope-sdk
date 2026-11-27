@@ -1,0 +1,240 @@
+#pragma once
+// Display controller of the zilloscope core, shared by the ESPHome firmware, the web simulator and the mirrors (Home
+// Assistant card, simulator page): lifecycle (boot, splash, modes, notifications), services and rendering into a
+// canvas. No platform dependency: time, inputs and commands come in through its methods, the platform reads the
+// canvas. It knows no screen: modes, effects and screens are created by the registry (registry.h) from the device's
+// configuration (add_mode, add_effect, set_screen), the same calls on the device, in the simulator and in the
+// mirrors.
+//
+// Determinism: the controller advances in fixed steps (types.h, kStepMs) numbered from the epoch. Each scene
+// (boot, splash, effect) gets its own generator seeded from (config seed, scene name, start step). A mirror that
+// receives the display state (display_state()) renders the same pixels as the device at the same step.
+#include <functional>
+#include <deque>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../zilloscope_gfx/canvas.h"
+#include "../zilloscope_gfx/rng.h"
+#include "e131_arbiter.h"
+#include "effect.h"
+#include "inputs.h"
+#include "mode.h"
+#include "params.h"
+#include "registry.h"
+#include "screen.h"
+#include "services.h"
+#include "types.h"
+
+namespace zilloscope {
+
+class Controller {
+ public:
+  // Published values: "state", "mode", "effect" on change, "display" (encoded display state) and
+  // "notification" (text of the shown notification) when they change.
+  using StateListener = std::function<void(const char *key, const std::string &value)>;
+
+  // The registry must outlive the controller.
+  Controller(const ControllerConfig &config, Registry &registry);
+
+  // Configuration, before setup(). False if the slot, the type or the name is unknown or already taken (the ESPHome
+  // schema refuses such a configuration first). The first mode added is the default one unless
+  // config.default_mode names another.
+  bool set_screen(const std::string &slot, const std::string &type, const Params &params);
+  bool add_mode(const std::string &name, const std::string &type, const Params &params);
+  bool add_effect(const std::string &name, const std::string &type, const Params &params);
+  // Every slot has a screen and there is a mode: the controller can run (it draws nothing otherwise).
+  bool ready() const;
+  // The Home Assistant values the modes read (the binding subscribes to them).
+  std::vector<InputSpec> inputs() const;
+
+  void setup();
+  // Advances to `step` (types.h) and renders it. Missed steps are run one by one, up to kMaxCatchUpSteps;
+  // beyond (a time jump), the scenes are shifted so that they go on where they were.
+  void tick(uint32_t step);
+
+  void set_time(const WallClock &clock) { clock_ = clock; }
+  void set_input(const std::string &key, const std::string &value) { inputs_.set(key, value); }
+  // Brightness as Home Assistant sets it, a percentage of config.max_brightness, and the display power.
+  // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
+  void set_brightness_percent(float percent);
+  void set_display_on(bool on);
+  void on_ota_start() { set_state_(State::OTA); }
+  void on_shutdown() { set_state_(State::SHUTDOWN); }
+  void set_state_listener(StateListener listener) { listener_ = std::move(listener); }
+
+  // Stream mode: E1.31 (sACN) frames own the display while a source sends. The platform hands over every UDP
+  // payload of the E1.31 port (kE131Port); the controller checks it, arbitrates between the sources
+  // (e131_arbiter.h) and places it (width x height lights, 170 per universe from config.e131_universe,
+  // index = y * width + x).
+  // - A stream enters the stream mode by itself, from any mode; when it ends (every source terminated, or silent
+  //   for kE131DataLossTimeoutMs), the mode before it comes back.
+  // - start_stream holds the stream mode: the waiting screen until a source sends, and it stays after the stream.
+  // - stop_stream, or another mode asked during a stream, leaves the stream mode, and the current stream is ignored
+  //   until it ends, so that it does not take the display back at once.
+  // Packets are timed by the current step. True if the packet changed the stream's pixels.
+  bool e131(const uint8_t *packet, size_t length);
+  uint16_t e131_first_universe() const { return config_.e131_universe; }
+  int e131_universe_count() const { return zilloscope::e131_universe_count(int(config_.width) * config_.height); }
+  // Packets shown since the start, and the sequence counters of their sources (missing, late).
+  uint32_t e131_packets() const { return e131_packets_; }
+  const E131Counts &e131_counts() const { return arbiter_.counts(); }
+  // A source sends (whatever the mode), and whether its stream is being ignored after stop_stream.
+  bool stream_live() const { return arbiter_.live(now_ms_()); }
+  bool stream_muted() const { return stream_muted_; }
+  bool stream_held() const { return stream_held_; }
+
+  // Runs a service of services(); false if unknown or invalid (and in mirror mode).
+  bool call(const std::string &service, const ServiceArgs &args);
+
+  // Encoded display state: everything a mirror needs, apart from the notification text. Under 255 characters
+  // (a Home Assistant state): "1;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;seed",
+  // `at` being the step from which it applies. Every change applies from the start of a step: lifecycle changes
+  // at the step they are decided in, before drawing; services and settings at the next step.
+  std::string display_state() const;
+  const std::string &notification_text() const { return current_.text; }
+  // Mirror mode: follow a device's display state instead of running the lifecycle. A state is applied when the
+  // mirror reaches its step (states received ahead wait in a queue). False if malformed.
+  void set_mirror_mode() { mirror_ = true; }
+  bool mirror(const std::string &display_state, const std::string &notification_text);
+
+  // Mirror only: the device publishes nothing (unavailable in Home Assistant). frame() is then the offline screen,
+  // `since` its status line ("SINCE 14:32"); the controller keeps running underneath.
+  void set_offline(bool offline, const std::string &since);
+  bool offline() const { return offline_; }
+
+  // What the display shows: the controller's canvas, or the offline screen.
+  const Canvas &frame() const { return offline_ ? offline_canvas_ : canvas_; }
+  const Canvas &canvas() const { return canvas_; }
+  State state() const { return state_; }
+  const std::string &mode() const { return mode_; }
+  std::string effect() const;
+  // Names of the modes and effects, in configuration order (the card builds its buttons from them).
+  std::vector<std::string> modes() const;
+  std::vector<std::string> effects() const;
+  uint8_t brightness() const { return brightness_; }
+  float brightness_percent() const { return brightness_percent_; }
+  bool display_on() const { return display_on_; }
+  uint32_t step() const { return step_; }
+  // Estimated power of the last frame, in watts (config.full_white_watts = full white at full brightness).
+  float estimated_power_w() const { return power_w_; }
+  size_t pending_notifications() const { return queue_.size(); }
+
+  static constexpr uint32_t kMaxCatchUpSteps = 1820;  // ~60 s: what a mirror replays when it joins late
+
+ private:
+  void run_step_(uint32_t step);
+  void advance_lifecycle_();
+  void render_state_();
+  // Step from which a change made now applies: this one inside a step, else the next one.
+  uint32_t change_step_() const { return in_step_ ? step_ : step_ + 1; }
+  void changed_() { changed_at_ = change_step_(); }
+  void advance_effect_();
+  void advance_stream_();
+  uint32_t now_ms_() const { return step_ * kStepMs; }  // wraps around: E131Arbiter takes differences
+  // Leaves the stream mode for the mode before it.
+  void leave_stream_();
+  void replay_(uint32_t step);
+  void mirror_tick_(uint32_t step);
+  void set_state_(State state);
+  void start_screen_();
+  void publish_(const char *key, const std::string &value);
+  void publish_display_();
+  void enter_mode_(const std::string &name);
+  std::string start_mode_();
+  void advance_(uint32_t step);
+  int mode_index_(const std::string &name) const;
+  std::string default_mode_() const;
+  Mode *current_mode_() const;
+  bool effects_mode_() const;
+  void render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const char *status);
+  void start_effect_(int index);
+  void start_effect_at_(int index, uint32_t since_step);
+  void stop_effect_();
+  void push_notification_(int type, const std::string &text, uint32_t timeout_ms);
+  void show_next_notification_();
+  void render_mode_();
+  bool render_notification_();
+  void measure_power_();
+  void update_brightness_();
+  uint32_t elapsed_ms_(uint32_t since) const { return (step_ - since) * kStepMs; }
+  Rng scene_rng_(const char *scene, uint32_t since) const;
+
+  struct Configured {
+    std::string name, type;
+    Params params;
+  };
+  struct ModeEntry {
+    std::string name;
+    std::unique_ptr<Mode> mode;
+  };
+
+  ControllerConfig config_;
+  Registry &registry_;
+  // Screens by slot. Boot and splash are created again at each start (stateful), from their type and options.
+  Configured screen_types_[size_t(Slot::COUNT)];
+  std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];
+  std::unique_ptr<NotificationScreen> notification_screen_;
+  std::vector<ModeEntry> modes_;
+  std::vector<Configured> effects_;
+  Canvas canvas_;
+  // The effect draws in its own canvas: its state depends on nothing but (seed, effect, start step), whatever
+  // was shown before or over it (notifications), so that a mirror joining late can replay it.
+  Canvas effect_canvas_;
+  Inputs inputs_;
+  WallClock clock_;
+  StateListener listener_;
+  bool mirror_{false};
+  bool started_{false};
+  uint32_t step_{0};
+  bool in_step_{false};
+  uint32_t changed_at_{0};
+  bool notification_done_{false};  // the shown notification ended at the last step
+
+  State state_{State::BOOT};
+  uint32_t state_since_{0};
+  uint8_t brightness_{255};
+  float brightness_percent_{100};
+  bool display_on_{true};
+  float power_w_{0};
+
+  std::string mode_;
+  std::string pending_mode_;  // asked during boot or splash, entered when they end
+  int effect_index_{-1};
+  int last_effect_index_{0};
+  uint32_t effect_since_{0};
+  std::unique_ptr<Effect> effect_;
+  Rng effect_rng_;
+  // Boot and splash: the running screen and its generator, alive only in their state.
+  std::unique_ptr<Screen> stateful_screen_;
+  Rng screen_rng_;
+  bool offline_{false};
+  std::string offline_since_;
+  Canvas offline_canvas_;
+
+  E131Arbiter arbiter_;
+  std::vector<uint8_t> stream_rgb_;  // width x height RGB, from the E1.31 packets
+  uint32_t e131_packets_{0};
+  bool stream_held_{false};   // start_stream: the stream mode stays without a source
+  bool stream_muted_{false};  // stop_stream or another mode: the current stream is ignored until it ends
+  // Stream mode: frames are coming (else the waiting screen). Decided by the device, published to the mirrors.
+  bool stream_live_{false};
+  std::string mode_before_stream_;
+
+  std::deque<Notification> queue_;
+  Notification current_;
+  std::string published_display_, published_text_;
+  // Mirror: what the last display state restarted, replayed on the next tick.
+  bool replay_screen_{false}, replay_effect_{false};
+  // Display states received ahead of their step (the mirror shows the past), applied when it is reached.
+  struct PendingState {
+    uint32_t at;
+    std::vector<std::string> fields;
+    std::string text;
+  };
+  std::deque<PendingState> pending_;
+  void apply_mirror_(const PendingState &state);
+};
+
+}  // namespace zilloscope

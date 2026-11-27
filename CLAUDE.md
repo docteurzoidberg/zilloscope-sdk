@@ -19,5 +19,6 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
 - **Déterminisme** : pas d'affichage de 33 ms, numérotés depuis l'epoch ; hasard seulement par le `Rng` donné à chaque scène ;
   l'appareil, le simulateur et le miroir de la carte dessinent les mêmes pixels au même pas.
 - Rien de propre à une résolution dans le socle : les écrans et les animations dessinés pour une taille vont dans
-  leur projet. Le socle fournit des écrans de secours valables à toutes les tailles.
+  leur projet. Le socle ne fournit aucun écran : chaque projet les implémente tous, sinon sa configuration est
+  refusée (décision du 2026-11-27).
 - Ne pas compiler ni flasher de firmware sans demande explicite. Charger le skill `esphome` avant tout YAML.

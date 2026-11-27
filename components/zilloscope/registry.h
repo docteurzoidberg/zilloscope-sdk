@@ -1,0 +1,76 @@
+#pragma once
+// Registry of the types a device can use: screens, notification screens, modes, effects and the views of each mode
+// type. Every component registers its types explicitly (a <component>_register(Registry &) function, called by the
+// ESPHome binding and by the configuration generated for the simulator and the mirrors), never from a static
+// initialiser, which a linker may drop. A type is created from its name and its options (params.h).
+//
+// The sizes a type accepts are checked by the ESPHome schema only (esphome config): the device, the simulator and the
+// mirrors are always given a configuration that passed it.
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "effect.h"
+#include "mode.h"
+#include "params.h"
+#include "screen.h"
+
+namespace zilloscope {
+
+class Registry;
+
+class FactoriesBase {
+ public:
+  virtual ~FactoriesBase() = default;
+};
+
+template<class T> class Factories : public FactoriesBase {
+ public:
+  using Make = std::unique_ptr<T> (*)(const Params &params, Registry &registry);
+
+  void add(const std::string &type, Make make) { entries_[type] = make; }
+  bool has(const std::string &type) const { return entries_.count(type) != 0; }
+  // nullptr if the type is unknown.
+  std::unique_ptr<T> make(const std::string &type, const Params &params, Registry &registry) const {
+    auto it = entries_.find(type);
+    return it == entries_.end() ? nullptr : it->second(params, registry);
+  }
+  std::vector<std::string> types() const {
+    std::vector<std::string> names;
+    for (const auto &entry : entries_)
+      names.push_back(entry.first);
+    return names;
+  }
+
+ private:
+  std::map<std::string, Make> entries_;
+};
+
+class Registry {
+ public:
+  Registry() = default;
+  Registry(const Registry &) = delete;
+  Registry &operator=(const Registry &) = delete;
+
+  Factories<Screen> &screens() { return screens_; }
+  Factories<NotificationScreen> &notifications() { return notifications_; }
+  Factories<Mode> &modes() { return modes_; }
+  Factories<Effect> &effects() { return effects_; }
+  // Views of a mode type: V declares `static constexpr const char *kViewKind` (e.g. "clock" for ClockView).
+  template<class V> Factories<V> &views() {
+    std::unique_ptr<FactoriesBase> &slot = views_[V::kViewKind];
+    if (!slot)
+      slot.reset(new Factories<V>());
+    return static_cast<Factories<V> &>(*slot);  // the kind names the type: no RTTI needed
+  }
+
+ private:
+  Factories<Screen> screens_;
+  Factories<NotificationScreen> notifications_;
+  Factories<Mode> modes_;
+  Factories<Effect> effects_;
+  std::map<std::string, std::unique_ptr<FactoriesBase>> views_;
+};
+
+}  // namespace zilloscope

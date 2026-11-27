@@ -1,0 +1,219 @@
+// Native tests of the core controller with the test project (test_project.h), at 35 x 25 and 192 x 64:
+// configuration checks, lifecycle, modes and their views, effects, notifications, offline screen, and a mirror
+// drawing the same frames as the device, from the start or joining late.
+#include <cstdio>
+#include <memory>
+#include <string>
+
+#include "test_project.h"
+
+using namespace zilloscope;
+using namespace zilloscope_test;
+
+namespace {
+
+int g_failures = 0;
+uint16_t g_width = 192, g_height = 64;
+
+void check(bool ok, const std::string &what) {
+  if (!ok) {
+    std::printf("FAIL %dx%d %s\n", g_width, g_height, what.c_str());
+    g_failures++;
+  }
+}
+
+constexpr uint32_t kStart = 2000000;
+constexpr uint32_t kBootSteps = 3000 / kStepMs + 2;  // boot_min_ms, and a margin
+
+ControllerConfig make_config() {
+  ControllerConfig c;
+  c.width = g_width;
+  c.height = g_height;
+  return c;
+}
+
+struct Device {
+  Registry registry;
+  ControllerConfig config{make_config()};
+  Controller controller{(register_all(registry), config), registry};
+  uint32_t step{kStart};
+
+  explicit Device(bool configured = true) {
+    if (configured)
+      configure(controller);
+    controller.set_time(noon());
+    controller.setup();
+  }
+  void tick(uint32_t steps = 1) {
+    for (uint32_t i = 0; i < steps; i++)
+      controller.tick(++step);
+  }
+  Rgb pixel(int x, int y) const {
+    const uint8_t *p = controller.frame().data() + (size_t(y) * g_width + x) * 3;
+    return Rgb(p[0], p[1], p[2]);
+  }
+  // Red of the frame's background: the slot index + 1 for a screen (slot_color).
+  uint8_t background() const { return pixel(g_width - 1, g_height - 1).r; }
+};
+
+uint8_t slot_red(Slot slot) { return uint8_t(slot_color(slot) >> 16); }
+
+void test_configuration() {
+  Device empty(false);
+  Controller &c = empty.controller;
+  check(!c.ready(), "config: nothing configured, not ready");
+  check(!c.set_screen("boot", "no_such_screen", {}), "config: unknown screen type refused");
+  check(!c.set_screen("no_such_slot", "test_screen", {}), "config: unknown slot refused");
+  check(!c.add_mode("stream", "clock", {{"view", "test_clock"}}), "config: the stream name is reserved");
+  check(!c.add_mode("time", "clock", {{"view", "no_such_view"}}), "config: unknown view refused");
+  check(!c.add_mode("time", "no_such_mode", {}), "config: unknown mode type refused");
+  check(!c.add_effect("lefeu", "no_such_effect", {}), "config: unknown effect type refused");
+  configure(c);
+  check(c.ready(), "config: every slot and a mode, ready");
+  check(!c.add_mode("time", "clock", {{"view", "test_clock"}}), "config: a mode name is used once");
+  check(!c.add_effect("fill", "fill", {}), "config: an effect name is used once");
+
+  Device partial(false);
+  for (size_t i = 0; i < size_t(Slot::COUNT); i++)
+    if (Slot(i) != Slot::OFFLINE)
+      partial.controller.set_screen(slot_name(Slot(i)), "test_screen", {});
+  partial.controller.set_screen(kNotificationSlot, "test_notification", {});
+  partial.controller.add_mode("time", "clock", {{"view", "test_clock"}});
+  check(!partial.controller.ready(), "config: a missing slot (offline), not ready");
+
+  check(c.modes() == std::vector<std::string>({"time", "meteo", "effects"}), "config: modes in order");
+  check(c.effects() == std::vector<std::string>({"sparks", "fill"}), "config: effects in order");
+  const std::vector<InputSpec> inputs = c.inputs();
+  check(inputs.size() == 3, "config: the weather mode reads three inputs");
+  if (inputs.size() == 3) {
+    check(inputs[0].key == "meteo.condition" && inputs[0].entity == "weather.home" && inputs[0].attribute.empty(),
+          "config: condition from the entity's state, under the mode's name");
+    check(inputs[1].key == "meteo.temperature" && inputs[1].attribute == "temperature",
+          "config: temperature from its attribute");
+    check(inputs[2].key == "meteo.low" && inputs[2].entity == "sensor.low", "config: low from its sensor");
+  }
+}
+
+void test_lifecycle() {
+  Device d;
+  d.controller.set_time(WallClock{});  // no time yet: the boot waits for it
+  d.tick(kBootSteps + 10);
+  check(d.controller.state() == State::BOOT && d.background() == slot_red(Slot::BOOT), "boot: waits for the time");
+  d.controller.set_time(noon());
+  d.tick();
+  check(d.controller.state() == State::SPLASH && d.background() == slot_red(Slot::SPLASH), "splash: after the boot");
+  d.tick(600 / kStepMs - 1);
+  check(d.controller.state() == State::SPLASH, "splash: lasts its screen's duration");
+  d.tick(2);
+  check(d.controller.state() == State::MAIN && d.controller.mode() == "time", "main: the first mode by default");
+  const Rgb time = d.pixel(0, 0);
+  check(time.r == 12 && time.g == 34 && time.b == 56, "clock: its view gets the wall clock");
+
+  d.controller.call("mode_next", {});
+  d.tick();
+  check(d.controller.mode() == "meteo", "services: mode_next");
+  check(d.pixel(0, 0).r == 0 && d.pixel(1, 0).r == 0, "weather: nothing known yet");
+  d.controller.set_input("meteo.condition", "sunny");
+  d.controller.set_input("meteo.temperature", "21.4");
+  d.controller.set_input("meteo.low", "8");
+  d.tick();
+  const Rgb weather = d.pixel(0, 0);
+  check(weather.r == 21 && weather.g == 8 && weather.b == 0 && d.pixel(1, 0).r == 5,
+        "weather: its view gets the inputs stored under the mode's name");
+
+  check(d.controller.call("start_effect", {{"name", "fill"}}), "services: start_effect");
+  d.tick(2);
+  check(d.controller.mode() == "effects" && d.controller.effect() == "fill", "effects: the effects mode");
+  check(d.pixel(3, 3).r == 0x40 && d.pixel(3, 3).g == 0x50, "effects: the effect's options");
+  check(!d.controller.call("start_effect", {{"name", "lefeu"}}), "services: unknown effect refused");
+
+  d.controller.call("notify", {{"type", "2"}, {"content", "HELLO"}});
+  d.tick(2);
+  check(d.controller.state() == State::NOTIFY && d.pixel(0, 0).r == 5 && d.pixel(0, 0).g == 2,
+        "notification: its screen gets the notification");
+  d.tick(2000 / kStepMs + 2);
+  check(d.controller.state() == State::MAIN && d.controller.mode() == "effects", "notification: ends, back");
+
+  d.controller.call("start_stream", {});
+  d.tick();
+  check(d.background() == slot_red(Slot::STREAM_WAITING), "stream: the waiting screen");
+
+  d.controller.on_ota_start();
+  d.tick();
+  check(d.background() == slot_red(Slot::OTA), "ota: its screen");
+}
+
+void test_mirror() {
+  Device device;
+  Registry registry;
+  register_all(registry);
+  ControllerConfig config = make_config();
+  Controller mirror(config, registry);
+  configure(mirror);
+  mirror.setup();
+  mirror.set_mirror_mode();
+  std::unique_ptr<Controller> late;
+  Registry late_registry;
+  register_all(late_registry);
+
+  int compared = 0, differences = 0, late_differences = 0;
+  auto run = [&](uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++) {
+      device.tick();
+      mirror.set_time(noon());
+      mirror.mirror(device.controller.display_state(), device.controller.notification_text());
+      mirror.tick(device.step);
+      compared++;
+      if (frame_hash(mirror.frame()) != frame_hash(device.controller.frame()))
+        differences++;
+      if (late) {
+        late->set_time(noon());
+        late->mirror(device.controller.display_state(), device.controller.notification_text());
+        late->tick(device.step);
+        if (frame_hash(late->frame()) != frame_hash(device.controller.frame()))
+          late_differences++;
+      }
+    }
+  };
+  run(kBootSteps + 40);  // boot, splash, time
+  device.controller.call("start_effect", {{"name", "sparks"}});
+  run(90);
+  // A mirror joining in the middle of the effect replays it from its start.
+  late.reset(new Controller(config, late_registry));
+  configure(*late);
+  late->setup();
+  late->set_mirror_mode();
+  run(60);
+  device.controller.call("notify", {{"type", "1"}, {"content", "MIRROR"}});
+  run(80);
+  device.controller.call("mode", {{"name", "meteo"}});
+  run(20);
+  check(compared > 300 && differences == 0, "mirror: the same frames as the device at every step (" +
+                                                 std::to_string(differences) + " different)");
+  check(late_differences == 0, "mirror: joining late, the same frames (" + std::to_string(late_differences) +
+                                   " different)");
+
+  mirror.set_offline(true, "SINCE 14:32");
+  mirror.tick(device.step + 1);
+  const uint8_t *p = mirror.frame().data() + (size_t(g_height - 1) * g_width + g_width - 1) * 3;
+  check(p[0] == slot_red(Slot::OFFLINE), "offline: frame() is the offline screen");
+  check(frame_hash(mirror.canvas()) != frame_hash(mirror.frame()), "offline: the controller keeps its canvas");
+  mirror.set_offline(false, "");
+  check(&mirror.frame() == &mirror.canvas(), "offline: back to the display");
+}
+
+}  // namespace
+
+int main() {
+  const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
+  for (const auto &size : sizes) {
+    g_width = size[0];
+    g_height = size[1];
+    const int before = g_failures;
+    test_configuration();
+    test_lifecycle();
+    test_mirror();
+    std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
+  }
+  return g_failures == 0 ? 0 : 1;
+}

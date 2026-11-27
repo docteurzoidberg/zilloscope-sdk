@@ -43,19 +43,21 @@ inline uint32_t step_of_epoch_ms(uint64_t epoch_ms) { return uint32_t(epoch_ms /
 // second, and the device and its mirrors compute it at different moments. Feed set_time() with this.
 inline uint64_t step_start_ms(uint64_t epoch_ms) { return epoch_ms - epoch_ms % kStepMs; }
 
+// Settings of the controller. Modes, effects and screens are added after construction (Controller::add_mode,
+// add_effect, set_screen), from the device's YAML.
 struct ControllerConfig {
   uint16_t width{192};
   uint16_t height{64};
-  std::string default_mode{"clock"};
-  bool splash{true};
+  std::string default_mode;  // empty: the first mode added
+  bool splash{true};         // played only if a splash screen is set
   uint32_t boot_min_ms{3000};
-  std::vector<std::string> modes{"clock", "weather", "effects"};
-  std::vector<std::string> effects;  // empty: every known effect
   // Shared by the device and its mirrors: with the step at which a scene starts, it fixes every random draw.
   uint32_t seed{0x4d5a4c4f};
   // Panel brightness at 100 % (0..255): the cap the Home Assistant percentage is taken of.
   uint8_t max_brightness{255};
-  // Stream mode: first E1.31 universe (73 universes of 170 lights for 192 x 64).
+  // Estimated power of a full white frame at full brightness, in watts (0: no estimate).
+  float full_white_watts{0};
+  // Stream mode: first E1.31 universe (width x height lights, 170 per universe).
   uint16_t e131_universe{1};
 };
 

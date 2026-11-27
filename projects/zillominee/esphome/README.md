@@ -1,14 +1,14 @@
 # ESPHome : la Zillominee
 
 Tout ce que compile ESPHome pour la Zillominee (35 × 25, WS2812, ESP32 sans PSRAM). Le socle (`components/` à la
-racine du dépôt) apporte le cœur, les modes `clock` et `weather`, le kit d'effets, le lecteur d'animations d'images et les écrans
-de secours ; ce
-dossier n'apporte que ce qui est propre à cet afficheur. Plan : `PLAN-ZILLOMINEE.md`. Vide pour l'instant.
+racine du dépôt) apporte le cœur, les modes `clock` et `weather`, le kit d'effets et le lecteur d'animations
+d'images ; ce dossier apporte ce qui est propre à cet afficheur, dont **tous** ses écrans (le socle n'en a aucun).
+Plan : `PLAN-ZILLOMINEE.md`. Vide pour l'instant.
 
 | Dossier | Contenu prévu |
 |---|---|
 | `devices/` | `zillominee.yaml` : configuration commune à l'appareil et au simulateur (socle, modes, écrans, effets, noms vus par Home Assistant) ; `zillominee-esp32.yaml` : le matériel (carte électronique, bande WS2812 en serpentin, rotation, relais d'alimentation, lumière), qui inclut le premier |
-| `components/zillominee_screens/` | les écrans dessinés pour 35 × 25 : démarrage, accueil, notification, vues des modes `clock` et `weather` ; images converties depuis `../assets/` |
+| `components/zillominee_screens/` | les écrans dessinés pour 35 × 25, tous obligatoires : démarrage, accueil, notification, OTA, attente du cast, flux sur l'appareil, hors ligne, vues des modes `clock` et `weather` ; images converties depuis `../assets/` |
 | `components/zillominee_effects/` | tous les effets de la Zillominee, pour 35 × 25 : feu, bulles, `matrix`, `snow` avec le Père Noël et ses rennes (repris des effets C++ d'origine) ; aucun effet ne vient du socle |
 
 Règles :

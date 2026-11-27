@@ -16,7 +16,9 @@ target_compile_options(zs_logic PRIVATE -Wall -Wextra -Wno-unused-parameter -fno
 
 if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run-tests.sh).
-  add_executable(zs_e131_test tests/e131_test.cpp)
-  target_link_libraries(zs_e131_test PRIVATE zs_logic)
-  target_compile_options(zs_e131_test PRIVATE -Wall -Wextra -Werror)
+  foreach(test e131 controller stream_mode)
+    add_executable(zs_${test}_test tests/${test}_test.cpp)
+    target_link_libraries(zs_${test}_test PRIVATE zs_logic)
+    target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+  endforeach()
 endif()
