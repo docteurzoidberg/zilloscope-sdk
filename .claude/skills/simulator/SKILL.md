@@ -58,6 +58,13 @@ Un nouvel afficheur reçoit des ports libres dans son `simulator.json`. `run` re
 - `test mirror` rejoue en temps virtuel : `0 / N steps differ` attendu pour chaque mode. C'est la référence.
 - Pas de compilation ni de téléversement de firmware ici : skill `esphome`, sur demande explicite seulement.
 
+## Carte HA
+
+`cd web && npm run card` construit la carte et rassemble les modules miroirs dans `build/card/`
+(`zilloscope-card.js`, `<projet>.js`, jamais `testbed`). Ce dossier se copie dans `/config/www/zilloscope/` de HA
+(partage Samba `config`). Après un changement de YAML, recopier `<projet>.js` : sinon la carte signale un module
+« built from another configuration ».
+
 ## Pièges
 
 - Écarts transitoires `mirror ≠ device` dans la page au changement de mode : décalage d'horloge entre WSL et

@@ -6,6 +6,7 @@ external_components:
   - source: { type: local, path: ../components }           # zillominee_screens, zillominee_effects
 
 zilloscope:
+  project: zillominee
   display_id: matrix
   time_id: ha_time
   width: 35

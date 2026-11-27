@@ -32,6 +32,7 @@ AUTO_LOAD = [
 
 CONF_ZILLOSCOPE_ID = "zilloscope_id"
 CONF_SCREENS = "screens"
+CONF_PROJECT = "project"
 CONF_DEFAULT_MODE = "default_mode"
 CONF_SPLASH = "splash"
 CONF_BOOT_MIN_MS = "boot_min_ms"
@@ -71,6 +72,14 @@ _NAME = re.compile(r"^[a-z0-9_]{1,24}$")
 RESERVED_NAMES = ("stream", "none")
 
 
+def project_name(value):
+    """Name of a display (projects/<project>), in the display state and the mirror module's address."""
+    value = cv.string_strict(value)
+    if not _NAME.match(value):
+        raise cv.Invalid(f"'{value}': lowercase letters, digits and '_' only, 24 at most")
+    return value
+
+
 def item_name(value):
     """Name of a mode or an effect, seen by Home Assistant (services, sensors) and in the display state."""
     value = cv.string_strict(value)
@@ -92,6 +101,9 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(ZilloscopeComponent),
+            # The display's name, shared by its devices, its simulator and its mirror module (/local/zilloscope/
+            # <project>.js): published in the display state, with the fingerprint of the configuration.
+            cv.Required(CONF_PROJECT): project_name,
             cv.Required(CONF_DISPLAY_ID): cv.use_id(display.Display),
             # The display size the screens and effects are drawn for, checked against their types.
             cv.Required(CONF_WIDTH): cv.int_range(min=1, max=1024),
@@ -197,6 +209,8 @@ async def to_code(config):
     cg.add(var.set_full_white_watts(config[CONF_FULL_WHITE_WATTS]))
     cg.add(var.set_max_brightness(max(1, round(config[CONF_MAX_BRIGHTNESS] * 255))))
 
+    identity = registry.configuration(CORE.config)
+    cg.add(var.set_identity(identity.project, identity.fingerprint))
     registry.emit_register_function(var, "zilloscope::zilloscope_register")
     for slot, ref in config[CONF_SCREENS].items():
         registry.emit_register(var, ref["kind"], ref["type"])

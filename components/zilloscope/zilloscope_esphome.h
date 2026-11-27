@@ -90,6 +90,10 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
     this->config_.height = height;
   }
   void set_full_white_watts(float watts) { this->config_.full_white_watts = watts; }
+  void set_identity(const std::string &project, const std::string &fingerprint) {
+    this->config_.project = project;
+    this->config_.fingerprint = fingerprint;
+  }
 
   void set_display(display::Display *display) { this->display_ = display; }
 #ifdef USE_TIME

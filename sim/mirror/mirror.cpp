@@ -86,6 +86,18 @@ EMSCRIPTEN_KEEPALIVE const char *zsm_list(const char *kind) {
   return g_text.c_str();
 }
 
+// The Home Assistant values the modes read, one per line: "key\tentity\tattribute" (attribute empty: the state).
+// The card subscribes to them and passes them to zsm_input.
+EMSCRIPTEN_KEEPALIVE const char *zsm_inputs() {
+  g_text.clear();
+  for (const auto &input : g_controller->inputs())
+    g_text += input.key + "\t" + input.entity + "\t" + input.attribute + "\n";
+  return g_text.c_str();
+}
+
+// The project's default LED look (JSON, <project>.simulator.json "led"), for the card.
+EMSCRIPTEN_KEEPALIVE const char *zsm_led() { return zilloscope_config::kLedLook; }
+
 // FNV-1a of the current frame, to compare with the device's at the same step.
 EMSCRIPTEN_KEEPALIVE uint32_t zsm_frame_hash() {
   const uint8_t *p = g_controller->canvas().data();

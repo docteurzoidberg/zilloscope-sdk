@@ -10,5 +10,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["common", "simulator"]
+  "include": ["common", "simulator", "card"]
 }

@@ -39,6 +39,7 @@ function checkPending(): void {
       differing.push(step);
     }
     sync = differed ? `mirror ≠ device (${differed}/${compared})` : `mirror = device (${compared} frames)`;
+    if (mirror) sync += `, delay ${mirror.delay} ms`;
   }
 }
 

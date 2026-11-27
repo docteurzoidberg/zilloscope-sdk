@@ -27,13 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_NAME = ".zilloscope-gen.yaml"  # never written: the stand-in device lives in memory
 
 
-def fnv1a(text):
-    value = 2166136261
-    for byte in text.encode():
-        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
-    return value
-
-
 def cpp_string(text):
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
@@ -130,13 +123,20 @@ def esphome_calls():
     return calls
 
 
-def check(calls):
-    """Exits with the differences if the device's calls are not the generated ones (order included)."""
+def check(calls, project, fingerprint):
+    """Exits with the differences if the device's calls are not the generated ones (order included), or if it
+    would publish another project or fingerprint."""
     ours = [CALL.search(call.removeprefix("controller.")) for call in calls]
     ours = [f"{m.group(1)}({m.group(2)});" for m in ours]
     device = esphome_calls()
+    from esphome.core import CORE
+
+    identity = re.search(r'set_identity\("([^"]*)", "([^"]*)"\)', CORE.cpp_main_section)
+    if not identity or identity.groups() != (project, fingerprint):
+        sys.exit(f"check: the device publishes {identity.groups() if identity else 'no identity'}, "
+                 f"not ({project!r}, {fingerprint!r})")
     if device == ours:
-        print(f"check: the device and the simulator make the same {len(ours)} calls")
+        print(f"check: the device and the simulator make the same {len(ours)} calls, fingerprint {fingerprint}")
         return
     import difflib
 
@@ -147,61 +147,33 @@ def check(calls):
 
 
 def generate(shared, out_root, check_device=False):
-    project, config = validate(shared)
+    stem, config = validate(shared)
     from esphome.components.zilloscope import registry
 
+    # The same calls, registrations and fingerprint as the ESPHome binding (registry.configuration).
+    identity = registry.configuration(config)
+    project, settings, registers, fingerprint = (identity.project, identity.settings, identity.registers,
+                                                 identity.fingerprint)
+    if project != stem:
+        sys.exit(f"{shared}: project '{project}' must be the file's name ({stem}.yaml)")
     block = config["zilloscope"]
     modes = config.get("zilloscope_mode", [])
     effects = config.get("zilloscope_effects", [])
-
-    # The calls of the ESPHome binding, in the same order and from the same registry (zilloscope/__init__.py,
-    # zilloscope_mode/__init__.py, zilloscope_effects/__init__.py).
-    registers = ["zilloscope::zilloscope_register"]
-
-    def need(function):
-        if function not in registers:
-            registers.append(function)
-
-    calls = []
-    for slot, ref in block["screens"].items():
-        need(registry.get(ref["kind"], ref["type"]).register)
-        calls.append(f"controller.set_screen({cpp_string(slot)}, {cpp_string(ref['type'])}, "
-                     f"{cpp_params(ref['options'])});")
-    for mode in modes:
-        info = registry.mode_platform(mode["platform"])
-        need(info.register)
-        if "view" in mode:
-            need(registry.get(mode["view"]["kind"], mode["view"]["type"]).register)
-        params = registry.mode_params(mode["platform"], mode)
-        calls.append(f"controller.add_mode({cpp_string(mode['name'])}, {cpp_string(info.mode_type)}, "
-                     f"{cpp_params(params)});")
-    for effect in effects:
-        ref = effect["effect"]
-        need(registry.get(ref["kind"], ref["type"]).register)
-        calls.append(f"controller.add_effect({cpp_string(effect['name'])}, {cpp_string(ref['type'])}, "
-                     f"{cpp_params(ref['options'])});")
-
-    settings = {
-        "width": int(block["width"]),
-        "height": int(block["height"]),
-        "default_mode": str(block.get("default_mode", "")),
-        "splash": bool(block["splash"]),
-        "boot_min_ms": int(block["boot_min_ms"]),
-        "seed": int(block["seed"]),
-        "max_brightness": max(1, round(float(block["max_brightness"]) * 255)),
-        "full_white_watts": float(block["full_white_watts"]),
-        "e131_universe": int(block["e131_universe"]),
-    }
-    fingerprint = f"{fnv1a(json.dumps([settings, registers, calls], sort_keys=True)):08x}"
+    calls = [f"controller.{method}({cpp_string(name)}, {cpp_string(kind)}, {cpp_params(params)});"
+             for method, name, kind, params in identity.calls]
+    # The LED look of the simulator page and of the card, by default (<project>.simulator.json, "led").
+    simulator_file = shared.parent / f"{stem}.simulator.json"
+    led = json.loads(simulator_file.read_text()).get("led", {}) if simulator_file.exists() else {}
 
     out = out_root / project
     out.mkdir(parents=True, exist_ok=True)
     source = shared.resolve().relative_to(ROOT) if shared.resolve().is_relative_to(ROOT) else shared
-    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint))
+    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint, led))
     description = {
         "project": project,
         "source": str(source),
         "fingerprint": fingerprint,
+        "led": led,
         **settings,
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
@@ -223,11 +195,11 @@ def generate(shared, out_root, check_device=False):
     }
     (out / "config.json").write_text(json.dumps(description, indent=2) + "\n")
     if check_device:
-        check(calls)
+        check(calls, project, fingerprint)
     return out, fingerprint
 
 
-def header(project, source, settings, registers, calls, fingerprint):
+def header(project, source, settings, registers, calls, fingerprint, led):
     declarations = []
     for function in registers:
         *namespace, name = function.split("::")
@@ -252,9 +224,13 @@ namespace zilloscope_config {{
 
 inline constexpr const char *kProject = {cpp_string(project)};
 inline constexpr const char *kFingerprint = {cpp_string(fingerprint)};
+// Default LED look of the page and the card (web/common/display.ts), not part of the fingerprint.
+inline constexpr const char *kLedLook = {cpp_string(json.dumps(led, sort_keys=True))};
 
 inline zilloscope::ControllerConfig controller_config() {{
   zilloscope::ControllerConfig config;
+  config.project = kProject;
+  config.fingerprint = kFingerprint;
   config.width = {settings['width']};
   config.height = {settings['height']};
   config.default_mode = {cpp_string(settings['default_mode'])};

@@ -1,0 +1,417 @@
+/* Home Assistant card showing any zilloscope display as it is: the card runs the device's own logic (WebAssembly,
+   common/mirror.ts) on the display state the device publishes (display_state / display_notification text sensors),
+   so no frame travels and the animation stays smooth. One card for every display: the display state names the
+   project, and the card loads that project's mirror module (/local/zilloscope/<project>.js) on demand.
+   Installed as a dashboard resource (/local/zilloscope/zilloscope-card.js, type module).
+
+   type: custom:zilloscope-card
+   device: Zillominee                # the Home Assistant device (its name or id): its *_display_state sensor
+   entity: sensor.x_display_state    # or the sensor itself (instead of device)
+   notification_entity: …            # default: derived from entity (…_display_notification)
+   led: { preset: diffuser }         # LED look (common/display.ts): a preset and/or parameters; default: the project's
+   frame: true                       # the enclosure around the LEDs; frame_color: '#5a6236'
+   delay: 500                        # minimum ms shown in the past; raised by itself to the device's lag
+   controls: false                   # buttons for the device's services (tests); services: <ESPHome name> if several
+   relay: ws://<relay>:8771/ws       # stream mode (E1.31): frames no mirror can compute
+   module_url: /local/zilloscope/{project}.js   # where the mirror modules are, for a test
+
+   The modes' Home Assistant values (weather…) are the ones of the device's YAML: the module names them. Device
+   unavailable: the offline screen, in pixels like the device, since when. */
+import { LedDisplay, type LedSettings } from '../common/display.js';
+import { Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
+
+interface HassEntity {
+  state: string;
+  attributes: Record<string, unknown>;
+  last_changed?: string;
+}
+interface Hass {
+  states: Record<string, HassEntity | undefined>;
+  services: Record<string, Record<string, unknown>>;
+  devices?: Record<string, { id: string; name?: string | null; name_by_user?: string | null }>;
+  entities?: Record<string, { entity_id: string; device_id?: string | null }>;
+  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+}
+interface CardConfig {
+  device?: string;
+  entity?: string;
+  notification_entity?: string;
+  led?: LedSettings;
+  frame?: boolean;
+  frame_color?: string;
+  delay?: number;
+  controls?: boolean;
+  services?: string;
+  relay?: string;
+  module_url?: string;
+}
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const NOTIFICATION_TYPES: [string, string][] = [['0', 'info'], ['1', 'warning'], ['2', 'alert'], ['4', 'text only']];
+const CACHE = 'zilloscope-card:';  // last display header per entity, to show an offline display at once
+
+/* Last line of the offline screen: when the sensor became unavailable, as the device writes dates */
+function offlineSince(entity: HassEntity | undefined): string {
+  const at = entity?.last_changed ? new Date(entity.last_changed) : undefined;
+  if (!at || Number.isNaN(at.getTime())) return '';
+  const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return at.toDateString() === new Date().toDateString() ? `SINCE ${time}`
+    : `SINCE ${at.getDate()} ${MONTHS[at.getMonth()]} ${time}`;
+}
+
+const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+const STYLE = `
+  :host { display: block; }
+  ha-card { overflow: hidden; }
+  .frame { padding: 4.5%; border-radius: 12px; background: var(--zs-frame, #5a6236);
+    background-image: linear-gradient(160deg, rgba(255,255,255,0.14), rgba(0,0,0,0) 55%, rgba(0,0,0,0.18));
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -3px 0 rgba(0,0,0,0.35); }
+  .frame.bare { padding: 0; background: none; box-shadow: none; }
+  .bezel { background: #050505; border-radius: 8px; padding: 1.2%; box-shadow: inset 0 0 0 2px #2b2e20; }
+  .frame.bare .bezel { border-radius: 0; padding: 0; box-shadow: none; }
+  canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+  canvas.empty { aspect-ratio: 3 / 1; }
+  .message { padding: 10px 16px; color: var(--secondary-text-color); font-size: 13px; }
+  .message[hidden] { display: none; }
+  .controls { padding: 10px 12px 12px; display: grid; gap: 8px;
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+  .controls[hidden] { display: none; }
+  .label { color: #a9b27a; letter-spacing: 0.15em; text-transform: uppercase; font-size: 10px; margin-bottom: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  button, select, input { font: inherit; color: #d8dcc0; background: #2a2e1d; border: 1px solid #454b30;
+    border-radius: 6px; padding: 4px 8px; }
+  button { cursor: pointer; }
+  button:hover { border-color: #7b8550; }
+  button.on { background: #5a6236; border-color: #a9b27a; color: #f2f4e4; }
+  input[type=text] { flex: 1; min-width: 120px; }
+  input[type=number] { width: 56px; }
+  label { display: inline-flex; gap: 4px; align-items: center; color: #b9bd9f; }
+  .status { color: #8d936e; font-size: 11px; }
+`;
+
+class ZilloscopeCard extends HTMLElement {
+  private config?: CardConfig;
+  private hassState?: Hass;
+  private root?: ShadowRoot;
+  private entityId?: string;
+  private notificationId?: string;
+  private header?: DisplayHeader;
+  private loading?: string;  // URL of the module being loaded
+  private mirror?: Mirror;
+  private display?: LedDisplay;
+  private sources: InputSource[] = [];
+  private frameRequest = 0;
+  private readonly seen = new Map<string, string>();
+  private mode = '';
+  private effect = '';
+  private displayState = '';
+  private offline = false;
+  private problem = '';
+  private relayActive = false;
+  private relaySocket?: WebSocket;
+  private relayFrame?: Uint8Array;
+  private relayAt = 0;
+  private relayRetry = 0;
+
+  setConfig(config: CardConfig): void {
+    if (!config?.device && !config?.entity) throw new Error('device (or entity, its display_state sensor) is required');
+    this.config = { delay: 500, frame: true, controls: false, module_url: '/local/zilloscope/{project}.js', ...config };
+    this.entityId = undefined;
+    this.header = undefined;
+    this.loading = undefined;
+    this.mirror = undefined;
+    this.display = undefined;
+    this.seen.clear();
+    this.build();
+    this.sync();
+  }
+
+  set hass(hass: Hass) {
+    this.hassState = hass;
+    this.sync();
+  }
+
+  getCardSize(): number {
+    return this.config?.controls ? 7 : 3;
+  }
+
+  static getStubConfig(hass: Hass): Partial<CardConfig> {
+    const entity = Object.keys(hass.states).find((id) => id.startsWith('sensor.') && id.endsWith('_display_state') &&
+      Mirror.header(hass.states[id]?.state) !== undefined);
+    const deviceId = entity ? hass.entities?.[entity]?.device_id : undefined;
+    const device = deviceId ? hass.devices?.[deviceId] : undefined;
+    return device ? { device: device.name_by_user || device.name || deviceId! } : { entity: entity ?? '' };
+  }
+
+  connectedCallback(): void {
+    if (!this.frameRequest) this.frameRequest = requestAnimationFrame(this.frame);
+    this.connectRelay();
+  }
+
+  disconnectedCallback(): void {
+    cancelAnimationFrame(this.frameRequest);
+    this.frameRequest = 0;
+    clearTimeout(this.relayRetry);
+    this.relaySocket?.close();
+    this.relaySocket = undefined;
+  }
+
+  private build(): void {
+    const config = this.config!;
+    const root = this.root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="frame${config.frame ? '' : ' bare'}">` +
+      `<div class="bezel"><canvas class="empty"></canvas></div></div><div class="message" hidden></div>` +
+      `<div class="controls" hidden></div></ha-card>`;
+    if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
+    this.relaySocket?.close();
+    this.relaySocket = undefined;
+    this.connectRelay();
+  }
+
+  private setMessage(text: string): void {
+    if (text === this.problem) return;
+    this.problem = text;
+    const message = this.root?.querySelector('.message') as HTMLElement | null;
+    if (!message) return;
+    message.hidden = !text;
+    message.textContent = text;
+  }
+
+  /* ---- which entities: the device's display_state sensor */
+
+  private resolveEntities(hass: Hass): string | undefined {
+    const config = this.config!;
+    if (config.entity) return config.entity;
+    const wanted = config.device!;
+    const devices = Object.values(hass.devices ?? {});
+    const device = devices.find((d) => d.id === wanted) ??
+      devices.find((d) => [d.name_by_user, d.name].some((n) => n && (n === wanted || slug(n) === slug(wanted))));
+    if (!device) return undefined;
+    return Object.values(hass.entities ?? {}).find((e) => e.device_id === device.id &&
+      e.entity_id.startsWith('sensor.') && e.entity_id.endsWith('_display_state'))?.entity_id;
+  }
+
+  /* ---- mirror */
+
+  /* Loads the project's module named by the display state (or the last one seen for this entity) */
+  private loadMirror(header: DisplayHeader): void {
+    const url = `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}`;
+    if (this.loading === url) return;
+    this.loading = url;
+    // The browser imports the module once; each card runs its own instance (its own delay and inputs).
+    Mirror.load(url, this.config!.delay).then((mirror) => {
+        if (this.loading !== url) return;
+        this.mirror = mirror;
+        this.sources = mirror.inputs();
+        const canvas = this.root!.querySelector('canvas')!;
+        canvas.classList.remove('empty');
+        this.display = new LedDisplay(canvas, mirror.width, mirror.height, { ...mirror.led, ...this.config!.led });
+        this.seen.clear();
+        if (this.config!.controls) this.buildControls(mirror);
+        this.sync();
+    }).catch((error: Error) => {
+      this.loading = undefined;
+      this.setMessage(`${header.project}: mirror module not loaded (${url}): ${error.message}`);
+    });
+  }
+
+  /* Feeds the mirror with what changed in Home Assistant */
+  private sync(): void {
+    const hass = this.hassState, config = this.config;
+    if (!hass || !config || !this.root) return;
+    this.entityId ??= this.resolveEntities(hass);
+    if (!this.entityId) {
+      this.setMessage(`${config.device}: no such device with a display_state sensor`);
+      return;
+    }
+    this.notificationId ??= config.notification_entity ?? this.entityId.replace(/display_state$/, 'display_notification');
+    const entity = hass.states[this.entityId];
+    const state = entity?.state;
+    const header = Mirror.header(state);
+    if (header) {
+      if (this.changed('header', JSON.stringify(header))) localStorage.setItem(CACHE + this.entityId, JSON.stringify(header));
+      this.header = header;
+    } else if (!this.header) {
+      const cached = localStorage.getItem(CACHE + this.entityId);
+      if (cached) this.header = JSON.parse(cached) as DisplayHeader;
+    }
+    if (!this.header) {
+      this.setMessage(entity === undefined ? `${this.entityId}: not found`
+        : state?.startsWith('1;') ? `${this.entityId}: an older firmware (display state 1;), without the project's name`
+        : `${this.entityId}: waiting for the device's display state`);
+      return;
+    }
+    this.loadMirror(this.header);
+    const mirror = this.mirror;
+    if (!mirror) return;
+    if (header && header.fingerprint !== mirror.fingerprint) {
+      this.setMessage(`${header.project}: the card's module (${mirror.fingerprint}) was built from another ` +
+        `configuration than the device (${header.fingerprint}): copy the new module to Home Assistant`);
+    } else {
+      this.setMessage(entity === undefined ? `${this.entityId}: not found` : '');
+    }
+    // Device unavailable (or not yet known): the offline screen.
+    this.offline = !header;
+    mirror.setOffline(this.offline, this.offline ? offlineSince(entity) : '');
+    const text = hass.states[this.notificationId]?.state ?? '';
+    if (header && this.changed('state', state + '\n' + text)) {
+      mirror.setState(state!, text);
+      const fields = state!.split(';');
+      this.displayState = fields[6] ?? '';
+      this.mode = fields[8] ?? '';
+      this.effect = fields[9] ?? '';
+      this.highlight();
+    }
+    // The Home Assistant values the device's modes subscribe to.
+    for (const source of this.sources) {
+      const input = hass.states[source.entity];
+      if (!input) continue;
+      const value = source.attribute ? String(input.attributes[source.attribute] ?? '') : input.state;
+      if (this.changed(`input:${source.key}`, value)) mirror.input(source.key, value);
+    }
+  }
+
+  private changed(key: string, value: string): boolean {
+    if (this.seen.get(key) === value) return false;
+    this.seen.set(key, value);
+    return true;
+  }
+
+  private readonly frame = (): void => {
+    this.frameRequest = requestAnimationFrame(this.frame);
+    const mirror = this.mirror;
+    if (!mirror || !this.display) return;
+    const pixels = mirror.render();
+    // Stream mode with a relay: its frames (live) instead of the mirror's placeholder. A notification shown over
+    // the stream is the mirror's (the relay only sees the stream).
+    if (!this.offline && this.mode === 'stream' && this.displayState === 'main' && this.relayActive &&
+        performance.now() - this.relayAt < 2000) {
+      if (this.relayFrame) {
+        this.display.setBrightness(mirror.brightness);
+        this.display.draw(this.relayFrame);  // shown as sent, as the device does
+        this.relayFrame = undefined;
+      }
+      return;
+    }
+    if (!pixels) return;
+    this.display.setBrightness(mirror.brightness);
+    this.display.draw(pixels);
+  };
+
+  /* ---- stream frames from the relay: binary messages only */
+
+  private connectRelay(): void {
+    const url = this.config?.relay;
+    if (!url || this.relaySocket || !this.isConnected) return;
+    const socket = this.relaySocket = new WebSocket(url);
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = (event) => {
+      if (!(event.data instanceof ArrayBuffer)) {
+        try {
+          const message = JSON.parse(event.data as string) as { t?: string; active?: boolean };
+          if (message.t === 'relay') this.relayActive = !!message.active;
+        } catch {
+          // not a relay message
+        }
+        return;
+      }
+      this.relayFrame = new Uint8Array(event.data);
+      this.relayAt = performance.now();
+      this.relayActive = true;
+    };
+    socket.onclose = () => {
+      if (this.relaySocket !== socket) return;
+      this.relaySocket = undefined;
+      this.relayRetry = window.setTimeout(() => this.connectRelay(), 3000);
+    };
+  }
+
+  /* ---- controls: the device's services (tests; dashboards use standard cards) */
+
+  /* ESPHome name of the device's services (esphome.<name>_mode): `services`, else the only one with a mode list */
+  private servicePrefix(): string | undefined {
+    if (this.config?.services) return this.config.services;
+    const services = Object.keys(this.hassState?.services.esphome ?? {});
+    const names = services.filter((s) => s.endsWith('_mode_next')).map((s) => s.slice(0, -'_mode_next'.length));
+    return names.length === 1 ? names[0] : undefined;
+  }
+
+  private call(service: string, data: Record<string, unknown> = {}): void {
+    const prefix = this.servicePrefix();
+    if (!this.hassState || !prefix) {
+      this.setStatus('several devices: set "services:" (the ESPHome name) in the card configuration');
+      return;
+    }
+    this.setStatus(`esphome.${prefix}_${service}`);
+    this.hassState.callService('esphome', `${prefix}_${service}`, data).catch((error: { message?: string }) => {
+      this.setStatus(`esphome.${prefix}_${service}: ${error?.message ?? 'failed'}`);
+    });
+  }
+
+  private setStatus(text: string): void {
+    const status = this.root?.querySelector('.status');
+    if (status) status.textContent = text;
+  }
+
+  private buildControls(mirror: Mirror): void {
+    const box = this.root!.querySelector('.controls') as HTMLElement;
+    box.hidden = false;
+    box.replaceChildren();
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {},
+      ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    };
+    const button = (text: string, onclick: () => void, data: Record<string, string> = {}) => {
+      const b = el('button', { textContent: text, onclick });
+      Object.assign(b.dataset, data);
+      return b;
+    };
+    const section = (label: string, ...rows: HTMLElement[]) =>
+      el('div', {}, el('div', { className: 'label', textContent: label }), ...rows);
+
+    const modes = el('div', { className: 'row' },
+      ...mirror.list('modes').map((m) => button(m, () => this.call('mode', { name: m }), { mode: m })),
+      button('◄', () => this.call('mode_prev')), button('►', () => this.call('mode_next')),
+      button('stream', () => this.call('start_stream'), { mode: 'stream' }), button('■', () => this.call('stop_stream')));
+    const effects = el('div', { className: 'row' },
+      ...mirror.list('effects').map((e) => button(e, () => this.call('start_effect', { name: e }), { effect: e })),
+      button('◄', () => this.call('previous_effect')), button('►', () => this.call('next_effect')),
+      button('stop', () => this.call('stop_effect')));
+    const type = el('select', {}, ...NOTIFICATION_TYPES.map(([value, label]) => el('option', { value, textContent: label })));
+    const content = el('input', { type: 'text', value: 'HELLO FROM HOME ASSISTANT' });
+    const timeout = el('input', { type: 'number', value: '0', min: '0', title: 'timeout in s, 0 = one scroll pass' });
+    const send = () => {
+      const seconds = Number(timeout.value) || 0;
+      if (!content.value.trim()) return;
+      if (seconds > 0) this.call('notify_timed', { type: Number(type.value), content: content.value, timeout: seconds });
+      else this.call('notify', { type: Number(type.value), content: content.value });
+    };
+    content.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+    const raw = el('input', { type: 'checkbox', onchange: () => { this.display!.raw = raw.checked; } });
+    box.append(section('Modes', modes), section('Effects', effects),
+      section('Notification', el('div', { className: 'row' }, type, content, timeout, button('send', send))),
+      section('Card', el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels'), el('span', { className: 'status' }))));
+    this.highlight();
+  }
+
+  /* Current mode and effect, as the device publishes them */
+  private highlight(): void {
+    this.root?.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((b) =>
+      b.classList.toggle('on', b.dataset.mode === this.mode));
+    this.root?.querySelectorAll<HTMLButtonElement>('button[data-effect]').forEach((b) =>
+      b.classList.toggle('on', this.mode === 'effects' && b.dataset.effect === this.effect));
+  }
+}
+
+customElements.define('zilloscope-card', ZilloscopeCard);
+(window as unknown as { customCards?: object[] }).customCards ??= [];
+(window as unknown as { customCards: object[] }).customCards.push({
+  type: 'zilloscope-card',
+  name: 'Zilloscope display',
+  description: 'A zilloscope LED display (Megazillo, Zillominee…), rendered in the browser from its published display state.',
+  preview: false,
+});

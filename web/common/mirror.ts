@@ -3,7 +3,29 @@
    Assistant card, which load the display's module from /zilloscope/<project>.js (simulator) or
    /local/zilloscope/<project>.js (Home Assistant). */
 
+import type { LedSettings } from './display.js';
+
 type ModuleFactory = () => Promise<unknown>;
+
+/* The display named by a "2;" display state: the module to load and the configuration it must be built from */
+export interface DisplayHeader {
+  project: string;
+  width: number;
+  height: number;
+  fingerprint: string;
+}
+
+/* A Home Assistant value a mode reads: the mirror's input `key` follows `entity` (its state, or `attribute`) */
+export interface InputSource {
+  key: string;
+  entity: string;
+  attribute: string;
+}
+
+/* Delay bounds when following the clock of the device (see Mirror.setState) */
+const MARGIN_MS = 80;
+const MAX_LAG_MS = 3000;  // later than this: a state sent again (reconnection), not one that just changed
+const LAG_SAMPLES = 12;
 
 interface MirrorModule {
   HEAPU8: Uint8Array;
@@ -21,10 +43,15 @@ export class Mirror {
   private offlineSince = '';
   /* Frame hashes of the last steps, to compare with the device */
   private readonly hashes = new Map<number, number>();
+  /* How late the last display states arrived, in ms of this viewer's clock after the step they apply to */
+  private readonly lags: number[] = [];
+  private statesSeen = 0;
+  private delayMs: number;
 
   /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
      step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
-  private constructor(private readonly m: MirrorModule, private readonly delayMs: number) {
+  private constructor(private readonly m: MirrorModule, private readonly baseDelayMs: number) {
+    this.delayMs = baseDelayMs;
     this.width = m.ccall('zsm_width', 'number', [], []) as number;
     this.height = m.ccall('zsm_height', 'number', [], []) as number;
     this.stepMs = m.ccall('zsm_step_ms', 'number', [], []) as number;
@@ -52,12 +79,63 @@ export class Mirror {
     return this.m.ccall('zsm_fingerprint', 'string', [], []) as string;
   }
 
-  /* The device's display_state and display_notification; unchanged values are ignored */
-  setState(state: string, text = this.text): void {
+  /* Project, size and fingerprint of a "2;" display state; undefined for an older or malformed one */
+  static header(state: string | undefined): DisplayHeader | undefined {
+    const f = state?.split(';');
+    if (!f || f.length < 17 || f[0] !== '2') return undefined;
+    return { project: f[1], width: Number(f[2]), height: Number(f[3]), fingerprint: f[4] };
+  }
+
+  /* The device's display_state and display_notification; unchanged values are ignored.
+     A new display state also tells how late it arrived: the step it applies to (`at`) against this viewer's clock.
+     The mirror keeps its delay above the latest lags, so that a state always arrives before its step is drawn,
+     whatever the gap between the device's clock and this one (seconds on a PC whose WSL clock drifts). */
+  setState(state: string, text = this.text, receivedAt = Date.now()): void {
     if (state === this.state && text === this.text) return;
+    const changed = state !== this.state;
     this.state = state;
     this.text = text;
-    if (state) this.m.ccall('zsm_mirror', 'number', ['string', 'string'], [state, text]);
+    if (!state) return;
+    this.m.ccall('zsm_mirror', 'number', ['string', 'string'], [state, text]);
+    // The first state is a snapshot: it applies from its last change, maybe long ago, and tells nothing of the lag.
+    if (changed && this.statesSeen++ > 0) this.followClock(state, receivedAt);
+  }
+
+  private followClock(state: string, receivedAt: number): void {
+    const f = state.split(';');
+    const at = Number(f[0] === '2' ? f[5] : f[1]);
+    if (!Number.isFinite(at)) return;
+    const here = Math.floor(receivedAt / this.stepMs) >>> 0;
+    const lag = ((here - at) | 0) * this.stepMs;  // signed: the step counters wrap at 2^32
+    if (lag > MAX_LAG_MS) return;
+    this.lags.push(lag);
+    if (this.lags.length > LAG_SAMPLES) this.lags.shift();
+    const wanted = Math.max(this.baseDelayMs, Math.max(...this.lags) + MARGIN_MS);
+    // Up at once (a state arrived too late); down only by a clear margin (each change jumps the animation).
+    if (wanted > this.delayMs || wanted < this.delayMs - 4 * MARGIN_MS) this.delayMs = wanted;
+  }
+
+  /* The current delay: how far in the past the mirror shows the device */
+  get delay(): number {
+    return this.delayMs;
+  }
+
+  /* The Home Assistant values the display's modes read (its YAML), to subscribe to and pass to input() */
+  inputs(): InputSource[] {
+    const text = this.m.ccall('zsm_inputs', 'string', [], []) as string;
+    return text.split('\n').filter(Boolean).map((line) => {
+      const [key, entity, attribute] = line.split('\t');
+      return { key, entity, attribute: attribute ?? '' };
+    });
+  }
+
+  /* The project's default LED look (<project>.simulator.json, "led") */
+  get led(): LedSettings {
+    try {
+      return JSON.parse(this.m.ccall('zsm_led', 'string', [], []) as string) as LedSettings;
+    } catch {
+      return {};
+    }
   }
 
   setText(text: string): void {

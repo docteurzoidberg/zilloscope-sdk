@@ -14,6 +14,7 @@ In the YAML a type is chosen by name, or by a mapping with `type:` and its optio
     boot: { type: zillominee_boot, speed: 2 }
 """
 from dataclasses import dataclass, field
+import json
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -191,3 +192,65 @@ def emit_register_function(core, function):
         return
     done.add(function)
     cg.add(RawExpression(f"{function}({core}->registry())"))
+
+
+# ---- the configuration of a display, as the device and its simulator apply it
+
+def fnv1a(text):
+    value = 2166136261
+    for byte in text.encode():
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
+@dataclass
+class Configuration:
+    """What the device's controller is given by its YAML: settings, registration functions (in call order) and the
+    configuration calls (method, name, type, params). The fingerprint identifies it: the device publishes it in its
+    display state, the simulator and the mirrors have it compiled in (tools/gen_config.py)."""
+
+    project: str
+    settings: dict
+    registers: list
+    calls: list
+    fingerprint: str
+
+
+def configuration(full):
+    """The Configuration of a validated configuration (the whole device, or the shared YAML in gen_config)."""
+    block = full["zilloscope"]
+    registers = ["zilloscope::zilloscope_register"]
+
+    def need(function):
+        if function not in registers:
+            registers.append(function)
+
+    calls = []
+    for slot, ref in block["screens"].items():
+        need(get(ref["kind"], ref["type"]).register)
+        calls.append(("set_screen", slot, ref["type"], dict(ref["options"])))
+    for mode in full.get("zilloscope_mode", []):
+        info = mode_platform(mode["platform"])
+        need(info.register)
+        if "view" in mode:
+            need(get(mode["view"]["kind"], mode["view"]["type"]).register)
+        calls.append(("add_mode", mode["name"], info.mode_type, mode_params(mode["platform"], mode)))
+    for effect in full.get("zilloscope_effects", []):
+        ref = effect["effect"]
+        need(get(ref["kind"], ref["type"]).register)
+        calls.append(("add_effect", effect["name"], ref["type"], dict(ref["options"])))
+
+    settings = {
+        "width": int(block["width"]),
+        "height": int(block["height"]),
+        "default_mode": str(block.get("default_mode", "")),
+        "splash": bool(block["splash"]),
+        "boot_min_ms": int(block["boot_min_ms"]),
+        "seed": int(block["seed"]),
+        "max_brightness": max(1, round(float(block["max_brightness"]) * 255)),
+        "full_white_watts": float(block["full_white_watts"]),
+        "e131_universe": int(block["e131_universe"]),
+    }
+    project = str(block["project"])
+    text = json.dumps([project, settings, registers, [list(call) for call in calls]], sort_keys=True)
+    return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}")

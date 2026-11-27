@@ -89,8 +89,11 @@ class Controller {
   bool call(const std::string &service, const ServiceArgs &args);
 
   // Encoded display state: everything a mirror needs, apart from the notification text. Under 255 characters
-  // (a Home Assistant state): "1;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;seed",
-  // `at` being the step from which it applies. Every change applies from the start of a step: lifecycle changes
+  // (a Home Assistant state):
+  //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
+  //    seed;live"
+  // `at` being the step from which it applies. The first four fields name the display and its configuration; the
+  // mirror reads the rest, and still reads the older "1;at;…" (without them). Every change applies from the start of a step: lifecycle changes
   // at the step they are decided in, before drawing; services and settings at the next step.
   std::string display_state() const;
   const std::string &notification_text() const { return current_.text; }

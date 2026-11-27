@@ -530,8 +530,9 @@ void Controller::show_next_notification_() {
 
 std::string Controller::display_state() const {
   const bool notify = state_ == State::NOTIFY;
-  char text[200];
-  std::snprintf(text, sizeof(text), "1;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d", unsigned(changed_at_),
+  char text[250];
+  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d", config_.project.c_str(),
+                unsigned(config_.width), unsigned(config_.height), config_.fingerprint.c_str(), unsigned(changed_at_),
                 state_name(state_), unsigned(state_since_),
                 mode_.c_str(), effect().c_str(), unsigned(effect_since_), notify ? current_.type : -1,
                 unsigned(notify ? current_.since_step : 0), unsigned(notify ? current_.timeout_ms : 0),
@@ -553,6 +554,10 @@ void Controller::publish_display_() {
 
 bool Controller::mirror(const std::string &display_state, const std::string &notification_text) {
   std::vector<std::string> f = split(display_state, ';');
+  if (f.size() >= 17 && f[0] == "2") {
+    f.erase(f.begin() + 1, f.begin() + 5);  // project, size, fingerprint: the mirror module's business
+    f[0] = "1";
+  }
   if (f.size() < 12 || f[0] != "1")
     return false;
   mirror_ = true;

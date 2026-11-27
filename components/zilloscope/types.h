@@ -46,6 +46,10 @@ inline uint64_t step_start_ms(uint64_t epoch_ms) { return epoch_ms - epoch_ms % 
 // Settings of the controller. Modes, effects and screens are added after construction (Controller::add_mode,
 // add_effect, set_screen), from the device's YAML.
 struct ControllerConfig {
+  // The display (projects/<project>) and the fingerprint of its configuration (registry.py, tools/gen_config.py),
+  // published in the display state: a mirror loads the project's module and checks it was built from the same YAML.
+  std::string project;
+  std::string fingerprint;
   uint16_t width{192};
   uint16_t height{64};
   std::string default_mode;  // empty: the first mode added

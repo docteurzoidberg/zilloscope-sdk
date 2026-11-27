@@ -6,6 +6,7 @@ external_components:
   - source: { type: local, path: ../components }        # zilloscope_test
 
 zilloscope:
+  project: testbed
   display_id: matrix
   time_id: ha_time
   width: 192
