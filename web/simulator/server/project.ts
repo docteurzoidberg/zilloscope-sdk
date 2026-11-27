@@ -1,8 +1,9 @@
 /* The display the simulator plays: one project of projects/, chosen by ZS_PROJECT or the first argument (the only
    built one otherwise). Its configuration comes from build/generated/<project>/config.json (tools/gen_config.py,
    run by tools/build-wasm.sh), its WebAssembly from build/wasm/<project>_sim.mjs and <project>_web.mjs. The
-   optional projects/<project>/simulator.json sets what the YAML does not say: identity of the simulated device
-   (name, friendly_name, mac), ports, and the Home Assistant values to start with (inputs). */
+   optional <project>.simulator.json, next to the display's shared YAML, sets what the YAML does not say: identity of
+   the simulated device (name, friendly_name, mac), ports, mDNS announcement, and the Home Assistant values to start
+   with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,8 @@ export interface SimulatorSettings {
   mac?: string;
   port?: number;
   api_port?: number;
+  /* Announce the device over mDNS: Home Assistant discovers it (a new device to add). Default false. */
+  mdns?: boolean;
   inputs?: Record<string, string>;
 }
 
@@ -62,7 +65,7 @@ export function projectConfig(): ProjectConfig {
 }
 
 export function simulatorSettings(): SimulatorSettings {
-  const file = join(ROOT, 'projects', PROJECT, 'simulator.json');
+  const file = join(ROOT, dirname(projectConfig().source), `${PROJECT}.simulator.json`);
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as SimulatorSettings : {};
 }
 

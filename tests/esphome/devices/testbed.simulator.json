@@ -1,0 +1,5 @@
+{
+  "port": 8772,
+  "api_port": 6056,
+  "mdns": false
+}

@@ -18,7 +18,7 @@ sim/  web/         simulateur, carte HA, miroir
 tools/             conversion des polices et des images, scripts de compilation
 relay/  cast/      relais E1.31 et diffusion DLNA
 addon/             add-on Home Assistant, plusieurs afficheurs
-skills/            skills Claude Code, liés dans ~/.claude/skills
+.claude/skills/    skills Claude Code du dépôt (simulator), chargés dans les sessions ouvertes ici
 projects/
   megazillo/       192 x 64, HUB75 (déménagé depuis ~/projects/megazillo)
   zillominee/      35 x 25, WS2812

@@ -1,0 +1,65 @@
+---
+name: simulator
+description: Construire, lancer, arrêter, surveiller et tester les simulateurs des afficheurs zilloscope (Zillominee, testbed 192 × 64, puis Megazillo) — un script unique, sorties résumées, instances détachées qui survivent à la session, ports fixes par afficheur. À charger avant de construire le WebAssembly, de lancer ou relancer un simulateur, de vérifier qu'il tourne ou qu'HA y est connecté, ou de lancer test:mirror et la comparaison appareil / simulateur.
+---
+
+# Simulateurs des afficheurs
+
+Un seul code de simulateur (celui du socle) ; chaque afficheur en a une instance : un processus Node qui fait
+tourner l'appareil simulé (`build/wasm/<projet>_sim.mjs`), sert la page avec son miroir (`<projet>_web.mjs`) et
+répond à l'API native ESPHome. Fonctionnement détaillé : en-têtes de `tools/build-wasm.sh`, `tools/gen_config.py` et `web/simulator/server/project.ts`.
+
+Toujours passer par le script (sorties courtes, journaux complets dans `~/.cache/zilloscope-sim/`) :
+
+```bash
+S=~/dev/zilloscope-common/.claude/skills/simulator/scripts/simulator.sh
+$S list                                  # afficheurs : ports, mDNS, date de build, instance en marche
+$S status                                # instances en marche : état, mode, fps, HA connecté ou non
+$S <projet> [sim|web] build              # gen_config --check puis WebAssembly (sim = appareil, web = miroir)
+$S <projet> run [--watch] [--mdns|--no-mdns]
+$S <projet> stop | restart | status | logs [n]
+$S <projet> test [config|native|mirror|all] [secondes]
+$S all stop
+```
+
+Code de retour 0 = OK ; sinon `FAILED` et les lignes utiles.
+
+## Afficheurs et réglages
+
+- Afficheur = `projects/<projet>/esphome/devices/<projet>.yaml` (YAML partagé, sans matériel), plus `testbed`
+  (`tests/esphome/devices/testbed.yaml`, 192 × 64, projet d'essai du socle).
+- Réglages du simulateur à côté du YAML, dans `<projet>.simulator.json` : `port`, `api_port`, `mdns`, identité
+  (`name`, `friendly_name`, `mac`), valeurs HA de départ (`inputs`). Les variables `ZS_PORT`, `ZS_API_PORT`,
+  `ZS_MDNS` passent devant.
+
+| Afficheur | Page | API | mDNS |
+|---|---|---|---|
+| `zillominee` | 8771 | 6055 | oui (`zillominee-sim`, ajouté à HA le 2026-11-27) |
+| `testbed` | 8772 | 6056 | non |
+| Megazillo (après M2) | 8770 | 6054 | oui |
+
+Un nouvel afficheur reçoit des ports libres dans son `simulator.json`. `run` refuse un port déjà pris.
+
+## Règles
+
+- **mDNS seulement avec l'accord de l'utilisateur** : l'annonce fait découvrir un nouvel appareil par HA. Défaut
+  coupé ; `--mdns` ou `"mdns": true` une fois l'accord donné. HA retient le port d'API : ne pas changer celui d'un
+  appareil déjà ajouté.
+- Instances détachées (`setsid`) : elles survivent à la session Claude. pid et journal dans
+  `web/simulator/.state/<projet>/` (avec la clé de chiffrement posée par HA ; ignoré par git). Les arrêter par
+  `stop` quand elles ne servent plus, sauf si l'utilisateur les garde.
+- `--watch` : l'instance redémarre seule quand `build` refait `<projet>_sim.wasm` ; la page se recharge.
+  Après une modification du C++ ou du YAML : `build`, rien d'autre.
+- `build` et `test config` comparent les appels `set_screen`, `add_mode`, `add_effect` de l'appareil (`main.cpp`
+  généré en mémoire par ESPHome, sans compiler) à ceux du simulateur : un écart = le simulateur ne fait pas ce que
+  fait l'appareil, à corriger avant tout.
+- `test mirror` rejoue en temps virtuel : `0 / N steps differ` attendu pour chaque mode. C'est la référence.
+- Pas de compilation ni de téléversement de firmware ici : skill `esphome`, sur demande explicite seulement.
+
+## Pièges
+
+- Écarts transitoires `mirror ≠ device` dans la page au changement de mode : décalage d'horloge entre WSL et
+  Windows (430 à 760 ms), pas un défaut du miroir si `test mirror` est à 0. Correction prévue en S3.
+- `status` sans ligne d'état : la WebSocket de la page ne répond pas (instance qui démarre ou bloquée) → `logs`.
+- `port … taken by pid …` : une instance lancée hors du script (ou un autre projet) ; l'arrêter d'abord.
+- Le Python d'ESPHome sert à `gen_config` : `~/esphome/venv/bin/python` (ou `ESPHOME_PYTHON`).

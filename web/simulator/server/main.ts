@@ -63,7 +63,8 @@ await boot();
 
 const API_PORT = Number(process.env.ZS_API_PORT ?? settings.api_port ?? 6054);
 const api = await startApi(
-  { port: API_PORT, host: '0.0.0.0', mdns: process.env.ZS_MDNS !== '0', name: deviceSettings(config, settings).name,
+  { port: API_PORT, host: '0.0.0.0', mdns: process.env.ZS_MDNS ? process.env.ZS_MDNS !== '0' : settings.mdns === true,
+    name: deviceSettings(config, settings).name,
     log: (line) => console.log(line) },
   () => firmware,
 );

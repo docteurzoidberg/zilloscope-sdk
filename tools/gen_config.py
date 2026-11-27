@@ -12,6 +12,9 @@ written next to the YAML). The result goes to build/generated/<project>/:
 - config.json: what the Node server needs (size, names and icons of the entities, fingerprint).
 
 The fingerprint identifies the configuration: a mirror built from another YAML than the device's can tell.
+
+With --check, ESPHome also generates the device's main.cpp in memory (nothing written): its set_screen, add_mode and
+add_effect calls must be the generated header's, else the simulator would not run what the device runs.
 """
 import argparse
 import json
@@ -92,6 +95,7 @@ def validate(shared):
     for key, value in stand_in_hardware(project, block).items():
         config.setdefault(key, value)
     result = validate_config(config, {})
+    CORE.config = result
     if result.errors:
         result = strip_default_ids(result)
         for error in result.errors:
@@ -109,7 +113,40 @@ def entity(block, key, default_icon):
     return {"name": str(value.get("name", key)), "icon": str(value.get("icon", default_icon))}
 
 
-def generate(shared, out_root):
+CALL = re.compile(r"(set_screen|add_mode|add_effect)\((.*)\);$")
+
+
+def esphome_calls():
+    """The configuration calls of the device's main.cpp, generated in memory by ESPHome."""
+    from esphome.__main__ import generate_cpp_contents
+    from esphome.core import CORE
+
+    generate_cpp_contents(CORE.config)
+    calls = []
+    for line in CORE.cpp_main_section.splitlines():
+        match = CALL.search(line.strip())
+        if match:
+            calls.append(f"{match.group(1)}({match.group(2)});")
+    return calls
+
+
+def check(calls):
+    """Exits with the differences if the device's calls are not the generated ones (order included)."""
+    ours = [CALL.search(call.removeprefix("controller.")) for call in calls]
+    ours = [f"{m.group(1)}({m.group(2)});" for m in ours]
+    device = esphome_calls()
+    if device == ours:
+        print(f"check: the device and the simulator make the same {len(ours)} calls")
+        return
+    import difflib
+
+    print("check: the device's calls differ from the generated ones", file=sys.stderr)
+    for line in difflib.unified_diff(device, ours, "device (main.cpp)", "simulator (zilloscope_config.h)", lineterm=""):
+        print(line, file=sys.stderr)
+    sys.exit(1)
+
+
+def generate(shared, out_root, check_device=False):
     project, config = validate(shared)
     from esphome.components.zilloscope import registry
 
@@ -185,6 +222,8 @@ def generate(shared, out_root):
         },
     }
     (out / "config.json").write_text(json.dumps(description, indent=2) + "\n")
+    if check_device:
+        check(calls)
     return out, fingerprint
 
 
@@ -244,9 +283,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("yaml", type=Path, help="shared YAML of the display (projects/<name>/esphome/devices/)")
     parser.add_argument("--out", type=Path, default=ROOT / "build/generated", help="output root")
+    parser.add_argument("--check", action="store_true", help="compare with the device's main.cpp (in memory)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
-    out, fingerprint = generate(args.yaml.resolve(), args.out)
+    out, fingerprint = generate(args.yaml.resolve(), args.out, args.check)
     print(f"{out}: fingerprint {fingerprint}")
 
 
