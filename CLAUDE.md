@@ -4,6 +4,13 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
 **projets** d'afficheurs dans `projects/<nom>/` (écrans, animations, YAML, matériel, documents). Plan :
 `PLAN-SOCLE-COMMUN.md` (pour l'instant dans `~/projects/megazillo/`). Chaque projet a son propre `CLAUDE.md`.
 
+## Noms
+
+- **Zilloscope** : le nom générique, celui de la famille d'afficheurs et du socle commun (préfixe `zilloscope` dans
+  le code, carte `zilloscope-card`). Ce n'est pas un afficheur.
+- **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
+- **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
+
 ## Langue
 
 - Code, identifiants, commentaires, noms de fichiers et de dossiers, scripts, YAML, messages de commit : **anglais**.

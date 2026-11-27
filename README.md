@@ -4,6 +4,13 @@ Dépôt unique des afficheurs Zillo : le **socle** commun (firmware ESPHome, sim
 Assistant, relais E1.31, diffusion DLNA, add-on HA, outils et skills) et les **projets** d'afficheurs qui s'en
 servent, chacun avec ses écrans, ses animations, son YAML et son matériel.
 
+Noms :
+
+- **Zilloscope** : le nom générique, celui de la famille d'afficheurs et du socle commun (préfixe `zilloscope` dans
+  le code, carte `zilloscope-card`). Ce n'est pas un afficheur.
+- **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
+- **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
+
 Créé le 2026-11-27 : structure en place (dossiers vides gardés par `.gitkeep`), pas encore de code. L'étude et les étapes sont dans deux plans, rangés pour l'instant dans
 le dépôt de Megazillo (`~/projects/megazillo/`) :
 
