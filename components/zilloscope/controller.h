@@ -60,7 +60,18 @@ class Controller {
   // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
   void set_brightness_percent(float percent);
   void set_display_on(bool on);
-  void on_ota_start() { set_state_(State::OTA); }
+  // OTA: its start, its progress (0 to 1, smoothed by the platform), its end. The OTA screen gets the progress in
+  // ScreenContext::progress and its outcome in the status ("" while running, "DONE" or "ERROR").
+  void on_ota_start() {
+    ota_progress_ = 0;
+    ota_status_ = "";
+    set_state_(State::OTA);
+  }
+  void on_ota_progress(float fraction) { ota_progress_ = fraction < 0 ? 0 : fraction > 1 ? 1 : fraction; }
+  void on_ota_end(bool success) {
+    ota_progress_ = success ? 1 : ota_progress_;
+    ota_status_ = success ? "DONE" : "ERROR";
+  }
   void on_shutdown() { set_state_(State::SHUTDOWN); }
   void set_state_listener(StateListener listener) { listener_ = std::move(listener); }
 
@@ -204,6 +215,8 @@ class Controller {
   float power_w_{0};
 
   std::string mode_;
+  float ota_progress_{0};
+  const char *ota_status_{""};
   std::string pending_mode_;  // asked during the splash or the wait, entered when they end
   int effect_index_{-1};
   int last_effect_index_{0};

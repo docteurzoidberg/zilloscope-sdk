@@ -19,7 +19,7 @@ zilloscope:
     ota: zillominee_ota
     stream_waiting: zillominee_stream_waiting
     stream_remote: zillominee_stream_remote
-    offline: zillominee_offline
+    offline: { type: zillominee_offline, style: mast }  # mast, unplugged or no_signal; scroller: true
   # 875 LED x 60 mA at 5 V, in theory (PLAN-ZILLOMINEE.md, section 4).
   full_white_watts: 52
   display_state_sensor:

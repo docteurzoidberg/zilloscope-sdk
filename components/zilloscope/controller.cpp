@@ -233,7 +233,9 @@ void Controller::render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const 
     return;
   }
   Rng rng = scene_rng_(slot_name(slot), step_);
-  const ScreenContext ctx{now_ms, kStepMs, clock_, rng, status};
+  ScreenContext ctx{now_ms, kStepMs, clock_, rng, status};
+  if (slot == Slot::OTA)
+    ctx.progress = ota_progress_;
   screen->render(canvas, ctx);
 }
 
@@ -404,7 +406,7 @@ void Controller::render_state_() {
       notification_done_ = !render_notification_();  // a blank frame at its end
       break;
     case State::OTA:
-      render_slot_(Slot::OTA, canvas_, step_ * kStepMs, "");
+      render_slot_(Slot::OTA, canvas_, step_ * kStepMs, ota_status_);
       break;
     case State::SHUTDOWN:
       canvas_.clear();

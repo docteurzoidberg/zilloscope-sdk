@@ -25,7 +25,9 @@ struct ScreenContext {
   uint32_t dt_ms;       // kStepMs
   const WallClock &clock;
   Rng &rng;             // see above
-  const char *status;   // waiting: "STARTING" or "SYNCING TIME"; offline: "SINCE 14:32" or ""; else ""
+  const char *status;   // waiting: "STARTING" or "SYNCING TIME"; offline: "SINCE 14:32" or ""; ota: "", "DONE" or
+                        // "ERROR"; else ""
+  float progress{0};    // ota: 0 to 1
 };
 
 class Screen {
