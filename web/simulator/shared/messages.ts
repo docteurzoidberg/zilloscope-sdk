@@ -67,4 +67,6 @@ export type PageMessage =
   | { t: 'input'; key: string; value: string }
   | { t: 'brightness'; value: number }  // percent, as the Brightness number of Home Assistant
   | { t: 'display'; on: boolean }
-  | { t: 'restart' };
+  | { t: 'restart' }
+  /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
+  | { t: 'ota'; outcome: 'success' | 'error' };

@@ -148,13 +148,63 @@ wss.on('connection', (ws) => {
         firmware.setDisplayOn(message.on);
         break;
       case 'restart':
-        api.reset();
-        await boot();
-        broadcast({ t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
+        await restart();
+        break;
+      case 'ota':
+        if (ota) break;
+        ota = { startedAt: performance.now(), outcome: message.outcome, endedAt: 0 };
+        firmware.otaStart();
+        apiLog(`ota: started (simulated, ${message.outcome})`);
         break;
     }
   });
 });
+
+/* As the restart button and the device's reboot after an OTA: splash and waiting again */
+async function restart(): Promise<void> {
+  api.reset();
+  await boot();
+  broadcast({ t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
+}
+
+/* A simulated OTA (page, Device card): the progress as the device smooths it, then the outcome shown, then a reboot
+   (success) or the mode again (error). The device publishes nothing meanwhile: the pages get its frames, as in the
+   stream mode. */
+const OTA_MS = 8000;              // an upload of about 1 MB, as on the Zillo Devkit
+const OTA_ERROR_AT = 0.6;         // an error stops it there
+const OTA_REBOOT_MS = 1500;       // OK shown, then the reboot
+const OTA_RESUME_MS = 3000;       // ERR shown, then back to the mode (zilloscope_esphome.cpp)
+let ota: { startedAt: number; outcome: 'success' | 'error'; endedAt: number } | undefined;
+
+async function otaTick(now: number): Promise<void> {
+  if (!ota) return;
+  if (ota.endedAt) {
+    const success = ota.outcome === 'success';
+    if (now - ota.endedAt < (success ? OTA_REBOOT_MS : OTA_RESUME_MS)) return;
+    ota = undefined;
+    if (success) {
+      apiLog('ota: rebooting');
+      await restart();
+    } else {
+      firmware.otaResume();
+      apiLog('ota: back to the mode');
+    }
+    return;
+  }
+  const fraction = Math.min(1, (now - ota.startedAt) / OTA_MS);
+  if (ota.outcome === 'error' && fraction >= OTA_ERROR_AT) {
+    firmware.otaEnd(false);
+    ota.endedAt = now;
+    apiLog('ota: error');
+  } else if (fraction >= 1) {
+    firmware.otaProgress(1);
+    firmware.otaEnd(true);
+    ota.endedAt = now;
+    apiLog('ota: done');
+  } else {
+    firmware.otaProgress(fraction);
+  }
+}
 
 const e131 = startE131(() => firmware, apiLog, Number(process.env.ZS_E131_PORT ?? settings.e131_port ?? 5568));
 let e131Count = 0, e131Pps = 0;
@@ -173,6 +223,7 @@ setInterval(() => {
   // counts as set once Home Assistant gave it, or after a short delay without it (the waiting screen shows the wait).
   const epochMs = Date.now();
   if (firmware.haTime() || epochMs - bootedAt >= TIME_SYNC_DELAY_MS) firmware.setTime(new Date(firmware.stepStart(epochMs)));
+  void otaTick(now);
   firmware.step(dt, epochMs);
   const key = firmware.apiTakeKey();
   if (key.startsWith('set:')) {
@@ -202,7 +253,7 @@ setInterval(() => {
   keepDisplay(deviceStatus);
   if (wss.clients.size === 0) return;
   // Stream mode: the frames come from outside, the mirrors cannot compute them; they get them from here (relay).
-  if (deviceStatus.mode === 'stream') broadcast(firmware.frame());
+  if (deviceStatus.mode === 'stream' || ota) broadcast(firmware.frame());
   if (now - statusAt >= 250) {
     statusAt = now;
     const status: Status = {

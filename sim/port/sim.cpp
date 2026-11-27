@@ -45,6 +45,8 @@ SensorConfig g_sensors[] = {{"mode", "mode_sensor", "", "", ""},
 std::string g_brightness_name, g_brightness_icon, g_display_name, g_display_icon;
 float g_brightness_percent = 100;
 bool g_display_on = true;
+// During a simulated OTA, as the device (zilloscope_esphome.cpp): nothing published, to Home Assistant or the pages.
+bool g_publish_paused = false;
 
 void set_brightness_percent(float percent) {
   g_controller->set_brightness_percent(percent);
@@ -175,7 +177,10 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   const bool ready = g_controller->ready();
   for (auto &sensor : g_sensors)
     sensor.object_id = sensor.name.empty() ? std::string() : object_id_of(sensor.name);
+  g_publish_paused = false;
   g_controller->set_state_listener([](const char *key, const std::string &value) {
+    if (g_publish_paused)
+      return;
     std::string line = value;
     for (char &c : line)
       if (c == '\n')
@@ -319,9 +324,17 @@ EMSCRIPTEN_KEEPALIVE void zs_input(const char *key, const char *value) { g_contr
 // From the page: as Home Assistant would set them (published to it).
 EMSCRIPTEN_KEEPALIVE void zs_brightness(float percent) { set_brightness_percent(percent); }
 EMSCRIPTEN_KEEPALIVE void zs_display(int on) { set_display_on(on != 0); }
-EMSCRIPTEN_KEEPALIVE void zs_ota(int active) {
-  if (active)
-    g_controller->on_ota_start();
+// A simulated OTA (the server plays its timeline): as the ESPHome binding's OTA listener.
+EMSCRIPTEN_KEEPALIVE void zs_ota_start() {
+  g_controller->on_ota_start();
+  g_publish_paused = true;
+}
+EMSCRIPTEN_KEEPALIVE void zs_ota_progress(float fraction) { g_controller->on_ota_progress(fraction); }
+EMSCRIPTEN_KEEPALIVE void zs_ota_end(int success) { g_controller->on_ota_end(success != 0); }
+// After a failed OTA (no reboot): publishing again, back to the mode.
+EMSCRIPTEN_KEEPALIVE void zs_ota_resume() {
+  g_publish_paused = false;
+  g_controller->on_ota_resume();
 }
 
 // args: "name=value" lines.

@@ -15,6 +15,7 @@ let socket: WebSocket;
 let panel: ReturnType<typeof buildPanel> | undefined;
 let mirror: Mirror | undefined;
 let sync = '';  // result of the last comparison with the device's frame
+let offlineTest = false;  // Tests card: the mirror shows its offline screen, not compared with the device
 let compared = 0, differed = 0;
 /* Stream mode: frames relayed by the server (the mirror cannot compute an outside stream) */
 let relayFrame: Uint8Array | undefined;
@@ -52,9 +53,10 @@ function showStatus(status: Status): void {
     `${status.state.toUpperCase()} · mode ${status.mode || '-'} · effect ${status.effect} · ` +
     `${status.power_w.toFixed(1)} W est.` + (status.queue ? ` · ${status.queue} queued` : '') +
     ` · HA ${status.api_clients ? 'connected' : 'offline'}${status.api_encrypted ? ' (encrypted)' : ''}`;
-  if (status.mode !== 'stream' && !relayActive()) pending.set(status.step >>> 0, status.frame_hash >>> 0);
+  if (status.mode !== 'stream' && !relayActive() && !offlineTest) pending.set(status.step >>> 0, status.frame_hash >>> 0);
   checkPending();
   if (status.mode === 'stream') statusLine.textContent += ` · E1.31 ${status.e131_pps} packets/s`;
+  if (offlineTest) statusLine.textContent += ' · offline test (mirror)';
   if (sync) statusLine.textContent += ` · ${sync}`;
   panel?.update(status);
 }
@@ -72,7 +74,13 @@ function connect(): void {
     if (message.t === 'describe') {
       const description: Description = message.description;
       display = new LedDisplay(canvas, description.width, description.height, description.led);
-      panel = buildPanel(panelRoot, description, message.inputs, send, display);
+      panel = buildPanel(panelRoot, description, message.inputs, send, display, {
+        setOffline: (on) => {
+          offlineTest = on;
+          pending.clear();
+          mirror?.setOffline(on);
+        },
+      });
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
@@ -81,6 +89,7 @@ function connect(): void {
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
         m.setState(message.display.state, message.display.text);
+        m.setOffline(offlineTest);
       });
     } else if (message.t === 'event') {
       if (message.key === 'display') mirror?.setState(message.value);

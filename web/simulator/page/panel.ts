@@ -16,8 +16,14 @@ function card(title: string, ...rows: HTMLElement[]): HTMLElement {
   return el('div', { className: 'card' }, el('h2', {}, title), ...rows);
 }
 
+/* Tests of what only a mirror or a real device shows: the offline screen (the mirror's, as a card when the device
+   is unavailable) */
+export interface PanelTests {
+  setOffline(on: boolean): void;
+}
+
 export function buildPanel(root: HTMLElement, description: Description, inputs: Record<string, string>,
-                           send: (message: PageMessage) => void, display: LedDisplay) {
+                           send: (message: PageMessage) => void, display: LedDisplay, tests: PanelTests) {
   const service = (name: string, args: Record<string, string> = {}) => send({ t: 'service', name, args });
   const button = (label: string, onclick: () => void) => el('button', { textContent: label, onclick });
 
@@ -93,6 +99,13 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels'),
       button('restart (splash + waiting)', () => send({ t: 'restart' }))));
 
+  // Tests: an OTA played by the simulated device (its frames shown meanwhile), the mirror's offline screen.
+  const offline = el('input', { type: 'checkbox', onchange: () => tests.setOffline(offline.checked) });
+  const testCard = card('Tests',
+    el('div', { className: 'row' }, button('OTA ok', () => send({ t: 'ota', outcome: 'success' })),
+      button('OTA error', () => send({ t: 'ota', outcome: 'error' }))),
+    el('div', { className: 'row' }, el('label', {}, offline, 'offline (as a card sees an unavailable device)')));
+
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;
   const preset = el('select', {}, el('option', { value: '', textContent: 'custom' }),
@@ -136,7 +149,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const log = card('Native API log', logList);
   log.classList.add('wide');
 
-  root.replaceChildren(modes, effects, notify, ...inputCards, device, leds, log);
+  root.replaceChildren(modes, effects, notify, ...inputCards, device, testCard, leds, log);
 
   return {
     update(status: Status) {

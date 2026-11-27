@@ -85,6 +85,24 @@ export class Firmware {
     this.wasm.ccall('zs_display', null, ['number'], [on ? 1 : 0]);
   }
 
+  /* A simulated OTA, as the ESPHome binding's listener: start (nothing published until it ends), progress 0..1,
+     end, and back to the mode after a failure */
+  otaStart(): void {
+    this.wasm.ccall('zs_ota_start', null, [], []);
+  }
+
+  otaProgress(fraction: number): void {
+    this.wasm.ccall('zs_ota_progress', null, ['number'], [fraction]);
+  }
+
+  otaEnd(success: boolean): void {
+    this.wasm.ccall('zs_ota_end', null, ['number'], [success ? 1 : 0]);
+  }
+
+  otaResume(): void {
+    this.wasm.ccall('zs_ota_resume', null, [], []);
+  }
+
   service(name: string, args: Record<string, string>): boolean {
     const text = Object.entries(args).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
     return (this.wasm.ccall('zs_service', 'number', ['string', 'string'], [name, text]) as number) === 1;
