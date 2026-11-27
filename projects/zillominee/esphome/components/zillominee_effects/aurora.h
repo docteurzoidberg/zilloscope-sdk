@@ -1,0 +1,27 @@
+#pragma once
+// The Zillominee's northern lights: Megazillo's aurora (aurora.cpp) over the whole display, without its lake or
+// mountains. A green curtain with a sharp hem and rays fading into violet, a fainter magenta curtain higher up, stars,
+// and a line of pines in shadow along the bottom. Mock-up "Ciel entier", chosen by the user (2026-11-27).
+//
+// Megazillo's sky (rows 0 to 46, its horizon) is shrunk onto the 25 rows; each LED averages 3 x 3 samples so that the
+// hem stays clean. Stateless like the aquarium (kit.h): each frame is a function of the time since the effect started.
+#include <vector>
+
+#include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
+
+namespace zillominee {
+
+class AuroraEffect : public zilloscope::Effect {
+ public:
+  explicit AuroraEffect(const zilloscope::Params &params);
+  const char *type() const override { return "aurora"; }
+  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+
+ private:
+  uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
+  std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
+  std::vector<float> curtains_;  // per sample column: both hems and both rays' strengths (kept between frames)
+};
+
+}  // namespace zillominee

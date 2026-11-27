@@ -1,6 +1,6 @@
 """Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
-(PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow and aliens for now;
-northern lights, matrix, plasma and warp follow."""
+(PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens and aurora
+for now; matrix, plasma and warp follow."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
@@ -17,5 +17,6 @@ registry.register_effect("aquarium", _REGISTER, sizes=_SIZE, schema=cv.Schema({c
 registry.register_effect("sapin", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 registry.register_effect("snow", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 registry.register_effect("aliens", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+registry.register_effect("aurora", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 
 CONFIG_SCHEMA = cv.Schema({})

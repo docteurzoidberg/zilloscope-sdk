@@ -53,3 +53,4 @@ zilloscope_effects:
   - sapin: { name: sapin }
   - snow: { name: neige }  # the crystals of the snow mock-up, in place of the original snow
   - aliens: { name: aliens }  # Megazillo's planet redrawn, in place of the original GIF
+  - aurora: { name: aurora }  # Megazillo's northern lights over the whole display

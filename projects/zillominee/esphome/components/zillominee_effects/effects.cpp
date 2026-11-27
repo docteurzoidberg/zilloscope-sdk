@@ -2,6 +2,7 @@
 
 #include "aliens.h"
 #include "aquarium.h"
+#include "aurora.h"
 #include "fire.h"
 #include "sapin.h"
 #include "snow.h"
@@ -25,6 +26,9 @@ void zillominee_effects_register(Registry &registry) {
   });
   registry.effects().add("aliens", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
     return std::unique_ptr<Effect>(new AliensEffect(params));
+  });
+  registry.effects().add("aurora", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
+    return std::unique_ptr<Effect>(new AuroraEffect(params));
   });
 }
 
