@@ -51,3 +51,4 @@ label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-ite
 .log .time { color: #6b7350; margin-right: 10px; }
 .log li.from-ha { color: #61d3e3; }
 .log li.service { color: #ffb000; }
+.look { font-size: 11px; color: var(--muted); word-break: break-all; user-select: all; }

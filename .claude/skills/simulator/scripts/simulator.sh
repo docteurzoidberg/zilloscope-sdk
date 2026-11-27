@@ -84,9 +84,13 @@ cmd_run() {
   done
   [ -n "$mdns" ] || mdns="$( [ "$(setting "$project" mdns false)" = true ] && echo 1 || echo 0)"
   local dir; dir="$(state_dir "$project")"; mkdir -p "$dir"
+  rm -f "$dir/server.pid"
   local runner=(npx tsx simulator/server/main.ts)
   [ "$watch" = 1 ] && runner=(npx tsx watch --clear-screen=false --include "../build/wasm/${project}_sim.wasm" simulator/server/main.ts)
-  (cd "$ROOT/web" && ZS_PROJECT="$project" ZS_MDNS="$mdns" setsid nohup "${runner[@]}" >"$dir/server.log" 2>&1 & echo $! >"$dir/server.pid")
+  # A new session whose leader writes its own pid: stop kills the whole group (npx, tsx watch, the server).
+  (cd "$ROOT/web" && ZS_PROJECT="$project" ZS_MDNS="$mdns" setsid bash -c 'echo $$ >"$0"; exec "$@"' \
+    "$dir/server.pid" "${runner[@]}" </dev/null >"$dir/server.log" 2>&1 &)
+  for _ in $(seq 1 20); do [ -s "$dir/server.pid" ] && break; sleep 0.1; done
   for _ in $(seq 1 40); do
     [ -n "$(listener "$port")" ] && [ -n "$(listener "$api")" ] && break
     pid_of "$project" >/dev/null || { tail -20 "$dir/server.log"; die "$project stopped at start"; }
@@ -99,9 +103,14 @@ cmd_run() {
 cmd_stop() {
   local project="$1" pid
   pid="$(pid_of "$project")" || { echo "$project: not running"; rm -f "$(state_dir "$project")/server.pid"; return 0; }
+  local port api; port="$(setting "$project" port 8770)"; api="$(setting "$project" api_port 6054)"
   kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid"
-  for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-  kill -0 "$pid" 2>/dev/null && kill -KILL -- "-$pid" 2>/dev/null
+  # Done once the group is gone and the ports are free (the server may outlive its watcher for a moment).
+  for _ in $(seq 1 40); do
+    pgrep -g "$pid" >/dev/null || { [ -z "$(listener "$port")" ] && [ -z "$(listener "$api")" ] && break; }
+    sleep 0.25
+  done
+  pgrep -g "$pid" >/dev/null && kill -KILL -- "-$pid" 2>/dev/null
   rm -f "$(state_dir "$project")/server.pid"
   echo "$project: stopped"
 }

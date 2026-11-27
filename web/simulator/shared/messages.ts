@@ -1,6 +1,8 @@
 /* Messages between the simulator server and the page. Frames travel as binary WebSocket messages
    (width x height x 3 bytes, RGB888); everything else is JSON text. */
 
+import type { LedSettings } from '../../common/display.js';
+
 export interface ServiceArgInfo {
   name: string;
   type: 'bool' | 'int' | 'float' | 'string';
@@ -22,6 +24,8 @@ export interface Description {
   fingerprint: string;
   /* Keys of the Home Assistant values the modes read ("<mode>.<field>", mode.h InputSpec) */
   inputs: string[];
+  /* LED look of the page (<project>.simulator.json "led": a preset and overrides, common/display.ts) */
+  led?: LedSettings;
 }
 
 export interface Status {

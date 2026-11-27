@@ -1,6 +1,6 @@
 /* Control panel: the same services as Home Assistant, the simulated Home Assistant inputs, and display options. */
 import type { Description, PageMessage, Status } from '../shared/messages.js';
-import type { LedDisplay } from '../../common/display.js';
+import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
   'hail', 'lightning', 'lightning-rainy', 'fog', 'windy', 'windy-variant', 'exceptional'];
@@ -93,11 +93,50 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels'),
       button('restart (boot + splash)', () => send({ t: 'restart' }))));
 
+  // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
+  const look = display.currentLook;
+  const preset = el('select', {}, el('option', { value: '', textContent: 'custom' }),
+    ...Object.keys(LED_PRESETS).map((name) => el('option', { value: name, textContent: name })));
+  const shape = el('select', {}, el('option', { value: 'square', textContent: 'square' }),
+    el('option', { value: 'round', textContent: 'round' }));
+  const slider = (min: number, max: number) => el('input', { type: 'range', min: String(min), max: String(max), step: '0.01' });
+  const size = slider(0.3, 1), glow = slider(0, 1), smoke = slider(0, 1);
+  const surface = el('input', { type: 'color' }), grid = el('input', { type: 'color' });
+  const json = el('code', { className: 'look' });
+  const show = (current: LedLook) => {
+    shape.value = current.shape;
+    size.value = String(current.size);
+    glow.value = String(current.glow);
+    smoke.value = String(current.smoke);
+    surface.value = current.surface;
+    grid.value = current.grid;
+    const match = Object.entries(LED_PRESETS).find(([, p]) => JSON.stringify(p) === JSON.stringify(current));
+    preset.value = match ? match[0] : '';
+    json.textContent = `"led": ${JSON.stringify(match ? { preset: match[0] } : current)}`;
+  };
+  const change = () => {
+    display.setLook({ shape: shape.value as LedLook['shape'], size: Number(size.value), glow: Number(glow.value),
+      smoke: Number(smoke.value), surface: surface.value, grid: grid.value });
+    show(display.currentLook);
+  };
+  for (const input of [shape, size, glow, smoke, surface, grid]) input.oninput = change;
+  preset.onchange = () => {
+    if (preset.value) display.setLook({ preset: preset.value });
+    show(display.currentLook);
+  };
+  show(look);
+  const leds = card('LED look',
+    el('div', { className: 'row' }, el('label', {}, 'preset', preset), el('label', {}, 'shape', shape),
+      el('label', {}, 'size', size)),
+    el('div', { className: 'row' }, el('label', {}, 'glow', glow), el('label', {}, 'smoke', smoke)),
+    el('div', { className: 'row' }, el('label', {}, 'unlit cell', surface), el('label', {}, 'grid', grid)),
+    el('div', { className: 'row' }, json));
+
   const logList = el('ol', { className: 'log' });
   const log = card('Native API log', logList);
   log.classList.add('wide');
 
-  root.replaceChildren(modes, effects, notify, ...inputCards, device, log);
+  root.replaceChildren(modes, effects, notify, ...inputCards, device, leds, log);
 
   return {
     update(status: Status) {

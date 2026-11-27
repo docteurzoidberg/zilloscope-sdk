@@ -29,7 +29,9 @@ Code de retour 0 = OK ; sinon `FAILED` et les lignes utiles.
 - Afficheur = `projects/<projet>/esphome/devices/<projet>.yaml` (YAML partagé, sans matériel), plus `testbed`
   (`tests/esphome/devices/testbed.yaml`, 192 × 64, projet d'essai du socle).
 - Réglages du simulateur à côté du YAML, dans `<projet>.simulator.json` : `port`, `api_port`, `mdns`, identité
-  (`name`, `friendly_name`, `mac`), valeurs HA de départ (`inputs`). Les variables `ZS_PORT`, `ZS_API_PORT`,
+  (`name`, `friendly_name`, `mac`), valeurs HA de départ (`inputs`), rendu des LED (`led` : `preset` `panel` ou
+  `diffuser`, et tout paramètre de `LedLook` dans `web/common/display.ts`). La carte « LED look » de la page
+  essaie un rendu en direct et affiche la ligne `"led"` à recopier dans le JSON (relancer l'instance ensuite). Les variables `ZS_PORT`, `ZS_API_PORT`,
   `ZS_MDNS` passent devant.
 
 | Afficheur | Page | API | mDNS |

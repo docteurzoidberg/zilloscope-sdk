@@ -4,6 +4,7 @@
    optional <project>.simulator.json, next to the display's shared YAML, sets what the YAML does not say: identity of
    the simulated device (name, friendly_name, mac), ports, mDNS announcement, and the Home Assistant values to start
    with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
+import type { LedSettings } from '../../common/display.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +40,8 @@ export interface SimulatorSettings {
   /* Announce the device over mDNS: Home Assistant discovers it (a new device to add). Default false. */
   mdns?: boolean;
   inputs?: Record<string, string>;
+  /* LED look of the page: { "preset": "panel" | "diffuser", and any parameter of common/display.ts LedLook } */
+  led?: LedSettings;
 }
 
 function chooseProject(): string {

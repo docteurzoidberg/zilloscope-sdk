@@ -119,7 +119,7 @@ function broadcast(message: ServerMessage | Uint8Array): void {
 }
 
 wss.on('connection', (ws) => {
-  send(ws, { t: 'describe', description: firmware.describe(), inputs, display: firmware.display() });
+  send(ws, { t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
   for (const line of logHistory) send(ws, { t: 'log', line });
   ws.on('message', async (data, isBinary) => {
     if (isBinary) return;
@@ -147,7 +147,7 @@ wss.on('connection', (ws) => {
       case 'restart':
         api.reset();
         await boot();
-        broadcast({ t: 'describe', description: firmware.describe(), inputs, display: firmware.display() });
+        broadcast({ t: 'describe', description: { ...firmware.describe(), led: settings.led }, inputs, display: firmware.display() });
         break;
     }
   });

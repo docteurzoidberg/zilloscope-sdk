@@ -70,7 +70,7 @@ function connect(): void {
     const message = JSON.parse(event.data as string) as ServerMessage;
     if (message.t === 'describe') {
       const description: Description = message.description;
-      display = new LedDisplay(canvas, description.width, description.height);
+      display = new LedDisplay(canvas, description.width, description.height, description.led);
       panel = buildPanel(panelRoot, description, message.inputs, send, display);
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
