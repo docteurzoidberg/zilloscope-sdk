@@ -152,7 +152,7 @@ def generate(shared, out_root, check_device=False):
     from esphome.components.zilloscope import registry
 
     # The test bench offers every type of the display's components, used or not (registry.catalog).
-    registry.load_available_components(config)
+    registry.discover()
     lab = registry.lab_registers(config, registry.configuration(config))
 
     # The same calls, registrations and fingerprint as the ESPHome binding (registry.configuration).

@@ -16,6 +16,8 @@ from esphome.components.zilloscope import CONF_ZILLOSCOPE_ID, ZilloscopeComponen
 CODEOWNERS = []
 IS_PLATFORM_COMPONENT = True
 DEPENDENCIES = ["zilloscope"]
+# The components that bring the modes' views (registry.auto_load).
+AUTO_LOAD = registry.auto_load([], lambda config: [mode["view"] for mode in config if "view" in mode])
 
 CONF_VIEW = "view"
 

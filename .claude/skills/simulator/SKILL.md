@@ -81,6 +81,9 @@ Communs à tous les projets, tirés du socle :
   déclare : un type déclaré avec `sources=` et `component=__name__`, dans un composant qui pose
   `FILTER_SOURCE_FILES = registry.source_filter(__name__)`, n'envoie ses fichiers à la compilation que s'il sert
   (exemple : `zillominee_effects`, une fonction `register_<type>` par effet).
+- un composant qui apporte des types ne se déclare pas dans le YAML : un type inconnu fait importer les composants
+  externes locaux (`registry.discover`), et `zilloscope`, `zilloscope_mode` et `zilloscope_effects` chargent ceux
+  des types choisis (`AUTO_LOAD = registry.auto_load(...)`).
 
 ## Carte HA
 

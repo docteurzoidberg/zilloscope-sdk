@@ -1,12 +1,15 @@
 """Python side of the type registry (registry.h): every screen, notification screen, mode view and effect type a
 device can choose in its YAML.
 
-A component that brings types registers them when ESPHome imports it (all components are loaded before any schema
-is checked), with:
+A component that brings types registers them when it is imported, with:
 - the C++ function that adds them to the registry at run time (e.g. "zillominee::zillominee_screens_register"),
   called once by the generated code before the device's configuration;
 - the display sizes the type accepts, checked against the zilloscope: width and height (final validation);
 - the schema of its options, turned into text for the C++ factory (params.h).
+
+Such a component is not declared in the YAML: a type it does not know yet makes the registry import the local
+external components (discover), and the components that use types load the ones that bring them (auto_load). A
+type with its own sources is compiled only when used (source_filter).
 
 In the YAML a type is chosen by name, or by a mapping with `type:` and its options:
 
@@ -15,6 +18,8 @@ In the YAML a type is chosen by name, or by a mapping with `type:` and its optio
 """
 from dataclasses import dataclass, field
 import json
+from pathlib import Path
+import sys
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -115,20 +120,25 @@ def _add(info):
     _TYPES[key] = info
 
 
+def _caller():
+    """Module of the component calling register_*: the one that brings the type."""
+    return sys._getframe(2).f_globals.get("__name__", "")
+
+
 def register_screen(name, register, *, sizes=ANY_SIZE, schema=None, slots=(), sources=(), component=""):
-    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots), tuple(sources), component))
+    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots), tuple(sources), component or _caller()))
 
 
 def register_notification(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
+    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
 
 
 def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
+    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
 
 
 def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
 
 
 def source_filter(component):
@@ -172,6 +182,9 @@ def type_ref(kind, *, slot=None):
             raise cv.Invalid(f"expected a {kind} type name, or a mapping with 'type:' and its options")
         name = cv.string_strict(value["type"])
         info = get(kind, name)
+        if info is None:
+            discover()
+            info = get(kind, name)
         if info is None:
             known = ", ".join(names(kind)) or "none: load the component that brings them"
             raise cv.Invalid(f"unknown {kind} type '{name}' (known: {known})")
@@ -337,24 +350,44 @@ def describe_options(schema):
     return options
 
 
-def load_available_components(full):
-    """Imports every component of the display's local external_components (the core's and the project's), the ones
-    its YAML does not use included, so that all their types register (the test bench lists them)."""
-    from pathlib import Path
-
+def discover():
+    """Imports every component of the local external_components (the core's and the project's), so that all their
+    types register: a YAML names types, not the components that bring them (auto_load adds those to the build). The
+    test bench lists them all."""
+    from esphome.components.external_components import get_sources
     from esphome.loader import get_component
 
-    for entry in full.get("external_components", []):
-        source = entry.get("source", {})
-        if source.get("type") != "local":
-            continue
-        directory = Path(str(source["path"])).resolve()
-        for component in sorted(directory.iterdir()):
-            if (component / "__init__.py").exists():
-                try:
-                    get_component(component.name)
-                except Exception:  # noqa: BLE001 - a component that does not load is simply not offered
-                    pass
+    for source in get_sources():
+        for init in sorted(Path(source.components_dir).glob("*/__init__.py")):
+            try:
+                get_component(init.parent.name)
+            except Exception:  # noqa: BLE001 - a component that does not load brings no type
+                pass
+
+
+def _domain(info):
+    parts = info.component.split(".")
+    return parts[2] if len(parts) == 3 and parts[:2] == ["esphome", "components"] else None
+
+
+def auto_load(base, refs):
+    """AUTO_LOAD of a component that uses types: `base`, plus the components that bring the types its validated
+    configuration chooses (`refs(config)`: type_ref results). ESPHome calls it once the schemas are checked."""
+
+    def load(config):
+        loads = list(base)
+        try:
+            chosen = list(refs(config))
+        except (KeyError, TypeError, AttributeError):
+            return loads
+        for ref in chosen:
+            info = get(ref["kind"], ref["type"]) if isinstance(ref, dict) else None
+            domain = _domain(info) if info else None
+            if domain and domain not in loads:
+                loads.append(domain)
+        return loads
+
+    return load
 
 
 def _available(full):
@@ -364,7 +397,7 @@ def _available(full):
 
 
 def lab_registers(full, identity):
-    """Registration functions of the available types (load_available_components) the YAML does not call: the
+    """Registration functions of the available types (discover) the YAML does not call: the
     simulator and its mirror call them for the test bench only, outside the configuration and its fingerprint."""
     extra = []
     for info in _available(full).values():

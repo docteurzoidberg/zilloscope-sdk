@@ -13,6 +13,8 @@ from esphome.components.zilloscope import CONF_ZILLOSCOPE_ID, ZilloscopeComponen
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
+# The components that bring the chosen effect types (registry.auto_load).
+AUTO_LOAD = registry.auto_load([], lambda config: [entry[CONF_EFFECT] for entry in config])
 
 CONF_EFFECT = "effect"
 

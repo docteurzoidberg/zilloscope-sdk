@@ -25,10 +25,12 @@ from . import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["api", "display", "network"]
-AUTO_LOAD = [
-    "zilloscope_gfx", "zilloscope_fx", "zilloscope_fonts", "socket", "text_sensor", "number", "switch", "text",
-    "button", "select",
-]
+# Plus the components that bring the chosen screens (registry.auto_load).
+AUTO_LOAD = registry.auto_load(
+    ["zilloscope_gfx", "zilloscope_fx", "zilloscope_fonts", "socket", "text_sensor", "number", "switch", "text",
+     "button", "select"],
+    lambda config: config["screens"].values(),
+)
 
 CONF_ZILLOSCOPE_ID = "zilloscope_id"
 CONF_SCREENS = "screens"
