@@ -1,13 +1,14 @@
 // Effects of the Zillominee (projects/zillominee/esphome/components/zillominee_effects/):
 // - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
 //   step of the first minutes, through the two-hour swing and after days;
-// - aquarium, sapin and snow are stateless: a frame drawn alone, at any time, is the one drawn after all the frames
+// - aquarium, sapin, snow and aliens are stateless: a frame drawn alone, at any time, is the one drawn after all the frames
 //   before it.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string>
 
+#include "../projects/zillominee/esphome/components/zillominee_effects/aliens.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/aquarium.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
@@ -167,6 +168,7 @@ int main() {
   stateless("aquarium", [] { return zillominee::AquariumEffect({}); });
   stateless("sapin", [] { return zillominee::SapinEffect({}); });
   stateless("snow", [] { return zillominee::SnowEffect({}); });
+  stateless("aliens", [] { return zillominee::AliensEffect({}); });
   std::printf("zillominee effects: %d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
