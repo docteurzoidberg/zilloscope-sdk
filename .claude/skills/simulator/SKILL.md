@@ -67,6 +67,9 @@ Un nouvel afficheur reçoit des ports libres dans son `simulator.json`. `run` re
 
 ## Pièges
 
+- Carte qui signale encore « built from another configuration » après la copie de `<projet>.js` : le navigateur
+  garde l'ancien module sous la même adresse (`?v=<empreinte de l'appareil>`, cache de 31 jours) s'il l'a chargé
+  avant la copie. Le recharger une fois sans cache (`fetch(url, {cache: 'reload'})` dans la page, ou Ctrl+F5).
 - Écarts transitoires `mirror ≠ device` dans la page au changement de mode : décalage d'horloge entre WSL et
   Windows (430 à 760 ms), pas un défaut du miroir si `test mirror` est à 0. Correction prévue en S3.
 - `status` sans ligne d'état : la WebSocket de la page ne répond pas (instance qui démarre ou bloquée) → `logs`.

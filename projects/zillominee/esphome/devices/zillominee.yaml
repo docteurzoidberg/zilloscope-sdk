@@ -30,8 +30,19 @@ zilloscope:
     name: Mode
   effect_sensor:
     name: Effect
+  # The controls of the dashboard (home-assistant/dashboard.yaml), the same on the device and its simulator.
+  display_switch:
+    name: Display
+  brightness_number:  # removed on the device: its brightness is its light's (zillominee-esp32.yaml)
+    name: Brightness
+  notification_type:
+    name: Notification type
+  notification_text:
+    name: Notification text
+  notification_button:
+    name: Send notification
 
-# Its original names, so that Home Assistant keeps the same services and entities.
+# The modes, as the original firmware named them (time, meteo, effects).
 zilloscope_mode:
   - platform: zilloscope_mode_clock
     name: time

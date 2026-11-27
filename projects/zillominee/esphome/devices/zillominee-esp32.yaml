@@ -1,19 +1,19 @@
 # The real Zillominee: ESP32 (esp32doit-devkit-v1), 875 WS2812 in a 35 x 25 matrix, a power supply relay. Device only:
 # the simulator reads zillominee.yaml (screens, modes, effects), included below. Step Z4 of PLAN-ZILLOMINEE.md.
 #
-# Home Assistant keeps what it knows of the current firmware (Megazillo's docs/zillominee.md, section 8): same device
-# name, same entity names (no friendly_name, names written in full as before, so the same entity ids), same services
-# (mode, mode_next, mode_prev, start_effect, stop_effect, next_effect, previous_effect, notify, start_stream,
-# stop_stream). Changes: the light loses its "e131" effect (the stream is received by the core, start_stream), the
-# illuminance leftovers of the disabled TCS34725 are gone, and two diagnostic sensors come with the core.
+# A new device for Home Assistant (decision of 2026-11-27: nothing kept from the original firmware, whose configuration
+# is archived in unused/ of Home Assistant's esphome folder): the entity names are the simulator's, under the friendly
+# name Zillominee (sensor.zillominee_mode, ..., as sensor.zillominee_simulator_mode for the simulator); the device name
+# stays zillominee (services esphome.zillominee_*).
 #
-# Compile and flash only on request. Secrets (secrets.yaml next to this file, not in git): home_wifi_ap and
-# home_wifi_pass, as on Home Assistant.
+# Compile and flash only on request. Secrets (secrets.yaml next to this file, not in git): home_wifi_ap,
+# home_wifi_pass, as on Home Assistant, and zillominee_api_key (openssl rand -base64 32).
 substitutions:
   name: Zillominee
 
 esphome:
   name: zillominee
+  friendly_name: ${name}
   min_version: 2026.11.0
 
 esp32:
@@ -29,13 +29,15 @@ wifi:
   password: !secret home_wifi_pass
   fast_connect: true
 
-# No encryption, as today: Home Assistant connects without a key.
 api:
+  encryption:
+    key: !secret zillominee_api_key
   custom_services: true        # the core's services (services.cpp)
   homeassistant_states: true   # weather entity read by the meteo mode
 
 ota:
   - platform: esphome
+    encryption: {}  # the API's key
 
 time:
   - platform: homeassistant
@@ -46,14 +48,14 @@ time:
 switch:
   - platform: gpio
     id: relay
-    name: ${name} psu relay
+    name: PSU relay
     pin: GPIO32
     restore_mode: ALWAYS_OFF
 
 light:
   - platform: esp32_rmt_led_strip
     id: matrix_leds
-    name: ${name} Matrix
+    name: Matrix
     chipset: WS2812
     channel_colors: GRB
     pin: GPIO25
@@ -83,46 +85,29 @@ display:
     pixel_mapper: |-
       return x % 2 == 0 ? x * 25 + (24 - y) : x * 25 + y;
 
-# Its entities under their current names (the core's defaults are those of the simulator, in zillominee.yaml).
+# Its entities are the simulator's (zillominee.yaml), but for the brightness: the light's (light.zillominee_matrix).
 zilloscope:
   ota_light_id: matrix_leds  # the OTA screen during an update (pushed from a task, the loop being blocked)
-  mode_sensor:
-    name: ${name} Current Display Mode
-  effect_sensor:
-    name: ${name} Current Display Effect
-  display_state_sensor:
-    name: ${name} Display state
-  display_notification_sensor:
-    name: ${name} Display notification
-  display_switch:
-    name: ${name} Control Display
-  mode_next_button:
-    name: ${name} Next Mode
-  mode_prev_button:
-    name: ${name} Previous Mode
-  next_effect_button:
-    name: ${name} Next Effect
-  previous_effect_button:
-    name: ${name} Previous Effect
+  brightness_number: !remove
 
-# What the common package of Home Assistant's esphome folder gives every device.
+# Diagnostics.
 binary_sensor:
   - platform: status
-    name: ${name} Status
+    name: Status
     entity_category: diagnostic
 
 sensor:
   - platform: wifi_signal
-    name: ${name} WiFi Signal
+    name: WiFi signal
     update_interval: 30s
     entity_category: diagnostic
   - platform: uptime
-    name: ${name} Uptime
+    name: Uptime
     entity_category: diagnostic
 
 button:
   - platform: restart
-    name: Restart ${name}
+    name: Restart
 
 packages:
   zillominee: !include zillominee.yaml

@@ -4,7 +4,8 @@ Ce qui se pose dans Home Assistant pour la Zillominee. Vide pour l'instant ; pla
 
 | Fichier | Contenu prévu |
 |---|---|
-| `dashboard.yaml` | tableau de bord de la Zillominee, à coller dans l'éditeur de configuration brute d'un tableau de bord : la carte de l'afficheur, puis des cartes standard pour ses modes, ses effets, sa luminosité et ses notifications |
+| `dashboard.py` | écrit `dashboard.yaml` (ou du JSON avec `--json`) : le tableau « Zillominee », sur le modèle de celui de Megazillo, avec un onglet pour l'appareil puis un pour le simulateur, tirés du même gabarit ; les effets viennent de `esphome/devices/zillominee.yaml` |
+| `dashboard.yaml` | le tableau produit, à coller dans l'éditeur de configuration brute (ou enregistré par `lovelace/config/save`) : ne pas le modifier à la main |
 
 Ce qui ne se trouve **pas** ici, car commun à tous les afficheurs et fourni par le socle :
 
@@ -14,5 +15,7 @@ Ce qui ne se trouve **pas** ici, car commun à tous les afficheurs et fourni par
 - l'add-on « Zilloscope Cast » (`addon/` du socle), où la Zillominee est une entrée de la liste des afficheurs
   (relais E1.31, lecteur DLNA `media_player.zillominee`).
 
-L'appareil garde ses noms d'aujourd'hui (`zillominee`, modes `time`, `meteo`, `effects`) : ses entités et ses
-services dans Home Assistant ne changent pas.
+Rien n'est gardé du firmware d'origine (décision du 2026-11-27) : l'appareil revient dans Home Assistant comme un
+nouvel appareil, avec les noms d'entités du simulateur sous le nom `Zillominee` (`sensor.zillominee_mode`, …, comme
+`sensor.zillominee_simulator_mode`) ; son nom ESPHome reste `zillominee` (services `esphome.zillominee_*`) et ses
+modes `time`, `meteo`, `effects`.
