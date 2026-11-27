@@ -41,7 +41,17 @@ zilloscope_mode:
   - platform: zilloscope_mode_weather
     name: meteo
     entity_id: weather.saint_nazaire_sur_charente  # docs/zillominee.md, section 7
-    view: zillominee_meteo
+    # speed: icons' pace (1 = Megazillo's); temp_colors: colour by steps, the last one without below (the warmest).
+    view:
+      type: zillominee_meteo
+      speed: 2
+      temp_colors:
+        - { below: 0, color: "#a271ff" }
+        - { below: 10, color: "#61d3e3" }
+        - { below: 20, color: "#71e392" }
+        - { below: 25, color: "#ebd320" }
+        - { below: 30, color: "#ff7930" }
+        - { color: "#ff3c28" }
   - platform: zilloscope_mode_effects
     name: effects
 

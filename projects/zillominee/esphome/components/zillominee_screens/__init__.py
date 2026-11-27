@@ -63,6 +63,33 @@ registry.register_view(
         cv.Optional("scroller"): cv.boolean,
     }),
 )
-registry.register_view("weather", "zillominee_meteo", _REGISTER, sizes=_SIZE)
+
+
+def _temp_colors(value):
+    """The temperature's colours by steps: a list of {below: °C, color}, ascending, the last one without `below`
+    (the warmest). Given to the C++ view as "below:#rrggbb;...;:#rrggbb"."""
+    steps = cv.ensure_list(cv.Schema({cv.Optional("below"): cv.float_, cv.Required("color"): _color}))(value)
+    if len(steps) < 2:
+        raise cv.Invalid("temp_colors needs at least two steps")
+    for i, step in enumerate(steps):
+        last = i == len(steps) - 1
+        if last == ("below" in step):
+            raise cv.Invalid("every step of temp_colors but the last needs 'below:'; the last one has none")
+        if 0 < i < len(steps) - 1 and step["below"] <= steps[i - 1]["below"]:
+            raise cv.Invalid("the 'below:' thresholds of temp_colors must rise")
+    return ";".join(f"{registry._option_text(s['below']) if 'below' in s else ''}:{s['color']}" for s in steps)
+
+
+# Weather (screens.cpp): the icons' pace (1 = Megazillo's, default 2) and the temperature's colours by steps.
+registry.register_view(
+    "weather",
+    "zillominee_meteo",
+    _REGISTER,
+    sizes=_SIZE,
+    schema=cv.Schema({
+        cv.Optional("speed"): cv.float_range(0.25, 4),
+        cv.Optional("temp_colors"): _temp_colors,
+    }),
+)
 
 CONFIG_SCHEMA = cv.Schema({})
