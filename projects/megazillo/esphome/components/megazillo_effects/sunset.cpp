@@ -5,6 +5,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 
 constexpr int kHorizon = 38;

@@ -1,16 +1,18 @@
 #pragma once
-#include "kit.h"
+#include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
 
 // Original creatures on a purple planet under a ringed giant: hopping Blorbs (squash and stretch, blink, one gold),
 // walking Kriks, drifting Zibs, pulsing spore plants, and every 10-18 s a saucer with chasing lights sweeping the
 // ground with its tractor beam. Ported from the animation lab (AliensAnim). Static background built once in start().
-class AliensEffect : public Effect {
+class AliensEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "aliens"; }
-  void start(Canvas &canvas, Rng &rng) override;
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override;
+  void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   static constexpr int kStars = 50;
@@ -32,6 +34,6 @@ class AliensEffect : public Effect {
 };
 
 // Adds the "aliens" effect type to the registry (called by the generated configuration when the YAML uses it).
-void register_aliens(Registry &registry);
+void register_aliens(zilloscope::Registry &registry);
 
 }  // namespace megazillo

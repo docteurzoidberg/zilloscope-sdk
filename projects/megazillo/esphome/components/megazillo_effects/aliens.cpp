@@ -1,12 +1,15 @@
 #include "aliens.h"
+#include "palette.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "kit.h"
+#include "palette.h"
 
 namespace megazillo {
+
+using namespace zilloscope;
 
 namespace {
 

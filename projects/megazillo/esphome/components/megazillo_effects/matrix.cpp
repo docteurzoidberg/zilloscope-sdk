@@ -6,6 +6,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 
 // Brightness 0..255 to trail colour.

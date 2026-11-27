@@ -1,12 +1,16 @@
-#include "splash_screen.h"
+#include "splash.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "../megazillo_effects/kit.h"
+#include "../megazillo_effects/palette.h"
+#include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
+
+using namespace zilloscope;
 
 namespace {
 
@@ -48,13 +52,15 @@ void SplashScreen::spawn_(float x, float y, float vx, float vy, float life_ms, u
   }
 }
 
-bool SplashScreen::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
+  const uint32_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
+  Rng &rng = ctx.rng;
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   uint8_t *p = fb.data();
   fb.fill(0);
   if (now_ms >= kDurationMs)
-    return false;
+    return;
   const float now = float(now_ms);
   if (now_ms < 450) {  // CRT power-on
     if (now_ms < 180) {
@@ -76,7 +82,7 @@ bool SplashScreen::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &
           fb.set(x, y, v, v, int(v * 0.9f));
       }
     }
-    return true;
+    return;
   }
   static const char kTitle[] = "MEGAZILLO";
   const int X0 = 16, Y0 = 6, ADV = 18;
@@ -233,7 +239,7 @@ bool SplashScreen::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &
           q[0] = q[1] = q[2] = 0;
         }
   }
-  return true;
+  return;
 }
 
 }  // namespace megazillo

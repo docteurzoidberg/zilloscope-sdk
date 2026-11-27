@@ -4,9 +4,11 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 void PlasmaEffect::start(Canvas &canvas, Rng &rng) {
   for (int i = 0; i < 256; i++)
-    sine_[i] = uint8_t(127.5f + 127.5f * std::sin(i * 2.0f * 3.14159265f / 256.0f));
+    sine_[i] = uint8_t(127.5f + 127.5f * fx::isin(i));  // the core's table, the same on every platform
 }
 
 void PlasmaEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {

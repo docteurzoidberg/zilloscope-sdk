@@ -5,9 +5,23 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 
 constexpr int kHorizon = 46;
+
+// exp(-(d - 3) / 9) for d = 3..35, the curtains' fade above their bright band, written out (std::exp may round
+// differently on the device and in WebAssembly). Generated once with Python (math.exp in double, rounded to float).
+constexpr float kFade[33] = {
+    1.0f, 0.894839346f, 0.800737381f, 0.716531336f, 0.641180396f, 0.573753417f,
+    0.513417125f, 0.459425837f, 0.411112279f, 0.36787945f, 0.329192996f, 0.294574827f,
+    0.263597131f, 0.235877082f, 0.211072087f, 0.188875601f, 0.169013321f, 0.151239753f,
+    0.135335281f, 0.121103331f, 0.108368024f, 0.0969719663f, 0.0867743269f, 0.0776490793f,
+    0.0694834515f, 0.0621765256f, 0.0556379966f, 0.0497870669f, 0.0445514247f, 0.0398663692f,
+    0.0356739946f, 0.0319224931f, 0.0285654999f,
+};
+
 
 // Colour x intensity of each curtain by height above its hem (40 rows).
 struct AuroraLut {
@@ -15,7 +29,7 @@ struct AuroraLut {
   AuroraLut() {
     for (int k = 0; k < 40; k++) {
       const float d = float(k - 4);
-      const float inten = d < 0 ? (1 + d / 4.5f) * 0.9f : d < 3 ? 1.0f : std::exp(-(d - 3) / 9.0f);
+      const float inten = d < 0 ? (1 + d / 4.5f) * 0.9f : d < 3 ? 1.0f : kFade[int(d) - 3];
       const float t = std::min(1.0f, std::max(0.0f, d / 26.0f));
       float a[3];
       if (t < 0.4f) {

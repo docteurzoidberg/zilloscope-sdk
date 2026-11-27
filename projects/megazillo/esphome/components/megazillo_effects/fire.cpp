@@ -4,6 +4,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 void FireEffect::start(Canvas &canvas, Rng &rng) {
   const int w = canvas.width(), h = canvas.height();
   fw_ = w / block_;

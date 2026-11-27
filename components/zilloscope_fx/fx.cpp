@@ -112,6 +112,23 @@ float isin(int a) { return kSin[a & 255]; }
 float icos(int a) { return kSin[(a + 64) & 255]; }
 int8_t isin8(int a) { return kSin8[a & 255]; }
 
+namespace {
+// The table at u / 65536 of a step (u < 256 << 16), interpolated linearly.
+float interpolated_sin(uint32_t u) {
+  const int i = int(u >> 16);
+  const float fraction = float(u & 0xffff) / 65536.0f;
+  return kSin[i] + (kSin[(i + 1) & 255] - kSin[i]) * fraction;
+}
+uint32_t phase_steps(uint32_t phase, uint32_t period) {
+  return period == 0 ? 0 : uint32_t(uint64_t(phase % period) * (256u << 16) / period);
+}
+}  // namespace
+
+float sin_phase(uint32_t phase, uint32_t period) { return interpolated_sin(phase_steps(phase, period)); }
+float cos_phase(uint32_t phase, uint32_t period) {
+  return interpolated_sin((phase_steps(phase, period) + (64u << 16)) % (256u << 16));
+}
+
 int text_width(const char *str, int sx) {
   const int n = int(std::strlen(str));
   return n ? n * 6 * sx - sx : 0;

@@ -4,6 +4,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 
 struct SnowSprites {

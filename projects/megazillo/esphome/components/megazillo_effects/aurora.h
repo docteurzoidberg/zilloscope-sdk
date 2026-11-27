@@ -1,16 +1,18 @@
 #pragma once
-#include "kit.h"
+#include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
 
 // Northern lights: a bright green curtain with a sharp hem and rays fading into violet, a fainter magenta curtain
 // higher up, snow-capped mountains and a pine treeline, all mirrored in a rippling lake. Ported from the animation lab
 // (AuroraAnim). Per column: 6 sine lookups; per sky pixel: 2 table reads and adds; lake rows copied from mirrored rows.
-class AuroraEffect : public Effect {
+class AuroraEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "aurora"; }
-  void start(Canvas &canvas, Rng &rng) override;
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override;
+  void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   static constexpr int kStars = 70;
@@ -20,6 +22,6 @@ class AuroraEffect : public Effect {
 };
 
 // Adds the "aurora" effect type to the registry (called by the generated configuration when the YAML uses it).
-void register_aurora(Registry &registry);
+void register_aurora(zilloscope::Registry &registry);
 
 }  // namespace megazillo

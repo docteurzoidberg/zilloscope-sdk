@@ -1,0 +1,10 @@
+#pragma once
+// The legacy Zillominee palette (its multicolour line), shared by Megazillo's effects and its waiting screen.
+#include <cstdint>
+
+namespace megazillo {
+
+constexpr uint8_t kLegacy[7][3] = {{0xa2, 0x71, 0xff}, {0xff, 0x61, 0xb2}, {0x61, 0xd3, 0xe3}, {0x71, 0xe3, 0x92},
+                                   {0xeb, 0xd3, 0x20}, {0xff, 0x79, 0x30}, {0xa2, 0x30, 0x00}};
+
+}  // namespace megazillo

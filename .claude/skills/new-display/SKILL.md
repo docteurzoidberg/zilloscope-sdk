@@ -54,7 +54,8 @@ de test). Un fichier commun aux effets (comme `kit.h` de la Zillominee) n'est ja
 
 **Déterminisme** (le miroir de la carte doit dessiner les mêmes pixels) : dessin fonction du temps donné (pas
 d'horloge propre), hasard seulement par le `Rng` reçu, pas de flottant dépendant de la plateforme hors du socle
-(`-ffp-contract=off` partout). `simulator.sh <nom> test mirror` doit rester à 0 écart.
+(`-ffp-contract=off` partout) : ni `std::sin`, `std::cos` ni `std::exp`, mais `fx::isin`, `fx::sin_phase` / `cos_phase`
+(une phase entière, par exemple `sin_phase(now_ms, 9425)` pour `sin(now_ms / 1500)`) ou une table écrite en dur. `simulator.sh <nom> test mirror` doit rester à 0 écart.
 
 Composants du projet **non déclarés** dans le YAML : un type inconnu fait importer les composants locaux
 (`registry.discover`) et les blocs qui citent des types chargent ceux qui les apportent (`registry.auto_load`). Un

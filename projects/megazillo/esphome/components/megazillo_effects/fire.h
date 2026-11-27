@@ -1,21 +1,23 @@
 #pragma once
-#include "kit.h"
+#include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
 
 // Integer heat propagation ("spread fire") on 1x, 2x or 4x blocks, with wind and sparks. Ported from the animation
 // lab (FireAnim). Cost at 2x (default): ~2.5 k cell updates and ~0.6 k random draws per step, 24 steps/s; frames
 // without a step do no work, the canvas keeps the last image.
-class FireEffect : public Effect {
+class FireEffect : public zilloscope::Effect {
  public:
   explicit FireEffect(int block_size = 2) : block_(block_size == 1 || block_size == 4 ? block_size : 2) {}
   const char *type() const override { return "fire"; }
-  void start(Canvas &canvas, Rng &rng) override;
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override;
+  void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  void step_(uint32_t now, Rng &rng);
-  void draw_(fx::Fb &fb);
+  void step_(uint32_t now, zilloscope::Rng &rng);
+  void draw_(zilloscope::fx::Fb &fb);
 
   static constexpr int kSparks = 16;
   int block_;
@@ -28,6 +30,6 @@ class FireEffect : public Effect {
 };
 
 // Adds the "fire" effect type to the registry (called by the generated configuration when the YAML uses it).
-void register_fire(Registry &registry);
+void register_fire(zilloscope::Registry &registry);
 
 }  // namespace megazillo

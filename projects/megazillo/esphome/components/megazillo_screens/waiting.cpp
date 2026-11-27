@@ -1,13 +1,17 @@
-#include "boot_screen.h"
+#include "waiting.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
-#include "../megazillo_effects/kit.h"
+#include "../megazillo_effects/palette.h"
+#include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
+
+using namespace zilloscope;
 
 namespace {
 
@@ -34,7 +38,7 @@ const BootAssets &assets() {
 
 }  // namespace
 
-void BootScreen::start(Canvas &canvas, Rng &rng) {
+void WaitingScreen::start(Canvas &canvas, Rng &rng) {
   assets();
   std::memset(phos_, 0, sizeof(phos_));
   angle_ = 0;
@@ -49,7 +53,10 @@ void BootScreen::start(Canvas &canvas, Rng &rng) {
   fx::Fb(canvas).fill(0);
 }
 
-void BootScreen::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng, const char *status) {
+void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
+  const uint32_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
+  Rng &rng = ctx.rng;
+  const char *status = ctx.status;
   fx::Fb fb(canvas);
   const int W = fb.width();
   const BootAssets &as = assets();

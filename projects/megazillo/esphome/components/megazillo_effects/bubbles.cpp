@@ -2,6 +2,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 constexpr int kVents[3] = {30, 101, 163};
 }  // namespace

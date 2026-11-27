@@ -1,11 +1,13 @@
 // Animated weather icons, drawn procedurally around (cx, cy) in a 64 x 60 area. Conditions are the Home
 // Assistant weather states (sunny, partlycloudy, rainy...).
-#include <cmath>
+#include "weather_icons.h"
 
 #include "../zilloscope_fonts/fonts.h"
-#include "screens.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
+
+using namespace zilloscope;
 
 namespace {
 
@@ -15,13 +17,11 @@ constexpr Rgb kDarkCloud = Rgb::hex(0x707880);
 constexpr Rgb kRain = Rgb::hex(0x3c8cff);
 constexpr Rgb kSnow = Rgb::hex(0xf0f8ff);
 constexpr Rgb kBolt = Rgb::hex(0xfff060);
-constexpr float kPi = 3.14159265f;
 
 void sun(Canvas &c, int cx, int cy, int r, uint32_t now_ms) {
-  const float turn = now_ms / 4000.0f * 2 * kPi;
   for (int i = 0; i < 8; i++) {
-    const float a = turn + i * kPi / 4;
-    const float ca = std::cos(a), sa = std::sin(a);
+    const uint32_t phase = now_ms % 4000 + uint32_t(i) * 500;  // a turn in 4 s, rays an eighth of a turn apart
+    const float ca = fx::cos_phase(phase, 4000), sa = fx::sin_phase(phase, 4000);
     c.line(cx + int(ca * (r + 4)), cy + int(sa * (r + 4)), cx + int(ca * (r + 9)), cy + int(sa * (r + 9)), kSun);
   }
   c.fill_circle(cx, cy, r, kSun);
@@ -50,7 +50,7 @@ void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int speed, Rg
 }  // namespace
 
 void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint32_t now_ms) {
-  const int drift = int(std::sin(now_ms / 1500.0f) * 2);
+  const int drift = int(fx::sin_phase(now_ms, 9425) * 2);  // sin(now_ms / 1500)
   if (condition == "sunny") {
     sun(c, cx, cy, 11, now_ms);
   } else if (condition == "clear-night") {
@@ -86,7 +86,7 @@ void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, 
       drops(c, cx + 8, cy + 4, now_ms, 4, 40, kRain, false);
   } else if (condition == "fog") {
     for (int i = 0; i < 5; i++) {
-      const int shift = int(std::sin(now_ms / 900.0f + i) * 6);
+      const int shift = int(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 6);  // sin(now_ms / 900 + i)
       c.hline(cx - 22 + shift, cy - 12 + i * 6, 40, scale(kCloud, uint8_t(200 - i * 25)));
     }
   } else if (condition == "windy" || condition == "windy-variant") {

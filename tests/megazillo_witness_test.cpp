@@ -1,16 +1,16 @@
-// Witness of Megazillo's move to the zilloscope core (PLAN-SOCLE-COMMUN.md, steps M1 and M2): replays
+// Witness of Megazillo on the zilloscope core (PLAN-SOCLE-COMMUN.md, steps M1 and M2): replays
 // projects/megazillo/tests/witness/scenario.txt on the core's controller, configured by Megazillo's YAML (the generated
-// build/generated/megazillo/zilloscope_config.h), and compares the fingerprint of every step with megazillo.witness,
-// recorded on Megazillo's own firmware before the move (same scenario, same virtual clock, same E1.31 frames).
+// build/generated/megazillo/zilloscope_config.h), and fingerprints the canvas at every step.
 //
-//   zs_megazillo_witness_test <scenario.txt> <megazillo.witness>            compares, exit 1 on an unexpected difference
-//   zs_megazillo_witness_test <scenario.txt> <replayed.witness> --record    writes what the port draws
+//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> [--original <megazillo.witness>]
+//       compares with the port's witness, exit 1 on any difference; with --original, also tells, section by section,
+//       how far the port has moved from Megazillo's own firmware (megazillo.witness, recorded on it before the move),
+//       for information only
+//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> --record
+//       writes the port's witness, after a deliberate change of a drawing (tools/run-tests.sh --record-witness)
 //
-// Expected differences, reported but not failures (kExpected below, each with its count of differing steps): the
-// start-up (the core plays the splash first, then the waiting screen, where Megazillo waited before the splash), the
-// core's written-out sine table and its weather mode's "unavailable". Witness lines: "<step>
-// <section> <state> <mode> <fingerprint>"; state and mode are there to read (the core names the boot "waiting"), only
-// the fingerprint is compared.
+// Witness lines: "<step> <section> <state> <mode> <fingerprint>", the fingerprint a 64-bit FNV-1a of the 192 x 64 RGB
+// canvas. State and mode are there to read, only the fingerprint is compared.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -28,25 +28,6 @@
 namespace {
 
 using zilloscope::kStepMs;
-
-// Sections that differ from Megazillo's own firmware, with the number of differing steps and the reason; any other
-// difference, or another count, is a failure. Checked on 2026-11-27: with Megazillo's computed sine in fx.cpp, the
-// four effects are identical too.
-struct Expected {
-  int steps;
-  const char *reason;
-};
-const std::map<std::string, Expected> kExpected = {
-    {"boot_syncing", {45, "the core plays the splash first, Megazillo waited for the time (its radar) before it"}},
-    {"boot_starting", {100, "the core plays the splash first"}},
-    {"splash", {116, "the splash and the waiting screen in the core's order"}},
-    {"effect_snow", {15, "the core's sine table is written out (fx.cpp), Megazillo computed it in float"}},
-    {"effect_aliens", {52, "the core's sine table"}},
-    {"effect_aurora", {36, "the core's sine table"}},
-    {"effect_sunset", {25, "the core's sine table"}},
-    {"weather_unavailable", {45, "the core's weather mode takes \"unavailable\" as no condition: \"--\", not \"UNAVAILABLE\""}},
-    {"stream_terminated", {35, "the same, in the weather mode before and after the stream"}},
-};
 
 // 2026-11-26 07:59:30 UTC: the first step of the scenario.
 constexpr int64_t kStartEpochMs = 1795679970000LL;
@@ -283,9 +264,37 @@ std::vector<std::string> read_lines(const char *path, bool &ok) {
 
 }  // namespace
 
+// Differing steps by section, in scenario order, with the first difference of each.
+struct Differences {
+  std::vector<std::string> order;
+  std::map<std::string, std::pair<int, std::string>> sections;
+  bool length_differs{false};
+};
+
+Differences compare(const std::vector<std::string> &witness, const std::vector<std::string> &replayed) {
+  Differences d;
+  const size_t n = std::min(witness.size(), replayed.size());
+  for (size_t i = 0; i < n; i++) {
+    if (witness[i] == replayed[i])
+      continue;
+    const std::vector<std::string> expected = split(witness[i]);
+    const std::string section = expected.size() > 1 ? expected[1] : "?";
+    auto &entry = d.sections[section];
+    if (entry.first++ == 0) {
+      entry.second = "expected " + witness[i] + "\n      got " + replayed[i];
+      d.order.push_back(section);
+    }
+  }
+  d.length_differs = witness.size() != replayed.size();
+  return d;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3 || argc > 4 || (argc == 4 && std::strcmp(argv[3], "--record") != 0)) {
-    std::printf("usage: zs_megazillo_witness_test <scenario.txt> <megazillo.witness> [--record]\n");
+  const bool record = argc == 4 && std::strcmp(argv[3], "--record") == 0;
+  const bool original = argc == 5 && std::strcmp(argv[3], "--original") == 0;
+  if (!(argc == 3 || record || original)) {
+    std::printf("usage: zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> "
+                "[--record | --original <megazillo.witness>]\n");
     return 2;
   }
   bool ok;
@@ -305,12 +314,26 @@ int main(int argc, char **argv) {
     }
   }
 
-  if (argc == 4) {
+  if (record) {
     std::ofstream out(argv[2]);
     for (const std::string &line : runner.lines)
       out << line << '\n';
-    std::printf("witness: %zu steps recorded in %s\n", runner.lines.size(), argv[2]);
+    std::printf("megazillo witness: %zu steps recorded in %s\n", runner.lines.size(), argv[2]);
     return out ? 0 : 1;
+  }
+
+  if (original) {
+    const std::vector<std::string> before = read_lines(argv[4], ok);
+    if (!ok) {
+      std::printf("cannot read %s\n", argv[4]);
+      return 2;
+    }
+    const Differences d = compare(before, runner.lines);
+    std::string list;
+    for (const std::string &section : d.order)
+      list += " " + section + " (" + std::to_string(d.sections.at(section).first) + ")";
+    std::printf("megazillo witness, against Megazillo's own firmware (information): %zu section(s) differ:%s\n",
+                d.order.size(), list.c_str());
   }
 
   const std::vector<std::string> witness = read_lines(argv[2], ok);
@@ -318,47 +341,14 @@ int main(int argc, char **argv) {
     std::printf("cannot read %s (record it with --record)\n", argv[2]);
     return 2;
   }
-  // Differences by section, with the first differing step of each.
-  std::map<std::string, std::pair<int, std::string>> differences;
-  std::vector<std::string> order;
-  const size_t n = std::min(witness.size(), runner.lines.size());
-  for (size_t i = 0; i < n; i++) {
-    if (witness[i] == runner.lines[i])
-      continue;
-    const std::vector<std::string> expected = split(witness[i]);
-    const std::string section = expected.size() > 1 ? expected[1] : "?";
-    auto &entry = differences[section];
-    if (entry.first++ == 0) {
-      entry.second = "expected " + witness[i] + "\n      got " + runner.lines[i];
-      order.push_back(section);
-    }
-  }
-  int unexpected = 0;
-  for (const std::string &section : order) {
-    auto expected = kExpected.find(section);
-    if (expected != kExpected.end() && expected->second.steps == differences[section].first) {
-      std::printf("expected %s: %d step(s) (%s)\n", section.c_str(), differences[section].first,
-                  expected->second.reason);
-      continue;
-    }
-    if (expected != kExpected.end())
-      std::printf("DIFF %s: %d step(s) instead of the %d expected\n", section.c_str(), differences[section].first,
-                  expected->second.steps);
-    unexpected++;
-    std::printf("DIFF %s: %d step(s)\n      %s\n", section.c_str(), differences[section].first,
-                differences[section].second.c_str());
-  }
-  for (const auto &entry : kExpected)
-    if (!differences.count(entry.first)) {
-      unexpected++;
-      std::printf("DIFF %s: identical, %d differing step(s) expected (update kExpected)\n", entry.first.c_str(),
-                  entry.second.steps);
-    }
-  if (witness.size() != runner.lines.size()) {
-    unexpected++;
+  const Differences d = compare(witness, runner.lines);
+  for (const std::string &section : d.order)
+    std::printf("DIFF %s: %d step(s)\n      %s\n", section.c_str(), d.sections.at(section).first,
+                d.sections.at(section).second.c_str());
+  if (d.length_differs)
     std::printf("DIFF length: %zu steps in the witness, %zu replayed\n", witness.size(), runner.lines.size());
-  }
+  const bool same = d.order.empty() && !d.length_differs;
   std::printf("megazillo witness: %zu steps, %s\n", runner.lines.size(),
-              unexpected == 0 ? "identical but the expected sections" : "DIFFERENT");
-  return unexpected == 0 ? 0 : 1;
+              same ? "identical" : "DIFFERENT (a deliberate change: tools/run-tests.sh --record-witness)");
+  return same ? 0 : 1;
 }

@@ -1,19 +1,21 @@
 #pragma once
-#include "kit.h"
+#include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
 
 // Moonlit winter village, twinkling stars, three depths of snowflakes pushed by a slow wind, and Santa's sleigh
 // crossing the sky every 9 to 18 s with a trail of sparkles. Ported from the animation lab (SnowAnim). The static
 // background (sky, moon, hills, houses) is built once in start() and copied each frame.
-class SnowEffect : public Effect {
+class SnowEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "snow"; }
-  void start(Canvas &canvas, Rng &rng) override;
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override;
+  void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  void spawn_flake_(int i, Rng &rng, bool anywhere, int w, int h);
+  void spawn_flake_(int i, zilloscope::Rng &rng, bool anywhere, int w, int h);
 
   static constexpr int kFlakes = 150, kStars = 36, kTrail = 40;
   std::vector<uint8_t> bg_;
@@ -28,6 +30,6 @@ class SnowEffect : public Effect {
 };
 
 // Adds the "snow" effect type to the registry (called by the generated configuration when the YAML uses it).
-void register_snow(Registry &registry);
+void register_snow(zilloscope::Registry &registry);
 
 }  // namespace megazillo

@@ -1,16 +1,18 @@
 #pragma once
-#include "kit.h"
+#include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
 
 // Retro synthwave horizon: a striped sun sinking behind two mountain ranges under a violet to orange sky, a magenta
 // perspective grid rolling toward the viewer and twinkling stars. Ported from the animation lab (SunsetAnim). Per-row
 // depth precomputed, grid columns drawn as short spans per row, sun glow from a table indexed by squared distance.
-class SunsetEffect : public Effect {
+class SunsetEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "sunset"; }
-  void start(Canvas &canvas, Rng &rng) override;
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override;
+  void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   static constexpr int kStars = 40;
@@ -20,6 +22,6 @@ class SunsetEffect : public Effect {
 };
 
 // Adds the "sunset" effect type to the registry (called by the generated configuration when the YAML uses it).
-void register_sunset(Registry &registry);
+void register_sunset(zilloscope::Registry &registry);
 
 }  // namespace megazillo

@@ -6,6 +6,8 @@
 
 namespace megazillo {
 
+using namespace zilloscope;
+
 namespace {
 
 constexpr float kCruise = 0.18f, kJump = 2.2f;

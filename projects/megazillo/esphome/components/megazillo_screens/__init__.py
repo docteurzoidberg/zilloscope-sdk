@@ -6,7 +6,7 @@ from esphome.components.zilloscope import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
-AUTO_LOAD = ["megazillo_effects"]  # kit.h, shared with the effects
+AUTO_LOAD = ["megazillo_effects"]  # palette.h, shared with the effects
 
 _REGISTER = "megazillo::megazillo_screens_register"
 _SIZE = registry.exactly(192, 64)
