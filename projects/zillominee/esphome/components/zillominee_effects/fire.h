@@ -1,7 +1,7 @@
 #pragma once
 // The fire of the original Zillominee (DisplayFireEffect, "thanks to Liemmerle for the fire effect algorithm"):
 // value noise in four octaves scrolling upwards, damped towards the top and the sides, coloured black, red, yellow,
-// white. The same frames as the original (tests/zillominee_fire_test.cpp compares them with a verbatim copy), with
+// white. The same frames as the original (tests/zillominee_effects_test.cpp compares them with a verbatim copy), with
 // its clock taken from the effect (time since it started, instead of the device's uptime): the start-up ramp plays
 // each time the fire starts, and a mirror computes the same frames. One fix: the slow two-hour swing of the flame
 // overflowed an int after 36 minutes and jumped; it now swings as intended.

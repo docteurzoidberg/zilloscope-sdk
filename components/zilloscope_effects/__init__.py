@@ -2,8 +2,8 @@
 type, brought by the project (registry.register_effect), with its name, seen by Home Assistant, and its options:
 
     zilloscope_effects:
-      - fire: { name: lefeu, speed: 15 }
-      - bubbles: { name: bubulles }
+      - fire: { name: feu, speed: 15 }
+      - aquarium: { name: aquarium }
 """
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -19,7 +19,7 @@ CONF_EFFECT = "effect"
 
 def _effect_entry(value):
     if not isinstance(value, dict) or len(value) != 1:
-        raise cv.Invalid("expected one effect type with its options, e.g. '- fire: { name: lefeu }'")
+        raise cv.Invalid("expected one effect type with its options, e.g. '- fire: { name: feu }'")
     (effect_type, options), = value.items()
     options = dict(options or {})
     common = cv.Schema(

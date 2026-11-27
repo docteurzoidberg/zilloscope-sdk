@@ -1,11 +1,13 @@
-// The Zillominee's fire (projects/zillominee/.../zillominee_effects/fire.cpp) against the original
-// (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every step of the first minutes,
-// through the two-hour swing and after days.
+// Effects of the Zillominee (projects/zillominee/esphome/components/zillominee_effects/):
+// - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
+//   step of the first minutes, through the two-hour swing and after days;
+// - aquarium is stateless: a frame drawn alone, at any time, is the one drawn after all the frames before it.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <string>
 
+#include "../projects/zillominee/esphome/components/zillominee_effects/aquarium.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
 
 namespace {
@@ -124,6 +126,37 @@ int main() {
   check(compared > 3900 && different == 0,
         "fire: the same frames as the original (" + std::to_string(different) + " / " + std::to_string(compared) +
             " different)");
-  std::printf("zillominee fire: %d frames compared, %d failure(s)\n", compared, failures);
+  std::printf("zillominee fire: %d frames compared\n", compared);
+
+  // Aquarium: one instance runs every step for three minutes (more than the world's 75 s loop); at chosen steps, a
+  // fresh instance draws that frame alone. Then single frames after hours, against a fresh instance again.
+  zillominee::AquariumEffect running({}), alone({});
+  zilloscope::Canvas a(35, 25), b(35, 25);
+  int aquarium_compared = 0, aquarium_different = 0, lit = 0;
+  for (uint32_t step = 0; step < 30 * 180; step++) {
+    const uint32_t now_ms = step * 1000 / 30;
+    running.render(a, now_ms, 33, rng);
+    if (step % 97 == 0) {
+      zillominee::AquariumEffect fresh({});
+      fresh.render(b, now_ms, 33, rng);
+      aquarium_compared++;
+      if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
+        aquarium_different++;
+    }
+  }
+  for (uint32_t now_ms : {3600000u, 36000000u, 360000000u}) {
+    running.render(a, now_ms, 33, rng);
+    alone.render(b, now_ms, 33, rng);
+    aquarium_compared++;
+    if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
+      aquarium_different++;
+  }
+  for (int i = 0; i < 35 * 25 * 3; i++)
+    lit += a.data()[i] > 0;
+  check(aquarium_different == 0, "aquarium: a frame drawn alone is the same (" + std::to_string(aquarium_different) +
+                                     " / " + std::to_string(aquarium_compared) + " different)");
+  check(lit > 35 * 25, "aquarium: still drawing after 100 hours (" + std::to_string(lit) + " lit channels)");
+  std::printf("zillominee aquarium: %d frames compared\n", aquarium_compared);
+  std::printf("zillominee effects: %d failure(s)\n", failures);
   return failures ? 1 : 0;
 }

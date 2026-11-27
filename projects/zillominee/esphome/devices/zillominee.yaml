@@ -48,4 +48,5 @@ zillominee_effects:
 
 # The effects of the effects mode, by their original names (PLAN-ZILLOMINEE.md, step Z3).
 zilloscope_effects:
-  - fire: { name: lefeu }
+  - fire: { name: feu }
+  - aquarium: { name: aquarium, speed: 1.5 }  # in place of the original bubbles (bubulles); 1.5 x the mock-up
