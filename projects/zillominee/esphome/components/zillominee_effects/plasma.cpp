@@ -13,27 +13,9 @@ using namespace kit;
 
 namespace {
 
-constexpr float kUnits = 40.743665f;  // sine table steps per radian
-
 // Angle reached after `now` ms turning at `rate` thousandths of a table step per second, kept within one turn as whole
 // thousandths of a step: exact whatever the time.
 float phase(uint64_t now, uint64_t rate) { return float(now * rate / 1000 % 256000) / 1000.0f; }
-
-// Hue (turns), saturation and value (0 to 1) to a colour, in floats.
-Color hsvf(float h, float s, float v) {
-  h -= std::floor(h);
-  const float h6 = h * 6;
-  const int i = std::min(5, int(h6));
-  const float f = h6 - float(i), V = v * 255, p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
-  switch (i) {
-    case 0: return {V, t, p};
-    case 1: return {q, V, p};
-    case 2: return {p, V, t};
-    case 3: return {p, q, V};
-    case 4: return {t, p, V};
-    default: return {V, p, q};
-  }
-}
 
 float smoothstep(float a, float b, float v) {
   const float t = std::clamp((v - a) / (b - a), 0.0f, 1.0f);

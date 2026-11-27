@@ -1,6 +1,6 @@
 """Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
 (PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora,
-matrix and plasma for now; warp follows."""
+matrix, plasma and warp."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
@@ -37,6 +37,20 @@ registry.register_effect(
     sizes=_SIZE,
     schema=cv.Schema({
         cv.Optional("style"): cv.one_of("megazillo", "rainbow", "lava", "neon", lower=True),
+        cv.Optional("speed"): cv.float_range(0.25, 4),
+    }),
+)
+
+# hud: Megazillo's HUD (on by default); tunnel: rings during the jump; colors: rainbow streaks during the jump. They
+# combine freely.
+registry.register_effect(
+    "warp",
+    _REGISTER,
+    sizes=_SIZE,
+    schema=cv.Schema({
+        cv.Optional("hud"): cv.boolean,
+        cv.Optional("tunnel"): cv.boolean,
+        cv.Optional("colors"): cv.boolean,
         cv.Optional("speed"): cv.float_range(0.25, 4),
     }),
 )

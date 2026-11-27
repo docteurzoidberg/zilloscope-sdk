@@ -8,6 +8,7 @@
 #include "plasma.h"
 #include "sapin.h"
 #include "snow.h"
+#include "warp.h"
 
 namespace zillominee {
 
@@ -37,6 +38,9 @@ void zillominee_effects_register(Registry &registry) {
   });
   registry.effects().add("plasma", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
     return std::unique_ptr<Effect>(new PlasmaEffect(params));
+  });
+  registry.effects().add("warp", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
+    return std::unique_ptr<Effect>(new WarpEffect(params));
   });
 }
 

@@ -61,3 +61,7 @@ zilloscope_effects:
   - plasma: { name: plasma_arc_en_ciel, style: rainbow }  # the classic plasma, softer
   - plasma: { name: plasma_lave, style: lava }  # a lava lamp
   - plasma: { name: plasma_neon, style: neon }  # the plasma's contour lines in neon
+  - warp: { name: warp }  # Megazillo's starfield and its HUD
+  - warp: { name: hyperespace, hud: false }
+  - warp: { name: warp_tunnel, hud: false, tunnel: true }
+  - warp: { name: warp_arc_en_ciel, hud: false, colors: true }

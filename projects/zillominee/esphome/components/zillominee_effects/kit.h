@@ -22,6 +22,7 @@ namespace fx = zilloscope::fx;
 
 // Angle on the sine table (256 per turn) of something turning once every `period_ms`.
 inline int turn(uint32_t now_ms, uint32_t period_ms) { return int(uint64_t(now_ms % period_ms) * 256 / period_ms); }
+constexpr float kUnits = 40.743665f;  // sine table steps per radian
 // Radians to sine table units.
 inline int units(float radians) { return fx::round_js(radians * 40.743665f); }
 inline float sine(int a) { return fx::isin(a); }
@@ -53,6 +54,22 @@ struct Color {
 constexpr Color rgb(int r, int g, int b) { return {float(r), float(g), float(b)}; }
 inline Color mix(const Color &a, const Color &b, float f) {
   return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
+}
+
+// Hue (turns), saturation and value (0 to 1) to a colour, in floats.
+inline Color hsvf(float h, float s, float v) {
+  h -= std::floor(h);
+  const float h6 = h * 6;
+  const int i = std::min(5, int(h6));
+  const float f = h6 - float(i), V = v * 255, p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
+  switch (i) {
+    case 0: return {V, t, p};
+    case 1: return {q, V, p};
+    case 2: return {p, V, t};
+    case 3: return {p, q, V};
+    case 4: return {t, p, V};
+    default: return {V, p, q};
+  }
 }
 
 class Frame {
