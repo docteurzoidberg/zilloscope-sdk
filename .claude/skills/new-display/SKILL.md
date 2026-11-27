@@ -69,7 +69,9 @@ bench ») pour essayer les options.
 Charger le skill `esphome`. Un fichier `esphome/devices/<nom>-<puce>.yaml` inclut le YAML partagé par `packages:`
 et fournit l'afficheur d'id `matrix` (taille du bloc `zilloscope:`), l'heure `ha_time`, le Wi-Fi, l'API chiffrée et
 l'OTA. Modèle : `projects/zillominee/esphome/devices/zillominee-esp32.yaml` (WS2812, `pixel_mapper`, relais,
-lumière). `esph.sh config` seulement ; **pas de compilation ni de flash sans demande explicite**, jamais de
+lumière). Secrets, mêmes noms pour tous les afficheurs, dans un `secrets.yaml` à côté du fichier (hors git) :
+`wifi_ssid`, `wifi_password` et `<nom>_api_key` (`openssl rand -base64 32`, une clé par appareil, reprise par
+l'OTA). `esph.sh config` seulement ; **pas de compilation ni de flash sans demande explicite**, jamais de
 `secrets.yaml` lu ou créé à côté du vrai projet (copie jetable dans le scratchpad pour essayer).
 
 ## 4. Home Assistant (chaque étape visible dans HA : seulement à la demande de l'utilisateur)

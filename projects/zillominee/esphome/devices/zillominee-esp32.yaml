@@ -6,8 +6,8 @@
 # name Zillominee (sensor.zillominee_mode, ..., as sensor.zillominee_simulator_mode for the simulator); the device name
 # stays zillominee (services esphome.zillominee_*).
 #
-# Compile and flash only on request. Secrets (secrets.yaml next to this file, not in git): home_wifi_ap,
-# home_wifi_pass, as on Home Assistant, and zillominee_api_key (openssl rand -base64 32).
+# Compile and flash only on request. Secrets (secrets.yaml next to this file, not in git), named as for every
+# display: wifi_ssid, wifi_password, zillominee_api_key (openssl rand -base64 32).
 substitutions:
   name: Zillominee
 
@@ -25,8 +25,8 @@ logger:
   level: INFO
 
 wifi:
-  ssid: !secret home_wifi_ap
-  password: !secret home_wifi_pass
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
   fast_connect: true
 
 api:
