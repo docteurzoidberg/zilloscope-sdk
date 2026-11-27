@@ -51,3 +51,4 @@ zilloscope_effects:
   - fire: { name: feu }
   - aquarium: { name: aquarium, speed: 1.5 }  # in place of the original bubbles (bubulles); 1.5 x the mock-up
   - sapin: { name: sapin }
+  - snow: { name: neige }  # the crystals of the snow mock-up, in place of the original snow

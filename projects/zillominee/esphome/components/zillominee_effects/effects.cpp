@@ -3,6 +3,7 @@
 #include "aquarium.h"
 #include "fire.h"
 #include "sapin.h"
+#include "snow.h"
 
 namespace zillominee {
 
@@ -17,6 +18,9 @@ void zillominee_effects_register(Registry &registry) {
   });
   registry.effects().add("sapin", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
     return std::unique_ptr<Effect>(new SapinEffect(params));
+  });
+  registry.effects().add("snow", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
+    return std::unique_ptr<Effect>(new SnowEffect(params));
   });
 }
 
