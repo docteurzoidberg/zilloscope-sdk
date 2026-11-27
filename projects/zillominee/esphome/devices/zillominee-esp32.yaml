@@ -1,0 +1,127 @@
+# The real Zillominee: ESP32 (esp32doit-devkit-v1), 875 WS2812 in a 35 x 25 matrix, a power supply relay. Device only:
+# the simulator reads zillominee.yaml (screens, modes, effects), included below. Step Z4 of PLAN-ZILLOMINEE.md.
+#
+# Home Assistant keeps what it knows of the current firmware (Megazillo's docs/zillominee.md, section 8): same device
+# name, same entity names (no friendly_name, names written in full as before, so the same entity ids), same services
+# (mode, mode_next, mode_prev, start_effect, stop_effect, next_effect, previous_effect, notify, start_stream,
+# stop_stream). Changes: the light loses its "e131" effect (the stream is received by the core, start_stream), the
+# illuminance leftovers of the disabled TCS34725 are gone, and two diagnostic sensors come with the core.
+#
+# Compile and flash only on request. Secrets (secrets.yaml next to this file, not in git): home_wifi_ap and
+# home_wifi_pass, as on Home Assistant.
+substitutions:
+  name: Zillominee
+
+esphome:
+  name: zillominee
+  min_version: 2026.11.0
+
+esp32:
+  board: esp32doit-devkit-v1
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+wifi:
+  ssid: !secret home_wifi_ap
+  password: !secret home_wifi_pass
+  fast_connect: true
+
+# No encryption, as today: Home Assistant connects without a key.
+api:
+  custom_services: true        # the core's services (services.cpp)
+  homeassistant_states: true   # weather entity read by the meteo mode
+
+ota:
+  - platform: esphome
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/Paris
+
+# The power supply follows the light: on with it, off with it, off at boot.
+switch:
+  - platform: gpio
+    id: relay
+    name: ${name} psu relay
+    pin: GPIO32
+    restore_mode: ALWAYS_OFF
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: matrix_leds
+    name: ${name} Matrix
+    chipset: WS2812
+    channel_colors: GRB
+    pin: GPIO25
+    num_leds: 875
+    max_refresh_rate: 16ms
+    color_correct: [70%, 70%, 70%]
+    default_transition_length: 0s
+    restore_mode: ALWAYS_ON
+    on_turn_on:
+      - switch.turn_on: relay
+    on_turn_off:
+      - switch.turn_off: relay
+
+display:
+  - platform: addressable_light
+    id: matrix
+    addressable_light_id: matrix_leds
+    width: 35
+    height: 25
+    rotation: 180
+    auto_clear_enabled: false   # the core writes whole frames
+    # The core pushes a frame at each display step (33 ms); the display's own polling (16 ms by default, 'never' is
+    # refused here) would only redraw the same frame: once a minute.
+    update_interval: 60s
+    # The wiring, device only (the simulator and the mirrors draw the 35 x 25 image as it is): a snake by columns,
+    # even columns bottom to top, odd ones top to bottom.
+    pixel_mapper: |-
+      return x % 2 == 0 ? x * 25 + (24 - y) : x * 25 + y;
+
+# Its entities under their current names (the core's defaults are those of the simulator, in zillominee.yaml).
+zilloscope:
+  mode_sensor:
+    name: ${name} Current Display Mode
+  effect_sensor:
+    name: ${name} Current Display Effect
+  display_state_sensor:
+    name: ${name} Display state
+  display_notification_sensor:
+    name: ${name} Display notification
+  display_switch:
+    name: ${name} Control Display
+  mode_next_button:
+    name: ${name} Next Mode
+  mode_prev_button:
+    name: ${name} Previous Mode
+  next_effect_button:
+    name: ${name} Next Effect
+  previous_effect_button:
+    name: ${name} Previous Effect
+
+# What the common package of Home Assistant's esphome folder gives every device.
+binary_sensor:
+  - platform: status
+    name: ${name} Status
+    entity_category: diagnostic
+
+sensor:
+  - platform: wifi_signal
+    name: ${name} WiFi Signal
+    update_interval: 30s
+    entity_category: diagnostic
+  - platform: uptime
+    name: ${name} Uptime
+    entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: Restart ${name}
+
+packages:
+  zillominee: !include zillominee.yaml

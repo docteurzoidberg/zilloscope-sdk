@@ -66,6 +66,16 @@ class NotificationButton : public button::Button, public Parented<ZilloscopeComp
   void press_action() override;
 };
 
+// Calls a service without arguments (mode_next, mode_prev, next_effect, previous_effect), as the service would.
+class ServiceButton : public button::Button, public Parented<ZilloscopeComponent> {
+ public:
+  void set_service(const char *service) { this->service_ = service; }
+
+ protected:
+  void press_action() override;
+  const char *service_{""};
+};
+
 class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
  public:
   void setup() override;
@@ -120,6 +130,7 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
   void set_notification_text(NotificationText *text) { this->notification_text_ = text; }
   void set_notification_type(NotificationTypeSelect *type) { this->notification_type_ = type; }
   void send_notification();
+  void call_service(const char *service) { this->call_(service); }
 
  protected:
   // Services of services.cpp, one method each (CustomAPIDevice needs typed member functions).

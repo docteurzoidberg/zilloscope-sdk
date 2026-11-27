@@ -49,6 +49,13 @@ CONF_DISPLAY_SWITCH = "display_switch"
 CONF_NOTIFICATION_TEXT = "notification_text"
 CONF_NOTIFICATION_BUTTON = "notification_button"
 CONF_NOTIFICATION_TYPE = "notification_type"
+# Buttons calling a service without arguments, by option: the service.
+SERVICE_BUTTONS = {
+    "mode_next_button": ("mode_next", "mdi:skip-next"),
+    "mode_prev_button": ("mode_prev", "mdi:skip-previous"),
+    "next_effect_button": ("next_effect", "mdi:skip-forward"),
+    "previous_effect_button": ("previous_effect", "mdi:skip-backward"),
+}
 # Same names and order as kNotificationTypeNames (types.h).
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
 
@@ -67,6 +74,7 @@ NotificationTypeSelect = zilloscope_ns.class_("NotificationTypeSelect", select.S
 NotificationButton = zilloscope_ns.class_(
     "NotificationButton", button.Button, cg.Parented.template(ZilloscopeComponent)
 )
+ServiceButton = zilloscope_ns.class_("ServiceButton", button.Button, cg.Parented.template(ZilloscopeComponent))
 
 _NAME = re.compile(r"^[a-z0-9_]{1,24}$")
 RESERVED_NAMES = ("stream", "none")
@@ -150,6 +158,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_NOTIFICATION_BUTTON): button.button_schema(
                 NotificationButton, icon="mdi:message-arrow-right"
             ),
+            # Next or previous mode or effect, as the services of the same names.
+            **{
+                cv.Optional(key): button.button_schema(ServiceButton, icon=icon)
+                for key, (_, icon) in SERVICE_BUTTONS.items()
+            },
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.has_none_or_all_keys(CONF_NOTIFICATION_TEXT, CONF_NOTIFICATION_TYPE, CONF_NOTIFICATION_BUTTON),
@@ -250,6 +263,11 @@ async def to_code(config):
         await cg.register_parented(entity, var)
         entity = await select.new_select(config[CONF_NOTIFICATION_TYPE], options=NOTIFICATION_TYPES)
         cg.add(var.set_notification_type(entity))
+    for key, (service, _) in SERVICE_BUTTONS.items():
+        if key in config:
+            entity = await button.new_button(config[key])
+            await cg.register_parented(entity, var)
+            cg.add(entity.set_service(service))
 
 
 def _display_entry(full, display_id):

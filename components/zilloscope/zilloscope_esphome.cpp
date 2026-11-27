@@ -157,6 +157,7 @@ void ZilloscopeComponent::send_notification() {
 
 void BrightnessNumber::control(float value) { this->parent_->on_brightness(value); }
 void NotificationButton::press_action() { this->parent_->send_notification(); }
+void ServiceButton::press_action() { this->parent_->call_service(this->service_); }
 void DisplaySwitch::write_state(bool state) { this->parent_->on_display(state); }
 
 void ZilloscopeComponent::loop() {
