@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Creates the skeleton of a new display project in projects/<name>/: everything the core needs to validate it, build
+its simulator and its mirror, and show it in Home Assistant through its simulator, before any real screen is drawn.
+
+    tools/new_display.py <name> --size 64x32 [--title "Mega Zillo"] [--dry-run]
+
+Created (nothing is overwritten; the command stops if projects/<name>/ exists):
+- esphome/components/<name>_screens/: a placeholder screen type for every slot (<name>_screen: its label, a colour,
+  the status line, a dot drawn by the step's generator), a notification screen and a clock view, all for this size
+  only; to be replaced by the project's own drawings;
+- esphome/components/<name>_effects/: one example effect (gradient), with its own sources and registration function,
+  so the device compiles only the effects its YAML names (registry.source_filter);
+- esphome/devices/<name>.yaml: the shared YAML (screens, modes clock and effects, the entities of the dashboard);
+- esphome/devices/<name>.simulator.json: free ports for the simulator (page, ESPHome API, E1.31) and its own MAC (Home
+  Assistant tells its ESPHome devices apart by it), mDNS off;
+- CLAUDE.md and README.md of the project.
+
+Not created: the hardware YAML (<name>-<chip>.yaml, which includes the shared one through packages), the Home
+Assistant dashboard, the add-on's entry: see the skill new-display.
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NAME = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
+
+SCREENS_INIT = '''"""Screens of @TITLE@ (@W@ x @H@): placeholders made by tools/new_display.py, one type for every slot, a
+notification screen and a clock view, registered in the zilloscope registry (screens.h). Replace them with the
+project's drawings, one type per slot, with their own options."""
+import esphome.config_validation as cv
+from esphome.components.zilloscope import registry
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope"]
+
+_REGISTER = "@NS@::@NAME@_screens_register"
+_SIZE = registry.exactly(@W@, @H@)
+
+# label: the text drawn; color: the background as 0xRRGGBB; duration_ms: how long the splash lasts.
+registry.register_screen(
+    "@NAME@_screen",
+    _REGISTER,
+    sizes=_SIZE,
+    schema=cv.Schema({
+        cv.Optional("label"): cv.string_strict,
+        cv.Optional("color"): cv.hex_uint32_t,
+        cv.Optional("duration_ms"): cv.positive_int,
+    }),
+)
+registry.register_notification("@NAME@_notification", _REGISTER, sizes=_SIZE)
+registry.register_view("clock", "@NAME@_clock", _REGISTER, sizes=_SIZE)
+
+CONFIG_SCHEMA = cv.Schema({})
+'''
+
+SCREENS_H = '''#pragma once
+// Screens of @TITLE@ (@W@ x @H@), placeholders made by tools/new_display.py: one screen type for every slot (its
+// label, its colour, the status line given by the controller, a dot placed by the step's generator), a notification
+// screen and a clock view. Stateless: each frame is a function of the step's context, as on every mirror.
+#include <cstdint>
+#include <string>
+
+#include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
+#include "../zilloscope/screen.h"
+#include "../zilloscope_mode_clock/clock_mode.h"
+
+namespace @NS@ {
+
+class PlaceholderScreen : public zilloscope::Screen {
+ public:
+  explicit PlaceholderScreen(const zilloscope::Params &params);
+  void render(zilloscope::Canvas &canvas, const zilloscope::ScreenContext &ctx) override;
+  uint32_t duration_ms() const override { return duration_ms_; }
+
+ private:
+  zilloscope::Rgb color_;
+  uint32_t duration_ms_;
+  std::string label_;
+};
+
+class PlaceholderNotification : public zilloscope::NotificationScreen {
+ public:
+  bool render(zilloscope::Canvas &canvas, const zilloscope::Notification &notification,
+              const zilloscope::ScreenContext &ctx) override;
+};
+
+class PlaceholderClockView : public zilloscope::ClockView {
+ public:
+  void render(zilloscope::Canvas &canvas, const zilloscope::WallClock &clock,
+              const zilloscope::ViewContext &ctx) override;
+};
+
+// Adds the screen, notification and view types of the project to the registry.
+void @NAME@_screens_register(zilloscope::Registry &registry);
+
+}  // namespace @NS@
+'''
+
+SCREENS_CPP = '''#include "screens.h"
+
+#include <cstdio>
+#include <memory>
+
+#include "../zilloscope_fonts/fonts.h"
+
+namespace @NS@ {
+
+using namespace zilloscope;
+
+namespace {
+
+// One or two centred lines of text.
+void label(Canvas &canvas, const char *top, const char *bottom) {
+  const int y = canvas.height() / 2 - 8;
+  canvas.text(canvas.width() / 2, y, fonts::HUD_5, top, Rgb::hex(0xffffff), 1, Align::CENTER);
+  if (bottom != nullptr && *bottom)
+    canvas.text(canvas.width() / 2, y + 9, fonts::HUD_5, bottom, Rgb::hex(0xc0c0c0), 1, Align::CENTER);
+}
+
+}  // namespace
+
+PlaceholderScreen::PlaceholderScreen(const Params &params)
+    : color_(Rgb::hex(param_color(params, "color", 0x101010))),
+      duration_ms_(uint32_t(param_int(params, "duration_ms", 0))),
+      label_(param_text(params, "label", "SCREEN")) {}
+
+void PlaceholderScreen::render(Canvas &canvas, const ScreenContext &ctx) {
+  canvas.clear(color_);
+  label(canvas, label_.c_str(), ctx.status);
+  if (ctx.progress > 0)  // the OTA's progress, along the bottom edge
+    canvas.hline(0, canvas.height() - 1, int(ctx.progress * float(canvas.width())), Rgb::hex(0x40ff40));
+  canvas.set(int(ctx.rng.next() % uint32_t(canvas.width())), int(ctx.rng.next() % uint32_t(canvas.height())),
+             Rgb::hex(0xffffff));
+}
+
+bool PlaceholderNotification::render(Canvas &canvas, const Notification &notification, const ScreenContext &ctx) {
+  canvas.clear(Rgb::hex(0x000040));
+  label(canvas, notification.text.c_str(), "");
+  return ctx.elapsed_ms < (notification.timeout_ms ? notification.timeout_ms : 5000);
+}
+
+void PlaceholderClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext &ctx) {
+  canvas.clear();
+  char text[8];
+  std::snprintf(text, sizeof(text), "%02d:%02d", int(clock.hour), int(clock.minute));
+  label(canvas, clock.valid ? text : "--:--", "");
+}
+
+void @NAME@_screens_register(Registry &registry) {
+  registry.screens().add("@NAME@_screen", [](const Params &params, Registry &) -> std::unique_ptr<Screen> {
+    return std::unique_ptr<Screen>(new PlaceholderScreen(params));
+  });
+  registry.notifications().add("@NAME@_notification", [](const Params &, Registry &) {
+    return std::unique_ptr<NotificationScreen>(new PlaceholderNotification());
+  });
+  registry.views<ClockView>().add("@NAME@_clock", [](const Params &, Registry &) {
+    return std::unique_ptr<ClockView>(new PlaceholderClockView());
+  });
+}
+
+}  // namespace @NS@
+'''
+
+EFFECTS_INIT = '''"""Effects of @TITLE@ (@W@ x @H@), registered in the zilloscope registry. Each effect has its own files (<type>.cpp,
+<type>.h) and registration function (@NS@::register_<type>): the device compiles only the effects its YAML names,
+the simulator all of them (its test bench)."""
+import esphome.config_validation as cv
+from esphome.components.zilloscope import registry
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope"]
+
+_SIZE = registry.exactly(@W@, @H@)
+
+
+def _effect(name, schema):
+    registry.register_effect(name, f"@NS@::register_{name}", sizes=_SIZE, schema=schema,
+                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__)
+
+
+FILTER_SOURCE_FILES = registry.source_filter(__name__)
+
+# speed: colour turns per minute.
+_effect("gradient", cv.Schema({cv.Optional("speed"): cv.float_range(0.1, 60)}))
+
+CONFIG_SCHEMA = cv.Schema({})
+'''
+
+GRADIENT_H = '''#pragma once
+// Example effect made by tools/new_display.py: a rainbow sliding diagonally. Stateless: each frame is a function of
+// the time since the effect started, so a late mirror draws the same pixels.
+#include <cstdint>
+
+#include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
+
+namespace @NS@ {
+
+class GradientEffect : public zilloscope::Effect {
+ public:
+  explicit GradientEffect(const zilloscope::Params &params);
+  const char *type() const override { return "gradient"; }
+  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+
+ private:
+  uint32_t period_ms_;  // one turn of the colours
+};
+
+// Adds the "gradient" effect type to the registry (called by the generated configuration when the YAML uses it).
+void register_gradient(zilloscope::Registry &registry);
+
+}  // namespace @NS@
+'''
+
+GRADIENT_CPP = '''#include "gradient.h"
+
+#include <memory>
+
+namespace @NS@ {
+
+using namespace zilloscope;
+
+namespace {
+
+// A colour of the wheel, 0 to 767.
+Rgb wheel(uint32_t h) {
+  h %= 768;
+  const uint8_t v = uint8_t(h % 256);
+  if (h < 256) return Rgb(uint8_t(255 - v), v, 0);
+  if (h < 512) return Rgb(0, uint8_t(255 - v), v);
+  return Rgb(v, 0, uint8_t(255 - v));
+}
+
+}  // namespace
+
+GradientEffect::GradientEffect(const Params &params)
+    : period_ms_(uint32_t(60000.0f / param_float(params, "speed", 6.0f))) {}
+
+void GradientEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, Rng &rng) {
+  const uint32_t shift = uint32_t(uint64_t(elapsed_ms % period_ms_) * 768 / period_ms_);
+  const int span = canvas.width() + canvas.height();
+  for (int y = 0; y < canvas.height(); y++)
+    for (int x = 0; x < canvas.width(); x++) canvas.set(x, y, wheel(uint32_t((x + y) * 768 / span) + shift));
+}
+
+void register_gradient(Registry &registry) {
+  registry.effects().add("gradient", [](const Params &params, Registry &) {
+    return std::unique_ptr<Effect>(new GradientEffect(params));
+  });
+}
+
+}  // namespace @NS@
+'''
+
+SHARED_YAML = '''# @TITLE@ on the zilloscope core: what the device and its simulator share (screens, modes, effects, names seen by
+# Home Assistant). Made by tools/new_display.py; the hardware goes in its own file (e.g. @NAME@-esp32.yaml), which
+# includes this one through packages. The screens are placeholders (components/@NAME@_screens).
+external_components:
+  - source: { type: local, path: ../../../../components }  # the core (root of the repository)
+  - source: { type: local, path: ../components }           # @NAME@_screens, @NAME@_effects
+
+zilloscope:
+  project: @NAME@
+  display_id: matrix
+  time_id: ha_time
+  width: @W@
+  height: @H@
+  default_mode: clock
+  screens:
+    splash: { type: @NAME@_screen, label: "@LABEL@", color: 0x001020, duration_ms: 3000 }
+    waiting: { type: @NAME@_screen, label: WAITING, color: 0x100800 }
+    notification: @NAME@_notification
+    ota: { type: @NAME@_screen, label: OTA, color: 0x000010 }
+    stream_waiting: { type: @NAME@_screen, label: E1.31 }
+    stream_remote: { type: @NAME@_screen, label: LIVE, color: 0x100000 }
+    offline: { type: @NAME@_screen, label: "OFF", color: 0x080808 }
+  # Watts at full white, for the power estimate: LED count x 60 mA x 5 V for WS2812 (to be measured).
+  full_white_watts: @WATTS@
+  display_state_sensor:
+    name: Display state
+  display_notification_sensor:
+    name: Display notification
+  mode_sensor:
+    name: Mode
+  effect_sensor:
+    name: Effect
+  display_switch:
+    name: Display
+  brightness_number:
+    name: Brightness
+  notification_type:
+    name: Notification type
+  notification_text:
+    name: Notification text
+  notification_button:
+    name: Send notification
+
+zilloscope_mode:
+  - platform: zilloscope_mode_clock
+    name: clock
+    view: @NAME@_clock
+  - platform: zilloscope_mode_effects
+    name: effects
+
+zilloscope_effects:
+  - gradient: { name: gradient }
+'''
+
+CLAUDE_MD = '''# @TITLE@ : consignes pour Claude
+
+Projet d'afficheur @W@ × @H@ sur le socle zilloscope (`CLAUDE.md` à la racine du dépôt : ses règles s'appliquent
+ici). Squelette créé par `tools/new_display.py` (skill `new-display`).
+
+- Écrans, vues et effets propres à cette taille : `esphome/components/@NAME@_screens/` et `@NAME@_effects/`
+  (namespace `@NS@`) ; un fichier `<type>.cpp` / `<type>.h` et une fonction `register_<type>` par effet.
+- YAML partagé par l'appareil et le simulateur : `esphome/devices/@NAME@.yaml` ; matériel dans un fichier à part.
+- Simulateur : skill `simulator` (`simulator.sh @NAME@ build`, `run`, `test`) ; ports dans
+  `esphome/devices/@NAME@.simulator.json`.
+- Code, identifiants, commentaires, YAML, messages de commit : anglais ; documents et échanges : français.
+'''
+
+README_MD = '''# @TITLE@
+
+Afficheur @W@ × @H@ sur le socle zilloscope. Squelette créé par `tools/new_display.py` : les écrans sont provisoires
+(un type `@NAME@_screen` pour tous les emplacements), un seul effet d'exemple (`gradient`).
+
+| Dossier | Contenu |
+|---|---|
+| `esphome/components/@NAME@_screens/` | écrans (un par emplacement), notification, vues des modes |
+| `esphome/components/@NAME@_effects/` | effets, un couple de fichiers par effet |
+| `esphome/devices/@NAME@.yaml` | YAML partagé : écrans, modes, effets, entités vues par Home Assistant |
+| `esphome/devices/@NAME@.simulator.json` | ports du simulateur, mDNS, aspect des LED |
+
+À faire : dessiner les écrans, ajouter les effets, écrire le YAML du matériel, puis le tableau de bord Home
+Assistant et l'entrée de l'add-on (skill `new-display`).
+'''
+
+
+def used_ports():
+    files = list(ROOT.glob("projects/*/esphome/devices/*.simulator.json")) + list(
+        ROOT.glob("tests/esphome/devices/*.simulator.json"))
+    ports = {"port": [], "api_port": [], "e131_port": [], "mac": []}
+    for path in files:
+        data = json.loads(path.read_text())
+        for key in ("port", "api_port", "e131_port"):
+            if key in data:
+                ports[key].append(int(data[key]))
+        # The simulator's MAC identifies it in Home Assistant: 02:5A:53:00:00:01 when absent (sim/port/sim.cpp).
+        ports["mac"].append(int(data.get("mac", "02:5A:53:00:00:01").replace(":", ""), 16))
+    return ports
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("name", help="project name: lower case, digits, underscores (also the ESPHome name)")
+    parser.add_argument("--size", required=True, help="WIDTHxHEIGHT in pixels, e.g. 64x32")
+    parser.add_argument("--title", help="display name in the documents (default: the name, capitalised)")
+    parser.add_argument("--dry-run", action="store_true", help="list the files, write nothing")
+    args = parser.parse_args()
+
+    name = args.name
+    if not NAME.match(name) or name in ("testbed", "zilloscope") or name.startswith("zilloscope"):
+        sys.exit(f"'{name}': expected lower case letters, digits and underscores, not a core name")
+    size = re.fullmatch(r"(\d+)x(\d+)", args.size)
+    if not size or not all(1 <= int(v) <= 1024 for v in size.groups()):
+        sys.exit(f"'{args.size}': expected WIDTHxHEIGHT, e.g. 64x32")
+    width, height = (int(v) for v in size.groups())
+    title = args.title or name.replace("_", " ").title()
+    project = ROOT / "projects" / name
+    if project.exists():
+        sys.exit(f"{project} exists: nothing written")
+
+    ports = used_ports()
+    simulator = {
+        "port": max(ports["port"] or [8770]) + 1,
+        "api_port": max(ports["api_port"] or [6054]) + 1,
+        "e131_port": max(ports["e131_port"] or [5558]) + 10,
+        "mdns": False,
+        "mac": ":".join(f"{max(ports['mac'] or [0x025A53000001]) + 1:012X}"[i:i + 2] for i in range(0, 12, 2)),
+    }
+    values = {
+        "@NAME@": name,
+        "@NS@": name,
+        "@TITLE@": title,
+        "@W@": str(width),
+        "@H@": str(height),
+        "@LABEL@": title.upper()[:12],
+        "@WATTS@": str(round(width * height * 0.06 * 5)),
+    }
+
+    def fill(template):
+        for key, value in values.items():
+            template = template.replace(key, value)
+        return template
+
+    components = project / "esphome" / "components"
+    files = {
+        components / f"{name}_screens" / "__init__.py": SCREENS_INIT,
+        components / f"{name}_screens" / "screens.h": SCREENS_H,
+        components / f"{name}_screens" / "screens.cpp": SCREENS_CPP,
+        components / f"{name}_effects" / "__init__.py": EFFECTS_INIT,
+        components / f"{name}_effects" / "gradient.h": GRADIENT_H,
+        components / f"{name}_effects" / "gradient.cpp": GRADIENT_CPP,
+        project / "esphome" / "devices" / f"{name}.yaml": SHARED_YAML,
+        project / "esphome" / "devices" / f"{name}.simulator.json": json.dumps(simulator, indent=2) + "\n",
+        project / "CLAUDE.md": CLAUDE_MD,
+        project / "README.md": README_MD,
+    }
+    for path, template in files.items():
+        print(f"{'would write' if args.dry_run else 'write'} {path.relative_to(ROOT)}")
+        if not args.dry_run:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(fill(template))
+    print(f"{name}: {width} x {height}, simulator page {simulator['port']}, API {simulator['api_port']}, "
+          f"E1.31 {simulator['e131_port']}, MAC {simulator['mac']}, mDNS off")
+    if not args.dry_run:
+        print(f"next: .claude/skills/simulator/scripts/simulator.sh {name} build")
+
+
+if __name__ == "__main__":
+    main()

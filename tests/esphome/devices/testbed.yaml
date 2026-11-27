@@ -45,5 +45,3 @@ zilloscope_mode:
 zilloscope_effects:
   - sparks: { name: sparks }
   - fill: { name: fill, color: 0x405060 }
-
-zilloscope_test:

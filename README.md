@@ -11,25 +11,32 @@ Noms :
 - **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
 - **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
 
-Créé le 2026-11-27 : structure en place (dossiers vides gardés par `.gitkeep`), pas encore de code. L'étude et les étapes sont dans deux plans, rangés pour l'instant dans
-le dépôt de Megazillo (`~/projects/megazillo/`) :
+Créé le 2026-11-27. L'étude et les étapes sont dans deux plans, rangés pour l'instant dans le dépôt de Megazillo
+(`~/projects/megazillo/`) :
 
-- `PLAN-SOCLE-COMMUN.md` : le socle, et Megazillo qui déménage dessus (premier temps) ;
-- `PLAN-ZILLOMINEE.md` : le portage de la Zillominee sur le même socle (deuxième temps).
+- `PLAN-SOCLE-COMMUN.md` : le socle, et Megazillo qui déménage dessus ;
+- `PLAN-ZILLOMINEE.md` : le portage de la Zillominee sur le même socle.
 
-Disposition prévue :
+Disposition :
 
 ```
-components/        socle ESPHome : cœur, modes (clock, weather), effets et écrans communs, liaison
-sim/  web/         simulateur, carte HA, miroir
-tools/             conversion des polices et des images, scripts de compilation
-relay/  cast/      relais E1.31 et diffusion DLNA
-addon/             add-on Home Assistant, plusieurs afficheurs
-.claude/skills/    skills Claude Code du dépôt (simulator), chargés dans les sessions ouvertes ici
+components/        socle ESPHome : cœur, modes (clock, weather, effects), polices, effets graphiques, liaison
+sim/  web/         simulateur (WebAssembly + serveur Node), page, carte HA, miroir
+tools/             configuration des projets, compilation, polices, nouvel afficheur, déploiement de la carte
+addon/             add-on Home Assistant « Zilloscope Cast » : relais E1.31 et diffusion DLNA, plusieurs afficheurs
+tests/             tests natifs et afficheur de test du socle (testbed, 192 x 64)
+.claude/skills/    skills Claude Code du dépôt, chargés dans les sessions ouvertes ici
 projects/
-  megazillo/       192 x 64, HUB75 (déménagé depuis ~/projects/megazillo)
   zillominee/      35 x 25, WS2812
+  megazillo/       192 x 64, HUB75 (à déménager depuis ~/projects/megazillo)
 ```
+
+| Skill du dépôt | Rôle |
+|---|---|
+| `simulator` | construire, lancer, tester les simulateurs (`simulator.sh`) |
+| `card-deploy` | copier la carte et les modules miroirs sur HA (`tools/deploy-card.sh`) |
+| `cast-addon` | compiler et redéployer l'add-on, ajouter un afficheur à ses options |
+| `new-display` | créer un projet d'afficheur (`tools/new_display.py`) et le mener jusqu'à HA |
 
 Préfixe du socle dans le code : `zilloscope` (`namespace zilloscope`, bloc YAML `zilloscope:`, composants
 `zilloscope_*`, carte `custom:zilloscope-card`).

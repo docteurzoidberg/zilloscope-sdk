@@ -29,3 +29,5 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
   leur projet. Le socle ne fournit aucun écran : chaque projet les implémente tous, sinon sa configuration est
   refusée (décision du 2026-11-27).
 - Ne pas compiler ni flasher de firmware sans demande explicite. Charger le skill `esphome` avant tout YAML.
+- Skills du dépôt (`.claude/skills/`) : `simulator`, `card-deploy`, `cast-addon`, `new-display` ; les charger avant
+  la tâche qu'ils couvrent.
