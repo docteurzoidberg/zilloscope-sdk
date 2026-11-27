@@ -1,0 +1,185 @@
+# Megazillo witness scenario (step M1 of PLAN-SOCLE-COMMUN.md). megazillo.witness was recorded with it on Megazillo's
+# own firmware before the move (~/projects/megazillo, firmware/tests/witness_test.cpp); tests/megazillo_witness_test.cpp
+# replays it on the port and must give the same image fingerprints, but for the differences it lists (kExpected).
+#
+# Commands, one per line (values with spaces between double quotes):
+#   section <name>                  label of the steps that follow
+#   clock on|off                    wall clock valid or not (off: the boot waits for it)
+#   settime YYYY-MM-DD HH:MM:SS     sets the wall clock at the current step; it then runs with the steps
+#   input <key> <value>             Home Assistant value (weather.condition, weather.temperature...)
+#   call <service> [arg=value...]   service of services.cpp, applied from the next step
+#   stream <steps>                  one test pattern frame per step, from one source, for <steps> steps
+#   stream_end                      the source's stream termination packets
+#   ota                             OTA start
+#   shutdown                        shutdown
+#   offline <steps> <since>         the offline screen (drawn by the mirrors) for <steps> steps
+#   run <steps>                     advances <steps> steps; each one is fingerprinted
+#
+# The first step is the step of 2026-11-26 07:59:30 UTC; the wall clock starts there, invalid.
+
+section boot_syncing
+clock off
+run 45
+section boot_starting
+clock on
+settime 2026-11-26 07:59:40
+run 100
+section splash
+run 175
+section clock
+run 120
+section clock_midnight
+settime 2026-11-26 23:59:57
+run 120
+
+section weather_none
+call mode name=weather
+run 45
+input weather.temperature 7.4
+input weather.temp_low 2
+input weather.temp_high 11
+section weather_sunny
+input weather.condition sunny
+run 45
+section weather_clear_night
+input weather.condition clear-night
+run 45
+section weather_partlycloudy
+input weather.condition partlycloudy
+run 45
+section weather_cloudy
+input weather.condition cloudy
+run 45
+section weather_rainy
+input weather.condition rainy
+run 45
+section weather_pouring
+input weather.condition pouring
+run 45
+section weather_snowy
+input weather.condition snowy
+input weather.temperature -3.6
+run 45
+section weather_snowy_rainy
+input weather.condition snowy-rainy
+run 45
+section weather_lightning_rainy
+input weather.condition lightning-rainy
+run 45
+section weather_fog
+input weather.condition fog
+run 45
+section weather_windy
+input weather.condition windy
+run 45
+section weather_unavailable
+input weather.condition unavailable
+input weather.temperature unavailable
+run 45
+
+section effects_first
+call mode name=effects
+run 90
+section effect_fire
+call start_effect name=fire
+run 150
+section effect_bubbles
+call start_effect name=bubbles
+run 150
+section effect_snow
+call start_effect name=snow
+run 150
+section effect_matrix
+call start_effect name=matrix
+run 150
+section effect_trees
+call start_effect name=trees
+run 150
+section effect_aliens
+call start_effect name=aliens
+run 300
+section effect_aurora
+call start_effect name=aurora
+run 150
+section effect_warp
+call start_effect name=warp
+run 150
+section effect_sunset
+call start_effect name=sunset
+run 150
+section effect_plasma
+call start_effect name=plasma
+run 150
+section effect_fire_fine
+call start_effect name=fire_fine
+run 150
+section effect_fire_coarse
+call start_effect name=fire_coarse
+run 150
+section effect_next
+call next_effect
+run 60
+section effect_previous
+call previous_effect
+run 60
+section effect_stop
+call stop_effect
+run 30
+section notify_over_effect
+call start_effect name=plasma
+run 15
+call notify type=0 content=PLASMA
+run 150
+
+section notify_info
+call mode name=clock
+run 15
+call notify type=0 content=HELLO
+run 150
+section notify_warning
+call notify type=1 content="DOOR OPEN"
+run 150
+section notify_alert
+call notify type=2 content=WATER!
+run 150
+section notify_text_scroll
+call notify type=4 content="THE QUICK BROWN FOX 0123456789"
+run 360
+section notify_timed
+call notify_timed type=0 content="TWO SECONDS" timeout=2
+run 90
+section notify_queue
+call notify type=1 content=FIRST
+call notify type=2 content=SECOND
+run 300
+
+section stream_auto
+stream 60
+section stream_timeout
+run 100
+section stream_held_waiting
+call start_stream
+run 30
+section stream_held_live
+stream 30
+section stream_held_after
+run 100
+section stream_stop
+call stop_stream
+run 30
+section stream_terminated
+call mode name=weather
+run 5
+stream 20
+stream_end
+run 30
+
+section ota
+ota
+run 90
+section shutdown
+shutdown
+run 5
+
+section offline
+offline 90 "12:34"

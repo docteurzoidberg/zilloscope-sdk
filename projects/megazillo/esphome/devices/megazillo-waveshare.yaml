@@ -1,0 +1,126 @@
+# Megazillo on the Waveshare ESP32-S3-RGB-Matrix (ESP32-S3-WROOM-2-N32R16V), 6 panels 64x32 P2.5 in 3 columns x
+# 2 rows = 192x64. Device only: the simulator reads megazillo.yaml (screens, modes, effects), included below. Ported
+# from Megazillo's own firmware (step M2 of PLAN-SOCLE-COMMUN.md). Board facts, memory choices and the optional
+# sensors are documented in the Megazillo repository (~/projects/megazillo: docs/hardware/waveshare-esp32-s3-rgb-matrix/
+# specs.md, docs/feasibility-study.md section 2, docs/optional-features.md).
+#
+# Compile and flash only on request; check the panel chain order once the hardware is wired. Secrets (secrets.yaml
+# next to this file, not in git): wifi_ssid, wifi_password, megazillo_api_key (openssl rand -base64 32).
+esphome:
+  name: megazillo
+  friendly_name: Megazillo
+  min_version: 2026.11.0
+  project:
+    name: megazillo.display
+    version: "0.1.0"
+
+esp32:
+  variant: esp32s3
+  cpu_frequency: 240MHZ
+  flash_size: 16MB   # 32 MB fitted, but OTA above 16 MB needs IDF experimental features (ESPHome 2026.11, IDF 5.5.6)
+  flash_mode: opi    # the WROOM-2 N32R16V has octal flash (and octal PSRAM) on the shared MSPI bus
+  framework:
+    type: esp-idf
+    components:
+      # ESPHome 2026.11.1 pins esp-hub75 0.3.5, whose framebuffers can only live in internal SRAM; 0.4.0 can put
+      # them in PSRAM (8-bit double buffer = 2 x 96 KB). ESPHome logs a "version conflict" warning: expected.
+      - name: esphome/esp-hub75
+        ref: 0.4.0
+    sdkconfig_options:
+      CONFIG_HUB75_EXTERNAL_FRAMEBUFFERS: y   # esp-hub75 >= 0.4.0, ESP32-S3 needs octal PSRAM at 80 MHz
+
+psram:
+  mode: octal
+  speed: 80MHz   # esp-hub75 advice for external framebuffers (the IDF default is 40 MHz)
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # UART0 pins are used by I2S and the SD card on this board
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none   # E1.31 stream: about 2 200 packets/s at 30 fps
+
+api:
+  encryption:
+    key: !secret megazillo_api_key
+  reboot_timeout: 0s           # a wall display keeps showing the clock when Home Assistant is away
+  custom_services: true        # the core's services (services.cpp)
+  homeassistant_states: true   # weather entity read by the weather mode
+
+ota:
+  - platform: esphome
+    encryption: {}   # same key as the API
+
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/Paris
+
+display:
+  - platform: hub75
+    id: matrix
+    panel_width: 64
+    panel_height: 32
+    layout_cols: 3
+    layout_rows: 2
+    layout: TOP_LEFT_DOWN_ZIGZAG   # to confirm with the real chain wiring
+    double_buffer: true
+    bit_depth: 8
+    clock_speed: 20MHZ             # fallback 16MHZ, then 10MHZ, if the image is unstable (PSRAM, long chain)
+    # No brightness: here: the core sets it (max_brightness x the Home Assistant percentage, 0 when off).
+    auto_clear_enabled: false      # the core writes whole frames
+    update_interval: never         # the core pushes a frame at each display step (33 ms)
+    r1_pin: 4
+    g1_pin: 5
+    b1_pin: 6
+    r2_pin: 7
+    g2_pin: 15
+    b2_pin: 16
+    a_pin: 18
+    b_pin: 8
+    c_pin: 3         # strapping pin, imposed by the board wiring (ESPHome warns)
+    d_pin: 42
+    e_pin: 9         # held low on 1/16 scan panels; declared so the input does not float
+    lat_pin: 40
+    oe_pin: 2
+    clk_pin: 41
+
+# Diagnostics of the real device (free memory, loop time).
+debug:
+  update_interval: 30s
+
+sensor:
+  - platform: debug
+    free:
+      name: Free Heap
+    block:
+      name: Largest Free Block
+    psram:
+      name: Free PSRAM
+    loop_time:
+      name: Loop Time
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
+  - platform: internal_temperature
+    name: ESP Temperature
+
+text_sensor:
+  - platform: version
+    name: Firmware Version
+    hide_timestamp: true
+  - platform: wifi_info
+    ip_address:
+      name: IP Address
+
+button:
+  - platform: restart
+    name: Restart
+  - platform: safe_mode
+    name: Restart in Safe Mode
+
+packages:
+  megazillo: !include megazillo.yaml

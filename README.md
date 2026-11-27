@@ -28,7 +28,7 @@ tests/             tests natifs et afficheur de test du socle (testbed, 192 x 64
 .claude/skills/    skills Claude Code du dépôt, chargés dans les sessions ouvertes ici
 projects/
   zillominee/      35 x 25, WS2812
-  megazillo/       192 x 64, HUB75 (à déménager depuis ~/projects/megazillo)
+  megazillo/       192 x 64, HUB75 (repris de ~/projects/megazillo, qui garde le matériel)
 ```
 
 | Skill du dépôt | Rôle |

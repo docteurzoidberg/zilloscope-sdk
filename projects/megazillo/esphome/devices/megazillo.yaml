@@ -1,0 +1,75 @@
+# Megazillo on the zilloscope core: what the device and its simulator share (screens, modes, effects, names seen by
+# Home Assistant). The hardware (Waveshare ESP32-S3-RGB-Matrix, 6 HUB75 panels, display `matrix`, time `ha_time`) is in
+# megazillo-waveshare.yaml, which includes this file. Ported from Megazillo's own firmware (step M2 of
+# PLAN-SOCLE-COMMUN.md): same screens, effects and entity names; its witness (tests/megazillo_witness_test.cpp)
+# checks the pixels.
+external_components:
+  - source: { type: local, path: ../../../../components }  # the core (root of the repository)
+  - source: { type: local, path: ../components }           # megazillo_screens, megazillo_effects
+
+zilloscope:
+  project: megazillo
+  display_id: matrix
+  time_id: ha_time
+  width: 192
+  height: 64
+  default_mode: clock
+  screens:
+    splash: megazillo_splash    # at power-on, whole (5.6 s): the falling title
+    waiting: megazillo_waiting  # then, while the Wi-Fi, Home Assistant or the time are not there: the radar
+    notification: megazillo_notification
+    ota: megazillo_ota
+    stream_waiting: megazillo_stream_waiting
+    stream_remote: megazillo_stream_remote
+    offline: megazillo_offline
+  seed: 0x4D5A4C4F  # shared with the mirrors (Home Assistant card, simulator page)
+  # Stream mode: E1.31 (sACN) on UDP 5568, unicast, 73 universes of 170 RGB lights (index = y * 192 + x) from this one.
+  e131_universe: 1
+  # 6 panels of 64 x 32 at full white, estimated (docs/feasibility-study.md of the Megazillo repository).
+  full_white_watts: 72
+  # Brightness: Home Assistant sets 0..100 % of max_brightness (100 % = the driver's 255). Only the panels change.
+  max_brightness: 60%  # to set from the measured consumption
+  mode_sensor:
+    name: Current Display Mode
+  effect_sensor:
+    name: Current Display Effect
+  display_state_sensor:
+    name: Display State
+  display_notification_sensor:
+    name: Display Notification
+  brightness_number:
+    name: Brightness
+  display_switch:
+    name: Display
+  notification_text:
+    name: Notification Text
+  notification_type:
+    name: Notification Type
+  notification_button:
+    name: Send Notification
+
+zilloscope_mode:
+  - platform: zilloscope_mode_clock
+    name: clock
+    view: megazillo_clock
+  - platform: zilloscope_mode_weather
+    name: weather
+    entity_id: weather.saint_nazaire_sur_charente
+    view: megazillo_weather
+  - platform: zilloscope_mode_effects
+    name: effects
+
+# Megazillo's effects, in its order and under its names (the names seed the effects: same names, same frames).
+zilloscope_effects:
+  - fire: { name: fire }
+  - bubbles: { name: bubbles }
+  - snow: { name: snow }
+  - matrix: { name: matrix }
+  - trees: { name: trees }
+  - aliens: { name: aliens }
+  - aurora: { name: aurora }
+  - warp: { name: warp }
+  - sunset: { name: sunset }
+  - plasma: { name: plasma }
+  - fire: { name: fire_fine, block: 1 }    # 1 x 1 cells
+  - fire: { name: fire_coarse, block: 4 }  # 4 x 4 cells
