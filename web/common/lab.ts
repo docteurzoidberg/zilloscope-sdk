@@ -3,7 +3,7 @@
    and on every mirror connected to its simulator (sim/lab.h): the simulator page's, and the Home Assistant cards
    given its address (option simulator:). "Back to the YAML" restarts without them. Common to every project: the
    forms come from the catalog of config.json (components/zilloscope/registry.py, catalog). */
-import type { Catalog, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../simulator/shared/messages.js';
+import type { Catalog, ClockShift, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../simulator/shared/messages.js';
 
 type Target = { kind: LabDefinition['kind']; name: string; label: string; types: Record<string, TypeInfo>;
                 current?: { type: string; params: Record<string, string> }; how: string };
@@ -75,9 +75,54 @@ function control(option: OptionInfo, value: string | undefined): { node: HTMLEle
   return { node: input, read: () => input.value.trim() || undefined };
 }
 
+/* Local date and time for <input type=datetime-local> */
+function localInput(date: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:` +
+    `${p(date.getMinutes())}:${p(date.getSeconds())}`;
+}
+
+/* "+2 d 03:04:05" */
+function describeShift(ms: number): string {
+  if (!ms) return 'real time';
+  const sign = ms < 0 ? '-' : '+';
+  let s = Math.round(Math.abs(ms) / 1000);
+  const days = Math.floor(s / 86400);
+  s %= 86400;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${sign}${days ? `${days} d ` : ''}${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+}
+
+/* The time shown by the simulated device: a date and time (it then runs from there), or the real time again.
+   Midnight, another day, another season (effects and views that depend on the date). */
+function clockRow(send: (message: PageMessage) => void) {
+  const input = el('input', { type: 'datetime-local', step: '1', title: 'time shown by the device, then it runs' });
+  const shift = el('span', { className: 'muted', textContent: 'real time' });
+  let offset = 0;
+  const setAt = (date: Date) => send({ t: 'clock', offset_ms: date.getTime() - Date.now() });
+  const beforeMidnight = () => {
+    const d = new Date(Date.now() + offset);
+    d.setHours(23, 59, 50, 0);
+    setAt(d);
+  };
+  const node = el('div', { className: 'row lab-clock' }, el('label', {}, 'time', input),
+    el('button', { textContent: 'set', onclick: () => { if (input.value) setAt(new Date(input.value)); } }),
+    el('button', { textContent: '23:59:50', title: 'ten seconds before midnight, on the day shown', onclick: beforeMidnight }),
+    el('button', { textContent: 'real time', onclick: () => send({ t: 'clock', offset_ms: 0 }) }), shift);
+  const update = (clock: ClockShift) => {
+    offset = clock.offset_ms;
+    shift.textContent = describeShift(offset);
+    if (document.activeElement !== input) input.value = localInput(new Date(Date.now() + offset));
+  };
+  update({ offset_ms: 0, from_ms: 0, previous_ms: 0 });
+  return { node, update };
+}
+
+export type LabNode = HTMLElement & { setClock(clock: ClockShift): void };
+
 /* The bench's form; `title`: its heading (none in the card, whose <details> names it) */
 export function buildLab(catalog: Catalog, send: (message: PageMessage) => void, className = 'card wide',
-                         title: string | null = 'Test bench'): HTMLElement {
+                         title: string | null = 'Test bench'): LabNode {
   const all = targets(catalog);
   const target = el('select', {}, ...all.map((t, i) => el('option', { value: String(i), textContent: t.label })));
   const type = el('select');
@@ -124,10 +169,11 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
       send({ t: 'lab', definition: { kind: t.kind, name: t.name, type: type.value, params } });
     }
   };
+  const clock = clockRow(send);
   const node = el('div', { className }, ...(title ? [el('h2', {}, title)] : []),
     el('div', { className: 'row' }, el('label', {}, 'what', target), el('label', {}, 'type', type),
       el('button', { textContent: 'apply', onclick: apply }),
       el('button', { textContent: 'back to the YAML', onclick: () => send({ t: 'lab_reset' }) })),
-    form, how);
-  return node;
+    form, how, clock.node);
+  return Object.assign(node, { setClock: clock.update });
 }

@@ -73,8 +73,15 @@ Communs à tous les projets, tirés du socle :
   mode, redéfinis avec un type et ses options, sur l'appareil simulé et sur le miroir de la page
   (`sim/lab.h`). Ils restent appliqués après un `restart` ; `back to the YAML` redémarre sans eux. Les formulaires
   viennent du catalogue de `config.json` (`registry.catalog` : types compilés et options décrites depuis leurs
-  schémas). Un validateur maison s'y décrit avec `@registry.option_kind("color")` (ou `"text"`, `hint=`). Les
-  cartes HA ne connaissent pas ces définitions : elles ne suivent plus pendant un essai.
+  schémas). Un validateur maison s'y décrit avec `@registry.option_kind("color")` (ou `"text"`, `hint=`). Le même
+  banc est dans les cartes HA qui ont l'option `simulator:` (replié sous l'afficheur, `web/common/lab.ts`) : elles
+  suivent les définitions appliquées depuis n'importe quelle page ou carte ; les autres cartes ne les connaissent
+  pas et ne suivent plus pendant un essai.
+- ligne **time** du banc : l'heure affichée par l'appareil simulé (une date et une heure, puis elle avance ;
+  `23:59:50` du jour affiché pour voir minuit ; `real time` pour revenir). Seule l'heure affichée bouge, les pas
+  gardent l'horloge du PC ; le décalage prend effet 1,5 s plus tard, au même pas sur l'appareil et sur tous les
+  miroirs reliés (page, cartes avec `simulator:`), car l'horloge de WSL s'écarte de celle de Windows de quelques
+  centaines de ms. Il reste après un `restart`, pas après un redémarrage du serveur.
 - le banc propose **tous** les types des composants du projet, même ceux que le YAML n'utilise pas
   (`registry.load_available_components`) : le simulateur les compile et les enregistre à part
   (`register_lab_types`, hors configuration et empreinte). L'appareil, lui, ne compile que les types que son YAML

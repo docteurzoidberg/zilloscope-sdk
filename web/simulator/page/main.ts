@@ -2,7 +2,7 @@
    only the display state), shows it as LEDs behind the honeycomb grid and the smoked acrylic, and drives the device
    through the same services as Home Assistant. */
 import { Mirror } from '../../common/mirror.js';
-import type { Description, PageMessage, ServerMessage, Status } from '../shared/messages.js';
+import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { LedDisplay } from '../../common/display.js';
 import { buildPanel } from './panel.js';
 
@@ -75,6 +75,7 @@ function connect(): void {
     if (message.t === 'describe') {
       const description: Description = message.description;
       display = new LedDisplay(canvas, description.width, description.height, description.led);
+      const clock = message.clock ?? NO_CLOCK_SHIFT;
       panel = buildPanel(panelRoot, description, message.inputs, send, display, {
         setOffline: (on) => {
           offlineTest = on;
@@ -85,6 +86,7 @@ function connect(): void {
           hideRelay = on;
         },
       });
+      panel.setClock(clock);
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
@@ -93,6 +95,7 @@ function connect(): void {
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
         for (const d of message.lab) m.lab(d.kind, d.name, d.type, d.params);
+        m.setClock(clock);
         m.setState(message.display.state, message.display.text);
         m.setOffline(offlineTest);
       });
@@ -103,6 +106,9 @@ function connect(): void {
         mirror?.input(message.key.slice(6), message.value);
         panel?.setInput(message.key.slice(6), message.value);
       }
+    } else if (message.t === 'clock') {
+      mirror?.setClock(message.clock);
+      panel?.setClock(message.clock);
     } else if (message.t === 'lab') {
       const d = message.definition;
       mirror?.lab(d.kind, d.name, d.type, d.params);

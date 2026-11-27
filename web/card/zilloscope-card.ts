@@ -22,9 +22,10 @@
    The modes' Home Assistant values (weather…) are the ones of the device's YAML: the module names them. Device
    unavailable: the offline screen, in pixels like the device, since when. */
 import { LedDisplay, type LedSettings } from '../common/display.js';
-import { buildLab } from '../common/lab.js';
+import { buildLab, type LabNode } from '../common/lab.js';
 import { Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
-import type { Catalog, LabDefinition, PageMessage, ServerMessage } from '../simulator/shared/messages.js';
+import { NO_CLOCK_SHIFT, type Catalog, type ClockShift, type LabDefinition, type PageMessage,
+  type ServerMessage } from '../simulator/shared/messages.js';
 
 interface HassEntity {
   state: string;
@@ -131,6 +132,8 @@ class ZilloscopeCard extends HTMLElement {
   private simRetry = 0;
   private lab: LabDefinition[] = [];
   private labApplied = 0;  // definitions applied to the current mirror instance
+  private clock: ClockShift = NO_CLOCK_SHIFT;  // the time it shows, shifted
+  private bench?: LabNode;
 
   setConfig(config: CardConfig): void {
     if (!config?.device && !config?.entity) throw new Error('device (or entity, its display_state sensor) is required');
@@ -142,6 +145,8 @@ class ZilloscopeCard extends HTMLElement {
     this.display = undefined;
     this.lab = [];
     this.labApplied = 0;
+    this.clock = NO_CLOCK_SHIFT;
+    this.bench = undefined;
     this.seen.clear();
     this.build();
     this.sync();
@@ -238,6 +243,7 @@ class ZilloscopeCard extends HTMLElement {
         this.seen.clear();
         for (const d of this.lab) mirror.lab(d.kind, d.name, d.type, d.params);
         this.labApplied = this.lab.length;
+        mirror.setClock(this.clock);
         if (this.config!.controls) this.buildControls(mirror);
         this.sync();
     }).catch((error: Error) => {
@@ -397,6 +403,8 @@ class ZilloscopeCard extends HTMLElement {
         }
         const before = this.labApplied;
         this.lab = message.lab;
+        this.clock = message.clock ?? NO_CLOCK_SHIFT;  // a simulator older than the clock shift sends none
+        this.mirror?.setClock(this.clock);
         if (catalog) this.buildBench(catalog);
         if (this.mirror && this.header) {
           if (before > 0) {
@@ -408,6 +416,10 @@ class ZilloscopeCard extends HTMLElement {
             this.labApplied = this.lab.length;
           }
         }
+      } else if (message.t === 'clock') {
+        this.clock = message.clock;
+        this.mirror?.setClock(this.clock);
+        this.bench?.setClock(this.clock);
       } else if (message.t === 'lab') {
         const d = message.definition;
         this.lab = [...this.lab.filter((x) => x.kind !== d.kind || x.name !== d.name), d];
@@ -429,7 +441,9 @@ class ZilloscopeCard extends HTMLElement {
     const bench = this.root?.querySelector('.bench') as HTMLDetailsElement | null;
     if (!bench) return;
     bench.hidden = false;
-    bench.querySelector('.lab')!.replaceChildren(buildLab(catalog, (m) => this.simSend(m), 'lab-form', null));
+    this.bench = buildLab(catalog, (m) => this.simSend(m), 'lab-form', null);
+    this.bench.setClock(this.clock);
+    bench.querySelector('.lab')!.replaceChildren(this.bench);
   }
 
   /* ---- controls: the device's services (tests; dashboards use standard cards) */

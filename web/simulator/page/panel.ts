@@ -1,5 +1,5 @@
 /* Control panel: the same services as Home Assistant, the simulated Home Assistant inputs, and display options. */
-import type { Description, PageMessage, Status } from '../shared/messages.js';
+import type { ClockShift, Description, PageMessage, Status } from '../shared/messages.js';
 import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
 import { buildLab } from '../../common/lab.js';
 
@@ -176,6 +176,10 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
       else if (line.includes('service')) item.classList.add('service');
       logList.prepend(item);
       while (logList.children.length > 14) logList.lastChild?.remove();
+    },
+    /* The time shown by the device (test bench) */
+    setClock(clock: ClockShift) {
+      for (const lab of labCard) lab.setClock(clock);
     },
     /* A Home Assistant state received by the device: shown in its mode's card */
     setInput(key: string, value: string) {

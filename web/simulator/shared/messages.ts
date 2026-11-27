@@ -52,6 +52,22 @@ export interface LabDefinition {
   params: Record<string, string>;
 }
 
+/* Time shown by the simulated device (test bench): its clock shifted by offset_ms from the step that starts at from_ms
+   (a step boundary set 1.5 s ahead, so that the mirrors, which draw the past, switch at the same step), by
+   previous_ms before it. 0: the real time. Only the time shown moves: the steps keep the PC's clock. */
+export interface ClockShift {
+  offset_ms: number;
+  from_ms: number;
+  previous_ms: number;
+}
+
+export const NO_CLOCK_SHIFT: ClockShift = { offset_ms: 0, from_ms: 0, previous_ms: 0 };
+
+/* The shift for the step that starts at stepStartMs */
+export function clockShiftAt(clock: ClockShift, stepStartMs: number): number {
+  return stepStartMs >= clock.from_ms ? clock.offset_ms : clock.previous_ms;
+}
+
 export interface Description {
   services: ServiceInfo[];
   modes: string[];
@@ -99,7 +115,9 @@ export interface DisplayState {
 
 export type ServerMessage =
   | { t: 'describe'; description: Description; inputs: Record<string, string>; display: DisplayState;
-      lab: LabDefinition[] }
+      lab: LabDefinition[]; clock: ClockShift }
+  /* The time shown changed (test bench): the mirrors shift theirs the same way */
+  | { t: 'clock'; clock: ClockShift }
   /* A test bench definition the device applied: the mirrors apply it too */
   | { t: 'lab'; definition: LabDefinition }
   | { t: 'status'; status: Status }
@@ -116,5 +134,7 @@ export type PageMessage =
   /* Test bench: apply a definition (an effect is started at once), or restart without any */
   | { t: 'lab'; definition: LabDefinition }
   | { t: 'lab_reset' }
+  /* Test bench: the time shown, offset_ms from the real time (0: the real time) */
+  | { t: 'clock'; offset_ms: number }
   /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
   | { t: 'ota'; outcome: 'success' | 'error' };

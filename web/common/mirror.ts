@@ -4,6 +4,7 @@
    /local/zilloscope/<project>.js (Home Assistant). */
 
 import type { LedSettings } from './display.js';
+import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
 
 type ModuleFactory = () => Promise<unknown>;
 
@@ -47,6 +48,8 @@ export class Mirror {
   private readonly lags: number[] = [];
   private statesSeen = 0;
   private delayMs: number;
+  /* Time shown shifted (a simulator's test bench), as the simulated device shifts it */
+  private clock: ClockShift = NO_CLOCK_SHIFT;
 
   /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
      step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
@@ -172,11 +175,17 @@ export class Mirror {
     return this.m.ccall('zsm_brightness', 'number', [], []) as number;
   }
 
+  /* The simulated device shows another time (test bench, ServerMessage clock): the same shift, from the same step */
+  setClock(clock: ClockShift): void {
+    this.clock = clock;
+  }
+
   /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null */
   render(now = Date.now()): Uint8Array | null {
     const epochMs = now - this.delayMs;
     // The time at the start of the step, as the device shows it for the same step (types.h, step_start_ms)
-    const d = new Date(epochMs - (epochMs % this.stepMs));
+    const start = epochMs - (epochMs % this.stepMs);
+    const d = new Date(start + clockShiftAt(this.clock, start));
     this.m.ccall('zsm_set_time', null, Array(7).fill('number'), [
       d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(),
     ]);

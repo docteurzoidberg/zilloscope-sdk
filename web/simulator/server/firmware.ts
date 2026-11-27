@@ -44,6 +44,10 @@ export class Firmware {
     return (this.wasm.ccall('zs_step_index', 'number', [], []) as number) >>> 0;
   }
 
+  get stepMs(): number {
+    return this.wasm.ccall('zs_step_ms', 'number', [], []) as number;
+  }
+
   /* Start of the step of epochMs: the time to show during it (types.h, step_start_ms) */
   stepStart(epochMs: number): number {
     const stepMs = this.wasm.ccall('zs_step_ms', 'number', [], []) as number;
