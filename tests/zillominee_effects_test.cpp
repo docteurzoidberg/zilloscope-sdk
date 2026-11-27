@@ -1,8 +1,9 @@
 // Effects of the Zillominee (projects/zillominee/esphome/components/zillominee_effects/):
 // - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
 //   step of the first minutes, through the two-hour swing and after days;
-// - aquarium, sapin, snow, aliens and aurora are stateless: a frame drawn alone, at any time, is the one drawn after all the frames
-//   before it.
+// - matrix's origin style against the original (DisplayMatrixEffect), copied below: the same frames for hours;
+// - aquarium, sapin, snow, aliens, aurora and the three matrix styles are stateless: a frame drawn alone, at any time,
+//   is the one drawn after all the frames before it.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -12,6 +13,7 @@
 #include "../projects/zillominee/esphome/components/zillominee_effects/aquarium.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/aurora.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
+#include "../projects/zillominee/esphome/components/zillominee_effects/matrix.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/snow.h"
 
@@ -108,6 +110,63 @@ class OriginalFire {
   uint16_t height_{25};
 };
 
+// The original matrix effect (display_effect.h, DisplayMatrixEffect), its noise() and colours line for line; its
+// background, speed and line sizes are its defaults. Its hash's products wrap, as on the ESP32: written with unsigned
+// products here, where a signed overflow would be undefined.
+class OriginalMatrix {
+ public:
+  int rnd(int x, int y, int z) {
+    int X = x ^ 1273419445;
+    int Y = y ^ 897982756;
+    int Z = z ^ 165135135;
+    int tmp = int((unsigned(X) * 315132157u + unsigned(Y) * 1325782542u + unsigned(Z) * 315132189u) ^ 351356521u);
+    if (tmp < 0)
+      tmp = int(0u - unsigned(tmp));
+    return tmp ^ (tmp >> 8) ^ int(unsigned(tmp) << 8);
+  }
+
+  int apow(int a, int b) { return 1000 + (a - 1000) * b / 1000; }
+
+  int noise(int X, int Y, int T) {
+    int n = background_;
+    Y *= -1;
+    for (int i = smallest_line_; i <= biggest_line_; i += line_iterator_) {
+      if (i == 0)
+        i = 1;
+      int ny = 0;
+      bool bkg = true;
+      int y = Y + T * i / 1000;
+      int x = X;
+      int yi = y - (y % i);
+      for (int y0 = yi; y0 <= yi + i * 2; y0 += i) {
+        int yp = (rnd(x, y0, 0) % i) + y0;
+        int random = rnd(x, y0, 1) & (64 | 2048 | 4096);
+        if (random == 0 && yp >= y && yp - y < i) {
+          ny = yp;
+          bkg = false;
+          break;
+        }
+      }
+      if (!bkg)
+        n = color_line(y, ny, i);
+    }
+    return n;
+  }
+
+  uint32_t color_line(int y, int ny, int size) {
+    int dist = ny - y;
+    int r = std::max(0, std::min(255, 200 * apow(2716, (dist - size) * 1000 / size) / 1000));
+    int g = std::max(0, std::min(255, 255 * apow(2716, (dist - size) * 500 / size) / 1000));
+    int b = std::max(0, std::min(255, 200 * apow(2716, (dist - size) * 1000 / size) / 1000));
+    return (r << 16) + (g << 8) + b;
+  }
+
+  uint32_t background_{0x011902};
+  uint8_t smallest_line_{8};
+  uint8_t biggest_line_{32};
+  uint8_t line_iterator_{8};
+};
+
 }  // namespace
 
 int main() {
@@ -136,7 +195,7 @@ int main() {
   // Stateless effects: one instance runs every step for three minutes (more than the aquarium's 75 s loop and three
   // laps of the sleigh); at chosen steps, a fresh instance draws that frame alone. Then single frames after hours,
   // against a fresh instance again.
-  auto stateless = [&](const char *name, auto make) {
+  auto stateless = [&](const char *name, auto make, int min_lit = 35 * 25) {
     auto running = make(), alone = make();
     zilloscope::Canvas a(35, 25), b(35, 25);
     int frames = 0, different = 0, lit = 0;
@@ -162,7 +221,7 @@ int main() {
       lit += a.data()[i] > 0;
     check(different == 0, std::string(name) + ": a frame drawn alone is the same (" + std::to_string(different) +
                               " / " + std::to_string(frames) + " different)");
-    check(lit > 35 * 25, std::string(name) + ": still drawing after 100 hours (" + std::to_string(lit) +
+    check(lit > min_lit, std::string(name) + ": still drawing after 100 hours (" + std::to_string(lit) +
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
@@ -171,6 +230,36 @@ int main() {
   stateless("snow", [] { return zillominee::SnowEffect({}); });
   stateless("aliens", [] { return zillominee::AliensEffect({}); });
   stateless("aurora", [] { return zillominee::AuroraEffect({}); });
+  stateless("matrix rain", [] { return zillominee::MatrixEffect({}); });
+  stateless("matrix glyphs", [] { return zillominee::MatrixEffect({{"style", "glyphs"}}); }, 35 * 3);
+  stateless("matrix origin", [] { return zillominee::MatrixEffect({{"style", "origin"}}); });
+
+  // matrix's origin style: the original's colour for every LED, its timer being millis() * 15 / 10.
+  {
+    zillominee::MatrixEffect matrix({{"style", "origin"}});
+    OriginalMatrix original;
+    zilloscope::Canvas ours(35, 25);
+    int compared = 0, different = 0;
+    auto compare = [&](uint32_t now_ms) {
+      matrix.render(ours, now_ms, 33, rng);
+      for (int y = 0; y < 25; y++)
+        for (int x = 0; x < 35; x++) {
+          const uint32_t c = original.noise(x, y, int(now_ms * 15 / 10));
+          const uint8_t *p = ours.data() + (y * 35 + x) * 3;
+          if (p[0] != (c >> 16 & 255) || p[1] != (c >> 8 & 255) || p[2] != (c & 255))
+            different++;
+        }
+      compared++;
+    };
+    for (uint32_t step = 0; step < 30 * 60; step++)
+      compare(step * 1000 / 30);
+    for (uint32_t base : {3600000u, 36000000u})  // after an hour and ten hours (its int product held until ~12 h)
+      for (uint32_t step = 0; step < 60; step++)
+        compare(base + step * 33);
+    check(different == 0, "matrix origin: the same LEDs as the original (" + std::to_string(different) +
+                              " different, " + std::to_string(compared) + " frames)");
+    std::printf("zillominee matrix origin: %d frames compared\n", compared);
+  }
   std::printf("zillominee effects: %d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
