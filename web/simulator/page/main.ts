@@ -1,0 +1,115 @@
+/* Zilloscope simulator page: mirrors the simulated device with its own copy of the firmware (no frame travels:
+   only the display state), shows it as LEDs behind the honeycomb grid and the smoked acrylic, and drives the device
+   through the same services as Home Assistant. */
+import { Mirror } from '../../common/mirror.js';
+import type { Description, PageMessage, ServerMessage, Status } from '../shared/messages.js';
+import { LedDisplay } from '../../common/display.js';
+import { buildPanel } from './panel.js';
+
+const canvas = document.getElementById('display') as HTMLCanvasElement;
+const statusLine = document.getElementById('status') as HTMLElement;
+const panelRoot = document.getElementById('panel') as HTMLElement;
+
+let display: LedDisplay | undefined;
+let socket: WebSocket;
+let panel: ReturnType<typeof buildPanel> | undefined;
+let mirror: Mirror | undefined;
+let sync = '';  // result of the last comparison with the device's frame
+let compared = 0, differed = 0;
+/* Stream mode: frames relayed by the server (the mirror cannot compute an outside stream) */
+let relayFrame: Uint8Array | undefined;
+let relayAt = 0;
+const relayActive = () => performance.now() - relayAt < 300;
+const differing: number[] = [];  // steps where the mirror differed (debugging: window.zsDiffering)
+(window as unknown as { zsDiffering: number[] }).zsDiffering = differing;
+/* How far in the past the mirror shows the device (?delay=ms): a state must arrive before its step is drawn */
+const presentationDelayMs = Number(new URLSearchParams(location.search).get('delay') ?? 250);
+/* The device's frame hashes waiting for the mirror to render their step */
+const pending = new Map<number, number>();
+
+function checkPending(): void {
+  for (const [step, hash] of pending) {
+    const same = mirror?.matches(step, hash);
+    if (same === undefined && pending.size < 32) continue;
+    pending.delete(step);
+    if (same === undefined) continue;
+    compared++;
+    if (!same) {
+      differed++;
+      differing.push(step);
+    }
+    sync = differed ? `mirror ≠ device (${differed}/${compared})` : `mirror = device (${compared} frames)`;
+  }
+}
+
+function send(message: PageMessage): void {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function showStatus(status: Status): void {
+  statusLine.textContent =
+    `${status.state.toUpperCase()} · mode ${status.mode || '-'} · effect ${status.effect} · ` +
+    `${status.power_w.toFixed(1)} W est.` + (status.queue ? ` · ${status.queue} queued` : '') +
+    ` · HA ${status.api_clients ? 'connected' : 'offline'}${status.api_encrypted ? ' (encrypted)' : ''}`;
+  if (status.mode !== 'stream' && !relayActive()) pending.set(status.step >>> 0, status.frame_hash >>> 0);
+  checkPending();
+  if (status.mode === 'stream') statusLine.textContent += ` · E1.31 ${status.e131_pps} packets/s`;
+  if (sync) statusLine.textContent += ` · ${sync}`;
+  panel?.update(status);
+}
+
+function connect(): void {
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  socket.binaryType = 'arraybuffer';
+  socket.onmessage = (event) => {
+    if (event.data instanceof ArrayBuffer) {
+      relayFrame = new Uint8Array(event.data);
+      relayAt = performance.now();
+      return;
+    }
+    const message = JSON.parse(event.data as string) as ServerMessage;
+    if (message.t === 'describe') {
+      const description: Description = message.description;
+      display = new LedDisplay(canvas, description.width, description.height);
+      panel = buildPanel(panelRoot, description, message.inputs, send, display);
+      document.title = `${description.project} simulator`;
+      void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
+        if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML (${m.fingerprint})`;
+        mirror = m;
+        for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
+        m.setState(message.display.state, message.display.text);
+      });
+    } else if (message.t === 'event') {
+      if (message.key === 'display') mirror?.setState(message.value);
+      else if (message.key === 'notification') mirror?.setText(message.value);
+      else if (message.key.startsWith('input.')) {
+        mirror?.input(message.key.slice(6), message.value);
+        panel?.setInput(message.key.slice(6), message.value);
+      }
+    } else if (message.t === 'status') {
+      showStatus(message.status);
+    } else if (message.t === 'log') {
+      panel?.log(message.line);
+    }
+  };
+  socket.onclose = () => {
+    statusLine.textContent = 'disconnected, retrying…';
+    setTimeout(connect, 1000);
+  };
+}
+
+/* The mirror renders on the page's own clock, the same as the server's (one PC): step for step */
+function frame(): void {
+  requestAnimationFrame(frame);
+  const pixels = mirror?.render();
+  if (relayActive()) {
+    if (relayFrame && display) display.draw(relayFrame);
+    relayFrame = undefined;
+  } else if (pixels && display) {
+    display.draw(pixels);
+  }
+  if (pixels) checkPending();
+}
+
+connect();
+requestAnimationFrame(frame);

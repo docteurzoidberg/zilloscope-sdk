@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Generates the configuration of a display for its simulator and its mirrors, from its shared YAML.
+
+    ~/esphome/venv/bin/python tools/gen_config.py projects/zillominee/esphome/devices/zillominee.yaml
+
+The shared YAML (zilloscope:, zilloscope_mode:, zilloscope_effects:, no hardware) is validated by ESPHome itself,
+with the schemas of the core and of the project, wrapped in a stand-in hardware built in memory (nothing is
+written next to the YAML). The result goes to build/generated/<project>/:
+
+- zilloscope_config.h: the same calls as the ESPHome binding (set_screen, add_mode, add_effect, the registration
+  functions), compiled into the simulator and the mirrors of the project;
+- config.json: what the Node server needs (size, names and icons of the entities, fingerprint).
+
+The fingerprint identifies the configuration: a mirror built from another YAML than the device's can tell.
+"""
+import argparse
+import json
+import logging
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE_NAME = ".zilloscope-gen.yaml"  # never written: the stand-in device lives in memory
+
+
+def fnv1a(text):
+    value = 2166136261
+    for byte in text.encode():
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return value
+
+
+def cpp_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def cpp_params(params):
+    items = ", ".join(f"{{{cpp_string(k)}, {cpp_string(v)}}}" for k, v in sorted(params.items()))
+    return f"zilloscope::Params{{{items}}}"
+
+
+def stand_in_hardware(project, block):
+    """The hardware around the shared YAML, only for its validation: an ESP32 and an addressable display of the
+    configured size, with the ids the zilloscope: block uses."""
+    from esphome.const import CONF_DISPLAY_ID, CONF_HEIGHT, CONF_TIME_ID, CONF_WIDTH
+
+    width, height = int(block[CONF_WIDTH]), int(block[CONF_HEIGHT])
+    hardware = {
+        "esphome": {"name": f"{project}-gen"},
+        "esp32": {"board": "esp32dev", "framework": {"type": "esp-idf"}},
+        "wifi": {"ssid": "zilloscope-gen", "password": "zilloscope-gen"},
+        "api": {"custom_services": True, "homeassistant_states": True},
+        "light": [
+            {
+                "platform": "esp32_rmt_led_strip",
+                "id": "zilloscope_gen_light",
+                "pin": "GPIO25",
+                "num_leds": width * height,
+                "chipset": "WS2812",
+                "channel_colors": "GRB",
+            }
+        ],
+        "display": [
+            {
+                "platform": "addressable_light",
+                "id": str(block[CONF_DISPLAY_ID]),
+                "addressable_light_id": "zilloscope_gen_light",
+                "width": width,
+                "height": height,
+                "update_interval": "60s",
+            }
+        ],
+    }
+    if CONF_TIME_ID in block:
+        hardware["time"] = [{"platform": "homeassistant", "id": str(block[CONF_TIME_ID])}]
+    return hardware
+
+
+def validate(shared):
+    """The validated configuration of the shared YAML, or exits with ESPHome's errors."""
+    from esphome import yaml_util
+    from esphome.config import strip_default_ids, validate_config
+    from esphome.core import CORE
+
+    CORE.config_path = shared.parent / TEMPLATE_NAME
+    config = yaml_util.load_yaml(shared)
+    block = config.get("zilloscope")
+    if not isinstance(block, dict):
+        sys.exit(f"{shared}: no zilloscope: block")
+    project = shared.stem
+    for key, value in stand_in_hardware(project, block).items():
+        config.setdefault(key, value)
+    result = validate_config(config, {})
+    if result.errors:
+        result = strip_default_ids(result)
+        for error in result.errors:
+            path = " > ".join(str(p) for p in error.path)
+            print(f"{shared}: [{path}] {error.msg}", file=sys.stderr)
+        sys.exit(1)
+    return project, result
+
+
+def entity(block, key, default_icon):
+    """Name and icon of an optional entity of the zilloscope: block."""
+    value = block.get(key)
+    if not value:
+        return None
+    return {"name": str(value.get("name", key)), "icon": str(value.get("icon", default_icon))}
+
+
+def generate(shared, out_root):
+    project, config = validate(shared)
+    from esphome.components.zilloscope import registry
+
+    block = config["zilloscope"]
+    modes = config.get("zilloscope_mode", [])
+    effects = config.get("zilloscope_effects", [])
+
+    # The calls of the ESPHome binding, in the same order and from the same registry (zilloscope/__init__.py,
+    # zilloscope_mode/__init__.py, zilloscope_effects/__init__.py).
+    registers = ["zilloscope::zilloscope_register"]
+
+    def need(function):
+        if function not in registers:
+            registers.append(function)
+
+    calls = []
+    for slot, ref in block["screens"].items():
+        need(registry.get(ref["kind"], ref["type"]).register)
+        calls.append(f"controller.set_screen({cpp_string(slot)}, {cpp_string(ref['type'])}, "
+                     f"{cpp_params(ref['options'])});")
+    for mode in modes:
+        info = registry.mode_platform(mode["platform"])
+        need(info.register)
+        if "view" in mode:
+            need(registry.get(mode["view"]["kind"], mode["view"]["type"]).register)
+        params = registry.mode_params(mode["platform"], mode)
+        calls.append(f"controller.add_mode({cpp_string(mode['name'])}, {cpp_string(info.mode_type)}, "
+                     f"{cpp_params(params)});")
+    for effect in effects:
+        ref = effect["effect"]
+        need(registry.get(ref["kind"], ref["type"]).register)
+        calls.append(f"controller.add_effect({cpp_string(effect['name'])}, {cpp_string(ref['type'])}, "
+                     f"{cpp_params(ref['options'])});")
+
+    settings = {
+        "width": int(block["width"]),
+        "height": int(block["height"]),
+        "default_mode": str(block.get("default_mode", "")),
+        "splash": bool(block["splash"]),
+        "boot_min_ms": int(block["boot_min_ms"]),
+        "seed": int(block["seed"]),
+        "max_brightness": max(1, round(float(block["max_brightness"]) * 255)),
+        "full_white_watts": float(block["full_white_watts"]),
+        "e131_universe": int(block["e131_universe"]),
+    }
+    fingerprint = f"{fnv1a(json.dumps([settings, registers, calls], sort_keys=True)):08x}"
+
+    out = out_root / project
+    out.mkdir(parents=True, exist_ok=True)
+    source = shared.resolve().relative_to(ROOT) if shared.resolve().is_relative_to(ROOT) else shared
+    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint))
+    description = {
+        "project": project,
+        "source": str(source),
+        "fingerprint": fingerprint,
+        **settings,
+        "modes": [mode["name"] for mode in modes],
+        "effects": [effect["name"] for effect in effects],
+        "entities": {
+            key: value
+            for key, value in {
+                "mode_sensor": entity(block, "mode_sensor", "mdi:view-carousel"),
+                "effect_sensor": entity(block, "effect_sensor", "mdi:auto-fix"),
+                "display_state_sensor": entity(block, "display_state_sensor", "mdi:monitor-eye"),
+                "display_notification_sensor": entity(block, "display_notification_sensor", "mdi:message-text"),
+                "brightness_number": entity(block, "brightness_number", "mdi:brightness-6"),
+                "display_switch": entity(block, "display_switch", "mdi:monitor"),
+                "notification_text": entity(block, "notification_text", "mdi:message-text-outline"),
+                "notification_type": entity(block, "notification_type", "mdi:message-alert-outline"),
+                "notification_button": entity(block, "notification_button", "mdi:message-arrow-right"),
+            }.items()
+            if value is not None
+        },
+    }
+    (out / "config.json").write_text(json.dumps(description, indent=2) + "\n")
+    return out, fingerprint
+
+
+def header(project, source, settings, registers, calls, fingerprint):
+    declarations = []
+    for function in registers:
+        *namespace, name = function.split("::")
+        if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", part) for part in [*namespace, name]):
+            sys.exit(f"registration function '{function}' is not a qualified C++ name")
+        if namespace == ["zilloscope"]:
+            continue  # declared by the core's headers
+        declarations.append(f"namespace {'::'.join(namespace)} {{\nvoid {name}(zilloscope::Registry &registry);\n}}")
+    body = "\n".join(f"  {call}" for call in calls)
+    register_body = "\n".join(f"  {function}(registry);" for function in registers)
+    return f"""#pragma once
+// Generated by tools/gen_config.py from {source}. Do not edit.
+// The configuration of the display `{project}`, as its ESPHome binding applies it (zilloscope_esphome.cpp).
+#include "zilloscope/controller.h"
+#include "zilloscope/core.h"
+#include "zilloscope_mode_clock/clock_mode.h"
+#include "zilloscope_mode_weather/weather_mode.h"
+
+{chr(10).join(declarations)}
+
+namespace zilloscope_config {{
+
+inline constexpr const char *kProject = {cpp_string(project)};
+inline constexpr const char *kFingerprint = {cpp_string(fingerprint)};
+
+inline zilloscope::ControllerConfig controller_config() {{
+  zilloscope::ControllerConfig config;
+  config.width = {settings['width']};
+  config.height = {settings['height']};
+  config.default_mode = {cpp_string(settings['default_mode'])};
+  config.splash = {'true' if settings['splash'] else 'false'};
+  config.boot_min_ms = {settings['boot_min_ms']};
+  config.seed = 0x{settings['seed']:08X};
+  config.max_brightness = {settings['max_brightness']};
+  config.full_white_watts = {settings['full_white_watts']!r}f;
+  config.e131_universe = {settings['e131_universe']};
+  return config;
+}}
+
+inline void register_types(zilloscope::Registry &registry) {{
+{register_body}
+}}
+
+inline void configure(zilloscope::Controller &controller) {{
+{body}
+}}
+
+}}  // namespace zilloscope_config
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("yaml", type=Path, help="shared YAML of the display (projects/<name>/esphome/devices/)")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/generated", help="output root")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    out, fingerprint = generate(args.yaml.resolve(), args.out)
+    print(f"{out}: fingerprint {fingerprint}")
+
+
+if __name__ == "__main__":
+    main()

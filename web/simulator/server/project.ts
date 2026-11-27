@@ -1,0 +1,113 @@
+/* The display the simulator plays: one project of projects/, chosen by ZS_PROJECT or the first argument (the only
+   built one otherwise). Its configuration comes from build/generated/<project>/config.json (tools/gen_config.py,
+   run by tools/build-wasm.sh), its WebAssembly from build/wasm/<project>_sim.mjs and <project>_web.mjs. The
+   optional projects/<project>/simulator.json sets what the YAML does not say: identity of the simulated device
+   (name, friendly_name, mac), ports, and the Home Assistant values to start with (inputs). */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+export interface Entity {
+  name: string;
+  icon: string;
+}
+
+export interface ProjectConfig {
+  project: string;
+  source: string;
+  fingerprint: string;
+  width: number;
+  height: number;
+  max_brightness: number;
+  e131_universe: number;
+  modes: string[];
+  effects: string[];
+  entities: Partial<Record<
+    'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
+    'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;
+}
+
+export interface SimulatorSettings {
+  name?: string;
+  friendly_name?: string;
+  mac?: string;
+  port?: number;
+  api_port?: number;
+  inputs?: Record<string, string>;
+}
+
+function chooseProject(): string {
+  const dir = join(ROOT, 'build/generated');
+  if (process.env.ZS_PROJECT) return process.env.ZS_PROJECT;
+  const argument = process.argv[2];
+  if (argument && existsSync(join(dir, argument, 'config.json'))) return argument;
+  const built = existsSync(dir) ? readdirSync(dir).filter((p) => existsSync(join(dir, p, 'config.json'))) : [];
+  if (built.length === 1) return built[0];
+  throw new Error(`which display? ${built.length ? built.join(', ') : 'none built (tools/build-wasm.sh)'}: ` +
+    'give its name as the first argument or in ZS_PROJECT');
+}
+
+export const PROJECT = chooseProject();
+export const GENERATED = join(ROOT, 'build/generated', PROJECT);
+export const SIM_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_sim.mjs`);
+export const WEB_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_web.mjs`);
+export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
+
+export function projectConfig(): ProjectConfig {
+  const file = join(GENERATED, 'config.json');
+  if (!existsSync(file)) throw new Error(`${file} missing: run tools/build-wasm.sh`);
+  return JSON.parse(readFileSync(file, 'utf8')) as ProjectConfig;
+}
+
+export function simulatorSettings(): SimulatorSettings {
+  const file = join(ROOT, 'projects', PROJECT, 'simulator.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as SimulatorSettings : {};
+}
+
+/* Default Home Assistant values for the simulated inputs, by field ("<mode>.<field>", mode.h InputSpec) */
+const DEFAULT_INPUTS: Record<string, string> = {
+  condition: 'partlycloudy',
+  temperature: '12.4',
+  low: '8',
+  high: '15',
+};
+
+export function startInputs(keys: string[], settings: SimulatorSettings): Record<string, string> {
+  const inputs: Record<string, string> = {};
+  for (const key of keys) {
+    const field = key.slice(key.lastIndexOf('.') + 1);
+    if (DEFAULT_INPUTS[field] !== undefined) inputs[key] = DEFAULT_INPUTS[field];
+  }
+  return { ...inputs, ...(settings.inputs ?? {}) };
+}
+
+/* The settings the simulated device takes (sim.cpp, zs_config): identity and entity names */
+export function deviceSettings(config: ProjectConfig, settings: SimulatorSettings): Record<string, string> {
+  const out: Record<string, string> = {};
+  const title = config.project.charAt(0).toUpperCase() + config.project.slice(1);
+  out.name = settings.name ?? `${config.project}-sim`;
+  out.friendly_name = settings.friendly_name ?? `${title} Simulator`;
+  if (settings.mac) out.mac = settings.mac;
+  const e = config.entities;
+  for (const key of ['mode_sensor', 'effect_sensor', 'display_state_sensor', 'display_notification_sensor'] as const) {
+    if (!e[key]) continue;
+    out[`${key}_name`] = e[key].name;
+    out[`${key}_icon`] = e[key].icon;
+  }
+  if (e.brightness_number) {
+    out.brightness_name = e.brightness_number.name;
+    out.brightness_icon = e.brightness_number.icon;
+  }
+  if (e.display_switch) {
+    out.display_name = e.display_switch.name;
+    out.display_icon = e.display_switch.icon;
+  }
+  for (const key of ['notification_text', 'notification_type', 'notification_button'] as const) {
+    if (!e[key]) continue;
+    out[`${key}_name`] = e[key].name;
+    out[`${key}_icon`] = e[key].icon;
+  }
+  return out;
+}

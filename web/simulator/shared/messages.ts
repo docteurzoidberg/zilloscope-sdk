@@ -1,0 +1,66 @@
+/* Messages between the simulator server and the page. Frames travel as binary WebSocket messages
+   (width x height x 3 bytes, RGB888); everything else is JSON text. */
+
+export interface ServiceArgInfo {
+  name: string;
+  type: 'bool' | 'int' | 'float' | 'string';
+}
+
+export interface ServiceInfo {
+  name: string;
+  args: ServiceArgInfo[];
+}
+
+export interface Description {
+  services: ServiceInfo[];
+  modes: string[];
+  effects: string[];
+  width: number;
+  height: number;
+  /* The display (projects/<project>) and the fingerprint of its compiled configuration (tools/gen_config.py) */
+  project: string;
+  fingerprint: string;
+  /* Keys of the Home Assistant values the modes read ("<mode>.<field>", mode.h InputSpec) */
+  inputs: string[];
+}
+
+export interface Status {
+  state: string;
+  mode: string;
+  effect: string;
+  /* What the panels get (0..255, 0 when off): the page and the cards only tell lit from dark */
+  brightness: number;
+  /* Home Assistant's setting (0..100 % of max_brightness) and the display power */
+  brightness_percent: number;
+  display_on: boolean;
+  power_w: number;
+  queue: number;
+  fps: number;
+  /* ESPHome native API: clients that said Hello, and whether Home Assistant set an encryption key */
+  api_clients: number;
+  api_encrypted: boolean;
+  /* The device's step and the hash of its frame at that step: the page checks its mirror against them */
+  step: number;
+  frame_hash: number;
+  /* E1.31 packets per second shown (stream mode) */
+  e131_pps: number;
+}
+
+/* The device's display state and notification text, as its display_state / display_notification sensors */
+export interface DisplayState {
+  state: string;
+  text: string;
+}
+
+export type ServerMessage =
+  | { t: 'describe'; description: Description; inputs: Record<string, string>; display: DisplayState }
+  | { t: 'status'; status: Status }
+  | { t: 'event'; key: string; value: string }
+  | { t: 'log'; line: string };
+
+export type PageMessage =
+  | { t: 'service'; name: string; args: Record<string, string> }
+  | { t: 'input'; key: string; value: string }
+  | { t: 'brightness'; value: number }  // percent, as the Brightness number of Home Assistant
+  | { t: 'display'; on: boolean }
+  | { t: 'restart' };

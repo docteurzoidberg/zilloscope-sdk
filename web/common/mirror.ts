@@ -1,0 +1,112 @@
+/* Mirror of a zilloscope display in the browser: the device's own logic (sim/mirror, WebAssembly, with the display's
+   configuration compiled in) fed with its published display state. Shared by the simulator page and the Home
+   Assistant card, which load the display's module from /zilloscope/<project>.js (simulator) or
+   /local/zilloscope/<project>.js (Home Assistant). */
+
+type ModuleFactory = () => Promise<unknown>;
+
+interface MirrorModule {
+  HEAPU8: Uint8Array;
+  ccall(name: string, ret: string | null, types: string[], args: unknown[]): unknown;
+}
+
+export class Mirror {
+  readonly width: number;
+  readonly height: number;
+  private readonly stepMs: number;
+  private lastStep = -1;
+  private state = '';
+  private text = '';
+  private offline = false;
+  private offlineSince = '';
+  /* Frame hashes of the last steps, to compare with the device */
+  private readonly hashes = new Map<number, number>();
+
+  /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
+     step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
+  private constructor(private readonly m: MirrorModule, private readonly delayMs: number) {
+    this.width = m.ccall('zsm_width', 'number', [], []) as number;
+    this.height = m.ccall('zsm_height', 'number', [], []) as number;
+    this.stepMs = m.ccall('zsm_step_ms', 'number', [], []) as number;
+  }
+
+  /* The display's mirror module (an Emscripten ES module, <project>_web.mjs) at `url` */
+  static async load(url: string, delayMs = 250): Promise<Mirror> {
+    const factory = (await import(/* @vite-ignore */ url)).default as ModuleFactory;
+    return Mirror.create(factory, delayMs);
+  }
+
+  static async create(factory: ModuleFactory, delayMs = 250): Promise<Mirror> {
+    const m = (await factory()) as MirrorModule;
+    if ((m.ccall('zsm_init', 'number', [], []) as number) !== 1)
+      throw new Error('mirror: the compiled configuration is refused');
+    return new Mirror(m, delayMs);
+  }
+
+  /* The display and the fingerprint of the configuration compiled in (tools/gen_config.py) */
+  get project(): string {
+    return this.m.ccall('zsm_project', 'string', [], []) as string;
+  }
+
+  get fingerprint(): string {
+    return this.m.ccall('zsm_fingerprint', 'string', [], []) as string;
+  }
+
+  /* The device's display_state and display_notification; unchanged values are ignored */
+  setState(state: string, text = this.text): void {
+    if (state === this.state && text === this.text) return;
+    this.state = state;
+    this.text = text;
+    if (state) this.m.ccall('zsm_mirror', 'number', ['string', 'string'], [state, text]);
+  }
+
+  setText(text: string): void {
+    this.setState(this.state, text);
+  }
+
+  /* The device publishes nothing (its display state is unavailable): the offline screen instead of the display,
+     `since` as its last line ("SINCE 14:32"). The mirror keeps running underneath. */
+  setOffline(on: boolean, since = ''): void {
+    if (on === this.offline && since === this.offlineSince) return;
+    this.offline = on;
+    this.offlineSince = since;
+    this.m.ccall('zsm_offline', null, ['number', 'string'], [on ? 1 : 0, since]);
+  }
+
+  input(key: string, value: string): void {
+    this.m.ccall('zsm_input', null, ['string', 'string'], [key, value]);
+  }
+
+  /* Modes and effects known to the firmware */
+  list(kind: 'modes' | 'effects'): string[] {
+    const text = this.m.ccall('zsm_list', 'string', ['string'], [kind]) as string;
+    return text ? text.split(',') : [];
+  }
+
+  get brightness(): number {
+    return this.m.ccall('zsm_brightness', 'number', [], []) as number;
+  }
+
+  /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null */
+  render(now = Date.now()): Uint8Array | null {
+    const epochMs = now - this.delayMs;
+    // The time at the start of the step, as the device shows it for the same step (types.h, step_start_ms)
+    const d = new Date(epochMs - (epochMs % this.stepMs));
+    this.m.ccall('zsm_set_time', null, Array(7).fill('number'), [
+      d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(),
+    ]);
+    const step = (this.m.ccall('zsm_tick', 'number', ['number'], [epochMs]) as number) >>> 0;
+    if (step === this.lastStep) return null;
+    this.lastStep = step;
+    this.hashes.set(step, (this.m.ccall('zsm_frame_hash', 'number', [], []) as number) >>> 0);
+    if (this.hashes.size > 256) this.hashes.delete(this.hashes.keys().next().value as number);
+    const pointer = this.m.ccall('zsm_frame', 'number', [], []) as number;
+    return this.m.HEAPU8.subarray(pointer, pointer + this.width * this.height * 3);
+  }
+
+  /* true / false when this step was rendered here too, undefined otherwise */
+  matches(step: number, hash: number): boolean | undefined {
+    const own = this.hashes.get(step >>> 0);
+    return own === undefined ? undefined : own === hash >>> 0;
+  }
+}

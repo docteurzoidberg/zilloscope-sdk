@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds the shared logic to WebAssembly in build/wasm/. For now the library only (libzs_logic.a); the simulator
-# and the card mirrors come with the controller (step S2 of the plan).
+# Builds to WebAssembly in build/wasm/, for every display of projects/: its configuration first
+# (tools/gen_config.py, validated by ESPHome, in build/generated/<project>/), then its simulated device
+# (<project>_sim.mjs, for the Node server) and its mirror (<project>_web.mjs, for the page and the card).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +13,13 @@ if ! command -v emcc >/dev/null; then
   source "$emsdk/emsdk_env.sh" >/dev/null 2>&1
   set -u
 fi
+
+esphome_python="${ESPHOME_PYTHON:-$HOME/esphome/venv/bin/python}"
+for yaml in "$root"/projects/*/esphome/devices/*.yaml; do
+  project="$(basename "$(dirname "$(dirname "$(dirname "$yaml")")")")"
+  [ "$(basename "$yaml" .yaml)" = "$project" ] || continue  # the shared YAML only, not the hardware files
+  "$esphome_python" "$root/tools/gen_config.py" "$yaml"
+done
 
 generator=()
 command -v ninja >/dev/null && generator=(-G Ninja)

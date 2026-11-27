@@ -1,12 +1,27 @@
 import esphome.config_validation as cv
 from esphome.const import CONF_ENTITY_ID
 
-from esphome.components.zilloscope_mode import add_mode, mode_schema
+from esphome.components.zilloscope import registry
+from esphome.components.zilloscope_mode import add_mode, mode_schema, platform_name
 
 DEPENDENCIES = ["zilloscope"]
 
 CONF_LOW_ENTITY_ID = "low_entity_id"
 CONF_HIGH_ENTITY_ID = "high_entity_id"
+
+
+def _params(config):
+    params = {"entity": config[CONF_ENTITY_ID]}
+    if CONF_LOW_ENTITY_ID in config:
+        params["low_entity"] = config[CONF_LOW_ENTITY_ID]
+    if CONF_HIGH_ENTITY_ID in config:
+        params["high_entity"] = config[CONF_HIGH_ENTITY_ID]
+    return params
+
+
+registry.register_mode_platform(
+    platform_name(__name__), "weather", "zilloscope::zilloscope_mode_weather_register", _params
+)
 
 CONFIG_SCHEMA = mode_schema(
     "weather",
@@ -21,9 +36,4 @@ CONFIG_SCHEMA = mode_schema(
 
 
 async def to_code(config):
-    params = {"entity": config[CONF_ENTITY_ID]}
-    if CONF_LOW_ENTITY_ID in config:
-        params["low_entity"] = config[CONF_LOW_ENTITY_ID]
-    if CONF_HIGH_ENTITY_ID in config:
-        params["high_entity"] = config[CONF_HIGH_ENTITY_ID]
-    await add_mode(config, "weather", "zilloscope::zilloscope_mode_weather_register", params)
+    await add_mode(config)

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zilloscope simulator</title>
+    <link rel="stylesheet" href="/page/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>MEGAZILLO <span>simulator</span></h1>
+      <div id="status" class="status">connecting…</div>
+    </header>
+    <main>
+      <div class="frame">
+        <div class="bezel"><canvas id="display"></canvas></div>
+        <div class="screws"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <section id="panel" class="panel"></section>
+    </main>
+    <script type="module" src="/page/main.ts"></script>
+  </body>
+</html>

@@ -9,7 +9,7 @@ a mode that draws something has a view, brought by the project.
 """
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.const import CONF_NAME
+from esphome.const import CONF_NAME, CONF_PLATFORM
 
 from esphome.components.zilloscope import CONF_ZILLOSCOPE_ID, ZilloscopeComponent, item_name, registry
 
@@ -33,14 +33,17 @@ def mode_schema(mode_type, extra=None):
     return schema.extend(extra or {})
 
 
-async def add_mode(config, mode_type, register, params=None):
-    """Generated code: registers the mode's type (C++ function `register`) and its view, then adds the mode."""
+def platform_name(module_name):
+    """The platform of a zilloscope_mode.py module: its component's name."""
+    return module_name.split(".")[-2]
+
+
+async def add_mode(config):
+    """Generated code: registers the mode's type and its view, then adds the mode (registry.mode_platform)."""
     core = await cg.get_variable(config[CONF_ZILLOSCOPE_ID])
-    registry.emit_register_function(core, register)
-    params = dict(params or {})
+    info = registry.mode_platform(config[CONF_PLATFORM])
+    registry.emit_register_function(core, info.register)
     if CONF_VIEW in config:
-        view = config[CONF_VIEW]
-        registry.emit_register(core, view["kind"], view["type"])
-        params.update(view["options"])
-        params[CONF_VIEW] = view["type"]
-    cg.add(core.add_mode(config[CONF_NAME], mode_type, registry.params_expression(params)))
+        registry.emit_register(core, config[CONF_VIEW]["kind"], config[CONF_VIEW]["type"])
+    params = registry.mode_params(config[CONF_PLATFORM], config)
+    cg.add(core.add_mode(config[CONF_NAME], info.mode_type, registry.params_expression(params)))

@@ -34,3 +34,51 @@ if(NOT EMSCRIPTEN)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
 endif()
+
+if(EMSCRIPTEN)
+  # For every project whose configuration was generated (tools/gen_config.py, run by tools/build-wasm.sh): its
+  # simulated device for the Node server (<project>_sim.mjs) and its mirror for browsers (<project>_web.mjs).
+  file(GLOB ZS_API_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sim/api/*.cpp)
+  file(GLOB ZS_GENERATED CONFIGURE_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../generated/*/zilloscope_config.h)
+  foreach(config ${ZS_GENERATED})
+    get_filename_component(generated_dir ${config} DIRECTORY)
+    get_filename_component(project ${generated_dir} NAME)
+
+    add_executable(${project}_sim sim/port/sim.cpp sim/port/crypto.cpp ${ZS_API_SOURCES})
+    add_executable(${project}_web sim/mirror/mirror.cpp)
+    foreach(target ${project}_sim ${project}_web)
+      target_include_directories(${target} PRIVATE ${generated_dir} ${CMAKE_CURRENT_SOURCE_DIR}/components)
+      target_link_libraries(${target} PRIVATE zs_projects zs_logic)
+      target_compile_options(${target} PRIVATE -Wall -fno-exceptions -fno-rtti -ffp-contract=off)
+      set_target_properties(${target} PROPERTIES SUFFIX ".mjs")
+    endforeach()
+    # Fixed memory, no growth: an overflow must show up here, not on the device.
+    target_link_options(${project}_sim PRIVATE
+      --no-entry
+      -sMODULARIZE=1
+      -sEXPORT_ES6=1
+      -sENVIRONMENT=node
+      -sFILESYSTEM=0
+      -sALLOW_MEMORY_GROWTH=0
+      -sINITIAL_MEMORY=8388608
+      -sSTACK_SIZE=65536
+      -sSTACK_OVERFLOW_CHECK=1
+      "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
+      "-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPU8']"
+    )
+    # Browser mirror: one self-contained ES module (WebAssembly inlined), loaded by the page and the HA card.
+    target_link_options(${project}_web PRIVATE
+      --no-entry
+      -sMODULARIZE=1
+      -sEXPORT_ES6=1
+      -sENVIRONMENT=web
+      -sSINGLE_FILE=1
+      -sFILESYSTEM=0
+      -sALLOW_MEMORY_GROWTH=0
+      -sINITIAL_MEMORY=8388608
+      -sSTACK_SIZE=65536
+      "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
+      "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8']"
+    )
+  endforeach()
+endif()

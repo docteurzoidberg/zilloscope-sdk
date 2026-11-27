@@ -1,0 +1,183 @@
+/* The display's logic compiled to WebAssembly (tools/build-wasm.sh, project.ts), as the server sees it. */
+import { pathToFileURL } from 'node:url';
+
+import type { Description } from '../shared/messages.js';
+import { firmwareCrypto } from './crypto.js';
+import { SIM_MODULE } from './project.js';
+
+export { ROOT } from './project.js';
+
+interface WasmModule {
+  HEAPU8: Uint8Array;
+  _malloc(size: number): number;
+  ccall(name: string, returnType: 'number' | 'string' | null, types: string[], values: unknown[]): unknown;
+}
+
+export class Firmware {
+  private constructor(private readonly wasm: WasmModule) {}
+
+  /* settings: identity, entity names and kept states (sim.cpp, zs_config); the display's configuration itself is
+     compiled in */
+  static async load(settings: Record<string, string>): Promise<Firmware> {
+    const factory = (await import(`${pathToFileURL(SIM_MODULE).href}?v=${Date.now()}`)).default as (options: object) => Promise<WasmModule>;
+    const firmware = new Firmware(await factory({ zsCrypto: firmwareCrypto() }));
+    for (const [key, value] of Object.entries(settings))
+      firmware.wasm.ccall('zs_config', null, ['string', 'string'], [key, value]);
+    if ((firmware.wasm.ccall('zs_init', 'number', [], []) as number) !== 1)
+      throw new Error('the compiled configuration is refused: a type registered in Python is missing in C++');
+    return firmware;
+  }
+
+  setTime(date: Date): void {
+    this.wasm.ccall('zs_set_time', null, Array(7).fill('number'), [
+      date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getDay(),
+      date.getHours(), date.getMinutes(), date.getSeconds(),
+    ]);
+  }
+
+  /* One frame: dtMs of monotonic time (API), epochMs = the clock that numbers the display steps */
+  step(dtMs: number, epochMs = Date.now()): void {
+    this.wasm.ccall('zs_tick', null, ['number', 'number'], [epochMs, dtMs]);
+  }
+
+  stepIndex(): number {
+    return (this.wasm.ccall('zs_step_index', 'number', [], []) as number) >>> 0;
+  }
+
+  /* Start of the step of epochMs: the time to show during it (types.h, step_start_ms) */
+  stepStart(epochMs: number): number {
+    const stepMs = this.wasm.ccall('zs_step_ms', 'number', [], []) as number;
+    return epochMs - (epochMs % stepMs);
+  }
+
+  /* What mirrors need: the encoded display state and the notification text */
+  display(): { state: string; text: string } {
+    return {
+      state: this.wasm.ccall('zs_display_state', 'string', [], []) as string,
+      text: this.wasm.ccall('zs_notification_text', 'string', [], []) as string,
+    };
+  }
+
+  frame(): Uint8Array {
+    const pointer = this.wasm.ccall('zs_frame', 'number', [], []) as number;
+    const size = this.width * this.height * 3;
+    return this.wasm.HEAPU8.slice(pointer, pointer + size);
+  }
+
+  get width(): number {
+    return this.wasm.ccall('zs_width', 'number', [], []) as number;
+  }
+
+  get height(): number {
+    return this.wasm.ccall('zs_height', 'number', [], []) as number;
+  }
+
+  input(key: string, value: string): void {
+    this.wasm.ccall('zs_input', null, ['string', 'string'], [key, value]);
+  }
+
+  /* As Home Assistant would set them: 0..100 % of max_brightness, and the display power */
+  brightness(percent: number): void {
+    this.wasm.ccall('zs_brightness', null, ['number'], [percent]);
+  }
+
+  setDisplayOn(on: boolean): void {
+    this.wasm.ccall('zs_display', null, ['number'], [on ? 1 : 0]);
+  }
+
+  service(name: string, args: Record<string, string>): boolean {
+    const text = Object.entries(args).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    return (this.wasm.ccall('zs_service', 'number', ['string', 'string'], [name, text]) as number) === 1;
+  }
+
+  events(): Array<[string, string]> {
+    const text = this.wasm.ccall('zs_events', 'string', [], []) as string;
+    return text.split('\n').filter(Boolean).map((line) => {
+      const eq = line.indexOf('=');
+      return [line.slice(0, eq), line.slice(eq + 1)];
+    });
+  }
+
+  /* ---- ESPHome native API */
+  /* One UDP payload of the E1.31 port; true if it was shown (stream mode, arbitration: controller.h) */
+  e131(packet: Uint8Array): boolean {
+    const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [packet.length]) as number;
+    this.wasm.HEAPU8.set(packet, pointer);
+    return (this.wasm.ccall('zs_e131', 'number', ['number', 'number'], [pointer, packet.length]) as number) === 1;
+  }
+
+  /* Packets shown, and the sequence counters of their sources (e131_arbiter.h, E131Counts) */
+  e131Counts(): { packets: number; missing: number; late: number } {
+    return {
+      packets: (this.wasm.ccall('zs_e131_packets', 'number', [], []) as number) >>> 0,
+      missing: (this.wasm.ccall('zs_e131_missing', 'number', [], []) as number) >>> 0,
+      late: (this.wasm.ccall('zs_e131_late', 'number', [], []) as number) >>> 0,
+    };
+  }
+
+  e131Universes(): { first: number; count: number } {
+    return {
+      first: this.wasm.ccall('zs_e131_first', 'number', [], []) as number,
+      count: this.wasm.ccall('zs_e131_count', 'number', [], []) as number,
+    };
+  }
+
+  apiOpen(): number {
+    return this.wasm.ccall('zs_api_open', 'number', [], []) as number;
+  }
+
+  apiReceive(id: number, data: Uint8Array): void {
+    const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [data.length]) as number;
+    this.wasm.HEAPU8.set(data, pointer);
+    this.wasm.ccall('zs_api_receive', null, ['number', 'number'], [id, data.length]);
+  }
+
+  apiTakeOutput(id: number): Uint8Array {
+    const length = this.wasm.ccall('zs_api_output_length', 'number', ['number'], [id]) as number;
+    if (length === 0) return new Uint8Array(0);
+    const pointer = this.wasm.ccall('zs_api_output', 'number', ['number'], [id]) as number;
+    const bytes = this.wasm.HEAPU8.slice(pointer, pointer + length);
+    this.wasm.ccall('zs_api_sent', null, ['number', 'number'], [id, length]);
+    return bytes;
+  }
+
+  apiFinished(id: number): boolean {
+    return (this.wasm.ccall('zs_api_finished', 'number', ['number'], [id]) as number) === 1;
+  }
+
+  apiClosed(id: number): void {
+    this.wasm.ccall('zs_api_closed', null, ['number'], [id]);
+  }
+
+  apiClients(): number {
+    return this.wasm.ccall('zs_api_clients', 'number', [], []) as number;
+  }
+
+  apiTxt(): Record<string, string> {
+    const text = this.wasm.ccall('zs_api_txt', 'string', [], []) as string;
+    return Object.fromEntries(text.split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+  }
+
+  /* Current time according to Home Assistant, null until it answered */
+  haTime(): Date | null {
+    const epoch = this.wasm.ccall('zs_ha_epoch', 'number', [], []) as number;
+    return epoch ? new Date(epoch * 1000) : null;
+  }
+
+  /* Encryption key set ("set:<base64>") or cleared ("clear:") by Home Assistant since the last call, else "" */
+  apiTakeKey(): string {
+    return this.wasm.ccall('zs_api_take_key', 'string', [], []) as string;
+  }
+
+  logs(): string[] {
+    return (this.wasm.ccall('zs_log', 'string', [], []) as string).split('\n').filter(Boolean);
+  }
+
+  describe(): Description {
+    return JSON.parse(this.wasm.ccall('zs_describe', 'string', [], []) as string) as Description;
+  }
+
+  status(): Omit<import('../shared/messages.js').Status, 'fps'> {
+    return JSON.parse(this.wasm.ccall('zs_status', 'string', [], []) as string);
+  }
+}

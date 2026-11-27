@@ -1,0 +1,133 @@
+/* Mirror determinism test: replays the simulated device and a mirror (the page's and the Home Assistant card's
+   WebAssembly) side by side in virtual time, as the simulator page sees them, and compares their frames step by
+   step. The device ticks every ~33 ms with jitter, the mirror renders on ~60 Hz animation frames 250 ms in the past,
+   and the display state events reach it 3 ms after the device published them. Any differing step means the mirror
+   no longer computes what the device shows (time, randomness, state not published...).
+
+   npm run test:mirror                     # every mode of the display and stream (no source), 60 s each
+   npx tsx simulator/test/mirror-replay.ts 300 effects   # 300 s, one mode
+   ZS_PROJECT=zillominee npm run test:mirror              # the display, when several are built (project.ts)
+
+   Exit code 1 if a step differs; the first ones are listed with the box of the differing pixels. */
+import { pathToFileURL } from 'node:url';
+
+import { Mirror } from '../../common/mirror.js';
+import { Firmware } from '../server/firmware.js';
+import { deviceSettings, PROJECT, projectConfig, simulatorSettings, WEB_MODULE } from '../server/project.js';
+
+const DELAY_MS = 250;  // the page's presentation delay
+const LATENCY_MS = 3;  // device event -> page
+const REPORTED = 8;    // differing steps listed per mode
+
+const SETTINGS = deviceSettings(projectConfig(), simulatorSettings());
+
+/* FNV-1a, as the server and zsm_frame_hash() */
+function hash(frame: Uint8Array): number {
+  let h = 2166136261;
+  for (let i = 0; i < frame.length; i++) h = Math.imul(h ^ frame[i], 16777619) >>> 0;
+  return h >>> 0;
+}
+
+interface Frame { hash: number; frame: Uint8Array }
+
+async function replay(mode: string, durationMs: number): Promise<{ compared: number; lines: string[] }> {
+  let seed = 12345;  // jitter: repeatable runs
+  const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
+
+  const device = await Firmware.load(SETTINGS);
+  const deviceFrames = new Map<number, Frame>();
+  const events: Array<{ at: number; key: string; value: string }> = [];
+  let t = Date.now();
+  let last = t;
+  // As the server: the time of the step start, then the step.
+  const deviceTick = (): void => {
+    device.setTime(new Date(device.stepStart(t)));
+    device.step(t - last, t);
+    last = t;
+    const step = device.stepIndex();
+    if (!deviceFrames.has(step)) {
+      const frame = device.frame().slice();
+      deviceFrames.set(step, { hash: hash(frame), frame });
+    }
+    for (const [key, value] of device.events()) events.push({ at: t, key, value });
+  };
+
+  // Boot (time known at once, as with Home Assistant connected), then the mode under test.
+  const bootEnd = t + 6000;
+  while (t < bootEnd) {
+    t += 30 + Math.round(random() * 10);
+    deviceTick();
+  }
+  // The mode under test (stream: held by start_stream, no source, the waiting screen).
+  const ok = mode === 'stream' ? device.service('start_stream', {}) : device.service('mode', { name: mode });
+  if (!ok) throw new Error(`the device refused the mode ${mode}`);
+  // As a page opened after the change: the mirror joins once the new state applies, beyond its presentation delay.
+  const joinAt = t + DELAY_MS + 100;
+  while (t < joinAt) {
+    t += 30 + Math.round(random() * 10);
+    deviceTick();
+  }
+
+  // The page connects: a mirror with the device's display state of that moment.
+  const mirror = await Mirror.load(pathToFileURL(WEB_MODULE).href, DELAY_MS);
+  const display = device.display();
+  mirror.setState(display.state, display.text);
+  events.length = 0;
+
+  const mirrorFrames = new Map<number, Frame>();
+  const end = t + durationMs;
+  let nextDevice = t + 33;
+  let nextMirror = t + 16;
+  let delivered = 0;
+  while (t < end) {
+    if (nextDevice <= nextMirror) {
+      t = nextDevice;
+      deviceTick();
+      nextDevice = t + 30 + Math.round(random() * 10);
+      continue;
+    }
+    t = nextMirror;
+    nextMirror = t + 16 + random() * 1.4;
+    while (delivered < events.length && events[delivered].at + LATENCY_MS <= t) {
+      const e = events[delivered++];
+      if (e.key === 'display') mirror.setState(e.value);
+      else if (e.key === 'notification') mirror.setText(e.value);
+      else if (e.key.startsWith('input.')) mirror.input(e.key.slice(6), e.value);
+    }
+    const frame = mirror.render(t);
+    if (frame) {
+      const step = Math.floor((t - DELAY_MS) / 33) >>> 0;
+      const copy = frame.slice();
+      mirrorFrames.set(step, { hash: hash(copy), frame: copy });
+    }
+  }
+
+  let compared = 0;
+  const lines: string[] = [];
+  for (const [step, m] of mirrorFrames) {
+    const d = deviceFrames.get(step);
+    if (!d) continue;
+    compared++;
+    if (d.hash === m.hash) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1, n = 0;
+    for (let i = 0; i < d.frame.length; i += 3) {
+      if (d.frame[i] === m.frame[i] && d.frame[i + 1] === m.frame[i + 1] && d.frame[i + 2] === m.frame[i + 2]) continue;
+      const x = (i / 3) % device.width, y = Math.floor(i / 3 / device.width);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); n++;
+    }
+    lines.push(`step ${step}: ${n} px differ in x ${x0}-${x1}, y ${y0}-${y1}`);
+  }
+  return { compared, lines };
+}
+
+const seconds = Number(process.argv[2] ?? 60);
+const modes = process.argv[3] ? [process.argv[3]] : [...projectConfig().modes, 'stream'];
+console.log(`${PROJECT}: ${modes.join(', ')}, ${seconds} s each`);
+let failed = false;
+for (const mode of modes) {
+  const { compared, lines } = await replay(mode, seconds * 1000);
+  console.log(`${mode}: ${lines.length} / ${compared} steps differ`);
+  for (const line of lines.slice(0, REPORTED)) console.log(`  ${line}`);
+  if (lines.length > 0 || compared === 0) failed = true;
+}
+process.exit(failed ? 1 : 0);

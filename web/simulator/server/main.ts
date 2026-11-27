@@ -1,0 +1,214 @@
+/* Zilloscope web simulator: plays one display (project.ts) with its logic compiled to WebAssembly, serves the page
+   through Vite, streams the frames over a WebSocket and serves the ESPHome native API to Home Assistant (port 6054).
+   Run: npm run dev -- <project>. */
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { join } from 'node:path';
+
+import { createServer as createViteServer } from 'vite';
+import { WebSocket, WebSocketServer } from 'ws';
+import { parse } from 'yaml';
+
+import type { PageMessage, ServerMessage, Status } from '../shared/messages.js';
+import { startApi } from './api.js';
+import { startE131 } from './e131.js';
+import { Firmware, ROOT } from './firmware.js';
+import { deviceSettings, PROJECT, projectConfig, simulatorSettings, startInputs, STATE_DIR, WEB_MODULE } from './project.js';
+
+const config = projectConfig();
+const settings = simulatorSettings();
+const PORT = Number(process.env.ZS_PORT ?? settings.port ?? 8770);
+const FRAME_MS = 33;
+const TIME_SYNC_DELAY_MS = 1500;  // the boot screen first shows "SYNCING TIME", as on the device
+
+/* Brightness percentage and display power, kept across restarts as the device keeps them in flash */
+const DISPLAY_FILE = join(STATE_DIR, 'display.json');
+function storedDisplay(): Record<string, string> {
+  try {
+    const kept = JSON.parse(readFileSync(DISPLAY_FILE, 'utf8')) as { brightness_percent?: number; display_on?: boolean };
+    const out: Record<string, string> = {};
+    if (typeof kept.brightness_percent === 'number') out.brightness_percent = String(kept.brightness_percent);
+    if (typeof kept.display_on === 'boolean') out.display_on = String(kept.display_on);
+    return out;
+  } catch {
+    return {};
+  }
+}
+let keptDisplay = '';
+function keepDisplay(status: { brightness_percent: number; display_on: boolean }): void {
+  const text = JSON.stringify({ brightness_percent: status.brightness_percent, display_on: status.display_on });
+  if (text === keptDisplay) return;
+  keptDisplay = text;
+  mkdirSync(join(DISPLAY_FILE, '..'), { recursive: true });
+  writeFileSync(DISPLAY_FILE, text + '\n');
+}
+
+/* The encryption key Home Assistant set, kept across restarts as the device keeps it in flash */
+const KEY_FILE = join(STATE_DIR, 'api_key');
+const storedKey = () => (existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '');
+
+let inputs: Record<string, string> = {};
+let firmware: Firmware;
+let bootedAt = 0;
+
+async function boot(): Promise<void> {
+  firmware = await Firmware.load({ ...deviceSettings(config, settings), ...storedDisplay(), api_key: storedKey() });
+  if (Object.keys(inputs).length === 0) inputs = startInputs(firmware.describe().inputs, settings);
+  keptDisplay = '';
+  for (const [key, value] of Object.entries(inputs)) firmware.input(key, value);
+  bootedAt = Date.now();
+}
+
+await boot();
+
+const API_PORT = Number(process.env.ZS_API_PORT ?? settings.api_port ?? 6054);
+const api = await startApi(
+  { port: API_PORT, host: '0.0.0.0', mdns: process.env.ZS_MDNS !== '0', name: deviceSettings(config, settings).name,
+    log: (line) => console.log(line) },
+  () => firmware,
+);
+
+const httpServer = createHttpServer();
+const vite = await createViteServer({
+  root: join(ROOT, 'web/simulator'),
+  server: { middlewareMode: true, hmr: { server: httpServer }, fs: { allow: [ROOT] } },
+  appType: 'spa',
+  logLevel: 'warn',
+});
+/* The display's mirror module, at the path the Home Assistant card loads it from (/local/zilloscope/<project>.js) */
+httpServer.on('request', (req, res) => {
+  if (req.url?.split('?')[0] === `/zilloscope/${PROJECT}.js`) {
+    res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' });
+    res.end(readFileSync(WEB_MODULE));
+    return;
+  }
+  vite.middlewares(req, res);
+});
+
+const wss = new WebSocketServer({ noServer: true });
+httpServer.on('upgrade', (req, socket, head) => {
+  if (req.url === '/ws') wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+});
+
+function send(ws: WebSocket, message: ServerMessage): void {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+}
+
+/* FNV-1a of a frame, as zsm_frame_hash() of the mirror */
+function frameHash(frame: Uint8Array): number {
+  let h = 2166136261;
+  for (let i = 0; i < frame.length; i++) h = Math.imul(h ^ frame[i], 16777619) >>> 0;
+  return h >>> 0;
+}
+
+/* Last lines of the native API log, replayed to a page that connects */
+const logHistory: string[] = [];
+function apiLog(line: string): void {
+  console.log(line);
+  logHistory.push(line);
+  if (logHistory.length > 14) logHistory.shift();
+  broadcast({ t: 'log', line });
+}
+
+function broadcast(message: ServerMessage | Uint8Array): void {
+  for (const ws of wss.clients) {
+    if (ws.readyState !== WebSocket.OPEN) continue;
+    ws.send(message instanceof Uint8Array ? message : JSON.stringify(message));
+  }
+}
+
+wss.on('connection', (ws) => {
+  send(ws, { t: 'describe', description: firmware.describe(), inputs, display: firmware.display() });
+  for (const line of logHistory) send(ws, { t: 'log', line });
+  ws.on('message', async (data, isBinary) => {
+    if (isBinary) return;
+    let message: PageMessage;
+    try {
+      message = JSON.parse(String(data)) as PageMessage;
+    } catch {
+      return;
+    }
+    switch (message.t) {
+      case 'service':
+        if (!firmware.service(message.name, message.args)) console.warn(`service ${message.name} refused`);
+        break;
+      case 'input':
+        inputs[message.key] = message.value;
+        firmware.input(message.key, message.value);
+        broadcast({ t: 'event', key: `input.${message.key}`, value: message.value });  // mirrors follow
+        break;
+      case 'brightness':
+        firmware.brightness(Math.max(0, Math.min(100, Math.round(message.value))));
+        break;
+      case 'display':
+        firmware.setDisplayOn(message.on);
+        break;
+      case 'restart':
+        api.reset();
+        await boot();
+        broadcast({ t: 'describe', description: firmware.describe(), inputs, display: firmware.display() });
+        break;
+    }
+  });
+});
+
+const e131 = startE131(() => firmware, apiLog);
+let e131Count = 0, e131Pps = 0;
+
+let last = performance.now();
+let frames = 0;
+let fps = 0;
+let fpsSince = last;
+let statusAt = 0;
+
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.max(1, Math.round(now - last));
+  last = now;
+  // One clock numbers the display steps and gives the time shown, as on the mirrors: the PC's (NTP). The time
+  // counts as set once Home Assistant gave it, or after a short delay without it (the boot shows the wait).
+  const epochMs = Date.now();
+  if (firmware.haTime() || epochMs - bootedAt >= TIME_SYNC_DELAY_MS) firmware.setTime(new Date(firmware.stepStart(epochMs)));
+  firmware.step(dt, epochMs);
+  const key = firmware.apiTakeKey();
+  if (key.startsWith('set:')) {
+    mkdirSync(join(KEY_FILE, '..'), { recursive: true });
+    writeFileSync(KEY_FILE, key.slice(4) + '\n', { mode: 0o600 });
+  } else if (key === 'clear:') {
+    rmSync(KEY_FILE, { force: true });
+  }
+  api.flush();
+  for (const line of firmware.logs()) apiLog(line);
+  frames++;
+  if (now - fpsSince >= 1000) {
+    fps = (frames * 1000) / (now - fpsSince);
+    e131Pps = Math.round(((e131.packets - e131Count) * 1000) / (now - fpsSince));
+    e131Count = e131.packets;
+    frames = 0;
+    fpsSince = now;
+  }
+  for (const [key, value] of firmware.events()) {
+    if (key.startsWith('input.')) {
+      inputs[key.slice(6)] = value;
+      apiLog(`ha: ${key.slice(6)} = ${value}`);
+    }
+    broadcast({ t: 'event', key, value });
+  }
+  const deviceStatus = firmware.status();
+  keepDisplay(deviceStatus);
+  if (wss.clients.size === 0) return;
+  // Stream mode: the frames come from outside, the mirrors cannot compute them; they get them from here (relay).
+  if (deviceStatus.mode === 'stream') broadcast(firmware.frame());
+  if (now - statusAt >= 250) {
+    statusAt = now;
+    const status: Status = {
+      ...deviceStatus, fps: Math.round(fps * 10) / 10, e131_pps: e131Pps,
+      api_clients: firmware.apiClients(), api_encrypted: storedKey() !== '',
+      step: firmware.stepIndex(), frame_hash: frameHash(firmware.frame()),
+    };
+    broadcast({ t: 'status', status });
+  }
+}, FRAME_MS);
+
+httpServer.listen(PORT, () =>
+  console.log(`${PROJECT} simulator (${config.width} x ${config.height}, ${config.fingerprint}): http://localhost:${PORT}/`));

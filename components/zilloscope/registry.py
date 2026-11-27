@@ -71,6 +71,36 @@ class TypeInfo:
 
 
 _TYPES = {}
+_MODE_PLATFORMS = {}
+
+
+@dataclass
+class ModePlatform:
+    """A mode platform (zilloscope_mode:): the C++ type it adds, its registration function, and its options from its
+    validated configuration (the view's are added by zilloscope_mode)."""
+
+    mode_type: str
+    register: str
+    params: object = None  # function(config) -> {key: text}, or None
+
+
+def register_mode_platform(platform, mode_type, register, params=None):
+    _MODE_PLATFORMS[platform] = ModePlatform(mode_type, register, params)
+
+
+def mode_platform(platform):
+    return _MODE_PLATFORMS.get(platform)
+
+
+def mode_params(platform, config):
+    """Options of a mode: its platform's, then its view's (with `view` = the view's type)."""
+    info = _MODE_PLATFORMS[platform]
+    params = dict(info.params(config) if info.params else {})
+    view = config.get("view")
+    if view is not None:
+        params.update(view["options"])
+        params["view"] = view["type"]
+    return params
 
 
 def _add(info):
