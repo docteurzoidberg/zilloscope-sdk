@@ -1,0 +1,14 @@
+# Generated: WebAssembly, mirror modules, card, add-on binaries, native tests
+build/
+# Node and Rust
+node_modules/
+target/
+# Simulator state (Home Assistant encryption key)
+web/simulator/.state/
+# ESPHome
+.esphome/
+secrets.yaml
+# Read-only copies of other projects
+projects/*/reference/
+# Add-on binaries, built on the PC
+addon/zilloscope_cast/bin/
