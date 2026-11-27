@@ -1,8 +1,8 @@
 [package]
-name = "megazillo-cast"
+name = "zilloscope-cast"
 version = "0.1.0"
 edition = "2024"
-description = "Casting target for the Megazillo display: plays what Home Assistant sends and streams it over E1.31"
+description = "Casting target for the zilloscope displays: plays what Home Assistant sends and streams it over E1.31"
 publish = false
 
 [dependencies]

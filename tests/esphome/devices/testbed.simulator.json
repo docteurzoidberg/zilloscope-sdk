@@ -1,5 +1,6 @@
 {
   "port": 8772,
   "api_port": 6056,
+  "e131_port": 5578,
   "mdns": false
 }

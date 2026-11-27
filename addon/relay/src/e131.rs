@@ -60,6 +60,11 @@ pub fn parse(packet: &[u8]) -> Option<E131Data<'_>> {
     })
 }
 
+/// Renumbers an E1.31 data packet (its framing layer's universe).
+pub fn set_universe(packet: &mut [u8], universe: u16) {
+    packet[113..115].copy_from_slice(&universe.to_be_bytes());
+}
+
 /// Universes needed by `lights` RGB lights.
 pub fn universe_count(lights: usize) -> usize {
     lights.div_ceil(LIGHTS_PER_UNIVERSE)

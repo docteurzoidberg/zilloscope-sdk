@@ -153,7 +153,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-const e131 = startE131(() => firmware, apiLog);
+const e131 = startE131(() => firmware, apiLog, Number(process.env.ZS_E131_PORT ?? settings.e131_port ?? 5568));
 let e131Count = 0, e131Pps = 0;
 
 let last = performance.now();

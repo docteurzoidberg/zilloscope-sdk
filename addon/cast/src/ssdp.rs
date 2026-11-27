@@ -17,7 +17,7 @@ pub const MULTICAST: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 pub const PORT: u16 = 1900;
 const MAX_AGE: u32 = 1800;
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(600);
-const SERVER: &str = concat!("Linux UPnP/1.0 megazillo-cast/", env!("CARGO_PKG_VERSION"));
+const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
 
 pub struct Ssdp {
     socket: UdpSocket,

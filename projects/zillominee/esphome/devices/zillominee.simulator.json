@@ -1,6 +1,7 @@
 {
   "port": 8771,
   "api_port": 6055,
+  "e131_port": 5568,
   "mdns": true,
   "led": { "preset": "diffuser" }
 }

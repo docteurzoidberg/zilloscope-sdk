@@ -78,6 +78,9 @@ cmd_run() {
   [ -f "$ROOT/build/wasm/${project}_sim.mjs" ] || die "$project is not built: simulator.sh $project build"
   local pid; pid="$(pid_of "$project")" && die "$project already runs (pid $pid): simulator.sh $project restart"
   local port api; port="$(setting "$project" port 8770)"; api="$(setting "$project" api_port 6054)"
+  local e131; e131="$(setting "$project" e131_port 5568)"
+  local taken; taken="$(ss -lunpH "sport = :$e131" | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)"
+  [ -n "$taken" ] && die "E1.31 port $e131 taken by pid $taken: give each simulator its own e131_port"
   for p in "$port" "$api"; do
     local other; other="$(listener "$p")"
     [ -n "$other" ] && die "port $p taken by pid $other ($(ps -o args= -p "$other" | cut -c1-80))"
@@ -161,13 +164,13 @@ cmd_test() {
 }
 
 cmd_list() {
-  printf '%-12s %-6s %-6s %-5s %-6s %s\n' display page api mdns built running
+  printf '%-12s %-6s %-6s %-6s %-5s %-12s %s\n' display page api e131 mdns built running
   for p in $(displays); do
     local built=no running=-
     [ -f "$ROOT/build/wasm/${p}_sim.mjs" ] && built="$(date -r "$ROOT/build/wasm/${p}_sim.mjs" '+%d/%m %H:%M')"
     pid_of "$p" >/dev/null && running="pid $(pid_of "$p")"
-    printf '%-12s %-6s %-6s %-5s %-6s %s\n' "$p" "$(setting "$p" port 8770)" "$(setting "$p" api_port 6054)" \
-      "$(setting "$p" mdns false)" "$built" "$running"
+    printf '%-12s %-6s %-6s %-6s %-5s %-12s %s\n' "$p" "$(setting "$p" port 8770)" "$(setting "$p" api_port 6054)" \
+      "$(setting "$p" e131_port 5568)" "$(setting "$p" mdns false)" "$built" "$running"
   done
 }
 

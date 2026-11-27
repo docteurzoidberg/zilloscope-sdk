@@ -89,7 +89,7 @@ mod tests {
         let mut cid = [0u8; CID_SIZE];
         cid[0] = 0xab;
         cid[15] = 0x42;
-        Source { cid, name: "Megazillo cast".into(), priority: 150 }
+        Source { cid, name: "Zilloscope cast".into(), priority: 150 }
     }
 
     #[test]
@@ -104,8 +104,8 @@ mod tests {
         assert_eq!((p[22], p[37]), (0xab, 0x42));
         assert_eq!(&p[38..40], &[0x72, 0x56]); // 636 - 38 = 598
         assert_eq!(&p[40..44], &[0, 0, 0, 2]);
-        assert_eq!(&p[44..58], b"Megazillo cast");
-        assert_eq!(p[58], 0);
+        assert_eq!(&p[44..59], b"Zilloscope cast");
+        assert_eq!(p[59], 0);
         assert_eq!((p[108], p[109], p[110], p[111], p[112]), (150, 0, 0, 7, 0));
         assert_eq!(&p[113..115], &[0x01, 0x02]);
         assert_eq!(&p[115..117], &[0x72, 0x09]); // 636 - 115 = 521

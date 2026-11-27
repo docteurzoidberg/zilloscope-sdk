@@ -16,7 +16,9 @@ export interface E131Stats {
 
 export const E131_REPORT_MS = 10_000;
 
-export function startE131(firmware: () => Firmware, log: (line: string) => void): E131Stats {
+/* port: UDP port of this simulator (<project>.simulator.json "e131_port"): each simulator of the PC has its own, a
+   unicast packet reaching only one of the sockets bound to a port. */
+export function startE131(firmware: () => Firmware, log: (line: string) => void, port = E131_PORT): E131Stats {
   const stats: E131Stats = { packets: 0, ignored: 0, sources: new Set() };
   const socket = createSocket({ type: 'udp4', reuseAddr: true });
   startReport(firmware, stats, log);
@@ -32,7 +34,7 @@ export function startE131(firmware: () => Firmware, log: (line: string) => void)
       stats.ignored++;
     }
   });
-  socket.bind(E131_PORT, () => {
+  socket.bind(port, () => {
     const { first, count } = firmware().e131Universes();
     let joined = 0;
     for (let u = first; u < first + count; u++) {
@@ -43,7 +45,7 @@ export function startE131(firmware: () => Firmware, log: (line: string) => void)
         // no multicast route (WSL, no network): unicast still works
       }
     }
-    log(`e131: listening on UDP ${E131_PORT}, universes ${first}-${first + count - 1}` +
+    log(`e131: listening on UDP ${port}, universes ${first}-${first + count - 1}` +
         (joined ? `, multicast joined (${joined})` : ', unicast only'));
   });
   return stats;

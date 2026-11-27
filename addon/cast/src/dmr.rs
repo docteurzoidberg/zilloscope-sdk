@@ -19,7 +19,7 @@ use crate::logging::log;
 use crate::renderer::{Renderer, UpnpError};
 use crate::xml::{self, escape};
 
-const SERVER: &str = concat!("Linux UPnP/1.0 megazillo-cast/", env!("CARGO_PKG_VERSION"));
+const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
 const XML: &str = "text/xml; charset=\"utf-8\"";
 
 pub struct Dmr {

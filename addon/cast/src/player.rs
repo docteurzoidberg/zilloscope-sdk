@@ -367,7 +367,7 @@ mod ffmpeg_tests {
     }
 
     fn dir(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("megazillo-cast-{test}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-{test}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

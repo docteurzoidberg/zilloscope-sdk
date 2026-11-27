@@ -1,0 +1,31 @@
+configuration:
+  displays:
+    name: "Afficheurs"
+    description: "Un afficheur par entrée : name, target (l'appareil, hôte[:port]), width, height, universe (premier univers en entrée du relais, une plage par afficheur), et au besoin device_universe, cast, priority, fps, fit."
+  listen_port:
+    name: "Port E1.31"
+    description: "Port UDP visé par les émetteurs (l'entrée du relais). 5568 est le port standard."
+  multicast:
+    name: "Multidiffusion"
+    description: "Le relais rejoint aussi le groupe de multidiffusion de chaque univers."
+  ws_port:
+    name: "Port des cartes"
+    description: "Port du WebSocket (/ws/<afficheur>) et de GET /status, pour l'option relay des cartes."
+  max_fps:
+    name: "Images par seconde des cartes"
+    description: "Images envoyées aux cartes par seconde, au plus."
+  cast:
+    name: "Destinations de diffusion"
+    description: "Lance un renderer DLNA par afficheur (navigateur de médias de HA, play_media, applis de téléphone). Coupé, l'add-on n'est que le relais."
+  priority:
+    name: "Priorité de la diffusion"
+    description: "Priorité sACN de ce qui est diffusé, de 0 à 200 (défaut de la norme : 100)."
+  fps:
+    name: "Images par seconde de la diffusion"
+    description: "Images par seconde envoyées pendant une diffusion."
+  fit:
+    name: "Cadrage"
+    description: "Comment une image d'une autre forme remplit l'afficheur - fit (bandes noires), fill (rognée) ou stretch (déformée)."
+  http_port:
+    name: "Port du premier renderer"
+    description: "Port TCP du premier renderer DLNA ; les suivants prennent les ports d'après, dans l'ordre des afficheurs."

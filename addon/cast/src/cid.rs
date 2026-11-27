@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn drawn_once_then_kept() {
-        let dir = std::env::temp_dir().join(format!("megazillo-cast-cid-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-cid-{}", std::process::id()));
         let file = dir.join("sub/cid");
         let first = load_or_create(&file).unwrap();
         assert_eq!((first[6] >> 4, first[8] >> 6), (4, 2));

@@ -1,4 +1,4 @@
-//! Megazillo cast: the display as a casting target for Home Assistant (PLAN-RELAY.md, part 2). A DLNA renderer that
+//! Zilloscope cast: a display as a casting target for Home Assistant. A DLNA renderer that
 //! plays what it is sent with ffmpeg and streams the frames over E1.31 to the relay, or to the device without a
 //! relay, as one more sACN source: no call to Home Assistant or to the device's API, the device enters and leaves its
 //! stream mode by itself.
@@ -37,9 +37,9 @@ use player::Output;
 use sender::{Sender, Stats};
 
 const USAGE: &str = "\
-Usage: megazillo-cast serve [OPTIONS]
-       megazillo-cast play FILE|URL [OPTIONS]
-       megazillo-cast still [FILE] [OPTIONS]
+Usage: zilloscope-cast serve [OPTIONS]
+       zilloscope-cast play FILE|URL [OPTIONS]
+       zilloscope-cast still [FILE] [OPTIONS]
 
   serve   The DLNA renderer (UPnP MediaRenderer) Home Assistant and the apps cast to, until Ctrl+C.
   play    Play a video, picture, animated GIF or audio cover with ffmpeg, as the renderer does: a video until
@@ -58,11 +58,11 @@ Options:
   --start SECONDS        play: start a video there
   --duration SECONDS     play, still: stop after this long (else at the end of the media, or Ctrl+C)
 
-Settings: /data/options.json, then MZ_CAST_* environment variables (name, target, universe, width, height,
+Settings: /data/options.json, then ZS_CAST_* environment variables (name, target, universe, width, height,
 priority, fps, fit, data_dir, http_port); the options above override them.";
 
 /// The source name receivers show.
-const SOURCE_NAME: &str = "Megazillo cast";
+const SOURCE_NAME: &str = "Zilloscope cast";
 
 fn fail(code: u8, message: &str) -> ExitCode {
     log(message);
@@ -115,7 +115,7 @@ fn parse_args(args: &[String], config: &mut Config) -> Result<Invocation, String
     }
     config.check()?;
     if config.target.is_empty() {
-        return Err("no target: set the target option, MZ_CAST_TARGET or --target".into());
+        return Err("no target: set the target option, ZS_CAST_TARGET or --target".into());
     }
     if mode == Mode::Play && command.input.is_none() {
         return Err("play: a file or URL is needed".into());
@@ -130,7 +130,23 @@ async fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
-    let mut config = match Config::load(Path::new("/data/options.json"), |name| std::env::var(name).ok()) {
+    // ZS_OPTIONS_FILE: another options file, to try a configuration outside Home Assistant.
+    let options_file = std::env::var("ZS_OPTIONS_FILE").unwrap_or_else(|_| "/data/options.json".into());
+    let options_file = Path::new(&options_file);
+    if args.first().map(String::as_str) == Some("serve") && std::env::var_os("ZS_CAST_DISPLAY").is_none() {
+        match config::renderers(options_file) {
+            Ok(Some(indices)) if indices.is_empty() => {
+                // The add-on's relay keeps running: wait for the add-on to stop.
+                log("cast service off (option cast)");
+                shutdown_signal().await;
+                return ExitCode::SUCCESS;
+            }
+            Ok(Some(indices)) => return serve_all(&args, &indices).await,
+            Ok(None) => {}
+            Err(error) => return fail(2, &format!("settings: {error}")),
+        }
+    }
+    let mut config = match Config::load(options_file, |name| std::env::var(name).ok()) {
         Ok(config) => config,
         Err(error) => return fail(2, &format!("settings: {error}")),
     };
@@ -291,6 +307,58 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     dmr::stop(&dmr).await;
     log("end (signal)");
     ExitCode::SUCCESS
+}
+
+/// Several displays: one renderer per display, each this program again with ZS_CAST_DISPLAY set. When one ends by
+/// itself, the others are stopped and the service fails (the add-on's watchdog restarts it); a signal stops them all.
+async fn serve_all(args: &[String], indices: &[usize]) -> ExitCode {
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(error) => return fail(2, &format!("cannot find this program: {error}")),
+    };
+    let mut children = Vec::new();
+    for &index in indices {
+        match tokio::process::Command::new(&program).args(args).env("ZS_CAST_DISPLAY", index.to_string()).spawn() {
+            Ok(child) => children.push(child),
+            Err(error) => {
+                log(&format!("renderer {index}: {error}"));
+                for child in &mut children {
+                    let _ = child.start_kill();
+                }
+                return ExitCode::from(4);
+            }
+        }
+    }
+    log(&format!("{} renderer(s) started", children.len()));
+    let ended = async {
+        loop {
+            for (position, child) in children.iter_mut().enumerate() {
+                if let Ok(Some(status)) = child.try_wait() {
+                    return (position, status);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    };
+    let failed = tokio::select! {
+        (position, status) = ended => {
+            log(&format!("renderer {} ended by itself ({status}): stopping the others", indices[position]));
+            true
+        }
+        _ = shutdown_signal() => false,
+    };
+    for child in &mut children {
+        if let Some(pid) = child.id() {
+            // SIGTERM, so that each renderer says ssdp:byebye.
+            let _ = std::process::Command::new("kill").arg("-TERM").arg(pid.to_string()).status();
+        }
+    }
+    for child in &mut children {
+        if tokio::time::timeout(Duration::from_secs(5), child.wait()).await.is_err() {
+            let _ = child.start_kill();
+        }
+    }
+    if failed { ExitCode::from(4) } else { ExitCode::SUCCESS }
 }
 
 async fn shutdown_signal() {

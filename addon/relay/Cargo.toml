@@ -1,8 +1,8 @@
 [package]
-name = "megazillo-relay"
+name = "zilloscope-relay"
 version = "0.3.0"
 edition = "2024"
-description = "E1.31 proxy for the Megazillo display: forwards the stream to the device, serves frames to the Home Assistant cards"
+description = "E1.31 proxy for the zilloscope displays: forwards each stream to its display, serves frames to the Home Assistant cards"
 publish = false
 
 [dependencies]

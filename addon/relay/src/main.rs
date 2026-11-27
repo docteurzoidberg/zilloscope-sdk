@@ -1,18 +1,21 @@
-//! Megazillo relay: an E1.31 proxy between the senders (stream tool, pixel-cast, xLights, agents) and the display.
+//! Zilloscope relay: an E1.31 proxy between the senders (cast service, pixel-cast, xLights, agents) and the displays.
 //!
-//! - receives E1.31 on UDP 5568 (unicast, and multicast if asked), keeps the packets of the display's universes;
-//! - arbitrates between the sources as the display does (arbiter.rs: priority, CID, termination, timeout), so
-//!   that only one stream goes on;
-//! - forwards the shown source's packets unchanged, unicast, to its targets (the device; the simulator in tests),
-//!   its termination packets included, and at most one packet per second and universe of each source kept out:
-//!   the display then knows, as the relay does, the source that takes over at a handoff, and stays in its stream
-//!   mode across it;
-//! - assembles the frames and serves them over WebSocket (/ws) to the Home Assistant cards (`relay:` option),
-//!   which cannot receive UDP: a JSON hello `{"t":"relay","width","height","active"}` at connection and at each
-//!   start or end of a stream, then each frame as raw RGB (width x height x 3 bytes), at most `max_fps` per second;
-//! - GET /status: what it receives and serves.
+//! - receives E1.31 on UDP 5568 (unicast, and multicast if asked); each display has its own range of universes
+//!   (config.rs), and packets of no display's range are ignored;
+//! - arbitrates, per display, between the sources as the display does (arbiter.rs: priority, CID, termination,
+//!   timeout), so that only one stream goes on to each;
+//! - forwards the shown source's packets, unicast, to the display's targets (the device; its simulator), renumbered
+//!   from the device's own universe, their termination packets included, and at most one packet per second and
+//!   universe of each source kept out: the display then knows, as the relay does, the source that takes over at a
+//!   handoff, and stays in its stream mode across it;
+//! - assembles each display's frames and serves them over WebSocket (/ws/<display>, /ws for the first) to the Home
+//!   Assistant cards (`relay:` option), which cannot receive UDP: a JSON hello `{"t":"relay","width","height",
+//!   "active"}` at connection and at each start or end of a stream, then each frame as raw RGB (width x height x 3
+//!   bytes), at most `max_fps` per second;
+//! - GET /status: what it receives and serves, per display.
 //!
-//! Settings: /data/options.json (Home Assistant add-on), then MZ_RELAY_* environment variables (config.rs).
+//! Settings: /data/options.json (Home Assistant add-on; ZS_OPTIONS_FILE for another), then ZS_RELAY_* environment
+//! variables (config.rs).
 
 mod arbiter;
 mod config;
@@ -29,7 +32,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::get;
@@ -40,7 +43,7 @@ use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
 use arbiter::{Arbiter, Decision};
-use config::{Config, split_target};
+use config::{Config, Display, split_target};
 use logging::log;
 
 struct Target {
@@ -66,7 +69,6 @@ struct Source {
 struct Stats {
     packets: u64,   // shown
     forwarded: u64, // datagrams sent to the targets
-    ignored: u64,   // not E1.31 data, or not our universes
     kept_out: u64,  // E1.31 of our universes that the arbitration did not show
     frames: u64,
 }
@@ -90,14 +92,58 @@ struct Inner {
     targets: Vec<Target>,
 }
 
-struct Shared {
-    config: Config,
-    start: Instant,
+/// One display: its arbitration, its frame and its cards.
+struct Lane {
+    display: Display,
     last_universe: u16,
     inner: Mutex<Inner>,
     frames: watch::Sender<Bytes>,
     active: watch::Sender<bool>,
     cards: AtomicUsize,
+}
+
+impl Lane {
+    fn new(display: Display) -> Self {
+        let lights = (display.width * display.height) as usize;
+        let universes = e131::universe_count(lights);
+        let targets = display
+            .targets
+            .iter()
+            .map(|t| {
+                let (host, port) = split_target(t);
+                Target { host, port, address: None }
+            })
+            .collect();
+        Self {
+            last_universe: display.last_universe(),
+            inner: Mutex::new(Inner {
+                frame: vec![0; lights * 3],
+                dirty: false,
+                stats: Stats::default(),
+                rate: Rate::default(),
+                arbiter: Arbiter::new(display.universe, universes),
+                sources: BTreeMap::new(),
+                shown_cid: None,
+                targets,
+            }),
+            frames: watch::channel(Bytes::new()).0,
+            active: watch::channel(false).0,
+            cards: AtomicUsize::new(0),
+            display,
+        }
+    }
+
+    fn hello(&self, active: bool) -> String {
+        json!({"t": "relay", "width": self.display.width, "height": self.display.height, "active": active}).to_string()
+    }
+}
+
+struct Shared {
+    config: Config,
+    start: Instant,
+    lanes: Vec<Lane>,
+    /// Not E1.31 data, or of no display's universes.
+    ignored: std::sync::atomic::AtomicU64,
 }
 
 impl Shared {
@@ -111,47 +157,29 @@ impl Shared {
         inner.arbiter.live(self.now_ms())
     }
 
-    fn hello(&self, active: bool) -> String {
-        json!({"t": "relay", "width": self.config.width, "height": self.config.height, "active": active}).to_string()
+    fn lane(&self, name: Option<&str>) -> Option<&Lane> {
+        match name {
+            None => self.lanes.first(),
+            Some(name) => self.lanes.iter().find(|lane| lane.display.slug() == config::slug(name)),
+        }
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let config = match Config::load(Path::new("/data/options.json"), |name| std::env::var(name).ok()) {
+    // ZS_OPTIONS_FILE: another options file, to try a configuration outside Home Assistant.
+    let options_file = std::env::var("ZS_OPTIONS_FILE").unwrap_or_else(|_| "/data/options.json".into());
+    let config = match Config::load(Path::new(&options_file), |name| std::env::var(name).ok()) {
         Ok(config) => config,
         Err(error) => {
             log(&format!("settings: {error}"));
             std::process::exit(2);
         }
     };
-    let lights = (config.width * config.height) as usize;
-    let universes = e131::universe_count(lights);
-    let last_universe = (config.universe as usize + universes - 1).min(u16::MAX as usize) as u16;
-    let targets = config
-        .targets
-        .iter()
-        .map(|t| {
-            let (host, port) = split_target(t);
-            Target { host, port, address: None }
-        })
-        .collect();
     let shared = Arc::new(Shared {
-        inner: Mutex::new(Inner {
-            frame: vec![0; lights * 3],
-            dirty: false,
-            stats: Stats::default(),
-            rate: Rate::default(),
-            arbiter: Arbiter::new(config.universe, universes),
-            sources: BTreeMap::new(),
-            shown_cid: None,
-            targets,
-        }),
-        frames: watch::channel(Bytes::new()).0,
-        active: watch::channel(false).0,
-        cards: AtomicUsize::new(0),
         start: Instant::now(),
-        last_universe,
+        lanes: config.displays.iter().cloned().map(Lane::new).collect(),
+        ignored: Default::default(),
         config,
     });
 
@@ -171,17 +199,21 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    log(&format!("WebSocket ws://0.0.0.0:{}/ws, status /status", shared.config.ws_port));
+    let names: Vec<String> = shared.lanes.iter().map(|lane| format!("/ws/{}", lane.display.slug())).collect();
+    log(&format!("WebSocket ws://0.0.0.0:{} {} (/ws: the first), status /status", shared.config.ws_port, names.join(" ")));
 
     tokio::spawn(receive(shared.clone(), udp, out));
-    tokio::spawn(serve_frames(shared.clone()));
+    for index in 0..shared.lanes.len() {
+        tokio::spawn(serve_frames(shared.clone(), index));
+    }
     tokio::spawn(measure_rates(shared.clone()));
     tokio::spawn(keep_resolving(shared.clone()));
 
     let app = Router::new()
         .route("/status", get(status))
         .route("/ws", get(websocket))
-        .fallback(|| async { "Megazillo relay: E1.31 proxy. WebSocket /ws (frames), GET /status.\n" })
+        .route("/ws/{display}", get(display_websocket))
+        .fallback(|| async { "Zilloscope relay: E1.31 proxy. WebSocket /ws/<display> (frames), GET /status.\n" })
         .with_state(shared);
     let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>());
     tokio::select! {
@@ -201,14 +233,20 @@ async fn shutdown_signal() {
 /* ---- targets: resolved once a minute, not for every packet */
 
 async fn resolve_targets(shared: &Shared) {
+    for lane in &shared.lanes {
+        resolve_lane(lane).await;
+    }
+}
+
+async fn resolve_lane(lane: &Lane) {
     let wanted: Vec<(String, u16)> =
-        shared.inner.lock().unwrap().targets.iter().map(|t| (t.host.clone(), t.port)).collect();
+        lane.inner.lock().unwrap().targets.iter().map(|t| (t.host.clone(), t.port)).collect();
     for (index, (host, port)) in wanted.into_iter().enumerate() {
         let found = match tokio::net::lookup_host((host.as_str(), port)).await {
             Ok(addresses) => addresses.into_iter().find(SocketAddr::is_ipv4).ok_or("no IPv4 address".to_string()),
             Err(error) => Err(error.to_string()),
         };
-        let mut inner = shared.inner.lock().unwrap();
+        let mut inner = lane.inner.lock().unwrap();
         let target = &mut inner.targets[index];
         match found {
             Ok(address) => {
@@ -242,30 +280,45 @@ fn bind_udp(shared: &Shared) -> std::io::Result<UdpSocket> {
     let udp = UdpSocket::from_std(socket.into())?;
     let mut joined = 0;
     if config.multicast {
-        for u in config.universe..=shared.last_universe {
-            let group = Ipv4Addr::new(239, 255, (u >> 8) as u8, (u & 255) as u8);
-            if udp.join_multicast_v4(group, Ipv4Addr::UNSPECIFIED).is_ok() {
-                joined += 1; // else no multicast route: unicast still works
+        for lane in &shared.lanes {
+            for u in lane.display.universe..=lane.last_universe {
+                let group = Ipv4Addr::new(239, 255, (u >> 8) as u8, (u & 255) as u8);
+                if udp.join_multicast_v4(group, Ipv4Addr::UNSPECIFIED).is_ok() {
+                    joined += 1; // else no multicast route: unicast still works
+                }
             }
         }
     }
-    let targets: Vec<String> =
-        shared.inner.lock().unwrap().targets.iter().map(|t| format!("{}:{}", t.host, t.port)).collect();
     log(&format!(
-        "E1.31 on UDP {}, universes {}-{} ({}x{}){}, forwarding to {}",
+        "E1.31 on UDP {}{}",
         config.listen_port,
-        config.universe,
-        shared.last_universe,
-        config.width,
-        config.height,
         if config.multicast { format!(", multicast groups joined: {joined}") } else { String::new() },
-        if targets.is_empty() { "nobody".to_string() } else { targets.join(", ") }
     ));
+    for lane in &shared.lanes {
+        let display = &lane.display;
+        let targets: Vec<String> =
+            lane.inner.lock().unwrap().targets.iter().map(|t| format!("{}:{}", t.host, t.port)).collect();
+        log(&format!(
+            "{}: universes {}-{} ({}x{}), forwarding to {}{}",
+            display.name,
+            display.universe,
+            lane.last_universe,
+            display.width,
+            display.height,
+            if targets.is_empty() { "nobody".to_string() } else { targets.join(", ") },
+            if display.device_universe != display.universe {
+                format!(" from universe {}", display.device_universe)
+            } else {
+                String::new()
+            }
+        ));
+    }
     Ok(udp)
 }
 
 async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
     let mut buffer = [0u8; 1500];
+    let mut renumbered = Vec::with_capacity(1500);
     let mut destinations: Vec<SocketAddr> = Vec::new();
     loop {
         let (length, remote) = match udp.recv_from(&mut buffer).await {
@@ -277,25 +330,31 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
         };
         let packet = &buffer[..length];
         destinations.clear();
+        let Some((index, data)) =
+            e131::parse(packet).and_then(|d| shared.config.display_of(d.universe).map(|index| (index, d)))
+        else {
+            shared.ignored.fetch_add(1, Ordering::Relaxed);
+            continue;
+        };
+        let lane = &shared.lanes[index];
+        let display = &lane.display;
         {
             let now_ms = shared.now_ms();
-            let mut guard = shared.inner.lock().unwrap();
+            let mut guard = lane.inner.lock().unwrap();
             let inner = &mut *guard;
-            let config = &shared.config;
-            let Some(data) =
-                e131::parse(packet).filter(|d| d.universe >= config.universe && d.universe <= shared.last_universe)
-            else {
-                inner.stats.ignored += 1;
-                continue;
-            };
             let now = Instant::now();
             let key = hex(&data.cid);
             let source = inner.sources.entry(key.clone()).or_insert_with(|| {
                 let shown = if data.source.is_empty() { "no name" } else { data.source.as_str() };
-                log(&format!("stream from {} ({shown}, priority {}, CID {key})", remote.ip(), data.priority));
+                log(&format!(
+                    "{}: stream from {} ({shown}, priority {}, CID {key})",
+                    display.name,
+                    remote.ip(),
+                    data.priority
+                ));
                 Source {
                     cid: data.cid,
-                    kept_out_forwarded: vec![None; (shared.last_universe - config.universe + 1) as usize],
+                    kept_out_forwarded: vec![None; (lane.last_universe - display.universe + 1) as usize],
                     address: remote.ip(),
                     name: String::new(),
                     priority: 0,
@@ -313,7 +372,7 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                 }
                 Decision::KeptOut => {
                     inner.stats.kept_out += 1;
-                    let last = &mut source.kept_out_forwarded[(data.universe - config.universe) as usize];
+                    let last = &mut source.kept_out_forwarded[(data.universe - display.universe) as usize];
                     if last.is_some_and(|at| now_ms.wrapping_sub(at) < KEPT_OUT_FORWARD_MS) {
                         continue;
                     }
@@ -322,20 +381,35 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                 Decision::Ended => {}
                 decision => {
                     let take_over = decision == Decision::TakeOver;
-                    e131::apply(&data, config.universe, &mut inner.frame, take_over);
+                    e131::apply(&data, display.universe, &mut inner.frame, take_over);
                     inner.stats.packets += 1;
                     inner.dirty = true;
                     if take_over && inner.shown_cid != Some(data.cid) {
                         inner.shown_cid = Some(data.cid);
-                        log(&format!("source {} (priority {}) is shown", source_label(&data.source), data.priority));
+                        log(&format!(
+                            "{}: source {} (priority {}) is shown",
+                            display.name,
+                            source_label(&data.source),
+                            data.priority
+                        ));
                     }
                 }
             }
             destinations.extend(inner.targets.iter().filter_map(|t| t.address));
         }
+        // Renumbered from the device's own universe when it differs from the display's input range.
+        let outgoing = if display.device_universe == display.universe {
+            packet
+        } else {
+            let universe = data.universe - display.universe + display.device_universe;
+            renumbered.clear();
+            renumbered.extend_from_slice(packet);
+            e131::set_universe(&mut renumbered, universe);
+            &renumbered[..]
+        };
         for destination in &destinations {
-            if out.send_to(packet, destination).await.is_ok() {
-                shared.inner.lock().unwrap().stats.forwarded += 1;
+            if out.send_to(outgoing, destination).await.is_ok() {
+                lane.inner.lock().unwrap().stats.forwarded += 1;
             }
         }
     }
@@ -351,44 +425,61 @@ fn source_label(name: &str) -> &str {
 
 /* ---- frames to the cards */
 
-async fn serve_frames(shared: Arc<Shared>) {
+async fn serve_frames(shared: Arc<Shared>, index: usize) {
+    let lane = &shared.lanes[index];
     let mut every = tokio::time::interval(Duration::from_secs_f64(1.0 / shared.config.max_fps as f64));
     every.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut was_active = false;
     loop {
         every.tick().await;
-        let mut inner = shared.inner.lock().unwrap();
+        let mut inner = lane.inner.lock().unwrap();
         let active = shared.active(&inner);
         if active != was_active {
             was_active = active;
-            log(if active { "stream started" } else { "stream stopped" });
-            shared.active.send_replace(active);
+            log(&format!("{}: stream {}", lane.display.name, if active { "started" } else { "stopped" }));
+            lane.active.send_replace(active);
         }
         if !inner.dirty {
             continue;
         }
         inner.dirty = false;
         inner.stats.frames += 1;
-        shared.frames.send_replace(Bytes::copy_from_slice(&inner.frame));
+        lane.frames.send_replace(Bytes::copy_from_slice(&inner.frame));
     }
 }
 
+/// /ws: the first display's frames (cards of a single display relay).
 async fn websocket(
     upgrade: WebSocketUpgrade,
     State(shared): State<Arc<Shared>>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
-) -> impl IntoResponse {
-    upgrade.on_upgrade(move |socket| card(socket, shared, remote))
+) -> axum::response::Response {
+    upgrade.on_upgrade(move |socket| card(socket, shared, 0, remote)).into_response()
+}
+
+/// /ws/<display>: that display's frames.
+async fn display_websocket(
+    upgrade: WebSocketUpgrade,
+    UrlPath(name): UrlPath<String>,
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
+) -> axum::response::Response {
+    let Some(index) = shared.lane(Some(&name)).map(|lane| shared.lanes.iter().position(|l| std::ptr::eq(l, lane)).unwrap())
+    else {
+        return (axum::http::StatusCode::NOT_FOUND, format!("no display named {name}\n")).into_response();
+    };
+    upgrade.on_upgrade(move |socket| card(socket, shared, index, remote)).into_response()
 }
 
 /// One card: the latest frame only, so that a slow card gets fewer frames instead of a growing queue.
-async fn card(mut socket: WebSocket, shared: Arc<Shared>, remote: SocketAddr) {
-    let connected = shared.cards.fetch_add(1, Ordering::SeqCst) + 1;
-    log(&format!("card connected from {} ({connected} connected)", remote.ip()));
-    let mut frames = shared.frames.subscribe();
-    let mut active = shared.active.subscribe();
+async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: SocketAddr) {
+    let lane = &shared.lanes[index];
+    let connected = lane.cards.fetch_add(1, Ordering::SeqCst) + 1;
+    log(&format!("{}: card connected from {} ({connected} connected)", lane.display.name, remote.ip()));
+    let mut frames = lane.frames.subscribe();
+    let mut active = lane.active.subscribe();
     frames.mark_unchanged();
-    let hello = shared.hello(*active.borrow_and_update());
+    let hello = lane.hello(*active.borrow_and_update());
     if socket.send(Message::Text(hello.into())).await.is_ok() {
         loop {
             tokio::select! {
@@ -399,7 +490,7 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, remote: SocketAddr) {
                 }
                 changed = active.changed() => {
                     if changed.is_err() { break; }
-                    let hello = shared.hello(*active.borrow_and_update());
+                    let hello = lane.hello(*active.borrow_and_update());
                     if socket.send(Message::Text(hello.into())).await.is_err() { break; }
                 }
                 message = socket.recv() => match message {
@@ -409,8 +500,8 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, remote: SocketAddr) {
             }
         }
     }
-    let connected = shared.cards.fetch_sub(1, Ordering::SeqCst) - 1;
-    log(&format!("card left ({connected} connected)"));
+    let connected = lane.cards.fetch_sub(1, Ordering::SeqCst) - 1;
+    log(&format!("{}: card left ({connected} connected)", lane.display.name));
 }
 
 /* ---- status */
@@ -422,27 +513,47 @@ async fn measure_rates(shared: Arc<Shared>) {
         every.tick().await;
         let seconds = at.elapsed().as_secs_f64().max(0.001);
         at = Instant::now();
-        let mut inner = shared.inner.lock().unwrap();
-        let (packets, frames) = (inner.stats.packets, inner.stats.frames);
-        inner.rate.pps = ((packets - inner.rate.packets) as f64 / seconds).round() as u64;
-        inner.rate.fps = ((frames - inner.rate.frames) as f64 / seconds).round() as u64;
-        inner.rate.packets = packets;
-        inner.rate.frames = frames;
+        for lane in &shared.lanes {
+            let mut inner = lane.inner.lock().unwrap();
+            let (packets, frames) = (inner.stats.packets, inner.stats.frames);
+            inner.rate.pps = ((packets - inner.rate.packets) as f64 / seconds).round() as u64;
+            inner.rate.fps = ((frames - inner.rate.frames) as f64 / seconds).round() as u64;
+            inner.rate.packets = packets;
+            inner.rate.frames = frames;
+        }
     }
 }
 
 async fn status(State(shared): State<Arc<Shared>>) -> impl IntoResponse {
-    let inner = shared.inner.lock().unwrap();
-    let body = json!({
+    let displays: Vec<_> = shared.lanes.iter().map(|lane| lane_status(&shared, lane)).collect();
+    // One display: its fields at the top level too, as the older single display relay served them.
+    let mut body = match &displays[..] {
+        [only] => only.clone(),
+        _ => json!({}),
+    };
+    body["displays"] = json!(displays);
+    body["ignored"] = json!(shared.ignored.load(Ordering::Relaxed));
+    (
+        [(header::CONTENT_TYPE, "application/json"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
+        serde_json::to_string_pretty(&body).unwrap_or_default(),
+    )
+}
+
+fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
+    let inner = lane.inner.lock().unwrap();
+    let display = &lane.display;
+    json!({
+        "name": display.name,
+        "ws": format!("/ws/{}", display.slug()),
         "active": shared.active(&inner),
-        "width": shared.config.width,
-        "height": shared.config.height,
-        "universes": [shared.config.universe, shared.last_universe],
+        "width": display.width,
+        "height": display.height,
+        "universes": [display.universe, lane.last_universe],
+        "device_universe": display.device_universe,
         "packets_per_second": inner.rate.pps,
         "frames_per_second": inner.rate.fps,
         "packets": inner.stats.packets,
         "forwarded": inner.stats.forwarded,
-        "ignored": inner.stats.ignored,
         "kept_out": inner.stats.kept_out,
         "sources": inner.sources.iter().map(|(cid, s)| json!({
             "cid": cid,
@@ -456,10 +567,6 @@ async fn status(State(shared): State<Arc<Shared>>) -> impl IntoResponse {
             "target": format!("{}:{}", t.host, t.port),
             "address": t.address.map(|a| a.ip().to_string()),
         })).collect::<Vec<_>>(),
-        "cards": shared.cards.load(Ordering::SeqCst),
-    });
-    (
-        [(header::CONTENT_TYPE, "application/json"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
-        serde_json::to_string_pretty(&body).unwrap_or_default(),
-    )
+        "cards": lane.cards.load(Ordering::SeqCst),
+    })
 }

@@ -1,0 +1,31 @@
+configuration:
+  displays:
+    name: "Displays"
+    description: "One display per entry: name, target (the device, host[:port]), width, height, universe (first universe on the relay's input, one range per display), and if needed device_universe, cast, priority, fps, fit."
+  listen_port:
+    name: "E1.31 port"
+    description: "UDP port the senders aim at (the relay's input). 5568 is the standard port."
+  multicast:
+    name: "Multicast"
+    description: "The relay also joins the multicast group of each universe."
+  ws_port:
+    name: "Cards port"
+    description: "Port of the WebSocket (/ws/<display>) and of GET /status, for the cards' relay option."
+  max_fps:
+    name: "Card frames per second"
+    description: "Frames sent to the cards per second, at most."
+  cast:
+    name: "Casting targets"
+    description: "Runs one DLNA renderer per display (HA media browser, play_media, phone apps). Off, the add-on is only the relay."
+  priority:
+    name: "Casting priority"
+    description: "sACN priority of what is cast, 0 to 200 (the standard's default is 100)."
+  fps:
+    name: "Casting frames per second"
+    description: "Frames per second sent while casting."
+  fit:
+    name: "Fit"
+    description: "How a picture of another shape fills the display - fit (black bars), fill (cropped) or stretch (distorted)."
+  http_port:
+    name: "First renderer port"
+    description: "TCP port of the first DLNA renderer; the next ones take the following ports, in the order of the displays."

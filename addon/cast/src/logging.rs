@@ -3,9 +3,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Lines start with "[tag] " after the time when MZ_LOG_TAG is set (the add-on runs two programs into one log).
+/// Lines start with "[tag] " after the time when ZS_LOG_TAG is set (the add-on runs two programs into one log).
 pub fn log(line: &str) {
-    let tag = std::env::var("MZ_LOG_TAG").map(|t| format!("[{t}] ")).unwrap_or_default();
+    let tag = std::env::var("ZS_LOG_TAG").map(|t| format!("[{t}] ")).unwrap_or_default();
     println!("{} {tag}{}", timestamp(SystemTime::now()), without_queries(line));
 }
 

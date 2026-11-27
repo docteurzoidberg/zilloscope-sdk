@@ -37,6 +37,8 @@ export interface SimulatorSettings {
   mac?: string;
   port?: number;
   api_port?: number;
+  /* E1.31 input (stream mode): one per simulator on the PC. Default 5568. */
+  e131_port?: number;
   /* Announce the device over mDNS: Home Assistant discovers it (a new device to add). Default false. */
   mdns?: boolean;
   inputs?: Record<string, string>;

@@ -425,7 +425,7 @@ mod tests {
         if !ffmpeg_present() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("megazillo-cast-engine-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-engine-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let url = make(&dir, "v.mp4", "-f lavfi -i testsrc2=s=320x240:r=25:d=2 -pix_fmt yuv420p");
         let (handle, task, socket) = engine().await;
@@ -466,7 +466,7 @@ mod tests {
         if !ffmpeg_present() {
             return;
         }
-        let dir = std::env::temp_dir().join(format!("megazillo-cast-engine-art-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-engine-art-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let sound = make(&dir, "s.mp3", "-f lavfi -i sine=d=1");
         let art = make(&dir, "a.png", "-f lavfi -i color=c=blue:s=64x64 -frames:v 1");
