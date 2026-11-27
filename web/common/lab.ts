@@ -3,7 +3,8 @@
    and on every mirror connected to its simulator (sim/lab.h): the simulator page's, and the Home Assistant cards
    given its address (option simulator:). "Back to the YAML" restarts without them. Common to every project: the
    forms come from the catalog of config.json (components/zilloscope/registry.py, catalog). */
-import type { Catalog, ClockShift, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../simulator/shared/messages.js';
+import { PATTERNS, type Catalog, type ClockShift, type LabDefinition, type OptionInfo, type PageMessage,
+  type TypeInfo } from '../simulator/shared/messages.js';
 
 type Target = { kind: LabDefinition['kind']; name: string; label: string; types: Record<string, TypeInfo>;
                 current?: { type: string; params: Record<string, string> }; how: string };
@@ -118,6 +119,22 @@ function clockRow(send: (message: PageMessage) => void) {
   return { node, update };
 }
 
+/* Built-in E1.31 sources of the simulator (server/e131-source.ts): the stream mode without any tool. Two, to try the
+   arbitration (source 1 wins at equal priority); stop sends the stream termination. */
+function sourceRow(send: (message: PageMessage) => void): HTMLElement {
+  const slot = el('select', { title: 'two sources: the higher priority wins, source 1 at equal priority' },
+    el('option', { value: '1', textContent: 'source 1' }), el('option', { value: '2', textContent: 'source 2' }));
+  const pattern = el('select', {}, ...PATTERNS.map((p) => el('option', { value: p, textContent: p })));
+  const priority = el('input', { type: 'number', min: '0', max: '200', value: '100', title: 'sACN priority, 0 to 200' });
+  const color = el('input', { type: 'color', value: '#ff0000', title: 'color of the solid pattern' });
+  return el('div', { className: 'row lab-source' }, el('label', {}, 'E1.31', slot), pattern,
+    el('label', {}, 'priority', priority), color,
+    el('button', { textContent: 'start', onclick: () => send({ t: 'source', slot: Number(slot.value), pattern: pattern.value,
+      priority: Number(priority.value) || 0, color: color.value }) }),
+    el('button', { textContent: 'stop', title: 'with the stream termination packets', onclick: () =>
+      send({ t: 'source_stop', slot: Number(slot.value) }) }));
+}
+
 export type LabNode = HTMLElement & { setClock(clock: ClockShift): void };
 
 /* The bench's form; `title`: its heading (none in the card, whose <details> names it) */
@@ -174,6 +191,6 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
     el('div', { className: 'row' }, el('label', {}, 'what', target), el('label', {}, 'type', type),
       el('button', { textContent: 'apply', onclick: apply }),
       el('button', { textContent: 'back to the YAML', onclick: () => send({ t: 'lab_reset' }) })),
-    form, how, clock.node);
+    form, how, clock.node, sourceRow(send));
   return Object.assign(node, { setClock: clock.update });
 }

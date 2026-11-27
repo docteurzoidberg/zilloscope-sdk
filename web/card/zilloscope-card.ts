@@ -392,7 +392,15 @@ class ZilloscopeCard extends HTMLElement {
     if (!this.isConnected) { socket.close(); return; }
     this.simSocket = socket;
     socket.onerror = null;
+    socket.binaryType = 'arraybuffer';
     socket.onmessage = (event) => {
+      if (event.data instanceof ArrayBuffer) {
+        // Stream mode: the simulated device's frames (a built-in source of its bench reaches no relay)
+        this.relayFrame = new Uint8Array(event.data);
+        this.relayAt = performance.now();
+        this.relayActive = true;
+        return;
+      }
       if (typeof event.data !== 'string') return;
       const message = JSON.parse(event.data) as ServerMessage;
       if (message.t === 'describe') {

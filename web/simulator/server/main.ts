@@ -13,6 +13,7 @@ import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift, type LabDefinition, type
   type Status } from '../shared/messages.js';
 import { startApi } from './api.js';
 import { startE131 } from './e131.js';
+import { BuiltinSources } from './e131-source.js';
 import { Firmware, ROOT } from './firmware.js';
 import { deviceSettings, PROJECT, projectConfig, simulatorSettings, startInputs, STATE_DIR, WEB_MODULE } from './project.js';
 
@@ -184,6 +185,13 @@ wss.on('connection', (ws) => {
         apiLog(clock.offset_ms ? `clock: shown ${new Date(from + clock.offset_ms).toLocaleString('fr-FR')}` : 'clock: real time');
         break;
       }
+      case 'source':
+        if (!sources.start(message.slot, message.pattern, message.priority, message.color))
+          apiLog(`e131: built-in source ${message.slot}: ${message.pattern} refused`);
+        break;
+      case 'source_stop':
+        sources.stop(message.slot);
+        break;
       case 'lab_reset':
         lab = [];
         apiLog('lab: back to the YAML');
@@ -251,6 +259,8 @@ async function otaTick(now: number): Promise<void> {
 }
 
 const e131 = startE131(() => firmware, apiLog, Number(process.env.ZS_E131_PORT ?? settings.e131_port ?? 5568));
+/* Test bench: E1.31 sources of the simulator itself */
+const sources = new BuiltinSources(() => firmware, e131, apiLog);
 let e131Count = 0, e131Pps = 0;
 
 let last = performance.now();

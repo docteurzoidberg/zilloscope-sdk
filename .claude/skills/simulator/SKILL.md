@@ -82,6 +82,12 @@ Communs à tous les projets, tirés du socle :
   gardent l'horloge du PC ; le décalage prend effet 1,5 s plus tard, au même pas sur l'appareil et sur tous les
   miroirs reliés (page, cartes avec `simulator:`), car l'horloge de WSL s'écarte de celle de Windows de quelques
   centaines de ms. Il reste après un `restart`, pas après un redémarrage du serveur.
+- ligne **E1.31** du banc : deux sources intégrées au simulateur (`server/e131-source.ts`), sans `pixel-cast` ni
+  `stream.ts` : une mire (`grid`, `plasma`, `gradient`, `chase`, `universes`, `solid` et sa couleur) à 30 images/s,
+  à une priorité. L'appareil passe seul en mode stream ; la source 1 l'emporte à priorité égale (CID plus petit),
+  sinon la plus haute priorité ; `stop` envoie la fin de flux (3 paquets `Stream_Terminated` par univers). Les
+  paquets suivent le chemin de l'UDP (même compte rendu `e131:` dans le journal). Les cartes avec `simulator:`
+  reçoivent les images du flux par la page du simulateur (pas besoin du relais de HA).
 - le banc propose **tous** les types des composants du projet, même ceux que le YAML n'utilise pas
   (`registry.load_available_components`) : le simulateur les compile et les enregistre à part
   (`register_lab_types`, hors configuration et empreinte). L'appareil, lui, ne compile que les types que son YAML

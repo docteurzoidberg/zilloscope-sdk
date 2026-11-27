@@ -12,6 +12,8 @@ export interface E131Stats {
   packets: number;  // shown (kept by the arbitration)
   ignored: number;
   sources: Set<string>;
+  /* A packet from the simulator itself (built-in sources, server/e131-source.ts), as if received from `from` */
+  inject(packet: Uint8Array, from: string): void;
 }
 
 export const E131_REPORT_MS = 10_000;
@@ -19,21 +21,22 @@ export const E131_REPORT_MS = 10_000;
 /* port: UDP port of this simulator (<project>.simulator.json "e131_port"): each simulator of the PC has its own, a
    unicast packet reaching only one of the sockets bound to a port. */
 export function startE131(firmware: () => Firmware, log: (line: string) => void, port = E131_PORT): E131Stats {
-  const stats: E131Stats = { packets: 0, ignored: 0, sources: new Set() };
-  const socket = createSocket({ type: 'udp4', reuseAddr: true });
-  startReport(firmware, stats, log);
-  socket.on('error', (error) => log(`e131: ${error.message}`));
-  socket.on('message', (packet, remote) => {
+  const receive = (packet: Uint8Array, from: string) => {
     if (firmware().e131(packet)) {
       stats.packets++;
-      if (!stats.sources.has(remote.address)) {
-        stats.sources.add(remote.address);
-        log(`e131: stream from ${remote.address}`);
+      if (!stats.sources.has(from)) {
+        stats.sources.add(from);
+        log(`e131: stream from ${from}`);
       }
     } else {
       stats.ignored++;
     }
-  });
+  };
+  const stats: E131Stats = { packets: 0, ignored: 0, sources: new Set(), inject: receive };
+  const socket = createSocket({ type: 'udp4', reuseAddr: true });
+  startReport(firmware, stats, log);
+  socket.on('error', (error) => log(`e131: ${error.message}`));
+  socket.on('message', (packet, remote) => receive(packet, remote.address));
   socket.bind(port, () => {
     const { first, count } = firmware().e131Universes();
     let joined = 0;

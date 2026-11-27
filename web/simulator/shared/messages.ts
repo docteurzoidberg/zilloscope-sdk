@@ -68,6 +68,9 @@ export function clockShiftAt(clock: ClockShift, stepStartMs: number): number {
   return stepStartMs >= clock.from_ms ? clock.offset_ms : clock.previous_ms;
 }
 
+/* Test patterns of the built-in E1.31 sources (server/e131-packets.ts) and of tools/stream.ts */
+export const PATTERNS = ['grid', 'plasma', 'gradient', 'chase', 'universes', 'solid'] as const;
+
 export interface Description {
   services: ServiceInfo[];
   modes: string[];
@@ -134,6 +137,10 @@ export type PageMessage =
   /* Test bench: apply a definition (an effect is started at once), or restart without any */
   | { t: 'lab'; definition: LabDefinition }
   | { t: 'lab_reset' }
+  /* Test bench: a built-in E1.31 source (1 or 2, to try the arbitration) sends a pattern to the device as an outside
+     sender would, at a priority; stopping it sends the Stream_Terminated packets. color: of the solid pattern */
+  | { t: 'source'; slot: number; pattern: string; priority: number; color?: string }
+  | { t: 'source_stop'; slot: number }
   /* Test bench: the time shown, offset_ms from the real time (0: the real time) */
   | { t: 'clock'; offset_ms: number }
   /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
