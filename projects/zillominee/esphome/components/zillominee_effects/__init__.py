@@ -1,9 +1,14 @@
-"""Effects of the Zillominee (35 x 25), registered in the zilloscope registry. Empty for now: fire, bubbles, matrix
-and snow come at step Z3 (PLAN-ZILLOMINEE.md)."""
-
+"""Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
+(PLAN-ZILLOMINEE.md, step Z3): fire for now; bubbles, matrix and snow follow."""
 import esphome.config_validation as cv
+from esphome.components.zilloscope import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
+
+_REGISTER = "zillominee::zillominee_effects_register"
+_SIZE = registry.exactly(35, 25)
+
+registry.register_effect("fire", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.int_range(1, 100)}))
 
 CONFIG_SCHEMA = cv.Schema({})

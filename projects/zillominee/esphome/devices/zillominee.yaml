@@ -45,3 +45,7 @@ zilloscope_mode:
 
 zillominee_screens:
 zillominee_effects:
+
+# The effects of the effects mode, by their original names (PLAN-ZILLOMINEE.md, step Z3).
+zilloscope_effects:
+  - fire: { name: lefeu }
