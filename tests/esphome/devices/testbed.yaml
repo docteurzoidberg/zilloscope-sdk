@@ -1,0 +1,48 @@
+# Test display of the core at Megazillo's size (192 x 64), with the test project (zilloscope_test): checks that the
+# core, gen_config and the simulator work at another size than the Zillominee's. Run its simulator with
+# `npm run dev -- testbed` once tools/build-wasm.sh has built it.
+external_components:
+  - source: { type: local, path: ../../../components }  # the core
+  - source: { type: local, path: ../components }        # zilloscope_test
+
+zilloscope:
+  display_id: matrix
+  time_id: ha_time
+  width: 192
+  height: 64
+  screens:
+    boot: { type: test_screen, label: BOOT, color: 0x100000 }
+    splash: { type: test_screen, label: SPLASH, color: 0x001000, duration_ms: 2000 }
+    notification: test_notification
+    ota: { type: test_screen, label: OTA, color: 0x000010 }
+    stream_waiting: { type: test_screen, label: STREAM WAITING }
+    stream_remote: { type: test_screen, label: STREAM REMOTE }
+    offline: { type: test_screen, label: OFFLINE, color: 0x100808 }
+  full_white_watts: 72
+  display_state_sensor:
+    name: Display state
+  display_notification_sensor:
+    name: Display notification
+  mode_sensor:
+    name: Mode
+  effect_sensor:
+    name: Effect
+
+zilloscope_mode:
+  - platform: zilloscope_mode_clock
+    name: clock
+    view: test_clock
+  - platform: zilloscope_mode_weather
+    name: weather
+    entity_id: weather.home
+    low_entity_id: sensor.low
+    high_entity_id: sensor.high
+    view: test_weather
+  - platform: zilloscope_mode_effects
+    name: effects
+
+zilloscope_effects:
+  - sparks: { name: sparks }
+  - fill: { name: fill, color: 0x405060 }
+
+zilloscope_test:

@@ -13,10 +13,12 @@ add_library(zs_logic STATIC ${ZS_LOGIC_SOURCES})
 # No fused multiply-add: the device, the simulator and the mirrors must compute the same floats.
 target_compile_options(zs_logic PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-exceptions -fno-rtti -ffp-contract=off)
 
-# Components of the projects (projects/*/esphome/components/), built against the core. ESPHome puts every component
+# Components of the projects (projects/*/esphome/components/) and of the test project (tests/esphome/components/),
+# built against the core. ESPHome puts every component
 # side by side, so they include the core as "../zilloscope/..."; the include directory below resolves the same paths
 # in the repository.
-file(GLOB ZS_PROJECT_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*/*.cpp)
+file(GLOB ZS_PROJECT_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*/*.cpp
+     ${CMAKE_CURRENT_SOURCE_DIR}/tests/esphome/components/*/*.cpp)
 list(FILTER ZS_PROJECT_SOURCES EXCLUDE REGEX ".*_esphome\\.cpp$")
 if(ZS_PROJECT_SOURCES)
   add_library(zs_projects STATIC ${ZS_PROJECT_SOURCES})
@@ -30,7 +32,8 @@ if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run-tests.sh).
   foreach(test e131 controller stream_mode)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
-    target_link_libraries(zs_${test}_test PRIVATE zs_logic)
+    target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
+    target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
 endif()

@@ -73,6 +73,7 @@ function connect(): void {
       display = new LedDisplay(canvas, description.width, description.height);
       panel = buildPanel(panelRoot, description, message.inputs, send, display);
       document.title = `${description.project} simulator`;
+      (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
         if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML (${m.fingerprint})`;
         mirror = m;

@@ -20,6 +20,8 @@ for yaml in "$root"/projects/*/esphome/devices/*.yaml; do
   [ "$(basename "$yaml" .yaml)" = "$project" ] || continue  # the shared YAML only, not the hardware files
   "$esphome_python" "$root/tools/gen_config.py" "$yaml"
 done
+# The test display of the core (192 x 64, tests/esphome/devices/testbed.yaml).
+"$esphome_python" "$root/tools/gen_config.py" "$root/tests/esphome/devices/testbed.yaml"
 
 generator=()
 command -v ninja >/dev/null && generator=(-G Ninja)
