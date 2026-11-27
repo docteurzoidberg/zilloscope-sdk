@@ -219,8 +219,9 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 async def to_code(config):
     # No fused multiply-add: the ESP32's FPU has one, WebAssembly not; without it the device computes the effects'
-    # floats bit for bit like its simulator and mirrors (which are built with the same flag, CMakeLists.txt).
-    cg.add_build_flag("-ffp-contract=off")
+    # floats bit for bit like its simulator and mirrors (which are built with the same flag, CMakeLists.txt). A C++
+    # flag: the native ESP-IDF build drops general build flags other than -D, -W and -Wl, (all this code is C++).
+    cg.add_cxx_build_flag("-ffp-contract=off")
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_size(config[CONF_WIDTH], config[CONF_HEIGHT]))
