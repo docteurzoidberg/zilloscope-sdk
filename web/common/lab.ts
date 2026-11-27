@@ -1,8 +1,9 @@
 /* Test bench: try every type the display's build knows, with its options, without changing the YAML. An effect
-   (by its type, as the effect "lab"), a screen (by its slot) or a mode's view, defined again on the simulated device and on this page's mirror
-   (sim/lab.h); "back to the YAML" restarts without them. Common to every project: the page builds its forms from
-   the catalog of config.json (components/zilloscope/registry.py, catalog). */
-import type { Catalog, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../shared/messages.js';
+   (by its type, as the effect "lab"), a screen (by its slot) or a mode's view, defined again on the simulated device
+   and on every mirror connected to its simulator (sim/lab.h): the simulator page's, and the Home Assistant cards
+   given its address (option simulator:). "Back to the YAML" restarts without them. Common to every project: the
+   forms come from the catalog of config.json (components/zilloscope/registry.py, catalog). */
+import type { Catalog, LabDefinition, OptionInfo, PageMessage, TypeInfo } from '../simulator/shared/messages.js';
 
 type Target = { kind: LabDefinition['kind']; name: string; label: string; types: Record<string, TypeInfo>;
                 current?: { type: string; params: Record<string, string> }; how: string };
@@ -74,7 +75,9 @@ function control(option: OptionInfo, value: string | undefined): { node: HTMLEle
   return { node: input, read: () => input.value.trim() || undefined };
 }
 
-export function buildLab(catalog: Catalog, send: (message: PageMessage) => void): HTMLElement {
+/* The bench's form; `title`: its heading (none in the card, whose <details> names it) */
+export function buildLab(catalog: Catalog, send: (message: PageMessage) => void, className = 'card wide',
+                         title: string | null = 'Test bench'): HTMLElement {
   const all = targets(catalog);
   const target = el('select', {}, ...all.map((t, i) => el('option', { value: String(i), textContent: t.label })));
   const type = el('select');
@@ -121,7 +124,7 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void)
       send({ t: 'lab', definition: { kind: t.kind, name: t.name, type: type.value, params } });
     }
   };
-  const node = el('div', { className: 'card wide' }, el('h2', {}, 'Test bench'),
+  const node = el('div', { className }, ...(title ? [el('h2', {}, title)] : []),
     el('div', { className: 'row' }, el('label', {}, 'what', target), el('label', {}, 'type', type),
       el('button', { textContent: 'apply', onclick: apply }),
       el('button', { textContent: 'back to the YAML', onclick: () => send({ t: 'lab_reset' }) })),

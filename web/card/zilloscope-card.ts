@@ -13,12 +13,18 @@
    delay: 500                        # minimum ms shown in the past; raised by itself to the device's lag
    controls: false                   # buttons for the device's services (tests); services: <ESPHome name> if several
    relay: ws://<relay>:8771/ws       # stream mode (E1.31): frames no mirror can compute
+   simulator: http://<pc>:8773       # a simulated device's page: its test bench in the card (folded), and the
+                                     # definitions tried there (from any page or card) applied to this mirror too;
+                                     # several addresses (a list) are tried together, the first to answer is kept
+                                     # (the PC's browser may not reach WSL by the PC's own address: add localhost)
    module_url: /local/zilloscope/{project}.js   # where the mirror modules are, for a test
 
    The modes' Home Assistant values (weather…) are the ones of the device's YAML: the module names them. Device
    unavailable: the offline screen, in pixels like the device, since when. */
 import { LedDisplay, type LedSettings } from '../common/display.js';
+import { buildLab } from '../common/lab.js';
 import { Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
+import type { Catalog, LabDefinition, PageMessage, ServerMessage } from '../simulator/shared/messages.js';
 
 interface HassEntity {
   state: string;
@@ -43,6 +49,7 @@ interface CardConfig {
   controls?: boolean;
   services?: string;
   relay?: string;
+  simulator?: string | string[];
   module_url?: string;
 }
 
@@ -89,6 +96,11 @@ const STYLE = `
   input[type=number] { width: 56px; }
   label { display: inline-flex; gap: 4px; align-items: center; color: #b9bd9f; }
   .status { color: #8d936e; font-size: 11px; }
+  .bench { padding: 0 12px 12px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+  .bench[hidden] { display: none; }
+  .bench summary { cursor: pointer; color: #a9b27a; letter-spacing: 0.15em; text-transform: uppercase; font-size: 10px; }
+  .lab { display: grid; gap: 6px; margin-top: 8px; }
+  .lab-how, .muted { color: #8d936e; font-size: 11px; }
 `;
 
 class ZilloscopeCard extends HTMLElement {
@@ -114,6 +126,11 @@ class ZilloscopeCard extends HTMLElement {
   private relayFrame?: Uint8Array;
   private relayAt = 0;
   private relayRetry = 0;
+  /* Test bench of a simulated device (option simulator): its page's WebSocket, the definitions it applied */
+  private simSocket?: WebSocket;
+  private simRetry = 0;
+  private lab: LabDefinition[] = [];
+  private labApplied = 0;  // definitions applied to the current mirror instance
 
   setConfig(config: CardConfig): void {
     if (!config?.device && !config?.entity) throw new Error('device (or entity, its display_state sensor) is required');
@@ -123,6 +140,8 @@ class ZilloscopeCard extends HTMLElement {
     this.loading = undefined;
     this.mirror = undefined;
     this.display = undefined;
+    this.lab = [];
+    this.labApplied = 0;
     this.seen.clear();
     this.build();
     this.sync();
@@ -148,6 +167,7 @@ class ZilloscopeCard extends HTMLElement {
   connectedCallback(): void {
     if (!this.frameRequest) this.frameRequest = requestAnimationFrame(this.frame);
     this.connectRelay();
+    this.connectSimulator();
   }
 
   disconnectedCallback(): void {
@@ -156,6 +176,9 @@ class ZilloscopeCard extends HTMLElement {
     clearTimeout(this.relayRetry);
     this.relaySocket?.close();
     this.relaySocket = undefined;
+    clearTimeout(this.simRetry);
+    this.simSocket?.close();
+    this.simSocket = undefined;
   }
 
   private build(): void {
@@ -163,11 +186,15 @@ class ZilloscopeCard extends HTMLElement {
     const root = this.root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${STYLE}</style><ha-card><div class="frame${config.frame ? '' : ' bare'}">` +
       `<div class="bezel"><canvas class="empty"></canvas></div></div><div class="message" hidden></div>` +
-      `<div class="controls" hidden></div></ha-card>`;
+      `<div class="controls" hidden></div><details class="bench" hidden><summary>Test bench</summary>` +
+      `<div class="lab"></div></details></ha-card>`;
     if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
     this.relaySocket?.close();
     this.relaySocket = undefined;
     this.connectRelay();
+    this.simSocket?.close();
+    this.simSocket = undefined;
+    this.connectSimulator();
   }
 
   private setMessage(text: string): void {
@@ -209,6 +236,8 @@ class ZilloscopeCard extends HTMLElement {
         canvas.classList.remove('empty');
         this.display = new LedDisplay(canvas, mirror.width, mirror.height, { ...mirror.led, ...this.config!.led });
         this.seen.clear();
+        for (const d of this.lab) mirror.lab(d.kind, d.name, d.type, d.params);
+        this.labApplied = this.lab.length;
         if (this.config!.controls) this.buildControls(mirror);
         this.sync();
     }).catch((error: Error) => {
@@ -326,6 +355,81 @@ class ZilloscopeCard extends HTMLElement {
       this.relaySocket = undefined;
       this.relayRetry = window.setTimeout(() => this.connectRelay(), 3000);
     };
+  }
+
+  /* ---- test bench of a simulated device: its page's WebSocket (web/simulator/server), JSON messages only */
+
+  private connectSimulator(): void {
+    const option = this.config?.simulator;
+    const bases = (Array.isArray(option) ? option : option ? [option] : []).map((b) => b.replace(/\/+$/, ''));
+    if (!bases.length || this.simSocket || !this.isConnected) return;
+    // Every address at once; the first that opens is kept, the others closed.
+    const tries = bases.map((b) => new WebSocket(`${b.replace(/^http/, 'ws')}/ws`));
+    let settled = false, failed = 0;
+    tries.forEach((socket, i) => {
+      socket.onopen = () => {
+        if (settled) { socket.close(); return; }
+        settled = true;
+        tries.forEach((other) => { if (other !== socket) other.close(); });
+        this.useSimulator(socket, bases[i]);
+      };
+      socket.onerror = () => {
+        if (!settled && ++failed === tries.length) {
+          clearTimeout(this.simRetry);
+          this.simRetry = window.setTimeout(() => this.connectSimulator(), 3000);
+        }
+      };
+    });
+  }
+
+  private useSimulator(socket: WebSocket, base: string): void {
+    if (!this.isConnected) { socket.close(); return; }
+    this.simSocket = socket;
+    socket.onerror = null;
+    socket.onmessage = (event) => {
+      if (typeof event.data !== 'string') return;
+      const message = JSON.parse(event.data) as ServerMessage;
+      if (message.t === 'describe') {
+        const { project, catalog } = message.description;
+        if (this.header && project !== this.header.project) {
+          this.setMessage(`simulator: ${base} is the simulator of ${project}, not of ${this.header.project}`);
+          return;
+        }
+        const before = this.labApplied;
+        this.lab = message.lab;
+        if (catalog) this.buildBench(catalog);
+        if (this.mirror && this.header) {
+          if (before > 0) {
+            // Back to the YAML (or the simulator restarted): a fresh mirror, then the definitions still applied.
+            this.loading = undefined;
+            this.loadMirror(this.header);
+          } else {
+            for (const d of this.lab) this.mirror.lab(d.kind, d.name, d.type, d.params);
+            this.labApplied = this.lab.length;
+          }
+        }
+      } else if (message.t === 'lab') {
+        const d = message.definition;
+        this.lab = [...this.lab.filter((x) => x.kind !== d.kind || x.name !== d.name), d];
+        if (this.mirror?.lab(d.kind, d.name, d.type, d.params)) this.labApplied++;
+      }
+    };
+    socket.onclose = () => {
+      if (this.simSocket !== socket) return;
+      this.simSocket = undefined;
+      this.simRetry = window.setTimeout(() => this.connectSimulator(), 3000);
+    };
+  }
+
+  private simSend(message: PageMessage): void {
+    if (this.simSocket?.readyState === WebSocket.OPEN) this.simSocket.send(JSON.stringify(message));
+  }
+
+  private buildBench(catalog: Catalog): void {
+    const bench = this.root?.querySelector('.bench') as HTMLDetailsElement | null;
+    if (!bench) return;
+    bench.hidden = false;
+    bench.querySelector('.lab')!.replaceChildren(buildLab(catalog, (m) => this.simSend(m), 'lab-form', null));
   }
 
   /* ---- controls: the device's services (tests; dashboards use standard cards) */

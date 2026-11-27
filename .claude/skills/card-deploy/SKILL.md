@@ -18,7 +18,8 @@ donc une nouvelle adresse, le cache du navigateur ne le masque pas. Jamais `test
 
 HA de l'utilisateur : `http://homeassistant.local:8123`. Tableau de la Zillominee : `/dashboard-zillominee/zillominee`
 (appareil) et `/dashboard-zillominee/simulateur` ; de Megazillo : `/lovelace-tests/simulateur`. Tous deux produits par
-`projects/<projet>/home-assistant/dashboard.py` (`--json` pour `lovelace/config/save`).
+`projects/<projet>/home-assistant/dashboard.py` (`--json` pour `lovelace/config/save`). Les vues « simulateur » ont le banc de
+test dans la carte (option `simulator`, la page du simulateur sur le PC) : il faut le simulateur lancé pour le voir.
 
 ## 1. Construire et copier
 

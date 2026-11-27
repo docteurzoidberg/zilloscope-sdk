@@ -541,6 +541,9 @@ views:
     - type: custom:zilloscope-card
       device: Zillominee Simulator
       relay: ws://homeassistant.local:8771/ws/zillominee_sim
+      simulator:
+      - http://192.0.2.21:8771
+      - http://localhost:8771
       frame: false
       grid_options:
         columns: 18

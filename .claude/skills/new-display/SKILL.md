@@ -84,9 +84,11 @@ lumière). `esph.sh config` seulement ; **pas de compilation ni de flash sans de
    type: custom:zilloscope-card
    device: <Nom du simulateur ou de l'appareil dans HA>
    relay: ws://homeassistant.local:8771/ws/<nom de l'afficheur dans l'add-on, en minuscules>
+   simulator: [http://192.0.2.21:<port de la page>, http://localhost:<port de la page>]   # vue du simulateur
    ```
    (`led`, `frame`, `frame_color`, `delay`, `controls` en option ; aspect des LED par défaut : `"led"` du
-   `<nom>.simulator.json`).
+   `<nom>.simulator.json`). `simulator` met le banc de test du simulateur dans la carte (replié) ; `localhost`
+   parce que le navigateur du PC n'atteint pas WSL par l'adresse du PC.
 4. **Add-on** : une entrée dans `displays` (skill `cast-addon`, section 5), plage d'univers libre.
 5. **pixel-cast** : la cible du simulateur (`--port <e131_port> --size LxH`) et celle du relais, dans le skill
    `pixel-cast`.

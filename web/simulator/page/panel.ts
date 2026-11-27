@@ -1,7 +1,7 @@
 /* Control panel: the same services as Home Assistant, the simulated Home Assistant inputs, and display options. */
 import type { Description, PageMessage, Status } from '../shared/messages.js';
 import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
-import { buildLab } from './lab.js';
+import { buildLab } from '../../common/lab.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
   'hail', 'lightning', 'lightning-rainy', 'fog', 'windy', 'windy-variant', 'exceptional'];

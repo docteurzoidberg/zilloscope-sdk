@@ -19,6 +19,9 @@ views:
     - type: custom:zilloscope-card
       device: Megazillo Simulator
       relay: ws://homeassistant.local:8771/ws/megazillo_sim
+      simulator:
+      - http://192.0.2.21:8773
+      - http://localhost:8773
       frame: false
       grid_options:
         columns: 18

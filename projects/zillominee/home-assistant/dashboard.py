@@ -13,6 +13,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "zillominee.yaml"
 RELAY = "ws://homeassistant.local:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
+# The simulator's page on the PC (its test bench in the card): by the PC's address, and by localhost for the
+# PC's own browser (it does not reach WSL by the PC's address)
+SIMULATOR = ["http://192.0.2.21:8771", "http://localhost:8771"]
 
 # Each view: the card's device, the relay stream, the ESPHome service prefix, the entities.
 VIEWS = [
@@ -34,6 +37,7 @@ VIEWS = [
         "device": "Zillominee Simulator",
         "stream": "zillominee_sim",
         "services": "zillominee_sim",
+        "simulator": SIMULATOR,
         "display": "switch.zillominee_simulator_display",
         "brightness": "number.zillominee_simulator_brightness",
         "mode": "sensor.zillominee_simulator_mode",
@@ -118,6 +122,7 @@ def view(v, effects):
             {"type": "grid", "column_span": 3, "cards": [
                 {"type": "markdown", "content": " ", "text_only": True, "grid_options": {"columns": 9, "rows": 1}},
                 {"type": "custom:zilloscope-card", "device": v["device"], "relay": RELAY + v["stream"],
+                 **({"simulator": v["simulator"]} if "simulator" in v else {}),
                  "frame": False, "grid_options": {"columns": 18}},
             ]},
             {"type": "grid", "cards": [
