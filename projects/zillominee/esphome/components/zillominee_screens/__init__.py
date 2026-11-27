@@ -4,12 +4,12 @@ import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
 CODEOWNERS = []
-DEPENDENCIES = ["zilloscope"]
+DEPENDENCIES = ["zilloscope", "zillominee_effects"]  # its drawing kit (kit.h), shared with the effects
 
 _REGISTER = "zillominee::zillominee_screens_register"
 _SIZE = registry.exactly(35, 25)
 
-for _slot in ("boot", "splash", "ota", "stream_waiting", "stream_remote", "offline"):
+for _slot in ("splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"):
     registry.register_screen(f"zillominee_{_slot}", _REGISTER, sizes=_SIZE, slots=(_slot,))
 registry.register_notification("zillominee_notification", _REGISTER, sizes=_SIZE)
 registry.register_view("clock", "zillominee_clock", _REGISTER, sizes=_SIZE)

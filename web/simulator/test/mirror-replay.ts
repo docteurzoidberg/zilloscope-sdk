@@ -52,7 +52,7 @@ async function replay(mode: string, durationMs: number): Promise<{ compared: num
     for (const [key, value] of device.events()) events.push({ at: t, key, value });
   };
 
-  // Boot (time known at once, as with Home Assistant connected), then the mode under test.
+  // The start (time known at once, as with Home Assistant connected): splash, then the mode under test.
   const bootEnd = t + 6000;
   while (t < bootEnd) {
     t += 30 + Math.round(random() * 10);

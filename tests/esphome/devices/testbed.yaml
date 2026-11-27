@@ -12,8 +12,8 @@ zilloscope:
   width: 192
   height: 64
   screens:
-    boot: { type: test_screen, label: BOOT, color: 0x100000 }
     splash: { type: test_screen, label: SPLASH, color: 0x001000, duration_ms: 2000 }
+    waiting: { type: test_screen, label: WAITING, color: 0x100000 }
     notification: test_notification
     ota: { type: test_screen, label: OTA, color: 0x000010 }
     stream_waiting: { type: test_screen, label: STREAM WAITING }

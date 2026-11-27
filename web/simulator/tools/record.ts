@@ -1,8 +1,8 @@
 /* Records a scenario of the display (the same WebAssembly as the simulator, project.ts) into raw RGB frames, for
    tools/make_gif.py. Runs in virtual time, so it is exact and faster than real time.
    Usage: npx tsx simulator/tools/record.ts SCENARIO OUTPUT.bin [fps]   (ZS_PROJECT=<project> if several are built)
-   Scenarios: boot (boot and splash as configured, then the default mode), mode:<name> (4 s), alert, effect:<name>
-   (6 s), tour (boot, then every mode and an alert). */
+   Scenarios: boot (splash and wait as configured, then the default mode), mode:<name> (4 s), alert, effect:<name>
+   (6 s), tour (the start, then every mode and an alert). */
 import { writeFileSync } from 'node:fs';
 
 import { Firmware } from '../server/firmware.js';
@@ -16,7 +16,7 @@ const mode = (name: string): Step[] => [{ ms: 0, run: (fw) => fw.service('mode',
 const alert: Step[] = [
   { ms: 0, run: (fw) => fw.service('notify', { type: '2', content: 'DOOR OPEN' }) }, { ms: 3500, record: true },
 ];
-const BOOT_MS = 12000;  // boot and splash, whatever the configuration (they end on their own)
+const BOOT_MS = 12000;  // splash and wait, whatever the configuration (they end on their own)
 
 /* Each scenario: steps; only recorded steps produce frames */
 const SCENARIOS: Record<string, Step[]> = {

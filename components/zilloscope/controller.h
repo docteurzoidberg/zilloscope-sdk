@@ -1,13 +1,13 @@
 #pragma once
 // Display controller of the zilloscope core, shared by the ESPHome firmware, the web simulator and the mirrors (Home
-// Assistant card, simulator page): lifecycle (boot, splash, modes, notifications), services and rendering into a
+// Assistant card, simulator page): lifecycle (splash, waiting, modes, notifications), services and rendering into a
 // canvas. No platform dependency: time, inputs and commands come in through its methods, the platform reads the
 // canvas. It knows no screen: modes, effects and screens are created by the registry (registry.h) from the device's
 // configuration (add_mode, add_effect, set_screen), the same calls on the device, in the simulator and in the
 // mirrors.
 //
 // Determinism: the controller advances in fixed steps (types.h, kStepMs) numbered from the epoch. Each scene
-// (boot, splash, effect) gets its own generator seeded from (config seed, scene name, start step). A mirror that
+// (splash, waiting, effect) gets its own generator seeded from (config seed, scene name, start step). A mirror that
 // receives the display state (display_state()) renders the same pixels as the device at the same step.
 #include <functional>
 #include <deque>
@@ -176,7 +176,7 @@ class Controller {
 
   ControllerConfig config_;
   Registry &registry_;
-  // Screens by slot. Boot and splash are created again at each start (stateful), from their type and options.
+  // Screens by slot. Splash and waiting are created again at each start (stateful), from their type and options.
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];
   std::unique_ptr<NotificationScreen> notification_screen_;
@@ -196,7 +196,7 @@ class Controller {
   uint32_t changed_at_{0};
   bool notification_done_{false};  // the shown notification ended at the last step
 
-  State state_{State::BOOT};
+  State state_{State::SPLASH};
   uint32_t state_since_{0};
   uint8_t brightness_{255};
   float brightness_percent_{100};
@@ -204,13 +204,13 @@ class Controller {
   float power_w_{0};
 
   std::string mode_;
-  std::string pending_mode_;  // asked during boot or splash, entered when they end
+  std::string pending_mode_;  // asked during the splash or the wait, entered when they end
   int effect_index_{-1};
   int last_effect_index_{0};
   uint32_t effect_since_{0};
   std::unique_ptr<Effect> effect_;
   Rng effect_rng_;
-  // Boot and splash: the running screen and its generator, alive only in their state.
+  // Splash and waiting: the running screen and its generator, alive only in their state.
   std::unique_ptr<Screen> stateful_screen_;
   Rng screen_rng_;
   bool offline_{false};

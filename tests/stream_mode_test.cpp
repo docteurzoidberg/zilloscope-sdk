@@ -41,7 +41,7 @@ struct Bench {
     c.height = g_height;
     c.default_mode = "time";
     c.splash = false;
-    c.boot_min_ms = 0;
+    c.waiting_min_ms = 0;
     return c;
   }
   Bench() : config(make_config()), controller((zilloscope_test::register_all(registry), config), registry) {
@@ -89,7 +89,7 @@ struct Bench {
 void test_auto_enter_and_timeout() {
   Bench b;
   b.tick(3);
-  check(b.mode() == "time", "auto: clock after the boot");
+  check(b.mode() == "time", "auto: clock after the start");
   b.stream(3, 200);
   check(b.mode() == "stream" && b.controller.stream_live(), "auto: the first frames enter the stream mode");
   check(b.pixel(0) == 200 && b.pixel(int(b.config.width) * b.config.height * 3 - 1) == 200, "auto: the frame is shown");
@@ -158,19 +158,19 @@ void test_other_mode_mutes() {
   check(b.mode() == "stream", "other mode: the next stream enters");
 }
 
-void test_boot() {
+void test_waiting() {
   Bench b;
-  b.controller.set_time(zilloscope::WallClock{});  // no clock yet: the boot waits
+  b.controller.set_time(zilloscope::WallClock{});  // no clock yet: the start waits
   b.stream(3, 70);
-  check(b.mode().empty() || b.mode() != "time", "boot: no mode before the end of the boot");
+  check(b.mode().empty() || b.mode() != "time", "waiting: no mode before the end of the wait");
   zilloscope::WallClock clock;
   clock.valid = true;
   clock.year = 2026;
   b.controller.set_time(clock);
   b.stream(3, 70);
-  check(b.mode() == "stream" && b.pixel(0) == 70, "boot: a stream during the boot is shown when it ends");
+  check(b.mode() == "stream" && b.pixel(0) == 70, "waiting: a stream asked during the wait is shown when it ends");
   b.tick(kTimeoutSteps + 1);
-  check(b.mode() == "time", "boot: then the default mode");
+  check(b.mode() == "time", "waiting: then the default mode");
 }
 
 void test_arbitration() {
@@ -200,7 +200,7 @@ int main() {
     test_held();
     test_stop_mutes();
     test_other_mode_mutes();
-    test_boot();
+    test_waiting();
     test_arbitration();
     std::printf("stream mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }

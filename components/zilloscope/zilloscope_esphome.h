@@ -111,7 +111,7 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
 #endif
   void set_default_mode(const std::string &mode) { this->config_.default_mode = mode; }
   void set_splash(bool splash) { this->config_.splash = splash; }
-  void set_boot_min_ms(uint32_t ms) { this->config_.boot_min_ms = ms; }
+  void set_waiting_min_ms(uint32_t ms) { this->config_.waiting_min_ms = ms; }
   void set_seed(uint32_t seed) { this->config_.seed = seed; }
   void set_e131_universe(uint16_t universe) { this->config_.e131_universe = universe; }
   void set_mode_sensor(text_sensor::TextSensor *sensor) { this->mode_sensor_ = sensor; }

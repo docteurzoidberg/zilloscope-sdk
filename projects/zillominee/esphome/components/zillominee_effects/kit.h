@@ -37,6 +37,22 @@ inline float wave(float a) {
 inline float wrapf(float x, float n) { return x - n * std::floor(x / n); }
 inline int wrapi(int x, int n) { return ((x % n) + n) % n; }
 
+// Direction of (x, y) in turns, [0, 1): an arctangent by a polynomial (within 0.001 turn), plain float operations.
+inline float turn_of(float x, float y) {
+  const float ax = std::fabs(x), ay = std::fabs(y), hi = std::max(ax, ay), lo = std::min(ax, ay);
+  if (hi == 0)
+    return 0;
+  const float t = lo / hi;
+  float a = t * (0.154763f - 0.030544f * t * t);
+  if (ay > ax)
+    a = 0.25f - a;
+  if (x < 0)
+    a = 0.5f - a;
+  if (y < 0)
+    a = 1 - a;
+  return a;
+}
+
 // ---- hashing ----
 
 inline uint32_t hash(int x, int y) {

@@ -35,7 +35,7 @@ CONF_SCREENS = "screens"
 CONF_PROJECT = "project"
 CONF_DEFAULT_MODE = "default_mode"
 CONF_SPLASH = "splash"
-CONF_BOOT_MIN_MS = "boot_min_ms"
+CONF_WAITING_MIN_MS = "waiting_min_ms"
 CONF_SEED = "seed"
 CONF_E131_UNIVERSE = "e131_universe"
 CONF_FULL_WHITE_WATTS = "full_white_watts"
@@ -60,7 +60,7 @@ SERVICE_BUTTONS = {
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
 
 # Same names and order as Slot (screen.h), and the notification slot.
-SLOTS = ["boot", "splash", "ota", "stream_waiting", "stream_remote", "offline"]
+SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"]
 NOTIFICATION_SLOT = "notification"
 
 # Namespace of the binding. Not "zilloscope": the shared code owns ::zilloscope, and main.cpp has
@@ -121,9 +121,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_SCREENS): SCREENS_SCHEMA,
             # Omitted: the first mode.
             cv.Optional(CONF_DEFAULT_MODE): item_name,
-            # false: no splash after the boot (its screen is still declared).
+            # At power-on the splash plays whole, then the waiting screen while the time is missing (Wi-Fi or
+            # Home Assistant not ready). false: no splash (its screen is still declared).
             cv.Optional(CONF_SPLASH, default=True): cv.boolean,
-            cv.Optional(CONF_BOOT_MIN_MS, default=3000): cv.positive_int,
+            # Without a splash: the waiting screen's shortest time.
+            cv.Optional(CONF_WAITING_MIN_MS, default=3000): cv.positive_int,
             # With the start step of each scene, fixes every random draw: shared with the mirrors.
             cv.Optional(CONF_SEED, default=0x4D5A4C4F): cv.hex_uint32_t,
             # Stream mode: first E1.31 universe, as the senders and the relay use it.
@@ -219,7 +221,7 @@ async def to_code(config):
     if CONF_DEFAULT_MODE in config:
         cg.add(var.set_default_mode(config[CONF_DEFAULT_MODE]))
     cg.add(var.set_splash(config[CONF_SPLASH]))
-    cg.add(var.set_boot_min_ms(config[CONF_BOOT_MIN_MS]))
+    cg.add(var.set_waiting_min_ms(config[CONF_WAITING_MIN_MS]))
     cg.add(var.set_seed(config[CONF_SEED]))
     cg.add(var.set_e131_universe(config[CONF_E131_UNIVERSE]))
     cg.add(var.set_full_white_watts(config[CONF_FULL_WHITE_WATTS]))

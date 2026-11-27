@@ -2,7 +2,7 @@
 // Screens: what the controller shows outside the modes, one per slot. Each project brings all of them, drawn for its
 // resolution: the core has none, and the configuration is refused if a slot is missing (zilloscope/__init__.py).
 //
-// Determinism: boot and splash screens may keep a state: they are created again at their state's start step, with a
+// Determinism: splash and waiting screens may keep a state: they are created again at their state's start step, with a
 // generator seeded from (seed, slot, start step), and a mirror joining late replays them. The other screens are
 // created once, keep no state from one step to the next, and get a generator seeded from (seed, slot, step).
 #include <cstdint>
@@ -14,18 +14,18 @@
 
 namespace zilloscope {
 
-enum class Slot : uint8_t { BOOT, SPLASH, OTA, STREAM_WAITING, STREAM_REMOTE, OFFLINE, COUNT };
-// "boot", "splash", "ota", "stream_waiting", "stream_remote", "offline"; the notification slot is "notification".
+enum class Slot : uint8_t { SPLASH, WAITING, OTA, STREAM_WAITING, STREAM_REMOTE, OFFLINE, COUNT };
+// "splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"; the notification slot is "notification".
 const char *slot_name(Slot slot);
 bool slot_from_name(const std::string &name, Slot &slot);
 constexpr const char *kNotificationSlot = "notification";
 
 struct ScreenContext {
-  uint32_t elapsed_ms;  // boot, splash: since the screen started; others: the step's time (step x kStepMs)
+  uint32_t elapsed_ms;  // splash, waiting: since the screen started; others: the step's time (step x kStepMs)
   uint32_t dt_ms;       // kStepMs
   const WallClock &clock;
   Rng &rng;             // see above
-  const char *status;   // boot: "STARTING" or "SYNCING TIME"; offline: "SINCE 14:32" or ""; else ""
+  const char *status;   // waiting: "STARTING" or "SYNCING TIME"; offline: "SINCE 14:32" or ""; else ""
 };
 
 class Screen {

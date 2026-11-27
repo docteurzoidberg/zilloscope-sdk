@@ -23,12 +23,16 @@ void check(bool ok, const std::string &what) {
 }
 
 constexpr uint32_t kStart = 2000000;
-constexpr uint32_t kBootSteps = 3000 / kStepMs + 2;  // boot_min_ms, and a margin
+constexpr uint32_t kStartSteps = 3000 / kStepMs + 2;  // the start (splash of the test project, wait), with a margin
+constexpr uint32_t kSplashSteps = 600 / kStepMs;  // the test project's splash (test_project.h)
+
+bool g_splash = true;  // the lifecycle under test: with a splash or without
 
 ControllerConfig make_config() {
   ControllerConfig c;
   c.width = g_width;
   c.height = g_height;
+  c.splash = g_splash;
   return c;
 }
 
@@ -94,17 +98,45 @@ void test_configuration() {
   }
 }
 
+// The splash plays at power-on, whole; the waiting screen follows only while the time (Wi-Fi, Home Assistant) is
+// missing.
 void test_lifecycle() {
+  {
+    Device d;  // the time is there from the start
+    d.tick();
+    check(d.controller.state() == State::SPLASH && d.background() == slot_red(Slot::SPLASH), "splash: at power-on");
+    d.tick(kSplashSteps - 1);
+    check(d.controller.state() == State::SPLASH, "splash: whole, even with the time there");
+    d.tick(2);
+    check(d.controller.state() == State::MAIN && d.controller.mode() == "time",
+          "splash: then the first mode, no waiting screen");
+  }
+  {
+    Device d;
+    d.controller.set_time(WallClock{});  // no time yet
+    d.tick(kSplashSteps + 2);
+    check(d.controller.state() == State::WAITING && d.background() == slot_red(Slot::WAITING),
+          "waiting: after the splash, while the time is missing");
+    d.tick(kStartSteps + 10);
+    check(d.controller.state() == State::WAITING, "waiting: as long as needed");
+    d.controller.set_time(noon());
+    d.tick();
+    check(d.controller.state() == State::MAIN && d.controller.mode() == "time",
+          "waiting: the time arrives, the first mode at once (no minimum after a splash)");
+  }
+  {
+    g_splash = false;
+    Device d;  // no splash: the waiting screen from power-on, a little at least
+    d.tick();
+    check(d.controller.state() == State::WAITING, "no splash: the waiting screen at power-on");
+    d.tick(3000 / kStepMs - 2);
+    check(d.controller.state() == State::WAITING, "no splash: the wait lasts waiting_min_ms, time or not");
+    d.tick(4);
+    check(d.controller.state() == State::MAIN, "no splash: then the first mode");
+    g_splash = true;
+  }
   Device d;
-  d.controller.set_time(WallClock{});  // no time yet: the boot waits for it
-  d.tick(kBootSteps + 10);
-  check(d.controller.state() == State::BOOT && d.background() == slot_red(Slot::BOOT), "boot: waits for the time");
-  d.controller.set_time(noon());
-  d.tick();
-  check(d.controller.state() == State::SPLASH && d.background() == slot_red(Slot::SPLASH), "splash: after the boot");
-  d.tick(600 / kStepMs - 1);
-  check(d.controller.state() == State::SPLASH, "splash: lasts its screen's duration");
-  d.tick(2);
+  d.tick(kSplashSteps + 2);
   check(d.controller.state() == State::MAIN && d.controller.mode() == "time", "main: the first mode by default");
   const Rgb time = d.pixel(0, 0);
   check(time.r == 12 && time.g == 34 && time.b == 56, "clock: its view gets the wall clock");
@@ -175,7 +207,7 @@ void test_mirror() {
       }
     }
   };
-  run(kBootSteps + 40);  // boot, splash, time
+  run(kStartSteps + 40);  // splash, time
   device.controller.call("start_effect", {{"name", "sparks"}});
   run(90);
   // A mirror joining in the middle of the effect replays it from its start.
@@ -203,9 +235,9 @@ void test_mirror() {
     configure(fresh);
     fresh.setup();
     fresh.set_mirror_mode();
-    fresh.mirror(restarted.controller.display_state(), "");  // before any step: "…;0;boot;0;…"
+    fresh.mirror(restarted.controller.display_state(), "");  // before any step: "…;0;splash;0;…"
     int fresh_differences = 0;
-    for (uint32_t i = 0; i < kBootSteps + 40; i++) {
+    for (uint32_t i = 0; i < kStartSteps + 40; i++) {
       restarted.tick();
       fresh.set_time(noon());
       fresh.mirror(restarted.controller.display_state(), restarted.controller.notification_text());

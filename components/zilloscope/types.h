@@ -6,7 +6,7 @@
 
 namespace zilloscope {
 
-enum class State : uint8_t { BOOT, SPLASH, MAIN, NOTIFY, OTA, SHUTDOWN };
+enum class State : uint8_t { SPLASH, WAITING, MAIN, NOTIFY, OTA, SHUTDOWN };
 const char *state_name(State state);
 
 // Local wall clock, given by the platform (ESPHome time component, or the simulator).
@@ -53,8 +53,8 @@ struct ControllerConfig {
   uint16_t width{192};
   uint16_t height{64};
   std::string default_mode;  // empty: the first mode added
-  bool splash{true};         // played only if a splash screen is set
-  uint32_t boot_min_ms{3000};
+  bool splash{true};         // at power-on, played whole, if a splash screen is set
+  uint32_t waiting_min_ms{3000};  // without a splash: the waiting screen's shortest time, to avoid a flash
   // Shared by the device and its mirrors: with the step at which a scene starts, it fixes every random draw.
   uint32_t seed{0x4d5a4c4f};
   // Panel brightness at 100 % (0..255): the cap the Home Assistant percentage is taken of.

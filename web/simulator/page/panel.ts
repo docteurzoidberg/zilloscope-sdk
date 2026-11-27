@@ -91,7 +91,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     el('div', { className: 'row' }, el('label', {}, power, 'display on'),
       el('label', {}, 'brightness', brightness, percent)),
     el('div', { className: 'row' }, el('label', {}, raw, 'raw pixels'),
-      button('restart (boot + splash)', () => send({ t: 'restart' }))));
+      button('restart (splash + waiting)', () => send({ t: 'restart' }))));
 
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;

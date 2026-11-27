@@ -12,7 +12,7 @@ namespace {
 constexpr uint32_t kMaxQueue = 16;
 constexpr uint32_t kMaxStepsPerTick = 30;  // a device late by more than ~1 s shifts its scenes instead
 
-const State kStates[] = {State::BOOT, State::SPLASH, State::MAIN, State::NOTIFY, State::OTA, State::SHUTDOWN};
+const State kStates[] = {State::SPLASH, State::WAITING, State::MAIN, State::NOTIFY, State::OTA, State::SHUTDOWN};
 
 uint32_t fnv1a(uint32_t hash, const void *data, size_t length) {
   const uint8_t *p = static_cast<const uint8_t *>(data);
@@ -38,7 +38,7 @@ std::vector<std::string> split(const std::string &text, char separator) {
 
 const char *state_name(State state) {
   switch (state) {
-    case State::BOOT: return "boot";
+    case State::WAITING: return "waiting";
     case State::SPLASH: return "splash";
     case State::MAIN: return "main";
     case State::NOTIFY: return "notify";
@@ -70,8 +70,8 @@ bool Controller::set_screen(const std::string &slot_name_text, const std::string
   if (!slot_from_name(slot_name_text, slot) || !registry_.screens().has(type))
     return false;
   screen_types_[size_t(slot)] = {slot_name_text, type, params};
-  // Boot and splash are created at each start (start_screen_); the others once, here.
-  if (slot != Slot::BOOT && slot != Slot::SPLASH)
+  // Splash and waiting are created at each start (start_screen_); the others once, here.
+  if (slot != Slot::WAITING && slot != Slot::SPLASH)
     screens_[size_t(slot)] = registry_.screens().make(type, params, registry_);
   return true;
 }
@@ -101,7 +101,7 @@ bool Controller::ready() const {
   if (modes_.empty() || !notification_screen_)
     return false;
   for (size_t i = 0; i < size_t(Slot::COUNT); i++) {
-    const bool stateful = Slot(i) == Slot::BOOT || Slot(i) == Slot::SPLASH;
+    const bool stateful = Slot(i) == Slot::SPLASH || Slot(i) == Slot::WAITING;
     if (screen_types_[i].type.empty() || (!stateful && !screens_[i]))
       return false;
   }
@@ -180,7 +180,7 @@ void Controller::update_brightness_() {
 
 void Controller::setup() {
   started_ = false;
-  state_ = State::BOOT;
+  state_ = State::SPLASH;
 }
 
 Rng Controller::scene_rng_(const char *scene, uint32_t since) const {
@@ -214,9 +214,9 @@ void Controller::set_state_(State state) {
 void Controller::start_screen_() {
   stateful_screen_.reset();
   canvas_.clear();  // a screen starts from black, whatever was shown before
-  if (state_ != State::BOOT && state_ != State::SPLASH)
+  if (state_ != State::SPLASH && state_ != State::WAITING)
     return;
-  const Slot slot = state_ == State::BOOT ? Slot::BOOT : Slot::SPLASH;
+  const Slot slot = state_ == State::WAITING ? Slot::WAITING : Slot::SPLASH;
   const Configured &configured = screen_types_[size_t(slot)];
   screen_rng_ = scene_rng_(slot_name(slot), state_since_);
   stateful_screen_ = registry_.screens().make(configured.type, configured.params, registry_);
@@ -247,7 +247,8 @@ void Controller::advance_(uint32_t step) {
   if (!started_) {
     step_ = step - 1;
     if (!mirror_) {
-      set_state_(State::BOOT);  // before started_: set_state_ ignores the state it is already in once started
+      // Before started_: set_state_ ignores the state it is already in once started.
+      set_state_(config_.splash ? State::SPLASH : State::WAITING);
       started_ = true;
       run_step_(step);
       publish_display_();
@@ -323,7 +324,7 @@ void Controller::leave_stream_() {
   const std::string mode =
       mode_before_stream_.empty() || mode_before_stream_ == "stream" ? default_mode_() : mode_before_stream_;
   if (pending_mode_ == "stream")
-    pending_mode_ = mode;  // still booting: the mode asked before the stream
+    pending_mode_ = mode;  // still starting: the mode asked before the stream
   else
     enter_mode_(mode);
 }
@@ -348,19 +349,20 @@ bool Controller::e131(const uint8_t *packet, size_t length) {
 void Controller::advance_lifecycle_() {
   const uint32_t elapsed = elapsed_ms_(state_since_);
   switch (state_) {
-    case State::BOOT:
-      // The clock is the last thing the boot waits for.
-      if (clock_.valid && elapsed >= config_.boot_min_ms) {
-        if (config_.splash) {
-          set_state_(State::SPLASH);
-        } else {
+    case State::SPLASH:
+      // Played whole, then the wait if the time (Wi-Fi, Home Assistant) is not there yet.
+      if (!stateful_screen_ || elapsed >= stateful_screen_->duration_ms()) {
+        if (clock_.valid) {
           set_state_(State::MAIN);
           enter_mode_(start_mode_());
+        } else {
+          set_state_(State::WAITING);
         }
       }
       break;
-    case State::SPLASH:
-      if (!stateful_screen_ || elapsed >= stateful_screen_->duration_ms()) {
+    case State::WAITING:
+      // The clock is the last thing the start waits for; without a splash before it, the wait lasts a little at least.
+      if (clock_.valid && (config_.splash || elapsed >= config_.waiting_min_ms)) {
         set_state_(State::MAIN);
         enter_mode_(start_mode_());
       }
@@ -387,8 +389,8 @@ void Controller::advance_lifecycle_() {
 void Controller::render_state_() {
   const uint32_t elapsed = elapsed_ms_(state_since_);
   switch (state_) {
-    case State::BOOT:
     case State::SPLASH:
+    case State::WAITING:
       if (stateful_screen_) {
         const char *status = state_ == State::SPLASH ? "" : clock_.valid ? "STARTING" : "SYNCING TIME";
         const ScreenContext ctx{elapsed, kStepMs, clock_, screen_rng_, status};
@@ -468,8 +470,8 @@ void Controller::enter_mode_(const std::string &name) {
     stream_held_ = false;
     stream_muted_ = arbiter_.live(now_ms_());
   }
-  if (state_ == State::BOOT || state_ == State::SPLASH) {
-    pending_mode_ = name;  // the end of the boot would replace it with the default mode
+  if (state_ == State::SPLASH || state_ == State::WAITING) {
+    pending_mode_ = name;  // the end of the start would replace it with the default mode
     return;
   }
   // Entering the effects mode restarts the effect: its state never depends on what happened before.
@@ -574,7 +576,7 @@ void Controller::mirror_tick_(uint32_t step) {
   if (gap == 0 || gap > 0x80000000u)
     return;
   if (gap > kMaxCatchUpSteps) {  // long pause (hidden tab): replay the scenes instead of running every step
-    replay_screen_ = state_ == State::BOOT || state_ == State::SPLASH;
+    replay_screen_ = state_ == State::SPLASH || state_ == State::WAITING;
     replay_effect_ = effect_index_ >= 0;
     step_ = step - 1;
     gap = 1;
@@ -611,8 +613,8 @@ void Controller::apply_mirror_(const PendingState &p) {
   if (state != state_ || state_since != state_since_) {
     state_ = state;
     state_since_ = state_since;
-    // Boot and splash are stateful: restarted and replayed. Other screens only depend on the time.
-    replay_screen_ = state_ == State::BOOT || state_ == State::SPLASH;
+    // Splash and waiting are stateful: restarted and replayed. Other screens only depend on the time.
+    replay_screen_ = state_ == State::SPLASH || state_ == State::WAITING;
     if (!replay_screen_)
       start_screen_();
   }

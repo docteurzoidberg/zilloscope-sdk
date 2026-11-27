@@ -19,7 +19,7 @@ const config = projectConfig();
 const settings = simulatorSettings();
 const PORT = Number(process.env.ZS_PORT ?? settings.port ?? 8770);
 const FRAME_MS = 33;
-const TIME_SYNC_DELAY_MS = 1500;  // the boot screen first shows "SYNCING TIME", as on the device
+const TIME_SYNC_DELAY_MS = 1500;  // without Home Assistant, the time is taken from the PC after this delay (the waiting screen shows the wait)
 
 /* Brightness percentage and display power, kept across restarts as the device keeps them in flash */
 const DISPLAY_FILE = join(STATE_DIR, 'display.json');
@@ -53,7 +53,7 @@ let bootedAt = 0;
 
 async function boot(): Promise<void> {
   firmware = await Firmware.load({ ...deviceSettings(config, settings), ...storedDisplay(), api_key: storedKey() });
-  // A first step at once: the display state a page receives on (re)connection is then the boot's, at its step,
+  // A first step at once: the display state a page receives on (re)connection is then the splash's, at its step,
   // not the not-yet-started one (step 0).
   firmware.step(0, Date.now());
   if (Object.keys(inputs).length === 0) inputs = startInputs(firmware.describe().inputs, settings);
@@ -170,7 +170,7 @@ setInterval(() => {
   const dt = Math.max(1, Math.round(now - last));
   last = now;
   // One clock numbers the display steps and gives the time shown, as on the mirrors: the PC's (NTP). The time
-  // counts as set once Home Assistant gave it, or after a short delay without it (the boot shows the wait).
+  // counts as set once Home Assistant gave it, or after a short delay without it (the waiting screen shows the wait).
   const epochMs = Date.now();
   if (firmware.haTime() || epochMs - bootedAt >= TIME_SYNC_DELAY_MS) firmware.setTime(new Date(firmware.stepStart(epochMs)));
   firmware.step(dt, epochMs);

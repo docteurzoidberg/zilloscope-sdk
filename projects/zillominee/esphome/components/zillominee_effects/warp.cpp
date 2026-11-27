@@ -71,22 +71,6 @@ void soft_line(Frame &f, float x0, float y0, float x1, float y1, const Color &c)
     soft_add(f, x0 + dx * float(s) / float(n), y0 + dy * float(s) / float(n), c, 1.0f / 3);
 }
 
-// Direction of (x, y) in turns, [0, 1): an arctangent by a polynomial (within 0.001 turn), plain float operations.
-float turn_of(float x, float y) {
-  const float ax = std::fabs(x), ay = std::fabs(y), hi = std::max(ax, ay), lo = std::min(ax, ay);
-  if (hi == 0)
-    return 0;
-  const float t = lo / hi;
-  float a = t * (0.154763f - 0.030544f * t * t);
-  if (ay > ax)
-    a = 0.25f - a;
-  if (x < 0)
-    a = 0.5f - a;
-  if (y < 0)
-    a = 1 - a;
-  return a;
-}
-
 // 3 x 5 digits for the warp factor, read from the top left.
 constexpr uint16_t kDigits[10] = {0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111,
                                   0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001001001001,

@@ -10,8 +10,8 @@ is checked), with:
 
 In the YAML a type is chosen by name, or by a mapping with `type:` and its options:
 
-    boot: zillominee_boot
-    boot: { type: zillominee_boot, speed: 2 }
+    waiting: zillominee_waiting
+    waiting: { type: zillominee_waiting, speed: 2 }
 """
 from dataclasses import dataclass, field
 import json
@@ -245,7 +245,7 @@ def configuration(full):
         "height": int(block["height"]),
         "default_mode": str(block.get("default_mode", "")),
         "splash": bool(block["splash"]),
-        "boot_min_ms": int(block["boot_min_ms"]),
+        "waiting_min_ms": int(block["waiting_min_ms"]),
         "seed": int(block["seed"]),
         "max_brightness": max(1, round(float(block["max_brightness"]) * 255)),
         "full_white_watts": float(block["full_white_watts"]),

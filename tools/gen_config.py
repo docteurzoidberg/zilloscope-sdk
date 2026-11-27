@@ -235,7 +235,7 @@ inline zilloscope::ControllerConfig controller_config() {{
   config.height = {settings['height']};
   config.default_mode = {cpp_string(settings['default_mode'])};
   config.splash = {'true' if settings['splash'] else 'false'};
-  config.boot_min_ms = {settings['boot_min_ms']};
+  config.waiting_min_ms = {settings['waiting_min_ms']};
   config.seed = 0x{settings['seed']:08X};
   config.max_brightness = {settings['max_brightness']};
   config.full_white_watts = {settings['full_white_watts']!r}f;

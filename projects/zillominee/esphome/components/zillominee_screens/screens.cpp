@@ -5,6 +5,8 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_mode_clock/clock_mode.h"
+#include "splash.h"
+#include "waiting.h"
 #include "weather_icons.h"
 #include "../zilloscope_mode_weather/weather_mode.h"
 
@@ -19,7 +21,6 @@ constexpr Rgb kPalette[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x6
                             Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
 constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 constexpr Rgb kWhite = Rgb::hex(0xffffff);
-constexpr Rgb kDim = Rgb::hex(0x303030);
 constexpr int kLine1 = 1, kLine2 = 9, kLine3 = 17;  // tops of the three text lines (8-bit-hud: 8 pixels high)
 
 void centered(Canvas &canvas, int y, const char *text, Rgb color) {
@@ -50,19 +51,6 @@ class TextScreen : public Screen {
   const char *top_, *bottom_;
   Rgb color_;
   uint32_t duration_ms_;
-};
-
-class BootScreen : public Screen {
- public:
-  void render(Canvas &canvas, const ScreenContext &ctx) override {
-    canvas.clear();
-    centered(canvas, kLine1 + 3, "ZILLO", kPalette[(ctx.elapsed_ms / 300) % kPaletteSize]);
-    // A dot running along the middle line while booting.
-    const int x = int(ctx.elapsed_ms / 60) % canvas.width();
-    canvas.hline(0, kLine2 + 6, canvas.width(), kDim);
-    canvas.set(x, kLine2 + 6, kWhite);
-    color_line(canvas, ctx.elapsed_ms);
-  }
 };
 
 class OfflineScreen : public Screen {
@@ -144,11 +132,11 @@ template<class T> std::unique_ptr<T> owned(T *value) { return std::unique_ptr<T>
 
 void zillominee_screens_register(Registry &registry) {
   auto &screens = registry.screens();
-  screens.add("zillominee_boot", [](const Params &, Registry &) -> std::unique_ptr<Screen> {
-    return owned<Screen>(new BootScreen());
-  });
   screens.add("zillominee_splash", [](const Params &, Registry &) -> std::unique_ptr<Screen> {
-    return owned<Screen>(new TextScreen("HELLO", "ZILLO", kPalette[1], 2000));
+    return owned<Screen>(new SplashScreen());
+  });
+  screens.add("zillominee_waiting", [](const Params &, Registry &) -> std::unique_ptr<Screen> {
+    return owned<Screen>(new WaitingScreen());
   });
   screens.add("zillominee_ota", [](const Params &, Registry &) -> std::unique_ptr<Screen> {
     return owned<Screen>(new TextScreen("OTA", "...", kPalette[3]));
