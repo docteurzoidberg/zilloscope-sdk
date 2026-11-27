@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
@@ -18,13 +19,12 @@ constexpr Rgb kDarkCloud = Rgb::hex(0x707880);
 constexpr Rgb kRain = Rgb::hex(0x3c8cff);
 constexpr Rgb kSnow = Rgb::hex(0xf0f8ff);
 constexpr Rgb kBolt = Rgb::hex(0xfff060);
-constexpr float kPi = 3.14159265f;
 
 // A disc of radius r and eight rays turning around it.
 void sun(Canvas &c, int cx, int cy, int r, uint32_t now_ms) {
-  const float turn = now_ms / 4000.0f * 2 * kPi;
   for (int i = 0; i < 8; i++) {
-    const float a = turn + i * kPi / 4, ca = std::cos(a), sa = std::sin(a);
+    const uint32_t phase = now_ms % 4000 + uint32_t(i) * 500;  // a turn in 4 s, rays an eighth of a turn apart
+    const float ca = fx::cos_phase(phase, 4000), sa = fx::sin_phase(phase, 4000);
     c.line(cx + int(std::lround(ca * (r + 2))), cy + int(std::lround(sa * (r + 2))),
            cx + int(std::lround(ca * (r + 3))), cy + int(std::lround(sa * (r + 3))), kSun);
   }
@@ -57,7 +57,7 @@ void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int pixels_pe
 }  // namespace
 
 void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint32_t now_ms) {
-  const int drift = int(std::lround(std::sin(now_ms / 1500.0f) * 1.4f));  // clouds sway by a pixel
+  const int drift = int(std::lround(fx::sin_phase(now_ms, 9425) * 1.4f));  // sin(now_ms / 1500): clouds sway by a pixel
   if (condition == "sunny") {
     sun(c, cx, cy, 4, now_ms);
   } else if (condition == "clear-night") {
@@ -93,7 +93,7 @@ void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, 
       drops(c, cx + 4, cy + 1, now_ms, 3, 14, kRain, false);
   } else if (condition == "fog") {
     for (int i = 0; i < 5; i++) {
-      const int shift = int(std::lround(std::sin(now_ms / 900.0f + i) * 2));
+      const int shift = int(std::lround(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 2));  // sin(now_ms / 900 + i)
       c.hline(cx - 8 + shift, cy - 6 + i * 3, 15, scale(kCloud, uint8_t(200 - i * 25)));
     }
   } else if (condition == "windy" || condition == "windy-variant") {
