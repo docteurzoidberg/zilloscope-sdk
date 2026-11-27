@@ -15,7 +15,7 @@ zilloscope:
   screens:
     splash: zillominee_splash    # at power-on, whole (5 s)
     waiting: zillominee_waiting  # then, while the Wi-Fi or Home Assistant is not ready
-    notification: zillominee_notification
+    notification: { type: zillominee_notification, style: banner }  # banner, icon or big; scroller: true
     ota: zillominee_ota
     stream_waiting: zillominee_stream_waiting
     stream_remote: zillominee_stream_remote
@@ -35,7 +35,9 @@ zilloscope:
 zilloscope_mode:
   - platform: zilloscope_mode_clock
     name: time
-    view: zillominee_clock
+    # style: digital (default) or analog; hour_color, min_color, date_color (digital), second_color as 0xRRGGBB;
+    # scroller: the colour line along the bottom (default true).
+    view: { type: zillominee_clock, style: digital }
   - platform: zilloscope_mode_weather
     name: meteo
     entity_id: weather.saint_nazaire_sur_charente  # docs/zillominee.md, section 7

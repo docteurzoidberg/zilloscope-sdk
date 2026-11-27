@@ -151,6 +151,15 @@ const Glyph *Canvas::glyph_(const Font &font, const char *&cursor) const {
   if (code == 0xC2 && uint8_t(*cursor) == 0xB0) {  // UTF-8 degree sign
     cursor++;
     code = kDegreeSlot;
+  } else if (code == 0xC3 && (uint8_t(*cursor) & 0xC0) == 0x80) {  // Latin-1 letters (U+00C0..U+00FF): unaccented
+    // The fonts have no accents: e for é, è, ê, ë, and so on, so that French text stays readable.
+    static constexpr char kLatin1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUY?saaaaaaaceeeeiiiidnooooo?ouuuuy?y";
+    code = uint8_t(kLatin1[uint8_t(*cursor++) & 0x3F]);
+  } else if (code == 0xC5 && (uint8_t(*cursor) == 0x92 || uint8_t(*cursor) == 0x93)) {  // Œ, œ
+    code = uint8_t(*cursor++) == 0x92 ? 'O' : 'o';
+  } else if (code == 0xE2 && uint8_t(cursor[0]) == 0x80 && (uint8_t(cursor[1]) == 0x98 || uint8_t(cursor[1]) == 0x99)) {
+    cursor += 2;  // typographic apostrophes
+    code = '\'';
   } else if (code >= 0x80) {  // other UTF-8 sequences: skip continuation bytes, draw '?'
     while ((uint8_t(*cursor) & 0xC0) == 0x80)
       cursor++;

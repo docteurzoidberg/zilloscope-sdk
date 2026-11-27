@@ -5,6 +5,8 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_mode_clock/clock_mode.h"
+#include "clock_view.h"
+#include "notification.h"
 #include "splash.h"
 #include "waiting.h"
 #include "weather_icons.h"
@@ -21,7 +23,7 @@ constexpr Rgb kPalette[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x6
                             Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
 constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 constexpr Rgb kWhite = Rgb::hex(0xffffff);
-constexpr int kLine1 = 1, kLine2 = 9, kLine3 = 17;  // tops of the three text lines (8-bit-hud: 8 pixels high)
+constexpr int kLine1 = 1, kLine2 = 9;  // tops of the text lines (8-bit-hud: 8 pixels high)
 
 void centered(Canvas &canvas, int y, const char *text, Rgb color) {
   canvas.text(canvas.width() / 2, y, fonts::HUD_5, text, color, 1, Align::CENTER);
@@ -63,41 +65,6 @@ class OfflineScreen : public Screen {
     // The colour line, unlit: the card is alive, the device is not.
     for (int x = 0; x < canvas.width(); x++)
       canvas.set(x, canvas.height() - 1, scale(kPalette[(x / 5) % kPaletteSize], 50));
-  }
-};
-
-class NotificationScreen : public zilloscope::NotificationScreen {
- public:
-  bool render(Canvas &canvas, const Notification &notification, const ScreenContext &ctx) override {
-    canvas.clear();
-    const Rgb color = notification.type == 2 ? kPalette[5] : notification.type == 1 ? kPalette[4] : kPalette[2];
-    if (notification.type != 4)
-      canvas.fill_rect(0, 0, canvas.width(), 3, color);
-    // The text scrolls through once (or for the timeout), 20 pixels per second.
-    const char *text = notification.text.c_str();
-    const int width = canvas.text_width(fonts::HUD_5, text);
-    const int travel = canvas.width() + width;
-    const int position = int(uint64_t(ctx.elapsed_ms) * 20 / 1000);
-    canvas.text(canvas.width() - position % travel, kLine2 + 1, fonts::HUD_5, text, kWhite);
-    color_line(canvas, ctx.elapsed_ms);
-    return notification.timeout_ms ? ctx.elapsed_ms < notification.timeout_ms : position < travel;
-  }
-};
-
-class ClockView : public zilloscope::ClockView {
- public:
-  void render(Canvas &canvas, const WallClock &clock, const ViewContext &ctx) override {
-    canvas.clear();
-    char text[12];  // room for any int8_t: the compiler cannot know the range
-    if (clock.valid)
-      std::snprintf(text, sizeof(text), "%02d%c%02d", clock.hour, clock.second % 2 ? ' ' : ':', clock.minute);
-    else
-      std::snprintf(text, sizeof(text), "--:--");
-    centered(canvas, kLine2 - 1, text, kWhite);
-    // Seconds: a bar under the time.
-    if (clock.valid)
-      canvas.hline(2, kLine3 + 2, (canvas.width() - 4) * clock.second / 59, kPalette[2]);
-    color_line(canvas, ctx.now_ms);
   }
 };
 
@@ -150,11 +117,11 @@ void zillominee_screens_register(Registry &registry) {
   screens.add("zillominee_offline", [](const Params &, Registry &) -> std::unique_ptr<Screen> {
     return owned<Screen>(new OfflineScreen());
   });
-  registry.notifications().add("zillominee_notification", [](const Params &, Registry &) {
-    return owned<zilloscope::NotificationScreen>(new NotificationScreen());
+  registry.notifications().add("zillominee_notification", [](const Params &params, Registry &) {
+    return owned<zilloscope::NotificationScreen>(new NotificationScreen(params));
   });
-  registry.views<zilloscope::ClockView>().add("zillominee_clock", [](const Params &, Registry &) {
-    return owned<zilloscope::ClockView>(new ClockView());
+  registry.views<zilloscope::ClockView>().add("zillominee_clock", [](const Params &params, Registry &) {
+    return owned<zilloscope::ClockView>(new ClockView(params));
   });
   registry.views<zilloscope::WeatherView>().add("zillominee_meteo", [](const Params &, Registry &) {
     return owned<zilloscope::WeatherView>(new WeatherView());
