@@ -414,6 +414,14 @@ void Controller::render_state_() {
   }
 }
 
+void Controller::on_ota_resume() {
+  if (state_ != State::OTA)
+    return;
+  set_state_(State::MAIN);
+  if (mode_.empty())  // the OTA came during the splash or the wait
+    enter_mode_(start_mode_());
+}
+
 std::string Controller::start_mode_() {
   std::string mode = pending_mode_.empty() ? default_mode_() : pending_mode_;
   pending_mode_.clear();

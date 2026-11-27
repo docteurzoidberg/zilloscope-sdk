@@ -1,5 +1,6 @@
 #include "zilloscope_esphome.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -8,6 +9,10 @@
 #include "esphome/core/helpers.h"
 #include "esphome/components/api/api_server.h"
 #include "esphome/core/log.h"
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
 
 namespace esphome::zilloscope_esphome {
 
@@ -62,6 +67,8 @@ void ZilloscopeComponent::setup() {
     return;
   }
   this->controller_->set_state_listener([this](const char *key, const std::string &value) {
+    if (this->publish_paused_)
+      return;
     if (std::strcmp(key, "mode") == 0 && this->mode_sensor_ != nullptr)
       this->mode_sensor_->publish_state(value);
     else if (std::strcmp(key, "effect") == 0 && this->effect_sensor_ != nullptr)
@@ -118,7 +125,125 @@ void ZilloscopeComponent::setup() {
     this->notification_type_->publish_state(size_t(0));
 
   this->controller_->setup();
+#ifdef USE_OTA_STATE_LISTENER
+  ota::get_global_ota_callback()->add_global_state_listener(this);
+#endif
 }
+
+#ifdef USE_OTA_STATE_LISTENER
+void ZilloscopeComponent::on_ota_global_state(ota::OTAState state, float progress, uint8_t error,
+                                              ota::OTAComponent *component) {
+  switch (state) {
+    case ota::OTA_STARTED:
+      if (this->ota_active_)
+        return;
+      this->ota_active_ = true;
+      this->ota_progress_ = 0;
+      this->controller_->on_ota_start();  // published from the loop: the state changes to "ota"
+      this->publish_paused_ = true;
+      this->ota_frame_(0);
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+      if (this->ota_light_ != nullptr) {
+        this->ota_task_run_ = true;
+        this->ota_task_alive_ = true;
+        // Core 0: ESPHome's loop, which receives the update and writes the flash, runs on core 1 with ESP-IDF.
+        // Priority 1: Wi-Fi, timers and lwIP all come first.
+        if (xTaskCreatePinnedToCore(&ZilloscopeComponent::ota_task_, "zs_ota", 4096, this, 1, nullptr, 0) != pdPASS) {
+          this->ota_task_run_ = false;
+          this->ota_task_alive_ = false;
+          ESP_LOGW(TAG, "OTA: no display task, the progress only");
+        }
+      }
+#endif
+      break;
+    case ota::OTA_IN_PROGRESS:
+      if (!this->ota_active_)
+        return;
+      this->ota_progress_ = progress / 100.0f;
+      if (!this->ota_task_alive_)
+        this->ota_frame_(this->ota_progress_);
+      break;
+    case ota::OTA_COMPLETED:
+    case ota::OTA_ERROR:
+    case ota::OTA_ABORT: {
+      if (!this->ota_active_)
+        return;  // a failed handshake: nothing was shown
+      this->ota_stop_task_();
+      const bool success = state == ota::OTA_COMPLETED;
+      this->controller_->on_ota_end(success);
+      this->ota_frame_(success ? 1.0f : this->ota_progress_.load());
+      this->ota_active_ = false;
+      if (!success) {  // no reboot: back to the mode after a moment on the error
+        this->set_timeout("zs_ota_resume", 3000, [this]() {
+          this->publish_paused_ = false;
+          this->controller_->on_ota_resume();
+        });
+      }
+      break;
+    }
+  }
+}
+
+void ZilloscopeComponent::ota_frame_(float progress) {
+  this->controller_->on_ota_progress(progress);
+  const uint32_t step = this->current_step_();
+  if (step != this->last_step_) {
+    this->last_step_ = step;
+    this->controller_->tick(step);
+  }
+  // The writer copies the frame. With an addressable light, its pixels are set and a write is scheduled for the
+  // light's loop, which the OTA blocks: the frame is sent here. The first update runs on the loop task and enables
+  // the light's loop; it stays enabled (the write it waits for never runs), so later updates from the task do not
+  // touch the loop list.
+  this->display_->update();
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+  if (this->ota_light_ != nullptr) {
+    // The strip drops (and schedules for the next loop) a frame sent within its refresh time: keep 20 ms apart.
+    while (micros() - this->ota_last_push_us_ < 20000)
+      delay(1);
+    static_cast<light::AddressableLight *>(this->ota_light_->get_output())->write_state(this->ota_light_);
+    this->ota_last_push_us_ = micros();
+  }
+#endif
+}
+
+void ZilloscopeComponent::ota_stop_task_() {
+  if (!this->ota_task_alive_)
+    return;
+  this->ota_task_run_ = false;
+  const uint32_t start = millis();
+  while (this->ota_task_alive_ && millis() - start < 500)
+    delay(5);
+  if (this->ota_task_alive_)
+    ESP_LOGW(TAG, "OTA: the display task did not stop");
+}
+
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+// At the display's pace (a step, 33 ms): the OTA screen with the progress moving on between two callbacks at the
+// rate of the last two, never beyond the next one, never backwards (they come about once per second).
+void ZilloscopeComponent::ota_task_(void *arg) {
+  auto *self = static_cast<ZilloscopeComponent *>(arg);
+  float last = 0, previous = 0, shown = 0;
+  uint32_t last_ms = millis(), previous_ms = last_ms;
+  while (self->ota_task_run_) {
+    const float progress = self->ota_progress_;
+    const uint32_t now = millis();
+    if (progress != last) {
+      previous = last, previous_ms = last_ms;
+      last = progress, last_ms = now;
+    }
+    float target = last;
+    if (last > previous && last_ms != previous_ms)
+      target += std::min((last - previous) * float(now - last_ms) / float(last_ms - previous_ms), last - previous);
+    shown = std::max(shown, std::min(1.0f, target));
+    self->ota_frame_(shown);
+    vTaskDelay(pdMS_TO_TICKS(::zilloscope::kStepMs));
+  }
+  self->ota_task_alive_ = false;
+  vTaskDelete(nullptr);
+}
+#endif
+#endif
 
 void ZilloscopeComponent::on_brightness(float percent) {
   this->controller_->set_brightness_percent(percent);

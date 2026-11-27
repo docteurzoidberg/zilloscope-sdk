@@ -85,6 +85,7 @@ display:
 
 # Its entities under their current names (the core's defaults are those of the simulator, in zillominee.yaml).
 zilloscope:
+  ota_light_id: matrix_leds  # the OTA screen during an update (pushed from a task, the loop being blocked)
   mode_sensor:
     name: ${name} Current Display Mode
   effect_sensor:

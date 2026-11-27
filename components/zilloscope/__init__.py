@@ -15,7 +15,7 @@ would take the same port). The first universe is e131_universe; a frame of width
 import re
 
 import esphome.codegen as cg
-from esphome.components import button, display, number, select, switch, text, text_sensor, time
+from esphome.components import button, display, light, number, select, switch, text, text_sensor, time
 import esphome.config_validation as cv
 from esphome.const import CONF_DISPLAY_ID, CONF_HEIGHT, CONF_ID, CONF_PLATFORM, CONF_TIME_ID, CONF_WIDTH, UNIT_PERCENT
 from esphome.core import CORE
@@ -35,6 +35,7 @@ CONF_SCREENS = "screens"
 CONF_PROJECT = "project"
 CONF_DEFAULT_MODE = "default_mode"
 CONF_SPLASH = "splash"
+CONF_OTA_LIGHT_ID = "ota_light_id"
 CONF_WAITING_MIN_MS = "waiting_min_ms"
 CONF_SEED = "seed"
 CONF_E131_UNIVERSE = "e131_universe"
@@ -124,6 +125,11 @@ CONFIG_SCHEMA = cv.All(
             # At power-on the splash plays whole, then the waiting screen while the time is missing (Wi-Fi or
             # Home Assistant not ready). false: no splash (its screen is still declared).
             cv.Optional(CONF_SPLASH, default=True): cv.boolean,
+            # The addressable light behind the display (ESP32): during an OTA, the OTA screen is pushed to it from a
+            # task on the other core, the progress smoothed; without it, the screen is drawn at each progress callback
+            # (about once per second). Sets CONFIG_RMT_TX_ISR_CACHE_SAFE: frames sent while the flash is written
+            # would otherwise come out garbled.
+            cv.Optional(CONF_OTA_LIGHT_ID): cv.All(cv.only_on_esp32, cv.use_id(light.AddressableLightState)),
             # Without a splash: the waiting screen's shortest time.
             cv.Optional(CONF_WAITING_MIN_MS, default=3000): cv.positive_int,
             # With the start step of each scene, fixes every random draw: shared with the mirrors.
@@ -221,6 +227,17 @@ async def to_code(config):
     if CONF_DEFAULT_MODE in config:
         cg.add(var.set_default_mode(config[CONF_DEFAULT_MODE]))
     cg.add(var.set_splash(config[CONF_SPLASH]))
+    if "ota" in CORE.loaded_integrations:
+        from esphome.components import ota
+
+        ota.request_ota_state_listeners()  # the OTA screen (zilloscope_esphome.h)
+    if CONF_OTA_LIGHT_ID in config:
+        cg.add_define("USE_ZILLOSCOPE_OTA_LIGHT")
+        cg.add(var.set_ota_light(await cg.get_variable(config[CONF_OTA_LIGHT_ID])))
+        if CORE.is_esp32:
+            from esphome.components.esp32 import add_idf_sdkconfig_option
+
+            add_idf_sdkconfig_option("CONFIG_RMT_TX_ISR_CACHE_SAFE", True)
     cg.add(var.set_waiting_min_ms(config[CONF_WAITING_MIN_MS]))
     cg.add(var.set_seed(config[CONF_SEED]))
     cg.add(var.set_e131_universe(config[CONF_E131_UNIVERSE]))

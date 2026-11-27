@@ -28,6 +28,14 @@
 #ifdef USE_TIME
 #include "esphome/components/time/real_time_clock.h"
 #endif
+#ifdef USE_OTA_STATE_LISTENER
+#include <atomic>
+#include "esphome/components/ota/ota_backend.h"
+#endif
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+#include "esphome/components/light/addressable_light.h"
+#include "esphome/components/light/light_state.h"
+#endif
 
 #include "controller.h"
 #include "registry.h"
@@ -76,7 +84,13 @@ class ServiceButton : public button::Button, public Parented<ZilloscopeComponent
   const char *service_{""};
 };
 
-class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
+class ZilloscopeComponent : public Component,
+                            public api::CustomAPIDevice
+#ifdef USE_OTA_STATE_LISTENER
+    ,
+                            public ota::OTAGlobalStateListener
+#endif
+{
  public:
   void setup() override;
   void loop() override;
@@ -131,6 +145,16 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
   void set_notification_type(NotificationTypeSelect *type) { this->notification_type_ = type; }
   void send_notification();
   void call_service(const char *service) { this->call_(service); }
+#ifdef USE_OTA_STATE_LISTENER
+  // OTA: the controller's OTA screen while the update is received. The OTA blocks ESPHome's loop until it ends, so
+  // the frames are pushed from here: from the OTA's callbacks (about once per second), and with an addressable light
+  // (ota_light_id) from a task on the other core at the display's pace, the progress smoothed between two callbacks
+  // (tried on the Zillo Devkit, PLAN-SOCLE-COMMUN.md).
+  void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *component) override;
+#endif
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+  void set_ota_light(light::LightState *light) { this->ota_light_ = light; }
+#endif
 
  protected:
   // Services of services.cpp, one method each (CustomAPIDevice needs typed member functions).
@@ -155,6 +179,13 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
   void read_e131_();
   void report_e131_();
   uint32_t current_step_();
+#ifdef USE_OTA_STATE_LISTENER
+  void ota_frame_(float progress);  // the OTA screen at the current step, pushed to the display
+  void ota_stop_task_();
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+  static void ota_task_(void *arg);
+#endif
+#endif
 
   struct Configured {
     std::string name, type;
@@ -195,6 +226,16 @@ class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
   ESPPreferenceObject brightness_pref_;
   NotificationText *notification_text_{nullptr};
   NotificationTypeSelect *notification_type_{nullptr};
+  bool publish_paused_{false};  // during the OTA: no entity is published (frames come from another task)
+#ifdef USE_OTA_STATE_LISTENER
+  bool ota_active_{false};
+  std::atomic<float> ota_progress_{0};  // the last progress the OTA gave, 0 to 1 (written by its callbacks)
+  std::atomic<bool> ota_task_run_{false}, ota_task_alive_{false};
+  uint32_t ota_last_push_us_{0};
+#endif
+#ifdef USE_ZILLOSCOPE_OTA_LIGHT
+  light::LightState *ota_light_{nullptr};
+#endif
 };
 
 }  // namespace esphome::zilloscope_esphome

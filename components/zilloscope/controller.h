@@ -72,6 +72,8 @@ class Controller {
     ota_progress_ = success ? 1 : ota_progress_;
     ota_status_ = success ? "DONE" : "ERROR";
   }
+  // After a failed OTA (the device does not reboot): back to the mode shown before.
+  void on_ota_resume();
   void on_shutdown() { set_state_(State::SHUTDOWN); }
   void set_state_listener(StateListener listener) { listener_ = std::move(listener); }
 
