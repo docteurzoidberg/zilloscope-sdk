@@ -5,6 +5,7 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_mode_clock/clock_mode.h"
+#include "weather_icons.h"
 #include "../zilloscope_mode_weather/weather_mode.h"
 
 namespace zillominee {
@@ -112,24 +113,29 @@ class ClockView : public zilloscope::ClockView {
   }
 };
 
+// Weather: the animated icon (Megazillo's set, redrawn for the Zillominee) on the left, the temperature on the right.
 class WeatherView : public zilloscope::WeatherView {
  public:
   void render(Canvas &canvas, const WeatherData &weather, const ViewContext &ctx) override {
     canvas.clear();
+    draw_weather_icon(canvas, kIconX, kIconY, weather.condition, ctx.now_ms);
     char text[12];
     if (std::isnan(weather.temperature))
       std::snprintf(text, sizeof(text), "--");
     else
       std::snprintf(text, sizeof(text), "%d\xc2\xb0", int(std::lround(weather.temperature)));
-    centered(canvas, kLine1 + 3, text, kPalette[4]);
-    // The first letters of the condition, until the weather icons (step Z3).
-    char condition[6] = {};
-    for (size_t i = 0; i < 5 && i < weather.condition.size(); i++)
-      condition[i] = char(weather.condition[i] >= 'a' && weather.condition[i] <= 'z' ? weather.condition[i] - 32
-                                                                                       : weather.condition[i]);
-    centered(canvas, kLine2 + 3, condition[0] ? condition : "-", kWhite);
+    // In front of the icon, which may cross it (wind): a black outline keeps it readable.
+    for (int dy = -1; dy <= 1; dy++)
+      for (int dx = -1; dx <= 1; dx++)
+        if (dx || dy)
+          canvas.text(kTempX + dx, kTempY + dy, fonts::HUD_5, text, Rgb(), 1, Align::CENTER);
+    canvas.text(kTempX, kTempY, fonts::HUD_5, text, kPalette[2], 1, Align::CENTER);
     color_line(canvas, ctx.now_ms);
   }
+
+ private:
+  static constexpr int kIconX = 10, kIconY = 11;
+  static constexpr int kTempX = 28, kTempY = 8;
 };
 
 template<class T> std::unique_ptr<T> owned(T *value) { return std::unique_ptr<T>(value); }

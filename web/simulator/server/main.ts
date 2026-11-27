@@ -53,6 +53,9 @@ let bootedAt = 0;
 
 async function boot(): Promise<void> {
   firmware = await Firmware.load({ ...deviceSettings(config, settings), ...storedDisplay(), api_key: storedKey() });
+  // A first step at once: the display state a page receives on (re)connection is then the boot's, at its step,
+  // not the not-yet-started one (step 0).
+  firmware.step(0, Date.now());
   if (Object.keys(inputs).length === 0) inputs = startInputs(firmware.describe().inputs, settings);
   keptDisplay = '';
   for (const [key, value] of Object.entries(inputs)) firmware.input(key, value);

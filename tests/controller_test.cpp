@@ -193,6 +193,30 @@ void test_mirror() {
   check(late_differences == 0, "mirror: joining late, the same frames (" + std::to_string(late_differences) +
                                    " different)");
 
+  // A mirror whose first state is a snapshot taken before the device's first step (step 0), on a clock at today's
+  // steps (beyond 2^31, so that step 0 looks ahead): it must not hold the later states back (the simulator page went
+  // black after a restart of the simulated device).
+  {
+    Device restarted;
+    restarted.step = 2876000000u;
+    Controller fresh(config, late_registry);
+    configure(fresh);
+    fresh.setup();
+    fresh.set_mirror_mode();
+    fresh.mirror(restarted.controller.display_state(), "");  // before any step: "…;0;boot;0;…"
+    int fresh_differences = 0;
+    for (uint32_t i = 0; i < kBootSteps + 40; i++) {
+      restarted.tick();
+      fresh.set_time(noon());
+      fresh.mirror(restarted.controller.display_state(), restarted.controller.notification_text());
+      fresh.tick(restarted.step);
+      if (frame_hash(fresh.frame()) != frame_hash(restarted.controller.frame()))
+        fresh_differences++;
+    }
+    check(fresh_differences == 0, "mirror: a state at step 0 does not hold the queue (" +
+                                      std::to_string(fresh_differences) + " different)");
+  }
+
   mirror.set_offline(true, "SINCE 14:32");
   mirror.tick(device.step + 1);
   const uint8_t *p = mirror.frame().data() + (size_t(g_height - 1) * g_width + g_width - 1) * 3;

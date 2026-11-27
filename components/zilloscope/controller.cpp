@@ -581,7 +581,11 @@ void Controller::mirror_tick_(uint32_t step) {
   }
   for (uint32_t i = 0; i < gap; i++) {
     const uint32_t s = step_ + 1;
-    while (!pending_.empty() && s - pending_.front().at < 0x80000000u) {  // reached (or already late)
+    // Reached (or already late); a state announced for more than kMaxAheadSteps later cannot come from a device on
+    // the same clock (a snapshot taken before the device's first step says step 0): applied at once rather than
+    // holding the queue forever.
+    while (!pending_.empty() &&
+           (s - pending_.front().at < 0x80000000u || pending_.front().at - s > kMaxAheadSteps)) {
       apply_mirror_(pending_.front());
       pending_.pop_front();
     }

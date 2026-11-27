@@ -125,6 +125,7 @@ class Controller {
   size_t pending_notifications() const { return queue_.size(); }
 
   static constexpr uint32_t kMaxCatchUpSteps = 1820;  // ~60 s: what a mirror replays when it joins late
+  static constexpr uint32_t kMaxAheadSteps = 300;     // ~10 s: a mirror's state further ahead is applied at once
 
  private:
   void run_step_(uint32_t step);

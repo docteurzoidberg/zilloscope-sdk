@@ -78,6 +78,7 @@ function connect(): void {
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
         if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML (${m.fingerprint})`;
         mirror = m;
+        (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
         m.setState(message.display.state, message.display.text);
       });
