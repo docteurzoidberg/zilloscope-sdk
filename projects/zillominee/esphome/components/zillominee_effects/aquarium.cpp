@@ -6,36 +6,17 @@
 #include <initializer_list>
 
 #include "../zilloscope_fx/fx.h"
+#include "kit.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using namespace kit;
 
 namespace {
 
 constexpr int kWorld = 150;     // world width; the camera loops over it
 constexpr int kFarPeriod = 75;  // the distant rocks repeat at half the world, as they scroll at half the speed
-
-// ---- time and periodic motion ----
-
-// Angle on the sine table (256 per turn) of something turning once every `period_ms`.
-int turn(uint32_t now_ms, uint32_t period_ms) { return int(uint64_t(now_ms % period_ms) * 256 / period_ms); }
-// Radians to sine table units.
-int units(float radians) { return fx::round_js(radians * 40.743665f); }
-float sine(int a) { return fx::isin(a); }
-float cosine(int a) { return fx::icos(a); }
-// x - n * floor(x / n): a position in the looping world.
-float wrapf(float x, float n) { return x - n * std::floor(x / n); }
-int wrapi(int x, int n) { return ((x % n) + n) % n; }
-
-// ---- hashing and value noise ----
-
-uint32_t hash(int x, int y) {
-  uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u;
-  h = (h ^ (h >> 13)) * 1274126177u;
-  return h ^ (h >> 16);
-}
-float hashf(int x, int y) { return float(hash(x, y) >> 8) / 16777216.0f; }  // [0, 1), exact in a float
 
 // A lattice offset growing with time, `per_ks` lattice cells per 1000 s, split into whole cells and a fraction so
 // that the noise stays smooth however long the effect runs.
@@ -59,72 +40,6 @@ float noise(float x, float y, int y_cells, int period) {
   const int ix = wrapi(int(x0), period), ix1 = wrapi(int(x0) + 1, period), iy = int(y0) + y_cells;
   const float a = hashf(ix, iy), b = hashf(ix1, iy), c = hashf(ix, iy + 1), d = hashf(ix1, iy + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-// ---- colours and the frame ----
-
-struct Color {
-  float r, g, b;
-};
-constexpr Color rgb(int r, int g, int b) { return {float(r), float(g), float(b)}; }
-Color mix(const Color &a, const Color &b, float f) {
-  return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
-}
-
-class Frame {
- public:
-  Frame(std::vector<float> &light, int w, int h) : d_(light.data()), w_(w), h_(h) {}
-  int width() const { return w_; }
-  void put(int x, int y, const Color &c) {
-    float *p = d_ + (y * w_ + x) * 3;
-    p[0] = c.r, p[1] = c.g, p[2] = c.b;
-  }
-  void set(float x, float y, const Color &c) { mix(x, y, c, 1); }
-  void mix(float x, float y, const Color &c, float a) {
-    float *p = at_(x, y);
-    if (p == nullptr || a <= 0)
-      return;
-    a = std::min(1.0f, a);
-    p[0] += (c.r - p[0]) * a, p[1] += (c.g - p[1]) * a, p[2] += (c.b - p[2]) * a;
-  }
-  void add(float x, float y, const Color &c, float a) {
-    float *p = at_(x, y);
-    if (p == nullptr)
-      return;
-    p[0] += c.r * a, p[1] += c.g * a, p[2] += c.b * a;
-  }
-  void out(Canvas &canvas) const {
-    uint8_t *o = canvas.data();
-    for (int i = 0; i < w_ * h_ * 3; i++)
-      o[i] = uint8_t(std::clamp(fx::round_js(d_[i]), 0, 255));
-  }
-
- private:
-  float *at_(float x, float y) {
-    const int ix = fx::round_js(x), iy = fx::round_js(y);
-    return ix < 0 || ix >= w_ || iy < 0 || iy >= h_ ? nullptr : d_ + (iy * w_ + ix) * 3;
-  }
-  float *d_;
-  int w_, h_;
-};
-
-// String rows, one colour per letter, '.' transparent; drawn facing right, or mirrored.
-struct Key {
-  char key;
-  Color color;
-};
-void sprite(Frame &f, std::initializer_list<const char *> rows, std::initializer_list<Key> keys, float x, float y,
-            bool left = false) {
-  const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
-  int row = 0;
-  for (const char *r : rows) {
-    const int w = int(std::strlen(r));
-    for (int col = 0; col < w; col++)
-      for (const Key &k : keys)
-        if (r[col] == k.key)
-          f.set(float(x0 + (left ? w - 1 - col : col)), float(y0 + row), k.color);
-    row++;
-  }
 }
 
 constexpr Color kOrange = rgb(255, 110, 10), kWhite = rgb(255, 245, 235), kEye = rgb(8, 8, 8);

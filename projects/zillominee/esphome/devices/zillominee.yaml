@@ -50,3 +50,4 @@ zillominee_effects:
 zilloscope_effects:
   - fire: { name: feu }
   - aquarium: { name: aquarium, speed: 1.5 }  # in place of the original bubbles (bubulles); 1.5 x the mock-up
+  - sapin: { name: sapin }

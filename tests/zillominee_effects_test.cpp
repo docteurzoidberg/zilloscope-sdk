@@ -1,7 +1,8 @@
 // Effects of the Zillominee (projects/zillominee/esphome/components/zillominee_effects/):
 // - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
 //   step of the first minutes, through the two-hour swing and after days;
-// - aquarium is stateless: a frame drawn alone, at any time, is the one drawn after all the frames before it.
+// - aquarium and sapin are stateless: a frame drawn alone, at any time, is the one drawn after all the frames
+//   before it.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -9,6 +10,7 @@
 
 #include "../projects/zillominee/esphome/components/zillominee_effects/aquarium.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
+#include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
 
 namespace {
 
@@ -128,35 +130,41 @@ int main() {
             " different)");
   std::printf("zillominee fire: %d frames compared\n", compared);
 
-  // Aquarium: one instance runs every step for three minutes (more than the world's 75 s loop); at chosen steps, a
-  // fresh instance draws that frame alone. Then single frames after hours, against a fresh instance again.
-  zillominee::AquariumEffect running({}), alone({});
-  zilloscope::Canvas a(35, 25), b(35, 25);
-  int aquarium_compared = 0, aquarium_different = 0, lit = 0;
-  for (uint32_t step = 0; step < 30 * 180; step++) {
-    const uint32_t now_ms = step * 1000 / 30;
-    running.render(a, now_ms, 33, rng);
-    if (step % 97 == 0) {
-      zillominee::AquariumEffect fresh({});
-      fresh.render(b, now_ms, 33, rng);
-      aquarium_compared++;
-      if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
-        aquarium_different++;
+  // Stateless effects: one instance runs every step for three minutes (more than the aquarium's 75 s loop and three
+  // laps of the sleigh); at chosen steps, a fresh instance draws that frame alone. Then single frames after hours,
+  // against a fresh instance again.
+  auto stateless = [&](const char *name, auto make) {
+    auto running = make(), alone = make();
+    zilloscope::Canvas a(35, 25), b(35, 25);
+    int frames = 0, different = 0, lit = 0;
+    for (uint32_t step = 0; step < 30 * 180; step++) {
+      const uint32_t now_ms = step * 1000 / 30;
+      running.render(a, now_ms, 33, rng);
+      if (step % 97 == 0) {
+        auto fresh = make();
+        fresh.render(b, now_ms, 33, rng);
+        frames++;
+        if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
+          different++;
+      }
     }
-  }
-  for (uint32_t now_ms : {3600000u, 36000000u, 360000000u}) {
-    running.render(a, now_ms, 33, rng);
-    alone.render(b, now_ms, 33, rng);
-    aquarium_compared++;
-    if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
-      aquarium_different++;
-  }
-  for (int i = 0; i < 35 * 25 * 3; i++)
-    lit += a.data()[i] > 0;
-  check(aquarium_different == 0, "aquarium: a frame drawn alone is the same (" + std::to_string(aquarium_different) +
-                                     " / " + std::to_string(aquarium_compared) + " different)");
-  check(lit > 35 * 25, "aquarium: still drawing after 100 hours (" + std::to_string(lit) + " lit channels)");
-  std::printf("zillominee aquarium: %d frames compared\n", aquarium_compared);
+    for (uint32_t now_ms : {3600000u, 36000000u, 360000000u}) {
+      running.render(a, now_ms, 33, rng);
+      alone.render(b, now_ms, 33, rng);
+      frames++;
+      if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
+        different++;
+    }
+    for (int i = 0; i < 35 * 25 * 3; i++)
+      lit += a.data()[i] > 0;
+    check(different == 0, std::string(name) + ": a frame drawn alone is the same (" + std::to_string(different) +
+                              " / " + std::to_string(frames) + " different)");
+    check(lit > 35 * 25, std::string(name) + ": still drawing after 100 hours (" + std::to_string(lit) +
+                             " lit channels)");
+    std::printf("zillominee %s: %d frames compared\n", name, frames);
+  };
+  stateless("aquarium", [] { return zillominee::AquariumEffect({}); });
+  stateless("sapin", [] { return zillominee::SapinEffect({}); });
   std::printf("zillominee effects: %d failure(s)\n", failures);
   return failures ? 1 : 0;
 }
