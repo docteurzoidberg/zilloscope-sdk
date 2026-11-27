@@ -65,3 +65,7 @@ zilloscope_effects:
   - warp: { name: hyperespace, hud: false }
   - warp: { name: warp_tunnel, hud: false, tunnel: true }
   - warp: { name: warp_arc_en_ciel, hud: false, colors: true }
+  - sunset: { name: sunset }  # Megazillo's synthwave horizon
+  - sunset: { name: sunset_coucher, cycle: true }
+  - sunset: { name: sunset_ville, background: city }
+  - sunset: { name: sunset_mer, foreground: sea }

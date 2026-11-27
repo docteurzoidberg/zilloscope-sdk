@@ -2,7 +2,7 @@
 // - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
 //   step of the first minutes, through the two-hour swing and after days;
 // - matrix's origin style against the original (DisplayMatrixEffect), copied below: the same frames for hours;
-// - aquarium, sapin, snow, aliens, aurora, warp and the styles of matrix and plasma are stateless: a frame drawn
+// - aquarium, sapin, snow, aliens, aurora, warp, sunset and the styles of matrix and plasma are stateless: a frame drawn
 //   alone, at any time, is the one drawn after all the frames before it.
 #include <algorithm>
 #include <cstdint>
@@ -17,6 +17,7 @@
 #include "../projects/zillominee/esphome/components/zillominee_effects/plasma.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/snow.h"
+#include "../projects/zillominee/esphome/components/zillominee_effects/sunset.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/warp.h"
 
 namespace {
@@ -243,6 +244,10 @@ int main() {
   stateless("warp tunnel colors", [] {
     return zillominee::WarpEffect({{"hud", "false"}, {"tunnel", "true"}, {"colors", "true"}});
   }, 35);
+  stateless("sunset", [] { return zillominee::SunsetEffect({}); });
+  stateless("sunset cycle city sea", [] {
+    return zillominee::SunsetEffect({{"cycle", "true"}, {"background", "city"}, {"foreground", "sea"}});
+  });
 
   // matrix's origin style: the original's colour for every LED, its timer being millis() * 15 / 10.
   {

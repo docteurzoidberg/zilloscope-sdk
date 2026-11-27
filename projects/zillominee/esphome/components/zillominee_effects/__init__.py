@@ -1,6 +1,6 @@
 """Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
 (PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora,
-matrix, plasma and warp."""
+matrix, plasma, warp and sunset."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
@@ -51,6 +51,19 @@ registry.register_effect(
         cv.Optional("hud"): cv.boolean,
         cv.Optional("tunnel"): cv.boolean,
         cv.Optional("colors"): cv.boolean,
+        cv.Optional("speed"): cv.float_range(0.25, 4),
+    }),
+)
+
+# cycle: the sun sets and rises over 90 s; background: mountains or city; foreground: grid or sea. They combine freely.
+registry.register_effect(
+    "sunset",
+    _REGISTER,
+    sizes=_SIZE,
+    schema=cv.Schema({
+        cv.Optional("cycle"): cv.boolean,
+        cv.Optional("background"): cv.one_of("mountains", "city", lower=True),
+        cv.Optional("foreground"): cv.one_of("grid", "sea", lower=True),
         cv.Optional("speed"): cv.float_range(0.25, 4),
     }),
 )
