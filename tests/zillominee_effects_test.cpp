@@ -2,7 +2,7 @@
 // - fire against the original (display_effect.h, DisplayFireEffect), copied below as it was: the same frames at every
 //   step of the first minutes, through the two-hour swing and after days;
 // - matrix's origin style against the original (DisplayMatrixEffect), copied below: the same frames for hours;
-// - aquarium, sapin, snow, aliens, aurora and the three matrix styles are stateless: a frame drawn alone, at any time,
+// - aquarium, sapin, snow, aliens, aurora and the styles of matrix and plasma are stateless: a frame drawn alone, at any time,
 //   is the one drawn after all the frames before it.
 #include <algorithm>
 #include <cstdint>
@@ -14,6 +14,7 @@
 #include "../projects/zillominee/esphome/components/zillominee_effects/aurora.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/matrix.h"
+#include "../projects/zillominee/esphome/components/zillominee_effects/plasma.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/snow.h"
 
@@ -233,6 +234,10 @@ int main() {
   stateless("matrix rain", [] { return zillominee::MatrixEffect({}); });
   stateless("matrix glyphs", [] { return zillominee::MatrixEffect({{"style", "glyphs"}}); }, 35 * 3);
   stateless("matrix origin", [] { return zillominee::MatrixEffect({{"style", "origin"}}); });
+  stateless("plasma megazillo", [] { return zillominee::PlasmaEffect({}); });
+  stateless("plasma rainbow", [] { return zillominee::PlasmaEffect({{"style", "rainbow"}}); });
+  stateless("plasma lava", [] { return zillominee::PlasmaEffect({{"style", "lava"}}); });
+  stateless("plasma neon", [] { return zillominee::PlasmaEffect({{"style", "neon"}}); }, 35 * 3);
 
   // matrix's origin style: the original's colour for every LED, its timer being millis() * 15 / 10.
   {

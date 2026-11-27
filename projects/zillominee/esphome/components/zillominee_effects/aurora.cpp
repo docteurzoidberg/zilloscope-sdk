@@ -101,12 +101,6 @@ constexpr float kCurtain2[40][3] = {
     {4.495f, 1.284f, 4.281f},
     {4.022f, 1.149f, 3.831f},
     {3.599f, 1.028f, 3.428f}};
-// The sine table at a fractional angle (256 per turn), linearly interpolated: plain float operations only.
-float wave(float a) {
-  const float a0 = std::floor(a);
-  const int i = int(a0);
-  return sine(i) + (sine(i + 1) - sine(i)) * (a - a0);
-}
 
 Color sky(float v) {  // Megazillo's sky gradient, 0 at its top, 1 at its horizon
   v = std::clamp(v, 0.0f, 1.0f);

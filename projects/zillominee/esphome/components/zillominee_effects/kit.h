@@ -1,5 +1,5 @@
 #pragma once
-// Drawing kit of the Zillominee's stateless effects (aquarium, sapin): time as angles on the core's sine table, hashes,
+// Drawing kit of the Zillominee's stateless effects (aquarium, sapin and the others): time as angles on the core's sine table, hashes,
 // a float RGB frame blended then rounded once, and string sprites. Only integer arithmetic, hashes, fx::isin and plain
 // float operations, so the device and its WebAssembly mirrors draw the same pixels.
 #include <algorithm>
@@ -26,6 +26,12 @@ inline int turn(uint32_t now_ms, uint32_t period_ms) { return int(uint64_t(now_m
 inline int units(float radians) { return fx::round_js(radians * 40.743665f); }
 inline float sine(int a) { return fx::isin(a); }
 inline float cosine(int a) { return fx::icos(a); }
+// The sine at a fractional angle: the table, read between its steps.
+inline float wave(float a) {
+  const float a0 = std::floor(a);
+  const int i = int(a0);
+  return sine(i) + (sine(i + 1) - sine(i)) * (a - a0);
+}
 // x - n * floor(x / n): a position in the looping world.
 inline float wrapf(float x, float n) { return x - n * std::floor(x / n); }
 inline int wrapi(int x, int n) { return ((x % n) + n) % n; }

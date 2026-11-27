@@ -1,6 +1,6 @@
 """Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
-(PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora and
-matrix for now; plasma and warp follow."""
+(PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora,
+matrix and plasma for now; warp follows."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
@@ -25,6 +25,18 @@ registry.register_effect(
     sizes=_SIZE,
     schema=cv.Schema({
         cv.Optional("style"): cv.one_of("rain", "glyphs", "origin", lower=True),
+        cv.Optional("speed"): cv.float_range(0.25, 4),
+    }),
+)
+
+# style: megazillo (Megazillo's plasma, as it is), rainbow (the classic plasma, softer), lava (a lava lamp) or neon (the
+# plasma's contour lines).
+registry.register_effect(
+    "plasma",
+    _REGISTER,
+    sizes=_SIZE,
+    schema=cv.Schema({
+        cv.Optional("style"): cv.one_of("megazillo", "rainbow", "lava", "neon", lower=True),
         cv.Optional("speed"): cv.float_range(0.25, 4),
     }),
 )

@@ -5,6 +5,7 @@
 #include "aurora.h"
 #include "fire.h"
 #include "matrix.h"
+#include "plasma.h"
 #include "sapin.h"
 #include "snow.h"
 
@@ -33,6 +34,9 @@ void zillominee_effects_register(Registry &registry) {
   });
   registry.effects().add("matrix", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
     return std::unique_ptr<Effect>(new MatrixEffect(params));
+  });
+  registry.effects().add("plasma", [](const Params &params, Registry &) -> std::unique_ptr<Effect> {
+    return std::unique_ptr<Effect>(new PlasmaEffect(params));
   });
 }
 

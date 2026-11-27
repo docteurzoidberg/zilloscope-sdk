@@ -57,3 +57,7 @@ zilloscope_effects:
   - matrix: { name: matrice }  # Megazillo's rain, one LED per character
   - matrix: { name: matrice_glyphes, style: glyphs }  # Megazillo's glyphs, 3 x 4 LED
   - matrix: { name: matrice_origine, style: origin }  # the original effect
+  - plasma: { name: plasma }  # Megazillo's plasma, as it is
+  - plasma: { name: plasma_arc_en_ciel, style: rainbow }  # the classic plasma, softer
+  - plasma: { name: plasma_lave, style: lava }  # a lava lamp
+  - plasma: { name: plasma_neon, style: neon }  # the plasma's contour lines in neon
