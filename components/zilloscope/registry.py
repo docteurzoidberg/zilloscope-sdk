@@ -237,14 +237,16 @@ def fnv1a(text):
 @dataclass
 class Configuration:
     """What the device's controller is given by its YAML: settings, registration functions (in call order) and the
-    configuration calls (method, name, type, params). The fingerprint identifies it: the device publishes it in its
-    display state, the simulator and the mirrors have it compiled in (tools/gen_config.py)."""
+    configuration calls (method, name, type, params). The fingerprint identifies it, with the version of the code
+    (code_digest): the device publishes it in its display state, the simulator and the mirrors have it compiled in
+    (tools/gen_config.py)."""
 
     project: str
     settings: dict
     registers: list
     calls: list
     fingerprint: str
+    code: str = ""  # code_digest, part of the fingerprint
 
 
 def configuration(full):
@@ -283,8 +285,43 @@ def configuration(full):
         "e131_universe": int(block["e131_universe"]),
     }
     project = str(block["project"])
-    text = json.dumps([project, settings, registers, [list(call) for call in calls]], sort_keys=True)
-    return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}")
+    code = code_digest()
+    text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
+    return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code)
+
+
+LOGIC_SUFFIXES = (".c", ".cpp", ".h")
+
+
+def code_dirs():
+    """The component directories whose code draws the display: the core's (zilloscope*) and those of the components
+    that bring types (all of them, after discover)."""
+    discover()
+    dirs = {path for path in Path(__file__).resolve().parent.parent.glob("zilloscope*") if path.is_dir()}
+    for info in _TYPES.values():
+        module = sys.modules.get(info.component)
+        if module is not None and getattr(module, "__file__", None):
+            dirs.add(Path(module.__file__).resolve().parent)
+    return sorted(dirs, key=lambda path: path.name)
+
+
+def code_digest():
+    """Version of the code the pixels come from, in the fingerprint: a digest of the shared logic sources of the
+    code_dirs (every C and C++ file but the ESPHome bindings, *_esphome.*), by component and file name, line endings
+    ignored. The device and the simulator are built from the same files, so a changed screen or effect changes the
+    fingerprint even when the YAML does not: the card's module URL (?v=<fingerprint>) changes with it, and a mirror
+    built from older code can tell."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    for directory in code_dirs():
+        for path in sorted(directory.iterdir()):
+            if path.suffix not in LOGIC_SUFFIXES or "_esphome." in path.name or not path.is_file():
+                continue
+            digest.update(f"{directory.name}/{path.name}\0".encode())
+            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+            digest.update(b"\0")
+    return digest.hexdigest()[:16]
 
 
 # ---- the catalog of the simulator page's test bench: every type the display's build knows, with its options

@@ -88,7 +88,7 @@ function connect(): void {
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
-        if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML (${m.fingerprint})`;
+        if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML or code (${m.fingerprint})`;
         mirror = m;
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);

@@ -247,8 +247,8 @@ class ZilloscopeCard extends HTMLElement {
     const mirror = this.mirror;
     if (!mirror) return;
     if (header && header.fingerprint !== mirror.fingerprint) {
-      this.setMessage(`${header.project}: the card's module (${mirror.fingerprint}) was built from another ` +
-        `configuration than the device (${header.fingerprint}): copy the new module to Home Assistant`);
+      this.setMessage(`${header.project}: the card's module (${mirror.fingerprint}) was built from another configuration or ` +
+        `code than the device (${header.fingerprint}): copy the new module to Home Assistant`);
     } else {
       this.setMessage(entity === undefined ? `${this.entityId}: not found` : '');
     }

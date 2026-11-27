@@ -12,7 +12,8 @@ written next to the YAML). The result goes to build/generated/<project>/:
 - config.json: what the Node server needs (size, names and icons of the entities, fingerprint, and the catalog of
   the page's test bench: the compiled types and their options, registry.catalog).
 
-The fingerprint identifies the configuration: a mirror built from another YAML than the device's can tell.
+The fingerprint identifies the configuration and the version of the code that draws it (registry.code_digest): a
+mirror built from another YAML or from other sources than the device's can tell.
 
 With --check, ESPHome also generates the device's main.cpp in memory (nothing written): its set_screen, add_mode and
 add_effect calls must be the generated header's, else the simulator would not run what the device runs.
@@ -178,6 +179,7 @@ def generate(shared, out_root, check_device=False):
         "project": project,
         "source": str(source),
         "fingerprint": fingerprint,
+        "code": identity.code,
         "led": led,
         **settings,
         "modes": [mode["name"] for mode in modes],

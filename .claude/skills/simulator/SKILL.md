@@ -89,14 +89,19 @@ Communs à tous les projets, tirés du socle :
 
 `cd web && npm run card` construit la carte et rassemble les modules miroirs dans `build/card/`
 (`zilloscope-card.js`, `<projet>.js`, jamais `testbed`). Ce dossier se copie dans `/config/www/zilloscope/` de HA
-(partage Samba `config`). Après un changement de YAML, recopier `<projet>.js` : sinon la carte signale un module
-« built from another configuration ».
+(partage Samba `config`). Après un changement du YAML **ou du code C++ qui dessine** (composants du socle et du
+projet, hors liaisons `*_esphome.*`), recopier `<projet>.js` : sinon la carte signale un module « built from another
+configuration or code ». L'empreinte couvre les deux depuis le 2026-11-27 (`registry.code_digest`, condensé des
+sources, champ `code` de `config.json`) : un module recompilé change donc d'adresse (`?v=<empreinte>`) et le cache
+du navigateur ne le masque plus.
 
 ## Pièges
 
-- Carte qui signale encore « built from another configuration » après la copie de `<projet>.js` : le navigateur
-  garde l'ancien module sous la même adresse (`?v=<empreinte de l'appareil>`, cache de 31 jours) s'il l'a chargé
-  avant la copie. Le recharger une fois sans cache (`fetch(url, {cache: 'reload'})` dans la page, ou Ctrl+F5).
+- Carte qui signale encore « built from another configuration or code » après la copie de `<projet>.js` : le
+  navigateur garde l'ancien module sous la même adresse (`?v=<empreinte de l'appareil>`, cache de 31 jours) s'il l'a
+  chargé avant la copie, l'appareil redémarré avec la nouvelle empreinte. Le recharger une fois sans cache
+  (`fetch(url, {cache: 'reload'})` dans la page, ou Ctrl+F5). Seul `sim/mirror/mirror.cpp` (la colle du module,
+  absente de l'appareil) échappe à l'empreinte : après une retouche de ce seul fichier, même rechargement.
 - Écarts transitoires `mirror ≠ device` dans la page au changement de mode : décalage d'horloge entre WSL et
   Windows (430 à 760 ms), pas un défaut du miroir si `test mirror` est à 0. Correction prévue en S3.
 - `status` sans ligne d'état : la WebSocket de la page ne répond pas (instance qui démarre ou bloquée) → `logs`.
