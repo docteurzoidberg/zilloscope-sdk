@@ -363,4 +363,10 @@ void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
   f.out(canvas);
 }
 
+void register_aliens(zilloscope::Registry &registry) {
+  registry.effects().add("aliens", [](const zilloscope::Params &params, zilloscope::Registry &) {
+    return std::unique_ptr<zilloscope::Effect>(new AliensEffect(params));
+  });
+}
+
 }  // namespace zillominee

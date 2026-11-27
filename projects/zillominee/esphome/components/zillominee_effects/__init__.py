@@ -7,23 +7,30 @@ from esphome.components.zilloscope import registry
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
 
-_REGISTER = "zillominee::zillominee_effects_register"
 _SIZE = registry.exactly(35, 25)
 
-registry.register_effect("fire", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.int_range(1, 100)}))
+
+def _effect(name, schema):
+    """An effect type with its own registration function and source files: the device compiles only the effects its
+    YAML uses (FILTER_SOURCE_FILES), its simulator all of them (the test bench)."""
+    registry.register_effect(name, f"zillominee::register_{name}", sizes=_SIZE, schema=schema,
+                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__)
+
+
+FILTER_SOURCE_FILES = registry.source_filter(__name__)
+
+_effect("fire", cv.Schema({cv.Optional("speed"): cv.int_range(1, 100)}))
 # speed: pace of the whole scene, 1 = the mock-up (camera at 2 px/s, a lap of the world in 75 s).
-registry.register_effect("aquarium", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+_effect("aquarium", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 # speed: pace of the whole scene, 1 = the mock-up.
-registry.register_effect("sapin", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
-registry.register_effect("snow", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
-registry.register_effect("aliens", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
-registry.register_effect("aurora", _REGISTER, sizes=_SIZE, schema=cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+_effect("sapin", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+_effect("snow", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+_effect("aliens", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+_effect("aurora", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 # style: rain (Megazillo's rain, one LED per character), glyphs (its 3 x 4 glyphs) or origin (the original effect).
-registry.register_effect(
+_effect(
     "matrix",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
+    cv.Schema({
         cv.Optional("style"): cv.one_of("rain", "glyphs", "origin", lower=True),
         cv.Optional("speed"): cv.float_range(0.25, 4),
     }),
@@ -31,11 +38,9 @@ registry.register_effect(
 
 # style: megazillo (Megazillo's plasma, as it is), rainbow (the classic plasma, softer), lava (a lava lamp) or neon (the
 # plasma's contour lines).
-registry.register_effect(
+_effect(
     "plasma",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
+    cv.Schema({
         cv.Optional("style"): cv.one_of("megazillo", "rainbow", "lava", "neon", lower=True),
         cv.Optional("speed"): cv.float_range(0.25, 4),
     }),
@@ -43,11 +48,9 @@ registry.register_effect(
 
 # hud: Megazillo's HUD (on by default); tunnel: rings during the jump; colors: rainbow streaks during the jump. They
 # combine freely.
-registry.register_effect(
+_effect(
     "warp",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
+    cv.Schema({
         cv.Optional("hud"): cv.boolean,
         cv.Optional("tunnel"): cv.boolean,
         cv.Optional("colors"): cv.boolean,
@@ -56,11 +59,9 @@ registry.register_effect(
 )
 
 # cycle: the sun sets and rises over 90 s; background: mountains or city; foreground: grid or sea. They combine freely.
-registry.register_effect(
+_effect(
     "sunset",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
+    cv.Schema({
         cv.Optional("cycle"): cv.boolean,
         cv.Optional("background"): cv.one_of("mountains", "city", lower=True),
         cv.Optional("foreground"): cv.one_of("grid", "sea", lower=True),

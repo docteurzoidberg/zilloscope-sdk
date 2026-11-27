@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope/params.h"
 
 namespace zillominee {
@@ -38,5 +39,8 @@ class MatrixEffect : public zilloscope::Effect {
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
   uint16_t glyph_[kGlyphs];   // 3 x 4 glyphs, 12 bits read from the top left, drawn from a hash once for all
 };
+
+// Adds the "matrix" effect type to the registry (called by the generated configuration when the YAML uses it).
+void register_matrix(zilloscope::Registry &registry);
 
 }  // namespace zillominee

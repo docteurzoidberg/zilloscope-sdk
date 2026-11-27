@@ -30,6 +30,7 @@ extern "C" {
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
   zilloscope_config::register_types(g_registry);
+  zilloscope_config::register_lab_types(g_registry);  // the test bench's other types (not the device's)
   g_controller.reset(new Controller(g_config, g_registry));
   zilloscope_config::configure(*g_controller);
   g_controller->setup();

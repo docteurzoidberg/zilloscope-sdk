@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope/params.h"
 
 namespace zillominee {
@@ -21,5 +22,8 @@ class SnowEffect : public zilloscope::Effect {
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
   std::vector<float> light_;  // the frame being drawn, RGB as floats (blended, then rounded once)
 };
+
+// Adds the "snow" effect type to the registry (called by the generated configuration when the YAML uses it).
+void register_snow(zilloscope::Registry &registry);
 
 }  // namespace zillominee

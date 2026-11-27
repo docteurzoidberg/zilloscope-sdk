@@ -69,6 +69,10 @@ class TypeInfo:
     sizes: Sizes = ANY_SIZE
     schema: cv.Schema = field(default_factory=lambda: cv.Schema({}))
     slots: tuple = ()  # screens: the slots it can fill (empty: any)
+    # Its own source files in its component (by name), and that component's module: the device compiles them only when
+    # its YAML uses the type (source_filter); a type without them is always compiled.
+    sources: tuple = ()
+    component: str = ""
 
 
 _TYPES = {}
@@ -111,20 +115,34 @@ def _add(info):
     _TYPES[key] = info
 
 
-def register_screen(name, register, *, sizes=ANY_SIZE, schema=None, slots=()):
-    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots)))
+def register_screen(name, register, *, sizes=ANY_SIZE, schema=None, slots=(), sources=(), component=""):
+    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots), tuple(sources), component))
 
 
-def register_notification(name, register, *, sizes=ANY_SIZE, schema=None):
-    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({})))
+def register_notification(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
+    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
 
 
-def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None):
-    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({})))
+def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
+    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None):
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({})))
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component))
+
+
+def source_filter(component):
+    """FILTER_SOURCE_FILES of a component bringing types with their own sources: the files of the types the device's
+    YAML does not use (ESPHome compiles the declared components whole; their simulator compiles everything, for the
+    test bench). A file shared with a used type stays."""
+
+    def unused_sources():
+        used = set(configuration(CORE.config).registers)
+        mine = [info for info in _TYPES.values() if info.component == component]
+        keep = {source for info in mine if info.register in used for source in info.sources}
+        return sorted({source for info in mine if info.register not in used for source in info.sources} - keep)
+
+    return unused_sources
 
 
 def get(kind, name):
@@ -319,16 +337,49 @@ def describe_options(schema):
     return options
 
 
-def catalog(full, identity):
-    """The test bench's catalog (tools/gen_config.py, config.json): the types compiled into the display's simulator
-    (their registration function is called) that accept its size, with their options, and what the YAML configured."""
+def load_available_components(full):
+    """Imports every component of the display's local external_components (the core's and the project's), the ones
+    its YAML does not use included, so that all their types register (the test bench lists them)."""
+    from pathlib import Path
+
+    from esphome.loader import get_component
+
+    for entry in full.get("external_components", []):
+        source = entry.get("source", {})
+        if source.get("type") != "local":
+            continue
+        directory = Path(str(source["path"])).resolve()
+        for component in sorted(directory.iterdir()):
+            if (component / "__init__.py").exists():
+                try:
+                    get_component(component.name)
+                except Exception:  # noqa: BLE001 - a component that does not load is simply not offered
+                    pass
+
+
+def _available(full):
     block = full["zilloscope"]
     width, height = int(block["width"]), int(block["height"])
-    compiled = set(identity.registers)
+    return {key: info for key, info in sorted(_TYPES.items()) if info.sizes.accepts(width, height)}
+
+
+def lab_registers(full, identity):
+    """Registration functions of the available types (load_available_components) the YAML does not call: the
+    simulator and its mirror call them for the test bench only, outside the configuration and its fingerprint."""
+    extra = []
+    for info in _available(full).values():
+        if info.register not in identity.registers and info.register not in extra:
+            extra.append(info.register)
+    return extra
+
+
+def catalog(full, identity):
+    """The test bench's catalog (tools/gen_config.py, config.json): every available type that accepts the display's
+    size (the YAML's and those of its components it does not use: lab_registers), with its options, and what the
+    YAML configured."""
+    block = full["zilloscope"]
     types = {"effects": {}, "screens": {}, "notifications": {}, "views": {}}
-    for (kind, name), info in sorted(_TYPES.items()):
-        if info.register not in compiled or not info.sizes.accepts(width, height):
-            continue
+    for (kind, name), info in _available(full).items():
         entry = {"options": describe_options(info.schema)}
         if kind == KIND_EFFECT:
             types["effects"][name] = entry

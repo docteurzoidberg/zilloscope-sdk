@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope/params.h"
 
 namespace zillominee {
@@ -29,5 +30,8 @@ class WarpEffect : public zilloscope::Effect {
   bool hud_, tunnel_, colors_;
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
 };
+
+// Adds the "warp" effect type to the registry (called by the generated configuration when the YAML uses it).
+void register_warp(zilloscope::Registry &registry);
 
 }  // namespace zillominee

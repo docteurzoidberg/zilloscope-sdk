@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../zilloscope/effect.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope/params.h"
 
 namespace zillominee {
@@ -35,5 +36,8 @@ class PlasmaEffect : public zilloscope::Effect {
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
 };
+
+// Adds the "plasma" effect type to the registry (called by the generated configuration when the YAML uses it).
+void register_plasma(zilloscope::Registry &registry);
 
 }  // namespace zillominee

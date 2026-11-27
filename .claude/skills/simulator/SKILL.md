@@ -75,6 +75,12 @@ Communs à tous les projets, tirés du socle :
   viennent du catalogue de `config.json` (`registry.catalog` : types compilés et options décrites depuis leurs
   schémas). Un validateur maison s'y décrit avec `@registry.option_kind("color")` (ou `"text"`, `hint=`). Les
   cartes HA ne connaissent pas ces définitions : elles ne suivent plus pendant un essai.
+- le banc propose **tous** les types des composants du projet, même ceux que le YAML n'utilise pas
+  (`registry.load_available_components`) : le simulateur les compile et les enregistre à part
+  (`register_lab_types`, hors configuration et empreinte). L'appareil, lui, ne compile que les types que son YAML
+  déclare : un type déclaré avec `sources=` et `component=__name__`, dans un composant qui pose
+  `FILTER_SOURCE_FILES = registry.source_filter(__name__)`, n'envoie ses fichiers à la compilation que s'il sert
+  (exemple : `zillominee_effects`, une fonction `register_<type>` par effet).
 
 ## Carte HA
 

@@ -175,4 +175,10 @@ void WarpEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   f.out(canvas);
 }
 
+void register_warp(zilloscope::Registry &registry) {
+  registry.effects().add("warp", [](const zilloscope::Params &params, zilloscope::Registry &) {
+    return std::unique_ptr<zilloscope::Effect>(new WarpEffect(params));
+  });
+}
+
 }  // namespace zillominee
