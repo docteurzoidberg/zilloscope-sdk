@@ -1,0 +1,20 @@
+# Priorities 200, 100 and 50, as checked on the bench device: terminating 200 hands over to 100 (never to 50), and
+# 50 takes over 2.5 s after 100 stops without terminating.
+universes 1 1
+source bottom 00000000000000000000000000000001
+source mid 00000000000000000000000000000002
+source top 00000000000000000000000000000003
+packet 0 bottom 50 1 0 -> take_over
+packet 10 mid 100 1 0 -> take_over
+packet 20 top 200 1 0 -> take_over
+packet 30 bottom 50 1 1 -> ignore
+packet 40 mid 100 1 1 -> ignore
+packet 50 top 200 1 1 terminated -> ignore
+# After the handoff, below the runner-up (100): ignored.
+packet 60 bottom 50 1 2 -> ignore
+packet 70 mid 100 1 2 -> take_over
+packet 100 bottom 50 1 3 -> ignore
+# mid was last heard at 70: still there 2500 ms later, gone after.
+packet 2570 bottom 50 1 4 -> ignore
+packet 2571 bottom 50 1 5 -> take_over
+shows 2571 1 bottom

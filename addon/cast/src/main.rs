@@ -1,0 +1,302 @@
+//! Megazillo cast: the display as a casting target for Home Assistant (PLAN-RELAY.md, part 2). A DLNA renderer that
+//! plays what it is sent with ffmpeg and streams the frames over E1.31 to the relay, or to the device without a
+//! relay, as one more sACN source: no call to Home Assistant or to the device's API, the device enters and leaves its
+//! stream mode by itself.
+//!
+//! `serve` is the renderer (what the add-on runs); `play` plays a file or URL as the renderer does; `still` sends a
+//! raw RGB picture.
+//!
+//! Exit codes: 0 normal end, 2 usage or settings, 3 unreadable file or media, 4 network, 5 ffmpeg missing or failed.
+
+mod cid;
+mod config;
+mod description;
+mod dmr;
+mod e131;
+mod engine;
+mod gena;
+mod logging;
+mod player;
+mod renderer;
+mod sender;
+mod ssdp;
+mod testcard;
+mod xml;
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use config::{Config, split_target};
+use engine::{Command, Phase, frame_clock};
+use logging::log;
+use player::Output;
+use sender::{Sender, Stats};
+
+const USAGE: &str = "\
+Usage: megazillo-cast serve [OPTIONS]
+       megazillo-cast play FILE|URL [OPTIONS]
+       megazillo-cast still [FILE] [OPTIONS]
+
+  serve   The DLNA renderer (UPnP MediaRenderer) Home Assistant and the apps cast to, until Ctrl+C.
+  play    Play a video, picture, animated GIF or audio cover with ffmpeg, as the renderer does: a video until
+          its end, a GIF looping, a picture held, a cover for the length of the audio.
+  still   Send a still picture over E1.31, then end the stream.
+          FILE: raw RGB, width x height x 3 bytes, rows from the top-left corner, such as
+          ffmpeg -i picture.png -vf scale=192:64 -f rawvideo -pix_fmt rgb24 picture.rgb
+          Without FILE: a test card (border, corners: red top-left, green top-right, blue bottom-left).
+
+Options:
+  --target HOST[:PORT]   the relay, or the device without a relay (port 5568 by default)
+  --priority N           sACN priority, 0 to 200
+  --fit MODE             fit (black bars), fill (cropped) or stretch
+  --name NAME            serve: the name shown in Home Assistant and the apps
+  --http-port PORT       serve: UPnP descriptions, control and events (8772)
+  --start SECONDS        play: start a video there
+  --duration SECONDS     play, still: stop after this long (else at the end of the media, or Ctrl+C)
+
+Settings: /data/options.json, then MZ_CAST_* environment variables (name, target, universe, width, height,
+priority, fps, fit, data_dir, http_port); the options above override them.";
+
+/// The source name receivers show.
+const SOURCE_NAME: &str = "Megazillo cast";
+
+fn fail(code: u8, message: &str) -> ExitCode {
+    log(message);
+    ExitCode::from(code)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Serve,
+    Play,
+    Still,
+}
+
+struct Invocation {
+    mode: Mode,
+    input: Option<String>,
+    start: f64,
+    duration: Option<Duration>,
+}
+
+fn seconds(value: &str) -> Result<f64, String> {
+    value.parse::<f64>().ok().filter(|s| s.is_finite() && *s >= 0.0).ok_or(format!("not seconds: {value}"))
+}
+
+/// The command line, over the settings.
+fn parse_args(args: &[String], config: &mut Config) -> Result<Invocation, String> {
+    let mode = match args.first().map(String::as_str) {
+        Some("serve") => Mode::Serve,
+        Some("play") => Mode::Play,
+        Some("still") => Mode::Still,
+        _ => return Err(USAGE.into()),
+    };
+    let mut command = Invocation { mode, input: None, start: 0.0, duration: None };
+    let mut rest = args[1..].iter();
+    while let Some(arg) = rest.next() {
+        let Some(option) = arg.strip_prefix("--") else {
+            if mode == Mode::Serve || command.input.replace(arg.clone()).is_some() {
+                return Err(format!("unexpected argument {arg}"));
+            }
+            continue;
+        };
+        let value = rest.next().ok_or(format!("--{option}: value missing"))?;
+        match option {
+            "target" | "priority" | "fit" | "name" => config.set(option, &Value::String(value.clone()))?,
+            "http-port" => config.set("http_port", &Value::String(value.clone()))?,
+            "start" => command.start = seconds(value)?,
+            "duration" => command.duration = Some(Duration::from_secs_f64(seconds(value)?)),
+            _ => return Err(format!("unknown option --{option}\n\n{USAGE}")),
+        }
+    }
+    config.check()?;
+    if config.target.is_empty() {
+        return Err("no target: set the target option, MZ_CAST_TARGET or --target".into());
+    }
+    if mode == Mode::Play && command.input.is_none() {
+        return Err("play: a file or URL is needed".into());
+    }
+    Ok(command)
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !matches!(args.first().map(String::as_str), Some("serve" | "play" | "still")) {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    let mut config = match Config::load(Path::new("/data/options.json"), |name| std::env::var(name).ok()) {
+        Ok(config) => config,
+        Err(error) => return fail(2, &format!("settings: {error}")),
+    };
+    let command = match parse_args(&args, &mut config) {
+        Ok(command) => command,
+        Err(error) => return fail(2, &error),
+    };
+
+    let (host, port) = split_target(&config.target);
+    let target: SocketAddr = match tokio::net::lookup_host((host.as_str(), port)).await {
+        Ok(mut addresses) => match addresses.find(SocketAddr::is_ipv4) {
+            Some(address) => address,
+            None => return fail(4, &format!("target {host}: no IPv4 address")),
+        },
+        Err(error) => return fail(4, &format!("target {host}: {error}")),
+    };
+    let cid = match cid::load_or_create(&config.data_dir.join("cid")) {
+        Ok(cid) => cid,
+        Err(error) => return fail(2, &format!("CID in {}: {error}", config.data_dir.display())),
+    };
+    let source = e131::Source { cid, name: SOURCE_NAME.into(), priority: config.priority };
+    let sender = match Sender::new(target, source, config.universe, config.lights(), config.fps).await {
+        Ok(sender) => sender,
+        Err(error) => return fail(4, &format!("udp: {error}")),
+    };
+    let to = format!(
+        "{target} ({}x{}, universes {}-{}, priority {}, CID {})",
+        config.width,
+        config.height,
+        config.universe,
+        config.universe as usize + e131::universe_count(config.lights()) - 1,
+        config.priority,
+        cid::format(&cid)
+    );
+
+    let started = Instant::now();
+    let (result, stats) = match command.mode {
+        Mode::Serve => return serve(&config, sender, &to, &format!("uuid:{}", cid::format(&cid))).await,
+        Mode::Play => play(&command, &config, sender, &to).await,
+        Mode::Still => still(&command, &config, sender, &to).await,
+    };
+    let summary = format!(
+        "after {:.1} s: {} frame(s), {} packets, {} send errors",
+        started.elapsed().as_secs_f64(),
+        stats.frames,
+        stats.packets,
+        stats.errors
+    );
+    match result {
+        Ok(reason) => {
+            log(&format!("end ({reason}) {summary}"));
+            if stats.packets == 0 { ExitCode::from(4) } else { ExitCode::SUCCESS }
+        }
+        Err((code, error)) => fail(code, &format!("{error}; end {summary}")),
+    }
+}
+
+type Outcome = Result<&'static str, (u8, String)>;
+
+/// Waits for `duration` if given, else forever.
+async fn after(duration: Option<Duration>) {
+    match duration {
+        Some(duration) => tokio::time::sleep(duration).await,
+        None => std::future::pending().await,
+    }
+}
+
+fn output(config: &Config) -> Output {
+    Output { width: config.width, height: config.height, fps: config.fps, fit: config.fit }
+}
+
+async fn still(command: &Invocation, config: &Config, mut sender: Sender, to: &str) -> (Outcome, Stats) {
+    let frame_size = config.lights() * 3;
+    let (frame, what) = match &command.input {
+        Some(path) => match std::fs::read(path) {
+            Ok(bytes) if bytes.len() == frame_size => (bytes, path.clone()),
+            Ok(bytes) => {
+                let expected = format!("{} x {} x 3 = {frame_size}", config.width, config.height);
+                return (Err((3, format!("{path}: {} bytes, expected {expected}", bytes.len()))), sender.stats);
+            }
+            Err(error) => return (Err((3, format!("{path}: {error}"))), sender.stats),
+        },
+        None => (testcard::draw(config.width as usize, config.height as usize), "the test card".to_string()),
+    };
+    log(&format!("casting {what} to {to}"));
+    sender.frame(&frame).await;
+    let mut every = frame_clock(config.fps);
+    let end = after(command.duration);
+    tokio::pin!(end);
+    let result = loop {
+        tokio::select! {
+            _ = every.tick() => sender.tick().await,
+            _ = &mut end => break Ok("duration"),
+            _ = shutdown_signal() => break Ok("signal"),
+        }
+    };
+    sender.terminate().await;
+    (result, sender.stats)
+}
+
+/// The exit code of a playing error.
+fn error_code(error: &str) -> u8 {
+    if error.contains("not installed") || error.starts_with("ffmpeg") { 5 } else { 3 }
+}
+
+async fn play(command: &Invocation, config: &Config, sender: Sender, to: &str) -> (Outcome, Stats) {
+    let url = command.input.clone().unwrap_or_default();
+    log(&format!("casting {url} (fit {:?}) to {to}", config.fit));
+    let (engine, task) = engine::start(sender, output(config));
+    let seq = engine.send(Command::Play { url, art: None, start: command.start });
+    let mut status = engine.watch();
+    let end = after(command.duration);
+    tokio::pin!(end);
+    let result = tokio::select! {
+        done = status.wait_for(|s| s.seq >= seq && s.phase == Phase::Idle) => {
+            match done.map(|s| s.error.clone()).unwrap_or(None) {
+                None => Ok("end of the media"),
+                Some(error) => Err((error_code(&error), error)),
+            }
+        }
+        _ = &mut end => Ok("duration"),
+        _ = shutdown_signal() => Ok("signal"),
+    };
+    drop(engine); // the engine ends the stream
+    let stats = task.await.unwrap_or_default();
+    (result, stats)
+}
+
+async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode {
+    let listener = match tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, config.http_port)).await {
+        Ok(listener) => listener,
+        Err(error) => return fail(4, &format!("http port {}: {error}", config.http_port)),
+    };
+    let ssdp = match ssdp::Ssdp::bind(udn, config.http_port, ssdp::PORT) {
+        Ok(ssdp) => ssdp,
+        Err(error) => return fail(4, &format!("ssdp, udp port {}: {error}", ssdp::PORT)),
+    };
+    let (engine, _task) = engine::start(sender, output(config));
+    let dmr = dmr::Dmr::new(&config.name, udn, engine);
+    tokio::spawn(dmr::events(dmr.clone()));
+    tokio::spawn(ssdp.clone().answer());
+    tokio::spawn(ssdp.clone().advertise());
+    let app = dmr::router(dmr.clone());
+    tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, app).await {
+            log(&format!("http: {error}"));
+        }
+    });
+    let here = ssdp::local_address_toward(ssdp::MULTICAST).unwrap_or(Ipv4Addr::LOCALHOST);
+    log(&format!(
+        "renderer \"{}\" ({udn}) at http://{here}:{}{}, casting to {to}",
+        config.name,
+        config.http_port,
+        description::DESCRIPTION_PATH
+    ));
+    shutdown_signal().await;
+    ssdp.announce("ssdp:byebye").await;
+    dmr::stop(&dmr).await;
+    log("end (signal)");
+    ExitCode::SUCCESS
+}
+
+async fn shutdown_signal() {
+    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM");
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {},
+        _ = terminate.recv() => {},
+    }
+}

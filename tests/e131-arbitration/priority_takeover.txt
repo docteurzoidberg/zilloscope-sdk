@@ -1,0 +1,15 @@
+# A higher priority takes over, the lower one is kept out, and comes back at once when the higher one terminates.
+universes 1 1
+source low 00000000000000000000000000000001
+source high 00000000000000000000000000000002
+packet 0 low 100 1 0 -> take_over
+packet 33 high 150 1 0 -> take_over
+packet 40 low 100 1 1 -> ignore
+packet 66 high 150 1 1 -> apply
+shows 66 1 high
+packet 70 high 150 1 2 terminated -> ignore
+shows 70 1 none
+# low, kept out until then, still sends: the stream goes on until its next packet takes over.
+live 70 yes
+packet 73 low 100 1 2 -> take_over
+shows 73 1 low

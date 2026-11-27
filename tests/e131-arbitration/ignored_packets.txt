@@ -1,0 +1,17 @@
+# Packets that are never shown: out of sequence, preview data, priority above 200, universes not ours.
+universes 1 1
+source a 00000000000000000000000000000001
+packet 0 a 100 1 50 -> take_over
+packet 10 a 100 1 50 -> ignore
+packet 20 a 100 1 49 -> ignore
+# A difference of -19 is still out of sequence, -20 is not (a restarted sender).
+packet 30 a 100 1 31 -> ignore
+packet 40 a 100 1 30 -> apply
+packet 50 a 100 1 31 preview -> ignore
+packet 60 a 201 1 31 -> ignore
+packet 70 a 100 2 31 -> ignore
+packet 80 a 100 0 31 -> ignore
+packet 90 a 100 1 31 -> apply
+# The sequence number wraps around.
+packet 100 a 100 1 255 -> apply
+packet 110 a 100 1 0 -> apply

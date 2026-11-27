@@ -1,0 +1,11 @@
+# The runner-up is forgotten after 2.5 s of silence: a lower source then takes over at once.
+universes 1 1
+source low 00000000000000000000000000000001
+source high 00000000000000000000000000000002
+source other 00000000000000000000000000000003
+packet 0 low 100 1 0 -> take_over
+packet 10 high 150 1 0 -> take_over
+packet 2000 high 150 1 1 -> apply
+packet 3000 high 150 1 2 terminated -> ignore
+packet 3010 other 50 1 0 -> take_over
+shows 3010 1 other

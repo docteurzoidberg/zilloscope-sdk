@@ -1,8 +1,9 @@
 # Add-on Home Assistant : Zilloscope Cast
 
 Tout ce qui tourne dans Home Assistant pour les afficheurs, dans un seul add-on à plusieurs afficheurs (un add-on
-ne s'installe qu'une fois par Home Assistant). Vide pour l'instant ; plan : `PLAN-SOCLE-COMMUN.md`, § 3.5 et
-étape S4. Repris de « Megazillo Cast » (`~/projects/megazillo/relay/`, `cast/`, `addon/`).
+ne s'installe qu'une fois par Home Assistant). Plan : `PLAN-SOCLE-COMMUN.md`, § 3.5 et étape S4. Repris de
+« Megazillo Cast » (`~/projects/megazillo/relay/`, `cast/`, `addon/`) : les crates sont copiées (commit `badf57b`),
+pas encore renommées ; le paquet de l'add-on vient à l'étape S4.
 
 | Dossier | Contenu prévu |
 |---|---|
@@ -11,7 +12,8 @@ ne s'installe qu'une fois par Home Assistant). Vide pour l'instant ; plan : `PLA
 | `zilloscope_cast/` | **l'add-on tel que Home Assistant le lit** : `config.yaml` (liste des afficheurs : nom, cible, taille, univers, ports), `Dockerfile`, `run.sh`, `DOCS.md`, `translations/`, et les binaires compilés (`bin/`, ignorés par git) |
 | `build.sh`, `install.sh` | compilation sur le PC (binaires musl statiques, tests, version montée) ; copie de `zilloscope_cast/` seul dans le partage Samba `addons` du HA |
 
-Les deux crates sont membres du workspace Cargo de la racine du dépôt (`target/` ignoré). Le relais sert aussi hors
+Les deux crates forment un workspace Cargo dont la racine est ce dossier (`Cargo.toml`, `Cargo.lock`, `target/`
+ignoré) : les commandes `cargo` se lancent depuis `addon/`. Le relais sert aussi hors
 de Home Assistant : test croisé avec le simulateur (`web/simulator/test/`), cible de `pixel-cast`.
 
 Seul `zilloscope_cast/` part sur Home Assistant : jamais les sources Rust ni `target/`.

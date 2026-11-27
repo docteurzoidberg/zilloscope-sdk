@@ -1,0 +1,13 @@
+# The stream is over as soon as every universe's source has terminated, without waiting for the timeout. A
+# termination from a source that is not shown changes nothing.
+universes 1 2
+source a 00000000000000000000000000000001
+source b 00000000000000000000000000000002
+packet 0 a 100 1 0 -> take_over
+packet 0 a 100 2 0 -> take_over
+packet 5 b 50 1 0 terminated -> ignore
+shows 5 1 a
+packet 10 a 100 1 1 terminated -> ignore
+live 10 yes
+packet 10 a 100 2 1 terminated -> ignore
+live 10 no

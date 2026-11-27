@@ -1,0 +1,26 @@
+#pragma once
+#include <cstdint>
+
+namespace zilloscope {
+
+// xorshift32: small, fast and reproducible from a seed, the same on the ESP32 and in WebAssembly.
+class Rng {
+ public:
+  explicit Rng(uint32_t seed = 0x6d7a6c6f) : state_(seed ? seed : 1) {}
+  void seed(uint32_t seed) { state_ = seed ? seed : 1; }
+  uint32_t next() {
+    state_ ^= state_ << 13;
+    state_ ^= state_ >> 17;
+    state_ ^= state_ << 5;
+    return state_;
+  }
+  // Uniform in [0, bound).
+  uint32_t below(uint32_t bound) { return bound ? next() % bound : 0; }
+  // Uniform in [low, high].
+  int32_t range(int32_t low, int32_t high) { return low + int32_t(below(uint32_t(high - low + 1))); }
+
+ private:
+  uint32_t state_;
+};
+
+}  // namespace zilloscope

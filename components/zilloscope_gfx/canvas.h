@@ -1,0 +1,51 @@
+#pragma once
+// RGB888 drawing surface owned by the shared logic. The ESPHome binding copies it to the hub75 display, the
+// simulator sends it to the web page: both show exactly the same pixels.
+#include <cstdint>
+#include <vector>
+
+#include "color.h"
+#include "font.h"
+
+namespace zilloscope {
+
+enum class Align : uint8_t { LEFT, CENTER, RIGHT };
+
+class Canvas {
+ public:
+  Canvas(uint16_t width, uint16_t height);
+
+  uint16_t width() const { return width_; }
+  uint16_t height() const { return height_; }
+  const uint8_t *data() const { return pixels_.data(); }
+  uint8_t *data() { return pixels_.data(); }
+
+  void clear(Rgb color = Rgb());
+  void set(int x, int y, Rgb color);
+  Rgb get(int x, int y) const;
+  // Saturating add, for glows and particles.
+  void add(int x, int y, Rgb color);
+  // Multiplies every pixel by factor / 255 (trails, fades).
+  void dim(uint8_t factor);
+
+  void fill_rect(int x, int y, int w, int h, Rgb color);
+  void rect(int x, int y, int w, int h, Rgb color);
+  void hline(int x, int y, int w, Rgb color);
+  void vline(int x, int y, int h, Rgb color);
+  void line(int x0, int y0, int x1, int y1, Rgb color);
+  void circle(int cx, int cy, int r, Rgb color);
+  void fill_circle(int cx, int cy, int r, Rgb color);
+
+  // Text: y is the top of the line, scale enlarges each font pixel to scale x scale. UTF-8 "°" is supported.
+  int text_width(const Font &font, const char *text, int scale = 1) const;
+  int text(int x, int y, const Font &font, const char *text, Rgb color, int scale = 1, Align align = Align::LEFT);
+
+ private:
+  const Glyph *glyph_(const Font &font, const char *&cursor) const;
+
+  uint16_t width_;
+  uint16_t height_;
+  std::vector<uint8_t> pixels_;
+};
+
+}  // namespace zilloscope

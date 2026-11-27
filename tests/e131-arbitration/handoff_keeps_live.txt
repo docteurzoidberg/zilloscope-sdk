@@ -1,0 +1,17 @@
+# A still frame is resent only every second or so: after the shown source terminates, the stream stays live while
+# the source it kept out still sends, and that source takes over at its next packet. Once that one is silent too,
+# the stream is over.
+universes 1 1
+source still 00000000000000000000000000000001
+source alert 00000000000000000000000000000002
+packet 0 still 100 1 0 -> take_over
+packet 100 alert 150 1 0 -> take_over
+packet 1000 still 100 1 1 -> ignore
+packet 1100 alert 150 1 1 terminated -> ignore
+shows 1100 1 none
+live 1100 yes
+live 1900 yes
+packet 2000 still 100 1 2 -> take_over
+shows 2000 1 still
+live 4500 yes
+live 4501 no

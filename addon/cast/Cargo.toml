@@ -1,0 +1,12 @@
+[package]
+name = "megazillo-cast"
+version = "0.1.0"
+edition = "2024"
+description = "Casting target for the Megazillo display: plays what Home Assistant sends and streams it over E1.31"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+serde_json = "1.0.154"
+socket2 = { version = "0.6.5", features = ["all"] }
+tokio = { version = "1.54.1", features = ["rt", "net", "time", "macros", "signal", "process", "io-util", "sync"] }
