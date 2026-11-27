@@ -12,7 +12,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "zillominee.yaml"
-RELAY = "ws://homeassistant.local:8781/ws/"  # the Zilloscope Cast add-on on Home Assistant
+RELAY = "ws://homeassistant.local:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
 
 # Each view: the card's device, the relay stream, the ESPHome service prefix, the entities.
 VIEWS = [

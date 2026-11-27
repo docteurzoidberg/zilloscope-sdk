@@ -12,7 +12,8 @@ y restent aussi.
 | `esphome/components/megazillo_effects/` | les 10 types d'effets (`fire` avec `block: 1, 2 ou 4`) ; `palette.h`, la palette de la Zillominee, propre au projet |
 | `esphome/devices/megazillo.yaml` | YAML partagé : écrans, modes `clock`, `weather`, `effects`, les 12 effets sous leurs noms d'origine, entités |
 | `esphome/devices/megazillo-waveshare.yaml` | matériel : ESP32-S3, PSRAM octale, `hub75`, Wi-Fi, API, OTA, heure, diagnostics (appareil seul) |
-| `esphome/devices/megazillo.simulator.json` | simulateur : page 8773, API 6057, E1.31 5588, adresse MAC propre |
+| `esphome/devices/megazillo.simulator.json` | simulateur : page 8773, E1.31 5588 ; l'identité de l'ancien simulateur, que HA connaît (« Megazillo Simulator » : API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
+| `home-assistant/` | `dashboard.py` écrit `dashboard.yaml`, le tableau « Megazillo » de HA (`/lovelace-tests`) : la carte `zilloscope-card` (`device: Megazillo Simulator`, relais `/ws/megazillo_sim`), commandes, modes, effets |
 | `tests/witness/` | `scenario.txt` ; `megazillo.witness`, enregistré sur l'ancien firmware avant le déménagement (étape M1) ; `megazillo-port.witness`, celui du port |
 
 ## Témoin
@@ -35,6 +36,18 @@ quelles sections s'écartent de l'ancien firmware (`megazillo.witness`). Le rend
 Plus aucun appel à `std::sin`, `std::cos` ou `std::exp` : l'ESP32 et les miroirs WebAssembly calculent les mêmes
 pixels.
 
+## Dans Home Assistant (étape M4, 2026-11-27)
+
+- **Simulateur** : l'appareil ESPHome « Megazillo Simulator » de l'ancien dépôt, repris tel quel (mêmes nom, MAC, port
+  et clé, copiée dans `web/simulator/.state/megazillo/api_key`) : entités `*.megazillo_simulator_*`, services
+  `esphome.megazillo_sim_*`.
+- **Carte** : `zilloscope-card` et le module `megazillo.js` (skill `card-deploy`) ; l'ancienne `megazillo-card` n'est
+  plus une ressource du tableau de bord.
+- **Add-on « Zilloscope Cast »** : afficheurs `Megazillo` (univers 1 à 73, `megazillo.local`, en attente de
+  l'appareil) et `Megazillo Sim` (201 à 273, le simulateur sur le port 5588 du PC) ; lecteurs `media_player.megazillo`
+  et `media_player.megazillo_sim`. « Megazillo Cast » est désinstallé.
+
 ## À faire
 
-- Carte de HA, Megazillo dans l'add-on « Zilloscope Cast » et retrait de « Megazillo Cast » : étape M4.
+- La vue de l'appareil réel dans `dashboard.py`, une fois le firmware sur la carte Waveshare (compilation et flash
+  seulement sur demande).

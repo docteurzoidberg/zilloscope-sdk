@@ -2,7 +2,7 @@
 
 Proxy E1.31 (sACN) placé devant l'afficheur. Les émetteurs (outil de stream, xLights, agents) visent le relais ;
 lui renvoie les paquets à l'appareil et sert les images aux cartes Home Assistant, qui ne peuvent pas recevoir
-d'UDP. Il tourne dans l'add-on Home Assistant « Megazillo Cast » (`../addon/`) ; voir aussi « Flux E1.31 » dans
+d'UDP. Il tourne dans l'add-on Home Assistant « Zilloscope Cast » (`../zilloscope_cast/`) ; voir aussi « Flux E1.31 » dans
 `../PLAN-SIM.md`. Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
 mêmes réglages et même sortie) ; il arbitre les sources comme l'appareil. Plan et étapes :
 `../PLAN-RELAY.md`.
@@ -17,7 +17,7 @@ flowchart LR
 - **Entrée** : UDP 5568, en unicast, et en multidiffusion si l'option `multicast` est activée. Il ne garde que les
   paquets des univers de l'afficheur : 73 univers à partir de `universe`.
 - **Arbitrage** : univers par univers, une seule source, avec les règles de l'appareil (`src/arbiter.rs`, reprises
-  de `firmware/components/megazillo/e131_arbiter.h`) : la plus haute priorité gagne, à priorité égale le plus petit
+  de `components/zilloscope/e131_arbiter.h` du socle) : la plus haute priorité gagne, à priorité égale le plus petit
   CID ; `Stream_Terminated` retire la source tout de suite, 2,5 s sans paquet aussi ; à son départ, la meilleure
   source qu'elle tenait à l'écart reprend la main ; paquets `Preview_Data`, priorités au-delà de 200 et paquets hors
   séquence ignorés. Les deux versions rejouent les mêmes scénarios (`tests/e131-arbitration/`).
@@ -72,12 +72,12 @@ cd web && npx tsx simulator/tools/stream.ts pattern plasma --host <ip-du-megazil
 
 Troisième voie, la **multidiffusion** : la source envoie aux groupes des univers (`239.255.<hi>.<lo>`), et l'appareil
 comme le relais (`multicast: true`) les écoutent sans renvoi. L'appareil est en unicast (`method: unicast` dans
-`firmware/devices/megazillo.yaml`) : en multidiffusion il rejoindrait 73 groupes, à vérifier contre la limite de la
+`projects/megazillo/esphome/devices/megazillo.yaml`) : en multidiffusion il rejoindrait 73 groupes, à vérifier contre la limite de la
 pile réseau de l'ESP32 (lwIP).
 
 ## Réglages
 
-Ils viennent de `/data/options.json` (options d'un add-on), puis des variables d'environnement `MZ_RELAY_<NOM>`.
+Ils viennent de `/data/options.json` (options d'un add-on), puis des variables d'environnement `ZS_RELAY_<NOM>`.
 
 | Option | Défaut | Rôle |
 |---|---|---|
@@ -94,7 +94,7 @@ Ils viennent de `/data/options.json` (options d'un add-on), puis des variables d
 ```bash
 cd relay
 cargo test                          # décodage, placement, réglages, horodatage
-cargo build --release               # target/release/megazillo-relay (≈ 0,9 Mo)
+cargo build --release               # target/release/zilloscope-relay (≈ 0,9 Mo)
 cd ../web && npm run test:relay     # cross-check avec le firmware, à travers le vrai binaire
 ```
 
@@ -102,7 +102,7 @@ Lancer le binaire en local, devant le simulateur (qui écoute le port 5568 du PC
 pixel-cast (`~/projects/pixel-cast`, skill `pixel-cast`) :
 
 ```bash
-MZ_RELAY_LISTEN_PORT=15568 MZ_RELAY_TARGETS=127.0.0.1:5568 relay/target/release/megazillo-relay
+ZS_RELAY_LISTEN_PORT=15568 ZS_RELAY_TARGETS=127.0.0.1:5568 relay/target/release/zilloscope-relay
 ~/projects/pixel-cast/target/release/pixel-cast --host 127.0.0.1 --port 15568 --size 192x64 --duration 10s pattern plasma
 curl -s localhost:8771/status
 ```
@@ -113,9 +113,9 @@ Binaire statique (musl) sur une image vide (`scratch`), utilisateur sans droits.
 
 ```bash
 cd relay
-docker build -t megazillo-relay:rust .
-docker run -d --name megazillo-relay-rust -p 5569:5568/udp -p 8772:8771 \
-  -e MZ_RELAY_TARGETS=host.docker.internal:5568 megazillo-relay:rust
+docker build -t zilloscope-relay:rust .
+docker run -d --name zilloscope-relay-rust -p 5569:5568/udp -p 8772:8771 \
+  -e ZS_RELAY_TARGETS=host.docker.internal:5568 zilloscope-relay:rust
 ~/projects/pixel-cast/target/release/pixel-cast --host 127.0.0.1 --port 5569 --size 192x64 --duration 10s pattern grid
 curl -s localhost:8772/status
 ```
@@ -125,14 +125,14 @@ simulateur par `host.docker.internal:5568`. La carte prend `relay: ws://localhos
 
 ## Add-on Home Assistant
 
-Le relais tourne dans l'add-on « Megazillo Cast » (`../addon/`, `DOCS.md`), avec le service de diffusion : binaire
+Le relais tourne dans l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), avec le service de diffusion : binaire
 statique compilé sur le PC (`addon/build.sh`), copié dans le partage `addons` de HA (`addon/install.sh`). Ses
-options y gardent les noms du tableau « Réglages » ; `targets` est une liste (`192.0.2.50`,
-`megazillo.local:5568`). Réseau de l'hôte (`host_network`) : l'UDP 5568 et le port des cartes (8771) sont ceux de
-l'hôte HA, sans redirection ; la multidiffusion marche si l'option est activée.
+options : `../zilloscope_cast/DOCS.md` (liste `displays`, une plage d'univers et une cible par afficheur). Réseau de
+l'hôte (`host_network`) : l'UDP 5568 et le port des cartes (8771) sont ceux de l'hôte HA, sans redirection ; la
+multidiffusion marche si l'option est activée.
 
-- **Carte** : `relay: ws://homeassistant.local:8771/ws` (l'adresse du HA). Une page HA servie en HTTPS refuse un `ws://`
+- **Carte** : `relay: ws://homeassistant.local:8771/ws/<afficheur>` (l'adresse du HA, le nom de l'afficheur en minuscules). Une page HA servie en HTTPS refuse un `ws://`
   (contenu mixte) : passer par l'adresse HTTP locale, ou attendre une entrée par Ingress.
-- **Journal** : avec `MZ_LOG_TAG=relay` (posé par l'add-on), chaque ligne porte `[relay]` après l'heure.
+- **Journal** : avec `ZS_LOG_TAG=relay` (posé par l'add-on), chaque ligne porte `[relay]` après l'heure.
 - Le `Dockerfile` de ce dossier reste pour l'image autonome (section précédente) ; il passe en root quand on lui
   donne `BUILD_ARCH`, et le relais refuse de démarrer s'il ne peut pas lire `/data/options.json`.

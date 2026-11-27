@@ -1,5 +1,5 @@
 name: Zilloscope Cast
-version: "0.1.0"
+version: "0.1.1"
 slug: zilloscope_cast
 description: Zilloscope displays for Home Assistant - one DLNA casting target per display (video, pictures, cameras) and an E1.31 relay with source arbitration and live frames for their cards
 arch:
@@ -16,15 +16,15 @@ options:
       height: 25
       universe: 101
       device_universe: 1
-  listen_port: 5569
+  listen_port: 5568
   multicast: false
-  ws_port: 8781
+  ws_port: 8771
   max_fps: 30
   cast: true
   priority: 150
   fps: 30
   fit: fit
-  http_port: 8782
+  http_port: 8772
 schema:
   displays:
     - name: str

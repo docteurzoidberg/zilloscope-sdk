@@ -19,8 +19,8 @@ Une entrée par afficheur dans `displays` :
 
 ```yaml
 displays:
-  - name: Megazillo          # nom du lecteur DLNA ; carte : relay: ws://<ha>:8781/ws/megazillo
-    target: 192.0.2.50    # l'afficheur (hôte ou hôte:port) ; plusieurs, séparés par des virgules
+  - name: Megazillo          # nom du lecteur DLNA ; carte : relay: ws://<ha>:8771/ws/megazillo
+    target: megazillo.local  # l'afficheur (hôte ou hôte:port) ; plusieurs, séparés par des virgules
     width: 192
     height: 64
     universe: 1              # univers 1 à 73 en entrée du relais
@@ -50,15 +50,15 @@ dans son journal.
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `listen_port` | 5569 | relais : port UDP d'entrée des émetteurs (5568 est le port standard, pris par Megazillo Cast tant qu'il tourne) |
+| `listen_port` | 5568 | relais : port UDP d'entrée des émetteurs (le port standard d'E1.31) |
 | `multicast` | non | relais : rejoindre aussi les groupes de multidiffusion des univers |
-| `ws_port` | 8781 | relais : WebSocket des cartes (`/ws/<nom>`) et `GET /status` |
+| `ws_port` | 8771 | relais : WebSocket des cartes (`/ws/<nom>`) et `GET /status` |
 | `max_fps` | 30 | relais : images par seconde vers les cartes |
 | `cast` | oui | lancer les lecteurs DLNA ; coupé, l'add-on n'est que le relais |
 | `priority` | 150 | priorité sACN de la diffusion (défaut de la norme : 100) |
 | `fps` | 30 | images par seconde de la diffusion |
 | `fit` | `fit` | cadrage : `fit` (bandes noires), `fill` (rognée), `stretch` (déformée) |
-| `http_port` | 8782 | port TCP du premier lecteur DLNA ; les suivants prennent 8783, 8784… dans l'ordre de la liste |
+| `http_port` | 8772 | port TCP du premier lecteur DLNA ; les suivants prennent 8773, 8774… dans l'ordre de la liste |
 
 ## Réseau
 

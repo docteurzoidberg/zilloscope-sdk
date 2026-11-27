@@ -6,9 +6,9 @@ Aucun appel à HA ni à l'API de l'appareil : l'appareil passe seul en mode stre
 `../PLAN-RELAY.md`, partie 2.
 
 Écrit en Rust, indépendant du relais (pas de crate partagée). État au 2026-11-26 : étapes 4 à 8, l'émetteur E1.31,
-le lecteur ffmpeg, le renderer DLNA, l'essai avec HA et l'add-on « Megazillo Cast » (`../addon/`, `DOCS.md`), qui
+le lecteur ffmpeg, le renderer DLNA, l'essai avec HA et l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), qui
 le fait tourner avec le relais : binaire statique compilé sur le PC (`addon/build.sh`), ffmpeg 6.1.2 d'Alpine 3.22
-dans l'image ; journal marqué `[cast]` (`MZ_LOG_TAG`).
+dans l'image ; journal marqué `[cast]` (`ZS_LOG_TAG`).
 
 ## Émetteur E1.31
 
@@ -16,7 +16,7 @@ dans l'image ; journal marqué `[cast]` (`MZ_LOG_TAG`).
   `universe`, index = y × 192 + x, comme le récepteur de l'appareil ; le dernier univers porte 48 LED. Nom de source
   « Megazillo cast », priorité `priority` (150 par défaut, 200 au plus), un compteur de séquence par univers.
 - **CID** : tiré au premier lancement et gardé dans `data_dir/cid` (`/data` dans l'add-on,
-  `~/.local/share/megazillo-cast` sinon) : le relais et l'appareil reconnaissent la même source d'un lancement à
+  `~/.local/share/zilloscope-cast` sinon) : le relais et l'appareil reconnaissent la même source d'un lancement à
   l'autre.
 - **Image fixe, pause** : une image nouvelle part trois fois (une par période d'image), puis une fois par seconde
   tant qu'elle ne change pas (§6.6.2), sous le délai de 2,5 s des récepteurs : 73 paquets/s pour une image fixe.
@@ -53,7 +53,7 @@ le rééchantillonne à `fps` et écrit du RGB brut sur sa sortie, lue image par
 
 ## Renderer DLNA
 
-`megazillo-cast serve` : un UPnP MediaRenderer:1 écrit pour ce service (aucune crate de renderer ne gère les
+`zilloscope-cast serve` : un UPnP MediaRenderer:1 écrit pour ce service (aucune crate de renderer ne gère les
 abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
 
 | Partie | Fichier | Rôle |
@@ -87,7 +87,7 @@ abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
 
 ## Réglages
 
-`/data/options.json` (options de l'add-on), puis variables `MZ_CAST_<NOM>` ; une valeur vide est ignorée.
+`/data/options.json` (options de l'add-on), puis variables `ZS_CAST_<NOM>` ; une valeur vide est ignorée.
 
 | Option | Défaut | Rôle |
 |---|---|---|
@@ -98,14 +98,14 @@ abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
 | `fps` | 30 | images par seconde |
 | `fit` | `fit` | cadrage : `fit`, `fill` ou `stretch` |
 | `http_port` | 8772 | renderer : descriptions, commandes et événements (SSDP reste sur l'UDP 1900) |
-| `data_dir` | `/data` ou `~/.local/share/megazillo-cast` | où garder le CID (variable seulement) |
+| `data_dir` | `/data` ou `~/.local/share/zilloscope-cast` | où garder le CID (variable seulement) |
 
 ## Construire et essayer
 
 ```bash
 cd cast
 cargo test                  # 35 tests : paquets, CID, réglages, XML, SOAP, SSDP, événements, moteur et ffmpeg réel
-cargo build --release       # target/release/megazillo-cast (≈ 1,1 Mo ; ffmpeg et ffprobe dans le PATH)
+cargo build --release       # target/release/zilloscope-cast (≈ 1,1 Mo ; ffmpeg et ffprobe dans le PATH)
 ```
 
 `still` envoie une image fixe jusqu'à `--duration` (secondes) ou Ctrl+C, puis termine le flux. Sans fichier, une
@@ -114,23 +114,23 @@ Le fichier est du RGB brut de la taille de l'afficheur, que ffmpeg sait produire
 
 ```bash
 ffmpeg -i picture.png -vf scale=192:64 -frames:v 1 -f rawvideo -pix_fmt rgb24 picture.rgb
-cast/target/release/megazillo-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulateur
-cast/target/release/megazillo-cast still --target homeassistant.local --priority 150         # relais de HA
+cast/target/release/zilloscope-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulateur
+cast/target/release/zilloscope-cast still --target homeassistant.local --priority 150         # relais de HA
 ```
 
 `play` lit un fichier ou une URL comme le fera le renderer : une vidéo jusqu'à sa fin, un GIF en boucle, une image
 tenue, une pochette le temps de l'audio ; `--fit`, `--start` (secondes, vidéo), `--duration`.
 
 ```bash
-cast/target/release/megazillo-cast play video.mp4 --target 127.0.0.1
-cast/target/release/megazillo-cast play http://camera/stream.m3u8 --target homeassistant.local --fit fill
-cast/target/release/megazillo-cast play media/gifs/megazillo-aliens.gif --target 127.0.0.1 --duration 30
+cast/target/release/zilloscope-cast play video.mp4 --target 127.0.0.1
+cast/target/release/zilloscope-cast play http://camera/stream.m3u8 --target homeassistant.local --fit fill
+cast/target/release/zilloscope-cast play media/gifs/megazillo-aliens.gif --target 127.0.0.1 --duration 30
 ```
 
 `serve` lance le renderer jusqu'à Ctrl+C ou SIGTERM ; il apparaît sur le réseau sous le nom `--name` :
 
 ```bash
-cast/target/release/megazillo-cast serve --target 127.0.0.1 --name Megazillo
+cast/target/release/zilloscope-cast serve --target 127.0.0.1 --name Megazillo
 ```
 
 `tests/dlna_dmr_check.py` l'essaie comme l'intégration `dlna_dmr` de HA, avec sa bibliothèque à la version que HA

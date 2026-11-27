@@ -1,7 +1,7 @@
 {
   "port": 8773,
-  "api_port": 6057,
+  "api_port": 6054,
   "e131_port": 5588,
-  "mdns": false,
-  "mac": "02:5A:53:00:00:02"
+  "mdns": true,
+  "mac": "02:4D:5A:00:00:01"
 }

@@ -18,7 +18,7 @@ views:
         rows: 1
     - type: custom:zilloscope-card
       device: Zillominee
-      relay: ws://homeassistant.local:8781/ws/zillominee
+      relay: ws://homeassistant.local:8771/ws/zillominee
       frame: false
       grid_options:
         columns: 18
@@ -540,7 +540,7 @@ views:
         rows: 1
     - type: custom:zilloscope-card
       device: Zillominee Simulator
-      relay: ws://homeassistant.local:8781/ws/zillominee_sim
+      relay: ws://homeassistant.local:8771/ws/zillominee_sim
       frame: false
       grid_options:
         columns: 18

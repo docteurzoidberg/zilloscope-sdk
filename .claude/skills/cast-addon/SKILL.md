@@ -13,9 +13,10 @@ ffmpeg et les binaires. Options et réseau : `addon/zilloscope_cast/DOCS.md` ; d
 HA de l'utilisateur : `http://homeassistant.local:8123`, HA OS (VM amd64). Partage :
 `\\homeassistant.local\addons\zilloscope_cast`. Entité de mise à jour : `update.zilloscope_cast_mise_a_jour`.
 
-L'ancien add-on « Megazillo Cast » (`local_megazillo_cast`, dépôt `~/projects/megazillo`, skill `megazillo-addon`)
-tourne encore à côté jusqu'au déménagement de Megazillo (étape M4) : il garde le port E1.31 standard 5568, d'où le
-5569 de celui-ci.
+Afficheurs servis (2026-11-27) : Zillominee (univers 101 à 106, `zillominee.local`), Zillominee Sim (111 à 116, le
+PC port 5568), Megazillo (1 à 73, `megazillo.local`), Megazillo Sim (201 à 273, le PC port 5588). Ports standard :
+E1.31 5568, cartes 8771, lecteurs DLNA 8772 à 8775 dans cet ordre. L'ancien add-on « Megazillo Cast » est désinstallé
+(étape M4) ; son dossier `megazillo_cast` reste dans le partage.
 
 ## 1. Compiler en montant la version
 
@@ -35,7 +36,7 @@ main dans `config.yaml` (`0.1.4` -> `0.2.0`). Cible `x86_64-unknown-linux-musl` 
 addon/install.sh                # vérifie que tout est là, copie zilloscope_cast/ seul par PowerShell, liste
 ```
 
-Ne jamais toucher aux autres dossiers du partage (`megazillo_cast`, et ceux de l'utilisateur). « Cannot find path » :
+Ne jamais toucher aux autres dossiers du partage (l'ancien `megazillo_cast`, et ceux de l'utilisateur). « Cannot find path » :
 HA ou le partage Samba ne répondent pas.
 
 ## 3. Installer la mise à jour par le MCP Home Assistant
@@ -56,17 +57,17 @@ chaque fois).
   `contains: "zilloscope_cast/"` : un YAML illisible (traductions comprises) n'y est qu'un avertissement.
 - **Relais** (sans jeton) : `/status` liste chaque afficheur, sa plage d'univers et ses sources.
   ```bash
-  curl -s --max-time 3 http://homeassistant.local:8781/status | head -c 400
-  curl -s --max-time 3 http://homeassistant.local:8782/description.xml | grep -o '<friendlyName>[^<]*</friendlyName>\|<UDN>[^<]*</UDN>'
+  curl -s --max-time 3 http://homeassistant.local:8771/status | head -c 400
+  curl -s --max-time 3 http://homeassistant.local:8772/description.xml | grep -o '<friendlyName>[^<]*</friendlyName>\|<UDN>[^<]*</UDN>'
   ```
-  Un lecteur DLNA par afficheur : 8782 pour le premier de la liste, 8783 pour le suivant… L'UDN de chacun reste
+  Un lecteur DLNA par afficheur : 8772 pour le premier de la liste, 8773 pour le suivant… L'UDN de chacun reste
   le même d'une version à l'autre : rien à refaire dans HA.
 - **Journal de l'add-on** : source `app:local_zilloscope_cast` de `hassio__get_logs` si le MCP la propose (liste
   figée au branchement du MCP) ; sinon par Chrome (section 6). Une plage d'univers qui chevauche une autre ou deux
   afficheurs du même nom : l'add-on refuse de démarrer et le dit là.
 - **Lecteur** : `media_player.<afficheur>` (ex. `media_player.zillominee`) à `idle`. Essai : `media_player.play_media`
   dessus ; l'afficheur ciblé passe en mode `stream`, `/status` montre la source de diffusion à sa priorité (150).
-- **Carte** : `relay: ws://homeassistant.local:8781/ws/<nom en minuscules>` ; elle montre les images relayées pendant
+- **Carte** : `relay: ws://homeassistant.local:8771/ws/<nom en minuscules>` ; elle montre les images relayées pendant
   un flux.
 
 ## 5. Ajouter ou régler un afficheur
@@ -77,13 +78,15 @@ réécrire **toutes** les options d'un coup, par Chrome (section 6), puis redém
 ```js
 const info = await api(`/addons/${slug}/info`);
 const displays = [...info.options.displays,
-  {name: 'Megazillo', target: '192.0.2.50', width: 192, height: 64, universe: 1}];
+  {name: 'Megazillo', target: 'megazillo.local:5568', width: 192, height: 64, universe: 1}];
 await api(`/addons/${slug}/options`, 'post', {options: {...info.options, displays}});
 await api(`/addons/${slug}/restart`, 'post');
 ```
 
 Plage d'univers en entrée : `ceil(largeur × hauteur / 170)` univers à partir de `universe`, sans chevauchement
-(Zillominee : 101 à 106). `device_universe` = le `e131_universe` du YAML de l'appareil. `target` vide : le relais
+(Zillominee : 101 à 106). Un nouvel afficheur sans lecteur DLNA dans HA : l'ajouter par l'intégration DLNA (il est proposé
+d'office dans la liste) ; pour qu'il reprenne un nom d'entité déjà pris, supprimer d'abord l'ancienne entrée DLNA.
+Une cible `.local` qui ne se résout pas retarde le démarrage du relais de quelques secondes (sans gravité). `device_universe` = le `e131_universe` du YAML de l'appareil. `target` vide : le relais
 ne renvoie rien (afficheur pas encore en service). Changer les options est visible dans HA : seulement à la demande
 de l'utilisateur.
 

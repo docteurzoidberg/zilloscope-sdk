@@ -17,7 +17,8 @@ L'empreinte change avec le YAML **et** avec le code qui dessine (`registry.code_
 donc une nouvelle adresse, le cache du navigateur ne le masque pas. Jamais `testbed.js` sur HA.
 
 HA de l'utilisateur : `http://homeassistant.local:8123`. Tableau de la Zillominee : `/dashboard-zillominee/zillominee`
-(appareil) et `/dashboard-zillominee/simulateur`.
+(appareil) et `/dashboard-zillominee/simulateur` ; de Megazillo : `/lovelace-tests/simulateur`. Tous deux produits par
+`projects/<projet>/home-assistant/dashboard.py` (`--json` pour `lovelace/config/save`).
 
 ## 1. Construire et copier
 

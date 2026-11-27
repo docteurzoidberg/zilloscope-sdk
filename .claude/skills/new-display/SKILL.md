@@ -83,7 +83,7 @@ lumière). `esph.sh config` seulement ; **pas de compilation ni de flash sans de
    ```yaml
    type: custom:zilloscope-card
    device: <Nom du simulateur ou de l'appareil dans HA>
-   relay: ws://homeassistant.local:8781/ws/<nom de l'afficheur dans l'add-on, en minuscules>
+   relay: ws://homeassistant.local:8771/ws/<nom de l'afficheur dans l'add-on, en minuscules>
    ```
    (`led`, `frame`, `frame_color`, `delay`, `controls` en option ; aspect des LED par défaut : `"led"` du
    `<nom>.simulator.json`).
