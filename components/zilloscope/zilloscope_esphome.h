@@ -1,0 +1,185 @@
+#pragma once
+// ESPHome binding of the shared controller (controller.h): the only file of the component that knows ESPHome.
+// It configures the controller from the YAML (screens, modes, effects: the generated code calls set_screen,
+// add_mode and add_effect, applied in setup()), registers the services of services.cpp, feeds Home Assistant
+// states (the modes' inputs) and the time to the controller, and copies each rendered frame to the display. It
+// also receives E1.31 itself (UDP 5568, unicast) and hands every datagram to the controller (stream mode:
+// controller.h): ESPHome's e131 component drops packets while its light effect is not running, so it cannot start
+// the stream mode by itself (Megazillo, PLAN-SIM.md, "Flux E1.31"). The simulator does the same in
+// sim/port/sim.cpp.
+// Display steps are numbered from the epoch (types.h): the time source gives the epoch, millis() the fraction.
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "esphome/components/api/custom_api_device.h"
+#include "esphome/components/button/button.h"
+#include "esphome/components/display/display.h"
+#include "esphome/components/number/number.h"
+#include "esphome/components/socket/socket.h"
+#include "esphome/components/select/select.h"
+#include "esphome/components/switch/switch.h"
+#include "esphome/components/text/text.h"
+#include "esphome/components/text_sensor/text_sensor.h"
+#include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
+#include "esphome/core/string_ref.h"
+#ifdef USE_TIME
+#include "esphome/components/time/real_time_clock.h"
+#endif
+
+#include "controller.h"
+#include "registry.h"
+
+namespace esphome::zilloscope_esphome {
+
+class ZilloscopeComponent;
+
+// Home Assistant brightness, 0..100 % of max_brightness (kept across reboots).
+class BrightnessNumber : public number::Number, public Parented<ZilloscopeComponent> {
+ protected:
+  void control(float value) override;
+};
+
+// Display power: off, the panels are dark and the mirrors show black; the controller keeps running.
+class DisplaySwitch : public switch_::Switch, public Parented<ZilloscopeComponent> {
+ protected:
+  void write_state(bool state) override;
+};
+
+// Text of the next notification: kept as typed, sent only by the notification button (and kept after it).
+class NotificationText : public text::Text {
+ protected:
+  void control(const std::string &value) override { this->publish_state(value); }
+};
+
+// Type of the next notification (types.h, kNotificationTypeNames), sent with the text by the button.
+class NotificationTypeSelect : public select::Select {
+ protected:
+  void control(size_t index) override { this->publish_state(index); }
+};
+
+// Sends the notification text, with the selected type.
+class NotificationButton : public button::Button, public Parented<ZilloscopeComponent> {
+ protected:
+  void press_action() override;
+};
+
+class ZilloscopeComponent : public Component, public api::CustomAPIDevice {
+ public:
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  void on_shutdown() override;
+  float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
+
+  // Types the device can use: the generated code calls each component's <component>_register on it.
+  ::zilloscope::Registry &registry() { return this->registry_; }
+  void set_screen(const std::string &slot, const std::string &type, const ::zilloscope::Params &params) {
+    this->screens_.push_back({slot, type, params});
+  }
+  void add_mode(const std::string &name, const std::string &type, const ::zilloscope::Params &params) {
+    this->modes_.push_back({name, type, params});
+  }
+  void add_effect(const std::string &name, const std::string &type, const ::zilloscope::Params &params) {
+    this->effects_.push_back({name, type, params});
+  }
+  void set_size(uint16_t width, uint16_t height) {
+    this->config_.width = width;
+    this->config_.height = height;
+  }
+  void set_full_white_watts(float watts) { this->config_.full_white_watts = watts; }
+
+  void set_display(display::Display *display) { this->display_ = display; }
+#ifdef USE_TIME
+  void set_time(time::RealTimeClock *time) { this->time_ = time; }
+#endif
+  void set_default_mode(const std::string &mode) { this->config_.default_mode = mode; }
+  void set_splash(bool splash) { this->config_.splash = splash; }
+  void set_boot_min_ms(uint32_t ms) { this->config_.boot_min_ms = ms; }
+  void set_seed(uint32_t seed) { this->config_.seed = seed; }
+  void set_e131_universe(uint16_t universe) { this->config_.e131_universe = universe; }
+  void set_mode_sensor(text_sensor::TextSensor *sensor) { this->mode_sensor_ = sensor; }
+  void set_effect_sensor(text_sensor::TextSensor *sensor) { this->effect_sensor_ = sensor; }
+  void set_display_state_sensor(text_sensor::TextSensor *sensor) { this->display_state_sensor_ = sensor; }
+  void set_display_notification_sensor(text_sensor::TextSensor *sensor) {
+    this->display_notification_sensor_ = sensor;
+  }
+  void set_max_brightness(uint8_t brightness) { this->config_.max_brightness = brightness; }
+  // How the panels get the brightness (hub75: set_brightness); without one, nothing is applied.
+  void set_brightness_writer(std::function<void(uint8_t)> writer) { this->brightness_writer_ = std::move(writer); }
+  void set_brightness_number(BrightnessNumber *number) { this->brightness_number_ = number; }
+  void set_display_switch(DisplaySwitch *display_switch) { this->display_switch_ = display_switch; }
+  void on_brightness(float percent);
+  void on_display(bool on);
+  void set_notification_text(NotificationText *text) { this->notification_text_ = text; }
+  void set_notification_type(NotificationTypeSelect *type) { this->notification_type_ = type; }
+  void send_notification();
+
+ protected:
+  // Services of services.cpp, one method each (CustomAPIDevice needs typed member functions).
+  void on_mode(std::string name);
+  void on_mode_next();
+  void on_mode_prev();
+  void on_start_effect(std::string name);
+  void on_stop_effect();
+  void on_next_effect();
+  void on_previous_effect();
+  void on_notify(int32_t type, std::string content);
+  void on_notify_timed(int32_t type, std::string content, int32_t timeout);
+  void on_start_stream();
+  void on_stop_stream();
+  void call_(const char *service, const ::zilloscope::ServiceArgs &args = {});
+
+  bool configure_();
+  void subscribe_inputs_();
+  void update_time_();
+  void apply_brightness_();
+  void setup_e131_();
+  void read_e131_();
+  void report_e131_();
+  uint32_t current_step_();
+
+  struct Configured {
+    std::string name, type;
+    ::zilloscope::Params params;
+  };
+
+  ::zilloscope::ControllerConfig config_;
+  ::zilloscope::Registry registry_;
+  std::vector<Configured> screens_, modes_, effects_;  // from the YAML, applied in setup()
+  std::unique_ptr<socket::UDPSocket> e131_socket_;
+  uint8_t e131_buffer_[1460];  // one datagram (an E1.31 data packet is at most 638 bytes)
+  uint32_t e131_datagrams_{0};  // read from the E1.31 port since the start
+  struct E131Report {
+    uint32_t ms{0};
+    uint32_t datagrams{0};
+    uint32_t packets{0};
+    uint32_t missing{0};
+    uint32_t late{0};
+  } e131_report_;  // the counters at the last report
+  std::unique_ptr<::zilloscope::Controller> controller_;
+  display::Display *display_{nullptr};
+#ifdef USE_TIME
+  time::RealTimeClock *time_{nullptr};
+#endif
+  // epoch_ms = millis() + epoch_base_ms_, once the time source is valid (before: millis() alone, the controller
+  // shifts its scenes when the clock arrives).
+  int64_t epoch_base_ms_{0};
+  bool epoch_valid_{false};
+  uint64_t epoch_ms_{0};  // of the last current_step_() call
+  uint32_t last_step_{0};
+  text_sensor::TextSensor *mode_sensor_{nullptr};
+  text_sensor::TextSensor *effect_sensor_{nullptr};
+  text_sensor::TextSensor *display_state_sensor_{nullptr};
+  text_sensor::TextSensor *display_notification_sensor_{nullptr};
+  std::function<void(uint8_t)> brightness_writer_;
+  BrightnessNumber *brightness_number_{nullptr};
+  DisplaySwitch *display_switch_{nullptr};
+  ESPPreferenceObject brightness_pref_;
+  NotificationText *notification_text_{nullptr};
+  NotificationTypeSelect *notification_type_{nullptr};
+};
+
+}  // namespace esphome::zilloscope_esphome

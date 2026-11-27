@@ -12,3 +12,4 @@ secrets.yaml
 projects/*/reference/
 # Add-on binaries, built on the PC
 addon/zilloscope_cast/bin/
+__pycache__/

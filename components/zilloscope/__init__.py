@@ -1,0 +1,255 @@
+"""Zilloscope core: ESPHome binding of the shared controller (controller.h).
+
+The device's YAML chooses a screen for every slot (all of them: the core has none), its modes (zilloscope_mode:
+platforms, zilloscope_mode_*) and its effects (zilloscope_effects:). The types come from the project's components,
+registered in registry.py; the same resolved configuration is read by the simulator and the mirrors
+(tools/gen_config.py), so that they draw the same pixels.
+
+Services are registered by the binding from the shared table (services.cpp) through CustomAPIDevice, and Home
+Assistant states are read the same way, hence the two api: options required below.
+
+Stream mode: the component receives E1.31 itself (UDP 5568, unicast; do not add ESPHome's e131 component, which
+would take the same port). The first universe is e131_universe; a frame of width x height takes one universe per
+170 lights.
+"""
+import re
+
+import esphome.codegen as cg
+from esphome.components import button, display, number, select, switch, text, text_sensor, time
+import esphome.config_validation as cv
+from esphome.const import CONF_DISPLAY_ID, CONF_HEIGHT, CONF_ID, CONF_PLATFORM, CONF_TIME_ID, CONF_WIDTH, UNIT_PERCENT
+from esphome.core import CORE
+import esphome.final_validate as fv
+
+from . import registry
+
+CODEOWNERS = []
+DEPENDENCIES = ["api", "display", "network"]
+AUTO_LOAD = [
+    "zilloscope_gfx", "zilloscope_fx", "zilloscope_fonts", "socket", "text_sensor", "number", "switch", "text",
+    "button", "select",
+]
+
+CONF_ZILLOSCOPE_ID = "zilloscope_id"
+CONF_SCREENS = "screens"
+CONF_DEFAULT_MODE = "default_mode"
+CONF_SPLASH = "splash"
+CONF_BOOT_MIN_MS = "boot_min_ms"
+CONF_SEED = "seed"
+CONF_E131_UNIVERSE = "e131_universe"
+CONF_FULL_WHITE_WATTS = "full_white_watts"
+CONF_MODE_SENSOR = "mode_sensor"
+CONF_EFFECT_SENSOR = "effect_sensor"
+CONF_DISPLAY_STATE_SENSOR = "display_state_sensor"
+CONF_DISPLAY_NOTIFICATION_SENSOR = "display_notification_sensor"
+CONF_MAX_BRIGHTNESS = "max_brightness"
+CONF_BRIGHTNESS_NUMBER = "brightness_number"
+CONF_DISPLAY_SWITCH = "display_switch"
+CONF_NOTIFICATION_TEXT = "notification_text"
+CONF_NOTIFICATION_BUTTON = "notification_button"
+CONF_NOTIFICATION_TYPE = "notification_type"
+# Same names and order as kNotificationTypeNames (types.h).
+NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
+
+# Same names and order as Slot (screen.h), and the notification slot.
+SLOTS = ["boot", "splash", "ota", "stream_waiting", "stream_remote", "offline"]
+NOTIFICATION_SLOT = "notification"
+
+# Namespace of the binding. Not "zilloscope": the shared code owns ::zilloscope, and main.cpp has
+# "using namespace esphome".
+zilloscope_ns = cg.esphome_ns.namespace("zilloscope_esphome")
+ZilloscopeComponent = zilloscope_ns.class_("ZilloscopeComponent", cg.Component)
+BrightnessNumber = zilloscope_ns.class_("BrightnessNumber", number.Number, cg.Parented.template(ZilloscopeComponent))
+DisplaySwitch = zilloscope_ns.class_("DisplaySwitch", switch.Switch, cg.Parented.template(ZilloscopeComponent))
+NotificationText = zilloscope_ns.class_("NotificationText", text.Text)
+NotificationTypeSelect = zilloscope_ns.class_("NotificationTypeSelect", select.Select)
+NotificationButton = zilloscope_ns.class_(
+    "NotificationButton", button.Button, cg.Parented.template(ZilloscopeComponent)
+)
+
+_NAME = re.compile(r"^[a-z0-9_]{1,24}$")
+RESERVED_NAMES = ("stream", "none")
+
+
+def item_name(value):
+    """Name of a mode or an effect, seen by Home Assistant (services, sensors) and in the display state."""
+    value = cv.string_strict(value)
+    if not _NAME.match(value):
+        raise cv.Invalid(f"'{value}': lowercase letters, digits and '_' only, 24 at most")
+    if value in RESERVED_NAMES:
+        raise cv.Invalid(f"'{value}' is reserved")
+    return value
+
+
+SCREENS_SCHEMA = cv.Schema(
+    {
+        **{cv.Required(slot): registry.type_ref(registry.KIND_SCREEN, slot=slot) for slot in SLOTS},
+        cv.Required(NOTIFICATION_SLOT): registry.type_ref(registry.KIND_NOTIFICATION),
+    }
+)
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(ZilloscopeComponent),
+            cv.Required(CONF_DISPLAY_ID): cv.use_id(display.Display),
+            # The display size the screens and effects are drawn for, checked against their types.
+            cv.Required(CONF_WIDTH): cv.int_range(min=1, max=1024),
+            cv.Required(CONF_HEIGHT): cv.int_range(min=1, max=1024),
+            cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
+            # Every slot, all required: a missing screen refuses the configuration.
+            cv.Required(CONF_SCREENS): SCREENS_SCHEMA,
+            # Omitted: the first mode.
+            cv.Optional(CONF_DEFAULT_MODE): item_name,
+            # false: no splash after the boot (its screen is still declared).
+            cv.Optional(CONF_SPLASH, default=True): cv.boolean,
+            cv.Optional(CONF_BOOT_MIN_MS, default=3000): cv.positive_int,
+            # With the start step of each scene, fixes every random draw: shared with the mirrors.
+            cv.Optional(CONF_SEED, default=0x4D5A4C4F): cv.hex_uint32_t,
+            # Stream mode: first E1.31 universe, as the senders and the relay use it.
+            cv.Optional(CONF_E131_UNIVERSE, default=1): cv.int_range(min=1, max=63999),
+            # Estimated power of a full white frame at full brightness (0: no estimate).
+            cv.Optional(CONF_FULL_WHITE_WATTS, default=0): cv.positive_float,
+            cv.Optional(CONF_MODE_SENSOR): text_sensor.text_sensor_schema(icon="mdi:view-carousel"),
+            cv.Optional(CONF_EFFECT_SENSOR): text_sensor.text_sensor_schema(icon="mdi:auto-fix"),
+            cv.Optional(CONF_DISPLAY_STATE_SENSOR): text_sensor.text_sensor_schema(
+                icon="mdi:monitor-eye", entity_category="diagnostic"
+            ),
+            cv.Optional(CONF_DISPLAY_NOTIFICATION_SENSOR): text_sensor.text_sensor_schema(
+                icon="mdi:message-text", entity_category="diagnostic"
+            ),
+            # Panel brightness at 100 % in Home Assistant (100 % = 255, the driver's maximum).
+            cv.Optional(CONF_MAX_BRIGHTNESS, default="100%"): cv.All(cv.percentage, cv.Range(min=0.01)),
+            # 0..100 % of max_brightness. Only the panels change: the mirrors stay as they are, black at 0 %.
+            cv.Optional(CONF_BRIGHTNESS_NUMBER): number.number_schema(
+                BrightnessNumber, icon="mdi:brightness-6", unit_of_measurement=UNIT_PERCENT
+            ),
+            # Display power, for the device, the simulator and the mirrors (black when off).
+            cv.Optional(CONF_DISPLAY_SWITCH): switch.switch_schema(
+                DisplaySwitch, icon="mdi:monitor", default_restore_mode="RESTORE_DEFAULT_ON"
+            ),
+            # Text and type of the next notification, sent only by notification_button.
+            cv.Optional(CONF_NOTIFICATION_TEXT): text.text_schema(
+                NotificationText, icon="mdi:message-text-outline", mode="TEXT"
+            ),
+            cv.Optional(CONF_NOTIFICATION_TYPE): select.select_schema(
+                NotificationTypeSelect, icon="mdi:message-alert-outline"
+            ),
+            cv.Optional(CONF_NOTIFICATION_BUTTON): button.button_schema(
+                NotificationButton, icon="mdi:message-arrow-right"
+            ),
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    cv.has_none_or_all_keys(CONF_NOTIFICATION_TEXT, CONF_NOTIFICATION_TYPE, CONF_NOTIFICATION_BUTTON),
+)
+
+
+def _final_validate(config):
+    full = fv.full_config.get()
+    api = full.get("api", {})
+    missing = [key for key in ("custom_services", "homeassistant_states") if not api.get(key)]
+    if missing:
+        raise cv.Invalid(f"zilloscope needs 'api:' with {', '.join(k + ': true' for k in missing)}")
+
+    width, height = config[CONF_WIDTH], config[CONF_HEIGHT]
+    size = _display_size(full, config[CONF_DISPLAY_ID])
+    if size is not None and size != (width, height):
+        raise cv.Invalid(f"width x height is {width} x {height}, the display is {size[0]} x {size[1]}")
+    for slot, ref in config[CONF_SCREENS].items():
+        registry.check_size(ref, width, height, f"screens: {slot}")
+
+    modes = full.get("zilloscope_mode", [])
+    if not modes:
+        raise cv.Invalid("zilloscope needs at least one mode (zilloscope_mode:)")
+    names = [mode["name"] for mode in modes]
+    for mode in modes:
+        if names.count(mode["name"]) > 1:
+            raise cv.Invalid(f"mode name '{mode['name']}' used twice")
+        if "view" in mode:
+            registry.check_size(mode["view"], width, height, f"mode {mode['name']}: view")
+    if CONF_DEFAULT_MODE in config and config[CONF_DEFAULT_MODE] not in names:
+        raise cv.Invalid(f"default_mode '{config[CONF_DEFAULT_MODE]}' is not a mode ({', '.join(names)})")
+
+    effects = full.get("zilloscope_effects", [])
+    effect_names = [effect["name"] for effect in effects]
+    for effect in effects:
+        if effect_names.count(effect["name"]) > 1:
+            raise cv.Invalid(f"effect name '{effect['name']}' used twice")
+        registry.check_size(effect["effect"], width, height, f"effect {effect['name']}")
+    if effects and not any(mode[CONF_PLATFORM] == "zilloscope_mode_effects" for mode in modes):
+        raise cv.Invalid("effects are declared but no mode shows them (platform: zilloscope_mode_effects)")
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    cg.add(var.set_size(config[CONF_WIDTH], config[CONF_HEIGHT]))
+    if CONF_DEFAULT_MODE in config:
+        cg.add(var.set_default_mode(config[CONF_DEFAULT_MODE]))
+    cg.add(var.set_splash(config[CONF_SPLASH]))
+    cg.add(var.set_boot_min_ms(config[CONF_BOOT_MIN_MS]))
+    cg.add(var.set_seed(config[CONF_SEED]))
+    cg.add(var.set_e131_universe(config[CONF_E131_UNIVERSE]))
+    cg.add(var.set_full_white_watts(config[CONF_FULL_WHITE_WATTS]))
+    cg.add(var.set_max_brightness(max(1, round(config[CONF_MAX_BRIGHTNESS] * 255))))
+
+    registry.emit_register_function(var, "zilloscope::zilloscope_register")
+    for slot, ref in config[CONF_SCREENS].items():
+        registry.emit_register(var, ref["kind"], ref["type"])
+        cg.add(var.set_screen(slot, ref["type"], registry.params_expression(ref["options"])))
+
+    cg.add(var.set_display(await cg.get_variable(config[CONF_DISPLAY_ID])))
+    if CONF_TIME_ID in config:
+        cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
+    if CONF_MODE_SENSOR in config:
+        cg.add(var.set_mode_sensor(await text_sensor.new_text_sensor(config[CONF_MODE_SENSOR])))
+    if CONF_EFFECT_SENSOR in config:
+        cg.add(var.set_effect_sensor(await text_sensor.new_text_sensor(config[CONF_EFFECT_SENSOR])))
+    if CONF_DISPLAY_STATE_SENSOR in config:
+        sensor = await text_sensor.new_text_sensor(config[CONF_DISPLAY_STATE_SENSOR])
+        cg.add(var.set_display_state_sensor(sensor))
+    if CONF_DISPLAY_NOTIFICATION_SENSOR in config:
+        sensor = await text_sensor.new_text_sensor(config[CONF_DISPLAY_NOTIFICATION_SENSOR])
+        cg.add(var.set_display_notification_sensor(sensor))
+    if _display_platform(config[CONF_DISPLAY_ID]) == "hub75":
+        matrix = await cg.get_variable(config[CONF_DISPLAY_ID])
+        cg.add(var.set_brightness_writer(cg.RawExpression(f"[](uint8_t b) {{ {matrix}->set_brightness(b); }}")))
+    if CONF_BRIGHTNESS_NUMBER in config:
+        entity = await number.new_number(config[CONF_BRIGHTNESS_NUMBER], min_value=0, max_value=100, step=1)
+        await cg.register_parented(entity, var)
+        cg.add(var.set_brightness_number(entity))
+    if CONF_DISPLAY_SWITCH in config:
+        entity = await switch.new_switch(config[CONF_DISPLAY_SWITCH])
+        await cg.register_parented(entity, var)
+        cg.add(var.set_display_switch(entity))
+    if CONF_NOTIFICATION_TEXT in config:
+        entity = await text.new_text(config[CONF_NOTIFICATION_TEXT], max_length=255)
+        cg.add(var.set_notification_text(entity))
+        entity = await button.new_button(config[CONF_NOTIFICATION_BUTTON])
+        await cg.register_parented(entity, var)
+        entity = await select.new_select(config[CONF_NOTIFICATION_TYPE], options=NOTIFICATION_TYPES)
+        cg.add(var.set_notification_type(entity))
+
+
+def _display_entry(full, display_id):
+    for entry in full.get("display", []):
+        if entry.get(CONF_ID) is not None and entry[CONF_ID].id == display_id.id:
+            return entry
+    return None
+
+
+def _display_size(full, display_id):
+    """Size of the display when its platform states it plainly (addressable_light: width, height)."""
+    entry = _display_entry(full, display_id)
+    if entry is not None and entry.get(CONF_PLATFORM) == "addressable_light":
+        return entry[CONF_WIDTH], entry[CONF_HEIGHT]
+    return None
+
+
+def _display_platform(display_id):
+    entry = _display_entry(CORE.config, display_id)
+    return entry.get(CONF_PLATFORM) if entry is not None else None

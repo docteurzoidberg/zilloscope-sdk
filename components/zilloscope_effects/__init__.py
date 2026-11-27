@@ -1,0 +1,45 @@
+"""Effects of a zilloscope display, shown by its effects mode (zilloscope_mode_effects). Each entry is an effect
+type, brought by the project (registry.register_effect), with its name, seen by Home Assistant, and its options:
+
+    zilloscope_effects:
+      - fire: { name: lefeu, speed: 15 }
+      - bubbles: { name: bubulles }
+"""
+import esphome.codegen as cg
+import esphome.config_validation as cv
+from esphome.const import CONF_NAME
+
+from esphome.components.zilloscope import CONF_ZILLOSCOPE_ID, ZilloscopeComponent, item_name, registry
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope"]
+
+CONF_EFFECT = "effect"
+
+
+def _effect_entry(value):
+    if not isinstance(value, dict) or len(value) != 1:
+        raise cv.Invalid("expected one effect type with its options, e.g. '- fire: { name: lefeu }'")
+    (effect_type, options), = value.items()
+    options = dict(options or {})
+    common = cv.Schema(
+        {
+            cv.GenerateID(CONF_ZILLOSCOPE_ID): cv.use_id(ZilloscopeComponent),
+            cv.Required(CONF_NAME): item_name,
+        },
+        extra=cv.ALLOW_EXTRA,
+    )(options)
+    rest = {k: v for k, v in common.items() if k not in (CONF_ZILLOSCOPE_ID, CONF_NAME)}
+    effect = registry.type_ref(registry.KIND_EFFECT)({"type": effect_type, **rest})
+    return {CONF_ZILLOSCOPE_ID: common[CONF_ZILLOSCOPE_ID], CONF_NAME: common[CONF_NAME], CONF_EFFECT: effect}
+
+
+CONFIG_SCHEMA = cv.ensure_list(_effect_entry)
+
+
+async def to_code(config):
+    for entry in config:
+        core = await cg.get_variable(entry[CONF_ZILLOSCOPE_ID])
+        effect = entry[CONF_EFFECT]
+        registry.emit_register(core, effect["kind"], effect["type"])
+        cg.add(core.add_effect(entry[CONF_NAME], effect["type"], registry.params_expression(effect["options"])))

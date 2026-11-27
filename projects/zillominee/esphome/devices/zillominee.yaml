@@ -1,0 +1,46 @@
+# The Zillominee on the zilloscope core: what the device and its simulator share (screens, modes, effects, names
+# seen by Home Assistant). The hardware (ESP32, WS2812 strip, relay, light, display `matrix`, time `ha_time`) is in
+# zillominee-esp32.yaml (step Z4), which includes this file. Plan: PLAN-ZILLOMINEE.md.
+external_components:
+  - source: { type: local, path: ../../../../components }  # the core (root of the repository)
+  - source: { type: local, path: ../components }           # zillominee_screens, zillominee_effects
+
+zilloscope:
+  display_id: matrix
+  time_id: ha_time
+  width: 35
+  height: 25
+  default_mode: time
+  screens:
+    boot: zillominee_boot
+    splash: zillominee_splash
+    notification: zillominee_notification
+    ota: zillominee_ota
+    stream_waiting: zillominee_stream_waiting
+    stream_remote: zillominee_stream_remote
+    offline: zillominee_offline
+  # 875 LED x 60 mA at 5 V, in theory (PLAN-ZILLOMINEE.md, section 4).
+  full_white_watts: 52
+  display_state_sensor:
+    name: Display state
+  display_notification_sensor:
+    name: Display notification
+  mode_sensor:
+    name: Mode
+  effect_sensor:
+    name: Effect
+
+# Its original names, so that Home Assistant keeps the same services and entities.
+zilloscope_mode:
+  - platform: zilloscope_mode_clock
+    name: time
+    view: zillominee_clock
+  - platform: zilloscope_mode_weather
+    name: meteo
+    entity_id: weather.saint_nazaire_sur_charente  # docs/zillominee.md, section 7
+    view: zillominee_meteo
+  - platform: zilloscope_mode_effects
+    name: effects
+
+zillominee_screens:
+zillominee_effects:
