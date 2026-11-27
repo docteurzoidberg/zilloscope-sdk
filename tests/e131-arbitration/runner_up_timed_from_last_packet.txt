@@ -1,0 +1,16 @@
+# A source pushed aside becomes the runner-up timed from its own last packet, not from the takeover: once the new
+# source terminates, the stream stays live only until 2.5 s after that last packet, and a lower source then takes
+# over.
+universes 1 1
+source low 00000000000000000000000000000001
+source high 00000000000000000000000000000002
+source other 00000000000000000000000000000003
+packet 0 low 100 1 0 -> take_over
+packet 1000 high 150 1 0 -> take_over
+packet 1100 high 150 1 1 terminated -> ignore
+shows 1100 1 none
+live 2499 yes
+live 2500 no
+packet 2400 other 50 1 0 -> ignore
+packet 2500 other 50 1 1 -> take_over
+shows 2500 1 other

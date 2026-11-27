@@ -2,8 +2,8 @@
 // E1.31 (sACN) for the stream mode: packets checked as by ESPHome's e131 component (e131_packet.cpp, with the
 // stricter length checks of esphome/esphome#23329) and placed as by its e131 light effect
 // (e131_addressable_light_effect.cpp, RGB): 170 lights per universe from the first universe, in light index order
-// (index = y * width + x). Used by the simulator, and by the device once its binding receives E1.31 itself
-// (PLAN-SIM.md, "Flux E1.31"). Source arbitration: e131_arbiter.h.
+// (index = y * width + x). Used by the device, whose binding receives E1.31 itself, and by the simulator
+// (docs/history/PLAN-SIM.md, "Flux E1.31"). Source arbitration: e131_arbiter.h.
 #include <cstddef>
 #include <cstdint>
 

@@ -19,7 +19,7 @@ flowchart LR
 - **Arbitrage** : univers par univers, une seule source, avec les règles de l'appareil (`src/arbiter.rs`, reprises
   de `components/zilloscope/e131_arbiter.h` du socle) : la plus haute priorité gagne, à priorité égale le plus petit
   CID ; `Stream_Terminated` retire la source tout de suite, 2,5 s sans paquet aussi ; à son départ, la meilleure
-  source qu'elle tenait à l'écart reprend la main ; paquets `Preview_Data`, priorités au-delà de 200 et paquets hors
+  source qu'elle tenait à l'écart reprend la main (règles du composant `e131` d'ESPHome fusionné, `arbitrate_sources`) ; paquets `Preview_Data`, priorités au-delà de 200 et paquets hors
   séquence ignorés. Les deux versions rejouent les mêmes scénarios (`tests/e131-arbitration/`).
 - **Sortie vers l'appareil** : les paquets de la source montrée sont renvoyés tels quels en unicast aux cibles
   `targets`, ses paquets de fin compris (l'appareil rend la main tout de suite, lui aussi). Des sources tenues à

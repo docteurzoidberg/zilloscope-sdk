@@ -5,8 +5,9 @@
 // states (the modes' inputs) and the time to the controller, and copies each rendered frame to the display. It
 // also receives E1.31 itself (UDP 5568, unicast) and hands every datagram to the controller (stream mode:
 // controller.h): ESPHome's e131 component drops packets while its light effect is not running, so it cannot start
-// the stream mode by itself (Megazillo, PLAN-SIM.md, "Flux E1.31"). The simulator does the same in
-// sim/port/sim.cpp.
+// the stream mode by itself (Megazillo, docs/history/PLAN-SIM.md, "Flux E1.31"). The simulator does the same in
+// sim/port/sim.cpp. Kept after ESPHome's e131 gained source arbitration (esphome/esphome#23329): the device and
+// the simulator parse and arbitrate with the same code.
 // Display steps are numbered from the epoch (types.h): the time source gives the epoch, millis() the fraction.
 #include <functional>
 #include <memory>

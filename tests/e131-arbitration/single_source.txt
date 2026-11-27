@@ -6,8 +6,8 @@ packet 33 a 100 1 11 -> apply
 packet 66 a 100 2 11 -> take_over
 shows 66 1 a
 shows 66 2 a
-# Universe 1 last heard at 33, universe 2 at 66: live until 2.5 s after the last packet, included.
-live 2533 yes
-live 2566 yes
-live 2567 no
-shows 2567 2 none
+# Universe 1 last heard at 33, universe 2 at 66: live for 2.5 s after the last packet, that instant excluded.
+live 2532 yes
+live 2565 yes
+live 2566 no
+shows 2566 2 none

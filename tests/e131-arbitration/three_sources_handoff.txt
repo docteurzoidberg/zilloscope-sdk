@@ -14,7 +14,7 @@ packet 50 top 200 1 1 terminated -> ignore
 packet 60 bottom 50 1 2 -> ignore
 packet 70 mid 100 1 2 -> take_over
 packet 100 bottom 50 1 3 -> ignore
-# mid was last heard at 70: still there 2500 ms later, gone after.
-packet 2570 bottom 50 1 4 -> ignore
-packet 2571 bottom 50 1 5 -> take_over
-shows 2571 1 bottom
+# mid was last heard at 70: still there 2499 ms later, gone at 2500 ms.
+packet 2569 bottom 50 1 4 -> ignore
+packet 2570 bottom 50 1 5 -> take_over
+shows 2570 1 bottom

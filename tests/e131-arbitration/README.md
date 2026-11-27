@@ -1,9 +1,11 @@
 # Scénarios d'arbitrage E1.31
 
 Scénarios communs aux deux versions de l'arbitrage des sources : le code commun du firmware
-(`firmware/components/megazillo/e131_arbiter.*`, appareil et simulateur) et le relais (`relay/src/arbiter.rs`).
-Les règles sont celles de la PR ESPHome esphome/esphome#23329 (`upstream/esphome-e131-priority/`), décrites en
-tête de `e131_arbiter.h`. Chaque version rejoue tous les fichiers `*.txt` de ce dossier.
+(`components/zilloscope/e131_arbiter.*`, appareil et simulateur) et le relais (`addon/relay/src/arbiter.rs`).
+Les règles sont celles du composant `e131` d'ESPHome avec `arbitrate_sources` (PR esphome/esphome#23329, fusionnée
+le 2026-11-27 en `573f036c`, `E131Component::arbitrate_()` ; dossier `upstream/esphome-e131-priority/`), décrites
+en tête de `e131_arbiter.h`. Alignées sur la version fusionnée le 2026-11-27 (commits de bdraco : dauphine
+chronométrée depuis son dernier paquet, gardée après une passation, perte de source à 2,5 s pile). Chaque version rejoue tous les fichiers `*.txt` de ce dossier.
 
 Format, une instruction par ligne (`#` : commentaire jusqu'à la fin de la ligne) :
 
@@ -18,8 +20,8 @@ Format, une instruction par ligne (`#` : commentaire jusqu'à la fin de la ligne
 Lancer les tests du code commun, puis ceux du relais :
 
 ```bash
-firmware/tools/run-tests.sh
-(cd relay && cargo test)
+tools/run-tests.sh
+(cd addon && cargo test)
 ```
 
 Le relais distingue en plus deux cas que les scénarios notent `ignore` : un paquet d'une source tenue à l'écart

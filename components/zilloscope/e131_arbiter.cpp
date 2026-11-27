@@ -32,7 +32,7 @@ E131Decision E131Arbiter::decide(const E131Data &data, uint32_t now_ms) {
   // Network data loss: the source, or the runner-up, has been silent for the timeout.
   if (u->active && !current_(*u, now_ms))
     u->active = false;
-  if (u->has_runner_up && now_ms - u->runner_up_ms > kE131DataLossTimeoutMs)
+  if (u->has_runner_up && !runner_up_current_(*u, now_ms))
     u->has_runner_up = false;
 
   const bool terminated = (data.options & kE131OptionStreamTerminated) != 0;
@@ -70,10 +70,14 @@ E131Decision E131Arbiter::decide(const E131Data &data, uint32_t now_ms) {
     return E131Decision::kIgnore;
   }
 
-  // Takeover: a source pushed aside becomes the runner-up.
-  u->has_runner_up = u->active;
-  u->runner_up_priority = u->priority;
-  u->runner_up_ms = now_ms;
+  // Takeover. A source pushed aside becomes the runner-up, timed from its last packet, unless the runner-up kept
+  // until then is higher, or equal and heard later; after a handoff that runner-up stays.
+  if (u->active && (!u->has_runner_up || u->runner_up_priority < u->priority ||
+                    (u->runner_up_priority == u->priority && now_ms - u->last_ms < now_ms - u->runner_up_ms))) {
+    u->has_runner_up = true;
+    u->runner_up_priority = u->priority;
+    u->runner_up_ms = u->last_ms;
+  }
   std::memcpy(u->cid, data.cid, kE131CidSize);
   u->priority = data.priority;
   u->sequence = data.sequence;

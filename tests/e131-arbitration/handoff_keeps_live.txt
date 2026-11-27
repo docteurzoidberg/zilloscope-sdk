@@ -13,5 +13,5 @@ live 1100 yes
 live 1900 yes
 packet 2000 still 100 1 2 -> take_over
 shows 2000 1 still
-live 4500 yes
-live 4501 no
+live 4499 yes
+live 4500 no

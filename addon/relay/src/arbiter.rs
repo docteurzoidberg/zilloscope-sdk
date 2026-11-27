@@ -1,12 +1,13 @@
-//! E1.31 source arbitration (ANSI E1.31-2025), with the rules of the ESPHome pull request esphome/esphome#23329
-//! (esphome-pr/e131-arbitrate-sources/pr-description.md), as the firmware applies them
-//! (firmware/components/megazillo/e131_arbiter.h), so that the relay and the display pick the same source. Per
-//! universe:
+//! E1.31 source arbitration (ANSI E1.31-2025), with the rules of ESPHome's e131 component (arbitrate_sources,
+//! esphome/esphome#23329, merged in 573f036c), as the firmware applies them (components/zilloscope/e131_arbiter.h),
+//! so that the relay and the display pick the same source. Per universe:
 //! - one source: the highest priority wins, and at equal priority the lowest CID (6.2.3, 6.2.3.3);
 //! - a Stream_Terminated packet drops its source at once, its values ignored (6.2.6);
-//! - a source silent for more than 2.5 s is dropped (network data loss, 6.7.1, annex A);
+//! - a source silent for 2.5 s is dropped (network data loss, 6.7.1, annex A);
 //! - once the source has left, sources below the best one it kept out (the runner-up) are ignored until a source
 //!   of at least that priority sends, or until the runner-up has been silent for 2.5 s;
+//! - a source pushed aside becomes the runner-up, timed from its last packet, unless the runner-up kept until then
+//!   is higher (the source lowered its priority), or equal and heard later; after a handoff the runner-up stays;
 //! - Preview_Data packets, priorities above 200 and out-of-sequence packets of the source are ignored.
 //!
 //! The scenarios of tests/e131-arbitration/ are replayed by both versions. Times are milliseconds from any origin,
@@ -50,7 +51,11 @@ struct Universe {
 
 impl Universe {
     fn current(&self, now_ms: u32) -> bool {
-        self.active && now_ms.wrapping_sub(self.last_ms) <= DATA_LOSS_TIMEOUT_MS
+        self.active && now_ms.wrapping_sub(self.last_ms) < DATA_LOSS_TIMEOUT_MS
+    }
+
+    fn runner_up_current(&self, now_ms: u32) -> bool {
+        self.has_runner_up && now_ms.wrapping_sub(self.runner_up_ms) < DATA_LOSS_TIMEOUT_MS
     }
 }
 
@@ -81,7 +86,7 @@ impl Arbiter {
         if u.active && !u.current(now_ms) {
             u.active = false;
         }
-        if u.has_runner_up && now_ms.wrapping_sub(u.runner_up_ms) > DATA_LOSS_TIMEOUT_MS {
+        if u.has_runner_up && !u.runner_up_current(now_ms) {
             u.has_runner_up = false;
         }
 
@@ -124,10 +129,18 @@ impl Arbiter {
             return Decision::KeptOut;
         }
 
-        // Takeover: a source pushed aside becomes the runner-up.
-        u.has_runner_up = u.active;
-        u.runner_up_priority = u.priority;
-        u.runner_up_ms = now_ms;
+        // Takeover. A source pushed aside becomes the runner-up, timed from its last packet, unless the runner-up
+        // kept until then is higher, or equal and heard later; after a handoff that runner-up stays.
+        if u.active
+            && (!u.has_runner_up
+                || u.runner_up_priority < u.priority
+                || (u.runner_up_priority == u.priority
+                    && now_ms.wrapping_sub(u.last_ms) < now_ms.wrapping_sub(u.runner_up_ms)))
+        {
+            u.has_runner_up = true;
+            u.runner_up_priority = u.priority;
+            u.runner_up_ms = u.last_ms;
+        }
         u.cid = data.cid;
         u.priority = data.priority;
         u.sequence = data.sequence;
@@ -142,7 +155,7 @@ impl Arbiter {
     /// the stream goes on across a handoff.
     pub fn live(&self, now_ms: u32) -> bool {
         self.universes.iter().any(|u| {
-            u.current(now_ms) || (u.has_runner_up && now_ms.wrapping_sub(u.runner_up_ms) <= DATA_LOSS_TIMEOUT_MS)
+            u.current(now_ms) || u.runner_up_current(now_ms)
         })
     }
 

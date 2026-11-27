@@ -1,13 +1,15 @@
 #pragma once
-// E1.31 source arbitration (ANSI E1.31-2025), with the rules of the ESPHome pull request esphome/esphome#23329
-// (esphome-pr/e131-arbitrate-sources/pr-description.md), so that the device, the simulator and the relay pick the
-// same source. Per universe:
+// E1.31 source arbitration (ANSI E1.31-2025), with the rules of ESPHome's e131 component (arbitrate_sources,
+// esphome/esphome#23329, merged in 573f036c: E131Component::arbitrate_), rewritten here so that the device, the
+// simulator and the relay pick the same source as ESPHome does. Per universe:
 // - one source: the highest priority wins, and at equal priority the lowest CID (6.2.3, 6.2.3.3);
 // - a Stream_Terminated packet drops its source at once, its values ignored (6.2.6);
-// - a source silent for more than 2.5 s is dropped (network data loss, 6.7.1, annex A);
+// - a source silent for 2.5 s is dropped (network data loss, 6.7.1, annex A);
 // - once the winner has left, sources below the best one it kept out (the runner-up) are ignored until a source of
 //   at least that priority sends, or until the runner-up has been silent for 2.5 s: the handoff goes to the best
 //   remaining source, not to whichever packet comes first;
+// - a winner pushed aside becomes the runner-up, timed from its last packet, unless the runner-up kept until then
+//   is higher (the winner lowered its priority), or equal and heard later; after a handoff the runner-up stays;
 // - Preview_Data packets, priorities above 200 and out-of-sequence packets of the winner are ignored (6.2.6,
 //   6.2.3, 6.7.2).
 // Platform-free: the caller gives the time in milliseconds, from any origin (wrapping around is fine). The memory
@@ -66,10 +68,10 @@ class E131Arbiter {
     bool has_runner_up{false};
   };
   static bool current_(const Universe &u, uint32_t now_ms) {
-    return u.active && now_ms - u.last_ms <= kE131DataLossTimeoutMs;
+    return u.active && now_ms - u.last_ms < kE131DataLossTimeoutMs;
   }
   static bool runner_up_current_(const Universe &u, uint32_t now_ms) {
-    return u.has_runner_up && now_ms - u.runner_up_ms <= kE131DataLossTimeoutMs;
+    return u.has_runner_up && now_ms - u.runner_up_ms < kE131DataLossTimeoutMs;
   }
   // Index of a universe in universes_, or -1.
   int index_(uint16_t universe) const;
