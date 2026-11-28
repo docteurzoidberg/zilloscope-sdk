@@ -3,7 +3,6 @@
 Tout ce que compile ESPHome pour la Zillominee (35 × 25, WS2812, ESP32 sans PSRAM). Le socle (`components/` à la
 racine du dépôt) apporte le cœur, les modes `clock` et `weather`, le kit d'effets et le lecteur d'animations
 d'images ; ce dossier apporte ce qui est propre à cet afficheur, dont **tous** ses écrans (le socle n'en a aucun).
-Plan : `PLAN-ZILLOMINEE.md`. Vide pour l'instant.
 
 | Dossier | Contenu prévu |
 |---|---|

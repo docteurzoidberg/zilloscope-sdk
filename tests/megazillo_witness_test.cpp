@@ -1,4 +1,4 @@
-// Witness of Megazillo on the zilloscope core (PLAN-SOCLE-COMMUN.md, steps M1 and M2): replays
+// Witness of Megazillo on the zilloscope core: replays
 // projects/megazillo/tests/witness/scenario.txt on the core's controller, configured by Megazillo's YAML (the generated
 // build/generated/megazillo/zilloscope_config.h), and fingerprints the canvas at every step.
 //

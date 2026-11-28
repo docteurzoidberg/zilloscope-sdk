@@ -2,7 +2,7 @@
 
 Projet d'afficheur 192 × 64 sur le socle zilloscope (`CLAUDE.md` à la racine du dépôt : ses règles s'appliquent
 ici). Squelette créé par `tools/new_display.py` (skill `new-display`), puis le code de Megazillo repris de
-`~/projects/megazillo` et réécrit au format du socle (2026-11-27) ; cet ancien dépôt garde le matériel, les études et
+son dépôt d'origine (chemin local : `CLAUDE.local.md` de la racine) et réécrit au format du socle (2026-11-27) ; cet ancien dépôt garde le matériel, les études et
 l'historique. Ne pas compiler ni flasher sans demande explicite.
 
 - Écrans, vues et effets propres à cette taille : `esphome/components/megazillo_screens/` (une classe du socle par

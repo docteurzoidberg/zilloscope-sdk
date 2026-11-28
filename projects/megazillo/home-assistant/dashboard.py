@@ -13,10 +13,15 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "megazillo.yaml"
-RELAY = "ws://homeassistant.local:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
+sys.path.insert(0, str(HERE.parents[2] / "tools"))
+from local_env import local_env  # noqa: E402  (addresses of the installation: .env, see .env.example)
+
+ENV = local_env()
+PAGE_PORT = json.loads((HERE.parent / "esphome" / "devices" / "megazillo.simulator.json").read_text())["port"]
+RELAY = f"ws://{ENV['ZS_HA_HOST']}:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
 # The simulator's page on the PC (its test bench in the card): by the PC's address, and by localhost for the
 # PC's own browser (it does not reach WSL by the PC's address)
-SIMULATOR = ["http://192.0.2.21:8773", "http://localhost:8773"]
+SIMULATOR = [f"http://{ENV['ZS_PC_HOST']}:{PAGE_PORT}", f"http://localhost:{PAGE_PORT}"]
 
 # Each view: the card's device, the relay stream, the ESPHome service prefix, the entities.
 VIEWS = [

@@ -1,4 +1,4 @@
-"""Effects of Megazillo (192 x 64), ported from its own firmware (step M2 of PLAN-SOCLE-COMMUN.md), registered in
+"""Effects of Megazillo (192 x 64), ported from its own firmware, registered in
 the zilloscope registry. Each effect has its own files (<type>.cpp,
 <type>.h) and registration function (megazillo::register_<type>): the device compiles only the effects its YAML names,
 the simulator all of them (its test bench)."""

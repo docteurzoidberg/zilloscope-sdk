@@ -3,7 +3,7 @@
 Scénarios communs aux deux versions de l'arbitrage des sources : le code commun du firmware
 (`components/zilloscope/e131_arbiter.*`, appareil et simulateur) et le relais (`addon/relay/src/arbiter.rs`).
 Les règles sont celles du composant `e131` d'ESPHome avec `arbitrate_sources` (PR esphome/esphome#23329, fusionnée
-le 2026-11-27 en `573f036c`, `E131Component::arbitrate_()` ; dossier `upstream/esphome-e131-priority/`), décrites
+le 2026-11-27 en `573f036c`, `E131Component::arbitrate_()`), décrites
 en tête de `e131_arbiter.h`. Alignées sur la version fusionnée le 2026-11-27 (commits de bdraco : dauphine
 chronométrée depuis son dernier paquet, gardée après une passation, perte de source à 2,5 s pile). Chaque version rejoue tous les fichiers `*.txt` de ce dossier.
 

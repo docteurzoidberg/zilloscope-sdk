@@ -1,4 +1,4 @@
-//! Media to frames with ffmpeg in a child process (PLAN-RELAY.md, step 5): ffprobe tells what the media is, ffmpeg
+//! Media to frames with ffmpeg in a child process: ffprobe tells what the media is, ffmpeg
 //! decodes it, scales and frames it (`fit`), resamples it to the frame rate and writes raw RGB on its standard output,
 //! read frame by frame (width x height x 3 bytes).
 //!

@@ -1,7 +1,7 @@
 # Megazillo on the zilloscope core: what the device and its simulator share (screens, modes, effects, names seen by
 # Home Assistant). The hardware (Waveshare ESP32-S3-RGB-Matrix, 6 HUB75 panels, display `matrix`, time `ha_time`) is in
-# megazillo-waveshare.yaml, which includes this file. Ported from Megazillo's own firmware (step M2 of
-# PLAN-SOCLE-COMMUN.md): same screens, effects and entity names; its witness (tests/megazillo_witness_test.cpp)
+# megazillo-waveshare.yaml, which includes this file. Ported from Megazillo's own firmware:
+# same screens, effects and entity names; its witness (tests/megazillo_witness_test.cpp)
 # checks the pixels.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
@@ -54,7 +54,7 @@ zilloscope_mode:
     view: megazillo_clock
   - platform: zilloscope_mode_weather
     name: weather
-    entity_id: weather.saint_nazaire_sur_charente
+    entity_id: weather.home
     view: megazillo_weather
   - platform: zilloscope_mode_effects
     name: effects

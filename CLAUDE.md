@@ -1,8 +1,8 @@
 # Zilloscope common : consignes pour Claude
 
 Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'affichage lié à la résolution), les
-**projets** d'afficheurs dans `projects/<nom>/` (écrans, animations, YAML, matériel, documents). Plan :
-`PLAN-SOCLE-COMMUN.md` (à la racine ; celui de la Zillominee dans `projects/zillominee/`). Chaque projet a son propre `CLAUDE.md`.
+**projets** d'afficheurs dans `projects/<nom>/` (écrans, animations, YAML, matériel, documents). Plans et
+études : hors git, voir `CLAUDE.local.md`. Adresses de l'installation (HA, PC) : `.env`, clés dans `.env.example`. Chaque projet a son propre `CLAUDE.md`.
 
 ## Noms
 

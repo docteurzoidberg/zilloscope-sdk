@@ -1,5 +1,5 @@
-# Megazillo witness scenario (step M1 of PLAN-SOCLE-COMMUN.md). megazillo.witness was recorded with it on Megazillo's
-# own firmware before the move (~/projects/megazillo, firmware/tests/witness_test.cpp); tests/megazillo_witness_test.cpp
+# Megazillo witness scenario. megazillo.witness was recorded with it on Megazillo's
+# own firmware before the move (its original repository, firmware/tests/witness_test.cpp); tests/megazillo_witness_test.cpp
 # replays it on the port and must give the same image fingerprints, but for the differences it lists (kExpected).
 #
 # Commands, one per line (values with spaces between double quotes):

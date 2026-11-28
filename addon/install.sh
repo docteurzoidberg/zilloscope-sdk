@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Copies the add-on (built by build.sh) into Home Assistant's Samba share \\homeassistant.local\addons\zilloscope_cast,
-# through Windows (WSL has no Samba client). Only zilloscope_cast/ goes: never the Rust sources nor target/. Then, in
+# Copies the add-on (built by build.sh) into Home Assistant's Samba share <ZS_HA_SAMBA>\addons\zilloscope_cast
+# (from .env, see .env.example), through Windows (WSL has no Samba client). Only zilloscope_cast/ goes: never the Rust sources nor target/. Then, in
 # Home Assistant: install it the first time, or update / rebuild it.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)/zilloscope_cast
-share='\\homeassistant.local\addons\zilloscope_cast'
+. "$(dirname "$0")/../tools/local_env.sh"
+share="$(zs_env ZS_HA_SAMBA)\addons\zilloscope_cast"
 powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
 files=(config.yaml Dockerfile run.sh DOCS.md translations/en.yaml translations/fr.yaml bin/zilloscope-relay
        bin/zilloscope-cast)

@@ -2,8 +2,7 @@
 
 Service qui fait de l'afficheur une destination de diffusion pour Home Assistant (renderer DLNA, décodage par
 ffmpeg) et qui envoie les images en E1.31 au relais, ou à l'appareil sans relais, comme n'importe quel émetteur.
-Aucun appel à HA ni à l'API de l'appareil : l'appareil passe seul en mode stream. Plan, décisions et étapes :
-`docs/history/PLAN-RELAY.md` du socle, partie 2.
+Aucun appel à HA ni à l'API de l'appareil : l'appareil passe seul en mode stream.
 
 Écrit en Rust, indépendant du relais (pas de crate partagée). État au 2026-11-26 : étapes 4 à 8, l'émetteur E1.31,
 le lecteur ffmpeg, le renderer DLNA, l'essai avec HA et l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), qui

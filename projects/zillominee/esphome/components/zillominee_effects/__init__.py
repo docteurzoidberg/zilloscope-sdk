@@ -1,5 +1,5 @@
-"""Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry
-(PLAN-ZILLOMINEE.md, step Z3): fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora,
+"""Effects of the Zillominee (35 x 25), ported from its original firmware and registered in the zilloscope registry:
+fire, aquarium (in place of the bubbles), sapin, snow, aliens, aurora,
 matrix, plasma, warp and sunset."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry

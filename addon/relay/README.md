@@ -2,10 +2,9 @@
 
 Proxy E1.31 (sACN) placé devant l'afficheur. Les émetteurs (outil de stream, xLights, agents) visent le relais ;
 lui renvoie les paquets à l'appareil et sert les images aux cartes Home Assistant, qui ne peuvent pas recevoir
-d'UDP. Il tourne dans l'add-on Home Assistant « Zilloscope Cast » (`../zilloscope_cast/`) ; voir aussi « Flux E1.31 » dans
-`docs/history/PLAN-SIM.md` du socle. Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
-mêmes réglages et même sortie) ; il arbitre les sources comme l'appareil. Plan et étapes :
-`docs/history/PLAN-RELAY.md` du socle.
+d'UDP. Il tourne dans l'add-on Home Assistant « Zilloscope Cast » (`../zilloscope_cast/`).
+Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
+mêmes réglages et même sortie) ; il arbitre les sources comme l'appareil.
 
 ```mermaid
 flowchart LR
@@ -99,11 +98,11 @@ cd ../web && npm run test:relay     # cross-check avec le firmware, à travers l
 ```
 
 Lancer le binaire en local, devant le simulateur (qui écoute le port 5568 du PC), puis lui envoyer un flux avec
-pixel-cast (`~/projects/pixel-cast`, skill `pixel-cast`) :
+[pixel-cast](https://github.com/docteurzoidberg/pixel-cast) :
 
 ```bash
 ZS_RELAY_LISTEN_PORT=15568 ZS_RELAY_TARGETS=127.0.0.1:5568 relay/target/release/zilloscope-relay
-~/projects/pixel-cast/target/release/pixel-cast --host 127.0.0.1 --port 15568 --size 192x64 --duration 10s pattern plasma
+pixel-cast --host 127.0.0.1 --port 15568 --size 192x64 --duration 10s pattern plasma
 curl -s localhost:8771/status
 ```
 
@@ -116,7 +115,7 @@ cd relay
 docker build -t zilloscope-relay:rust .
 docker run -d --name zilloscope-relay-rust -p 5569:5568/udp -p 8772:8771 \
   -e ZS_RELAY_TARGETS=host.docker.internal:5568 zilloscope-relay:rust
-~/projects/pixel-cast/target/release/pixel-cast --host 127.0.0.1 --port 5569 --size 192x64 --duration 10s pattern grid
+pixel-cast --host 127.0.0.1 --port 5569 --size 192x64 --duration 10s pattern grid
 curl -s localhost:8772/status
 ```
 

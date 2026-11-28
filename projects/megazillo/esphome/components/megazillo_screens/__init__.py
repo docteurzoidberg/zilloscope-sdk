@@ -1,4 +1,4 @@
-"""Screens of Megazillo (192 x 64), ported from its own firmware (step M2 of PLAN-SOCLE-COMMUN.md): one per slot, the
+"""Screens of Megazillo (192 x 64), ported from its own firmware: one per slot, the
 notification screen and the views of its clock and weather modes, registered in the zilloscope registry (screens.h,
 registry.cpp). Splash: the falling title; waiting: the radar."""
 import esphome.config_validation as cv

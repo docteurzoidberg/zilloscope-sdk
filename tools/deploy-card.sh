@@ -1,7 +1,7 @@
 #!/bin/bash
 # Deploys the card to Home Assistant: builds the mirror modules of the displays (tools/build-wasm.sh <project> web),
-# the card (npm run card in web/), then copies to /config/www/zilloscope/ (Samba share \\homeassistant.local\config,
-# through Windows: WSL has no Samba client) only the files whose content differs from Home Assistant's.
+# the card (npm run card in web/), then copies to /config/www/zilloscope/ (Samba share <ZS_HA_SAMBA>\config,
+# from .env, see .env.example; through Windows: WSL has no Samba client) only the files whose content differs from Home Assistant's.
 #
 #   tools/deploy-card.sh [--dry-run] [--no-build] [project…]   (default: every display but testbed)
 #
@@ -12,7 +12,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-share='\\homeassistant.local\config\www\zilloscope'
+. "$root/tools/local_env.sh"
+share="$(zs_env ZS_HA_SAMBA)\config\www\zilloscope"
 powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
 dry=
 build=yes

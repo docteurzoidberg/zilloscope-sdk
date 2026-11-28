@@ -5,7 +5,7 @@
 // states (the modes' inputs) and the time to the controller, and copies each rendered frame to the display. It
 // also receives E1.31 itself (UDP 5568, unicast) and hands every datagram to the controller (stream mode:
 // controller.h): ESPHome's e131 component drops packets while its light effect is not running, so it cannot start
-// the stream mode by itself (Megazillo, docs/history/PLAN-SIM.md, "Flux E1.31"). The simulator does the same in
+// the stream mode by itself (seen on Megazillo). The simulator does the same in
 // sim/port/sim.cpp. Kept after ESPHome's e131 gained source arbitration (esphome/esphome#23329): the device and
 // the simulator parse and arbitrate with the same code.
 // Display steps are numbered from the epoch (types.h): the time source gives the epoch, millis() the fraction.
@@ -150,7 +150,7 @@ class ZilloscopeComponent : public Component,
   // OTA: the controller's OTA screen while the update is received. The OTA blocks ESPHome's loop until it ends, so
   // the frames are pushed from here: from the OTA's callbacks (about once per second), and with an addressable light
   // (ota_light_id) from a task on the other core at the display's pace, the progress smoothed between two callbacks
-  // (tried on the Zillo Devkit, PLAN-SOCLE-COMMUN.md).
+  // (tried on the Zillo Devkit).
   void on_ota_global_state(ota::OTAState state, float progress, uint8_t error, ota::OTAComponent *component) override;
 #endif
 #ifdef USE_ZILLOSCOPE_OTA_LIGHT

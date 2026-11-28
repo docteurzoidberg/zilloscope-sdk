@@ -1,4 +1,4 @@
-//! The renderer's UPnP state and actions (PLAN-RELAY.md, "Commandes DLNA"), without the network: an action and the
+//! The renderer's UPnP state and actions, without the network: an action and the
 //! engine's status in, the answer and the command for the engine out. The volume and mute are kept and given back,
 //! and nothing else: there is no sound.
 

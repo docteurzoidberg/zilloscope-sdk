@@ -1,4 +1,4 @@
-//! The DLNA renderer's HTTP side (PLAN-RELAY.md, step 6): device and service descriptions, SOAP control, event
+//! The DLNA renderer's HTTP side: device and service descriptions, SOAP control, event
 //! subscriptions (SUBSCRIBE and UNSUBSCRIBE), and the task that turns state changes into events.
 
 use std::sync::{Arc, Mutex};

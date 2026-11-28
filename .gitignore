@@ -13,12 +13,13 @@ projects/*/reference/
 # Add-on binaries, built on the PC
 addon/zilloscope_cast/bin/
 __pycache__/
+# Addresses of the installation (.env.example describes the keys)
+/.env
+# Dashboards written by dashboard.py from .env
+/projects/*/home-assistant/dashboard.yaml
 # Kept on the PC, out of git: plans, studies, survey of the home's Home Assistant, upstream drafts
-/PLAN-SOCLE-COMMUN.md
-/docs/PLAN-USER-DOCS.md
-/docs/STUDY-CUSTOM-LAMBDAS.md
-/docs/history/
-/projects/zillominee/PLAN-ZILLOMINEE.md
+/CLAUDE.local.md
+/plans/
 /projects/zillominee/docs/zillominee.md
 /upstream/
 # ESTA standard: free to download from ESTA, not to redistribute (docs/standards/e131/sources/README.md)

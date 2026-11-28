@@ -38,7 +38,7 @@ Code de retour 0 = OK ; sinon `FAILED` et les lignes utiles.
 |---|---|---|---|
 | `zillominee` | 8771 | 6055 | oui (`zillominee-sim`, ajouté à HA le 2026-11-27) |
 | `testbed` | 8772 | 6056 | non |
-| Megazillo (après M2) | 8770 | 6054 | oui |
+| Megazillo | 8770 | 6054 | oui |
 
 Un nouvel afficheur reçoit des ports libres dans son `simulator.json`. `run` refuse un port déjà pris.
 
@@ -116,7 +116,7 @@ du navigateur ne le masque plus.
   (`fetch(url, {cache: 'reload'})` dans la page, ou Ctrl+F5). Seul `sim/mirror/mirror.cpp` (la colle du module,
   absente de l'appareil) échappe à l'empreinte : après une retouche de ce seul fichier, même rechargement.
 - Écarts transitoires `mirror ≠ device` dans la page au changement de mode : décalage d'horloge entre WSL et
-  Windows (430 à 760 ms), pas un défaut du miroir si `test mirror` est à 0. Correction prévue en S3.
+  Windows (430 à 760 ms), pas un défaut du miroir si `test mirror` est à 0. Correction prévue.
 - `status` sans ligne d'état : la WebSocket de la page ne répond pas (instance qui démarre ou bloquée) → `logs`.
 - `port … taken by pid …` : une instance lancée hors du script (ou un autre projet) ; l'arrêter d'abord.
 - Le Python d'ESPHome sert à `gen_config` : `~/esphome/venv/bin/python` (ou `ESPHOME_PYTHON`).

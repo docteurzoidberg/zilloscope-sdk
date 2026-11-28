@@ -1,7 +1,7 @@
 # Megazillo on the Waveshare ESP32-S3-RGB-Matrix (ESP32-S3-WROOM-2-N32R16V), 6 panels 64x32 P2.5 in 3 columns x
 # 2 rows = 192x64. Device only: the simulator reads megazillo.yaml (screens, modes, effects), included below. Ported
-# from Megazillo's own firmware (step M2 of PLAN-SOCLE-COMMUN.md). Board facts, memory choices and the optional
-# sensors are documented in the Megazillo repository (~/projects/megazillo: docs/hardware/waveshare-esp32-s3-rgb-matrix/
+# from Megazillo's own firmware. Board facts, memory choices and the optional
+# sensors are documented in Megazillo's original repository (docs/hardware/waveshare-esp32-s3-rgb-matrix/
 # specs.md, docs/feasibility-study.md section 2, docs/optional-features.md).
 #
 # Compile and flash only on request; check the panel chain order once the hardware is wired. Secrets (secrets.yaml

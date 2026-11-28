@@ -85,9 +85,11 @@ l'OTA). `esph.sh config` seulement ; **pas de compilation ni de flash sans deman
    ```yaml
    type: custom:zilloscope-card
    device: <Nom du simulateur ou de l'appareil dans HA>
-   relay: ws://homeassistant.local:8771/ws/<nom de l'afficheur dans l'add-on, en minuscules>
-   simulator: [http://192.0.2.21:<port de la page>, http://localhost:<port de la page>]   # vue du simulateur
+   relay: ws://<ZS_HA_HOST>:8771/ws/<nom de l'afficheur dans l'add-on, en minuscules>
+   simulator: [http://<ZS_PC_HOST>:<port de la page>, http://localhost:<port de la page>]   # vue du simulateur
    ```
+   (`dashboard.py` lit `ZS_HA_HOST` et `ZS_PC_HOST` dans le `.env` de la racine du dépôt (clés décrites dans `.env.example`), comme celui de la Zillominee ; le
+   `dashboard.yaml` produit reste hors git.)
    (`led`, `frame`, `frame_color`, `delay`, `controls` en option ; aspect des LED par défaut : `"led"` du
    `<nom>.simulator.json`). `simulator` met le banc de test du simulateur dans la carte (replié) ; `localhost`
    parce que le navigateur du PC n'atteint pas WSL par l'adresse du PC.
@@ -97,5 +99,5 @@ l'OTA). `esph.sh config` seulement ; **pas de compilation ni de flash sans deman
 
 ## 5. Consigner
 
-Plan du projet (étapes datées, à la manière de `PLAN-ZILLOMINEE.md`), `README.md` du projet, et une ligne dans le
+Plan du projet (étapes datées) dans `plans/`, hors git, avec une ligne dans `CLAUDE.local.md` ; `README.md` du projet, et une ligne dans le
 `README.md` du dépôt. Commit après chaque morceau validé.

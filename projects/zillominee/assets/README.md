@@ -1,7 +1,6 @@
 # Ressources graphiques : la Zillominee
 
-Les **sources** des images et des polices propres à la Zillominee, dessinées pour 35 × 25. Vide pour l'instant ;
-plan : `PLAN-ZILLOMINEE.md` (étape Z2).
+Les **sources** des images et des polices propres à la Zillominee, dessinées pour 35 × 25. Vide pour l'instant.
 
 | Contenu prévu | Origine |
 |---|---|

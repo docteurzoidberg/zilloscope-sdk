@@ -1,5 +1,5 @@
 """Screens of the Zillominee (35 x 25): one per slot and the views of its clock and weather modes, registered in
-the zilloscope registry, redrawn at step Z3 of PLAN-ZILLOMINEE.md (screens.h)."""
+the zilloscope registry (screens.h)."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 

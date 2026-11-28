@@ -7,6 +7,6 @@
 The document is © ESTA and is free to download from ESTA, not to redistribute: keep it out of any public copy of
 this repository and link to the ESTA page instead.
 
-Sections used so far (see `upstream/esphome-e131-priority/README.md`): 5.6 CID, 6.2.3 priority and its
+Sections used so far: 5.6 CID, 6.2.3 priority and its
 subsections on merging and arbitration, 6.2.5 sequence number, 6.2.6 options, 6.6.2 keep-alive of unchanged data,
 6.7.1 network data loss, 6.7.2 sequence numbering, annex A (E131_NETWORK_DATA_LOSS_TIMEOUT = 2.5 s).

@@ -10,13 +10,15 @@ le relais `zilloscope-relay` et le service `zilloscope-cast`, pour **tous les af
 Les binaires sont **compilés sur le PC**, jamais sur HA ; le Supervisor ne fait qu'empiler l'image Alpine, son
 ffmpeg et les binaires. Options et réseau : `addon/zilloscope_cast/DOCS.md` ; dossiers : `addon/README.md`.
 
-HA de l'utilisateur : `http://homeassistant.local:8123`, HA OS (VM amd64). Partage :
-`\\homeassistant.local\addons\zilloscope_cast`. Entité de mise à jour : `update.zilloscope_cast_mise_a_jour`.
+HA de l'utilisateur : `http://<ZS_HA_HOST>:8123` (adresse lue dans le `.env` de la racine du dépôt, clés décrites dans `.env.example`), HA OS (VM amd64). Partage :
+`<ZS_HA_SAMBA>\addons\zilloscope_cast` (racine du partage lue dans le `.env`). Entité de mise à jour : celle de l'add-on, `update.zilloscope_cast_…`
+(son nom suit la langue de HA), notée `<update>` ci-dessous ; la trouver par `homeassistant__render_template` :
+`{{ states.update | selectattr('entity_id', 'search', 'zilloscope_cast') | map(attribute='entity_id') | list }}`.
 
 Afficheurs servis (2026-11-27) : Zillominee (univers 101 à 106, `zillominee.local`), Zillominee Sim (111 à 116, le
 PC port 5568), Megazillo (1 à 73, `megazillo.local`), Megazillo Sim (201 à 273, le PC port 5588). Ports standard :
-E1.31 5568, cartes 8771, lecteurs DLNA 8772 à 8775 dans cet ordre. L'ancien add-on « Megazillo Cast » est désinstallé
-(étape M4) ; son dossier `megazillo_cast` reste dans le partage.
+E1.31 5568, cartes 8771, lecteurs DLNA 8772 à 8775 dans cet ordre. L'ancien add-on « Megazillo Cast » est désinstallé ;
+son dossier `megazillo_cast` reste dans le partage.
 
 ## 1. Compiler en montant la version
 
@@ -41,9 +43,9 @@ HA ou le partage Samba ne répondent pas.
 
 ## 3. Installer la mise à jour par le MCP Home Assistant
 
-1. `homeassistant.update_entity`, cible `update.zilloscope_cast_mise_a_jour` (le Supervisor relit les add-ons).
+1. `homeassistant.update_entity`, cible `<update>` (le Supervisor relit les add-ons).
    Relire jusqu'à la nouvelle version, 30 s au plus, avec `homeassistant__render_template` :
-   `{{ state_attr('update.zilloscope_cast_mise_a_jour','installed_version') }} -> {{ state_attr('update.zilloscope_cast_mise_a_jour','latest_version') }}`
+   `{{ state_attr('<update>','installed_version') }} -> {{ state_attr('<update>','latest_version') }}`
 2. `update.install`, même cible, `data: {"backup": false}`. L'image se refait en quelques secondes, l'add-on
    redémarre.
 
@@ -57,8 +59,9 @@ chaque fois).
   `contains: "zilloscope_cast/"` : un YAML illisible (traductions comprises) n'y est qu'un avertissement.
 - **Relais** (sans jeton) : `/status` liste chaque afficheur, sa plage d'univers et ses sources.
   ```bash
-  curl -s --max-time 3 http://homeassistant.local:8771/status | head -c 400
-  curl -s --max-time 3 http://homeassistant.local:8772/description.xml | grep -o '<friendlyName>[^<]*</friendlyName>\|<UDN>[^<]*</UDN>'
+  . tools/local_env.sh; HA=$(zs_env ZS_HA_HOST)   # depuis la racine du dépôt
+  curl -s --max-time 3 http://$HA:8771/status | head -c 400
+  curl -s --max-time 3 http://$HA:8772/description.xml | grep -o '<friendlyName>[^<]*</friendlyName>\|<UDN>[^<]*</UDN>'
   ```
   Un lecteur DLNA par afficheur : 8772 pour le premier de la liste, 8773 pour le suivant… L'UDN de chacun reste
   le même d'une version à l'autre : rien à refaire dans HA.
@@ -67,7 +70,7 @@ chaque fois).
   afficheurs du même nom : l'add-on refuse de démarrer et le dit là.
 - **Lecteur** : `media_player.<afficheur>` (ex. `media_player.zillominee`) à `idle`. Essai : `media_player.play_media`
   dessus ; l'afficheur ciblé passe en mode `stream`, `/status` montre la source de diffusion à sa priorité (150).
-- **Carte** : `relay: ws://homeassistant.local:8771/ws/<nom en minuscules>` ; elle montre les images relayées pendant
+- **Carte** : `relay: ws://<ZS_HA_HOST>:8771/ws/<nom en minuscules>` ; elle montre les images relayées pendant
   un flux.
 
 ## 5. Ajouter ou régler un afficheur
@@ -93,7 +96,7 @@ de l'utilisateur.
 ## 6. Par Chrome, seulement si besoin
 
 Journal, options, reconstruction sans changer de version. Skill `navigateurs-windows`, ouvrir
-`http://homeassistant.local:8123/config/app/local_zilloscope_cast/info`, puis dans cet onglet (`evaluate_script`) :
+`http://<ZS_HA_HOST>:8123/config/app/local_zilloscope_cast/info`, puis dans cet onglet (`evaluate_script`) :
 
 ```js
 async () => {

@@ -1,6 +1,6 @@
 # The Zillominee on the zilloscope core: what the device and its simulator share (screens, modes, effects, names
 # seen by Home Assistant). The hardware (ESP32, WS2812 strip, relay, light, display `matrix`, time `ha_time`) is in
-# zillominee-esp32.yaml (step Z4), which includes this file. Plan: PLAN-ZILLOMINEE.md.
+# zillominee-esp32.yaml, which includes this file.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
   - source: { type: local, path: ../components }           # zillominee_screens, zillominee_effects
@@ -20,7 +20,7 @@ zilloscope:
     stream_waiting: zillominee_stream_waiting
     stream_remote: zillominee_stream_remote
     offline: { type: zillominee_offline, style: mast }  # mast, unplugged or no_signal; scroller: true
-  # 875 LED x 60 mA at 5 V, in theory (PLAN-ZILLOMINEE.md, section 4).
+  # 875 LED x 60 mA at 5 V, in theory.
   full_white_watts: 52
   display_state_sensor:
     name: Display state
@@ -51,7 +51,7 @@ zilloscope_mode:
     view: { type: zillominee_clock, style: digital }
   - platform: zilloscope_mode_weather
     name: meteo
-    entity_id: weather.saint_nazaire_sur_charente  # docs/zillominee.md, section 7
+    entity_id: weather.home
     # speed: icons' pace (1 = Megazillo's); temp_colors: colour by steps, the last one without below (the warmest).
     view:
       type: zillominee_meteo
@@ -66,7 +66,7 @@ zilloscope_mode:
   - platform: zilloscope_mode_effects
     name: effects
 
-# The effects of the effects mode, by their original names (PLAN-ZILLOMINEE.md, step Z3).
+# The effects of the effects mode, by their original names.
 zilloscope_effects:
   - fire: { name: feu }
   - aquarium: { name: aquarium, speed: 1.5 }  # in place of the original bubbles (bubulles); 1.5 x the mock-up

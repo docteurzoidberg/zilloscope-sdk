@@ -6,7 +6,7 @@ description: Déployer la carte Home Assistant des afficheurs zilloscope (custom
 # Déployer la carte et les modules miroirs
 
 Ce que HA sert sous `/local/zilloscope/` (dossier `/config/www/zilloscope/`, partage Samba
-`\\homeassistant.local\config`) :
+`<ZS_HA_SAMBA>\config`, racine du partage lue dans le `.env`) :
 
 | Fichier | Source | Adresse chargée | Après un changement |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Ce que HA sert sous `/local/zilloscope/` (dossier `/config/www/zilloscope/`, par
 L'empreinte change avec le YAML **et** avec le code qui dessine (`registry.code_digest`) : un module recompilé a
 donc une nouvelle adresse, le cache du navigateur ne le masque pas. Jamais `testbed.js` sur HA.
 
-HA de l'utilisateur : `http://homeassistant.local:8123`. Tableau de la Zillominee : `/dashboard-zillominee/zillominee`
+HA de l'utilisateur : `http://<ZS_HA_HOST>:8123`, adresse lue dans le `.env` de la racine du dépôt (clés décrites dans `.env.example`). Tableau de la Zillominee : `/dashboard-zillominee/zillominee`
 (appareil) et `/dashboard-zillominee/simulateur` ; de Megazillo : `/lovelace-tests/simulateur`. Tous deux produits par
 `projects/<projet>/home-assistant/dashboard.py` (`--json` pour `lovelace/config/save`). Les vues « simulateur » ont le banc de
 test dans la carte (option `simulator`, la page du simulateur sur le PC) : il faut le simulateur lancé pour le voir.

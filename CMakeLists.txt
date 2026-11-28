@@ -36,7 +36,7 @@ if(NOT EMSCRIPTEN)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
-  # Megazillo's witness (PLAN-SOCLE-COMMUN.md, M1 and M2), on its generated configuration (tools/run-tests.sh makes it).
+  # Megazillo's witness, on its generated configuration (tools/run-tests.sh makes it).
   set(ZS_MEGAZILLO_CONFIG ${CMAKE_CURRENT_BINARY_DIR}/../generated/megazillo)
   if(EXISTS ${ZS_MEGAZILLO_CONFIG}/zilloscope_config.h)
     add_executable(zs_megazillo_witness_test tests/megazillo_witness_test.cpp)

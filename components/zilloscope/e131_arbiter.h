@@ -25,7 +25,7 @@ constexpr uint8_t kE131MaxPriority = 200;
 constexpr uint32_t kE131DataLossTimeoutMs = 2500;
 constexpr int8_t kE131SequenceWindow = -20;  // a difference in (-20, 0] is out of sequence
 
-// Sequence counters of the shown sources, to measure the link (PLAN-RELAY.md, step 9). A sender numbers each
+// Sequence counters of the shown sources, to measure the link. A sender numbers each
 // universe's packets: a jump of n counts n - 1 missing packets, and a packet older than the last one counts as late
 // (it was also counted missing when the jump happened). Packets lost on the way: missing - late.
 struct E131Counts {

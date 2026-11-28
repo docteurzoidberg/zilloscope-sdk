@@ -1,8 +1,8 @@
 # Add-on Home Assistant : Zilloscope Cast
 
 Tout ce qui tourne dans Home Assistant pour les afficheurs, dans un seul add-on à plusieurs afficheurs (un add-on
-ne s'installe qu'une fois par Home Assistant). Plan : `PLAN-SOCLE-COMMUN.md`, § 3.5 et étape S4. Repris de
-« Megazillo Cast » (`~/projects/megazillo/relay/`, `cast/`, `addon/`), généralisé à plusieurs afficheurs à l'étape S4
+ne s'installe qu'une fois par Home Assistant). Repris de
+« Megazillo Cast » (dossiers `relay/`, `cast/`, `addon/` du dépôt d'origine de Megazillo), généralisé à plusieurs afficheurs
 (liste `displays`, une plage d'univers par afficheur, un renderer DLNA par afficheur : `zilloscope_cast/DOCS.md`).
 
 | Dossier | Contenu |

@@ -1,5 +1,5 @@
 # The real Zillominee: ESP32 (esp32doit-devkit-v1), 875 WS2812 in a 35 x 25 matrix, a power supply relay. Device only:
-# the simulator reads zillominee.yaml (screens, modes, effects), included below. Step Z4 of PLAN-ZILLOMINEE.md.
+# the simulator reads zillominee.yaml (screens, modes, effects), included below.
 #
 # A new device for Home Assistant (decision of 2026-11-27: nothing kept from the original firmware, whose configuration
 # is archived in unused/ of Home Assistant's esphome folder): the entity names are the simulator's, under the friendly
