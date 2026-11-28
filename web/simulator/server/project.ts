@@ -23,6 +23,8 @@ export interface ProjectConfig {
   width: number;
   height: number;
   max_brightness: number;
+  /* Default LED look of the page and the card (the YAML's), before <project>.simulator.json */
+  led?: LedSettings;
   e131_universe: number;
   modes: string[];
   effects: string[];

@@ -1,70 +1,304 @@
-/* Records a scenario of the display (the same WebAssembly as the simulator, project.ts) into raw RGB frames, for
-   tools/make_gif.py. Runs in virtual time, so it is exact and faster than real time.
-   Usage: npx tsx simulator/tools/record.ts SCENARIO OUTPUT.bin [fps]   (ZS_PROJECT=<project> if several are built)
-   Scenarios: boot (splash and wait as configured, then the default mode), mode:<name> (4 s), alert, effect:<name>
-   (6 s), tour (the start, then every mode and an alert). */
+/* Records the display (the same WebAssembly as the simulator, project.ts) into raw RGB frames, for make_gif.py. Runs
+   in virtual time, at a fixed date: exact, repeatable and faster than real time. Used alone or by illustrate.ts.
+
+   Usage: npx tsx simulator/tools/record.ts WHAT OUTPUT.bin [fps]   (ZS_PROJECT=<project> if several are built)
+   WHAT: boot (splash and wait as configured, then the default mode), tour (the start, then every mode and an
+   alert), ota, stream, alert, mode:<name>, effect:<name> (of the YAML), or a recording as JSON (Recording below),
+   e.g. '{"effect_type":"matrix","options":{"style":"glyphs"}}'.
+   OUTPUT.bin: width, height and fps (3 x uint32 LE), then the frames; OUTPUT.bin.json: the project's LED look. */
 import { writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
+import { resolveLook, type LedLook } from '../../common/display.js';
+import { Mirror } from '../../common/mirror.js';
+import { e131Packet, LIGHTS_PER_UNIVERSE, makePattern } from '../server/e131-packets.js';
 import { Firmware } from '../server/firmware.js';
-import { deviceSettings, projectConfig, simulatorSettings, startInputs } from '../server/project.js';
+import { deviceSettings, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 
-type Step = { ms: number; run?: (fw: Firmware) => void; record?: boolean };
-
-const config = projectConfig();
-const settings = simulatorSettings();
-const mode = (name: string): Step[] => [{ ms: 0, run: (fw) => fw.service('mode', { name }) }, { ms: 4000, record: true }];
-const alert: Step[] = [
-  { ms: 0, run: (fw) => fw.service('notify', { type: '2', content: 'DOOR OPEN' }) }, { ms: 3500, record: true },
-];
-const BOOT_MS = 12000;  // splash and wait, whatever the configuration (they end on their own)
-
-/* Each scenario: steps; only recorded steps produce frames */
-const SCENARIOS: Record<string, Step[]> = {
-  boot: [{ ms: BOOT_MS, record: true }],
-  alert: [{ ms: BOOT_MS }, ...alert],
-  tour: [{ ms: BOOT_MS, record: true }, ...config.modes.flatMap(mode), ...alert],
-};
-
-const [name = 'tour', output = 'frames.bin', fpsText = '20'] = process.argv.slice(2);
-if (name.startsWith('effect:')) {
-  const effect = name.slice(7);
-  SCENARIOS[name] = [
-    { ms: BOOT_MS }, { ms: 0, run: (fw) => fw.service('start_effect', { name: effect }) }, { ms: 6000, record: true },
-  ];
-} else if (name.startsWith('mode:')) {
-  SCENARIOS[name] = [{ ms: BOOT_MS }, ...mode(name.slice(5))];
+/* What to record: one of the first group, with its type and options where it has some */
+export interface Recording {
+  scenario?: 'boot' | 'tour' | 'ota' | 'stream';
+  mode?: string;         // a mode of the YAML
+  effect?: string;       // an effect of the YAML, by its name
+  effect_type?: string;  // an effect type, with `options` (the test bench's effect "lab")
+  /* A screen slot alone: splash, waiting, ota, stream_waiting, stream_remote, offline or notification; `type` and
+     `options` replace the configured screen */
+  screen?: string;
+  view?: string;         // a mode of the YAML, shown with its view `type` (default: the configured one) and `options`
+  notify?: { type: number; content: string };  // over the default mode, or the notification screen given above
+  lead?: number;         // notify: seconds of the default mode recorded before the notification
+  type?: string;
+  options?: Record<string, string>;
+  seconds?: number;      // length of the recording (default: 6 s, the whole scenario for boot and tour)
 }
-const scenario = SCENARIOS[name];
-if (!scenario) throw new Error(`unknown scenario ${name}: ${Object.keys(SCENARIOS).join(', ')}, mode:<name>, effect:<name>`);
-const fps = Number(fpsText);
-const frameMs = 1000 / fps;
+
+export interface Frames {
+  width: number;
+  height: number;
+  fps: number;
+  frames: Uint8Array[];
+  look: LedLook;
+}
+
 const STEP_MS = 10;
+const BOOT_LIMIT_MS = 20000;  // splash and wait end on their own: a longer start is an error
+const STREAM_FPS = 30;
+const OTA_MS = 8000;          // as the simulator (server/main.ts)
+const OTA_SHOWN_MS = 1500;    // the outcome, before the reboot
+const CLOCK = new Date(2026, 10, 25, 12, 30, 0);  // fixed, for repeatable images
+const LAB_EFFECT = 'lab';     // as the test bench (common/lab.ts)
+const SETTLE_MS = 100;        // after a change of mode or effect: the previous screen's last step is not recorded
 
-const fw = await Firmware.load(deviceSettings(config, settings));
-for (const [key, value] of Object.entries(startInputs(fw.describe().inputs, settings))) fw.input(key, value);
-const clock = new Date(2026, 10, 25, 21, 47, 12);  // fixed, for repeatable GIFs
+class Recorder {
+  readonly frames: Uint8Array[] = [];
+  private now = 0;
+  private nextFrame = 0;
+  private readonly frameMs: number;
+  private stream?: { pattern: (frame: number) => Uint8Array; frame: number; next: number; sequence: number };
+  mirror?: Mirror;  // drawn by the mirror (offline, stream_remote: screens only a mirror shows)
+  private mirrorLast?: Uint8Array;
+  timeKnown = true;
 
-const frames: Uint8Array[] = [];
-let now = 0;
-let nextFrame = 0;
-for (const step of scenario) {
-  step.run?.(fw);
-  const end = now + step.ms;
-  while (now < end) {
-    fw.setTime(new Date(clock.getTime() + now));
-    fw.step(STEP_MS, clock.getTime() + now);
-    now += STEP_MS;
-    if (step.record && now >= nextFrame) {
-      frames.push(fw.frame());
-      nextFrame += frameMs;
-    } else if (!step.record) {
-      nextFrame = now;
+  constructor(readonly fw: Firmware, fps: number) {
+    this.frameMs = 1000 / fps;
+  }
+
+  get epoch(): number {
+    return CLOCK.getTime() + this.now;
+  }
+
+  /* Runs ms of virtual time; recorded, a frame every 1/fps */
+  run(ms: number, record = false, each?: (elapsed: number) => void): void {
+    const end = this.now + ms;
+    const start = this.now;
+    while (this.now < end) {
+      each?.(this.now - start);
+      if (this.timeKnown) this.fw.setTime(new Date(this.epoch));
+      this.fw.step(STEP_MS, this.epoch);
+      this.feedStream();
+      this.now += STEP_MS;
+      const mirrorFrame = this.mirrorFrame();
+      if (record && this.now >= this.nextFrame) {
+        this.frames.push(this.mirror ? mirrorFrame ?? this.fw.frame() : this.fw.frame());
+        this.nextFrame += this.frameMs;
+      } else if (!record) {
+        this.nextFrame = this.now;
+      }
     }
   }
+
+  /* Until the start leaves these states (default: the splash and the wait, then the default mode shows), at most ms */
+  boot(record = false, states = ['splash', 'waiting'], ms = BOOT_LIMIT_MS): void {
+    let elapsed = 0;
+    while (states.includes(this.fw.status().state) && elapsed < ms) {
+      this.run(50, record);
+      elapsed += 50;
+    }
+    if (ms === BOOT_LIMIT_MS && states.includes(this.fw.status().state))
+      throw new Error(`the start does not end (${states.join(', ')})`);
+  }
+
+  service(name: string, args: Record<string, string> = {}): void {
+    if (!this.fw.service(name, args)) throw new Error(`the device refused the service ${name} ${JSON.stringify(args)}`);
+  }
+
+  lab(kind: 'effect' | 'screen' | 'mode', name: string, type: string, params: Record<string, string>): void {
+    if (!this.fw.lab({ kind, name, type, params }))
+      throw new Error(`the device refused ${kind} ${name}: type ${type} ${JSON.stringify(params)}`);
+    this.mirror?.lab(kind, name, type, params);
+  }
+
+  /* E1.31 frames of a test pattern, as an outside sender at 30 fps */
+  startStream(patternName = 'plasma'): void {
+    const pattern = makePattern(patternName, this.fw.width, this.fw.height);
+    if (!pattern) throw new Error(`unknown pattern ${patternName}`);
+    this.stream = { pattern, frame: 0, next: this.now, sequence: 0 };
+  }
+
+  private feedStream(): void {
+    const s = this.stream;
+    if (!s || this.now < s.next) return;
+    s.next += 1000 / STREAM_FPS;
+    const pixels = s.pattern(s.frame++);
+    const { first, count } = this.fw.e131Universes();
+    const header = { cid: Buffer.from('zs-doc-recorder\0'), sourceName: 'documentation', priority: 100 };
+    for (let u = 0; u < count; u++) {
+      const data = pixels.subarray(u * LIGHTS_PER_UNIVERSE * 3, Math.min(pixels.length, (u + 1) * LIGHTS_PER_UNIVERSE * 3));
+      this.fw.e131(e131Packet(header, first + u, s.sequence, 0, data));
+    }
+    s.sequence = (s.sequence + 1) & 0xff;
+  }
+
+  private mirrorFrame(): Uint8Array | undefined {
+    if (!this.mirror) return undefined;
+    const display = this.fw.display();
+    this.mirror.setState(display.state, display.text, this.epoch);
+    const frame = this.mirror.render(this.epoch + this.mirror.delay);
+    if (frame) this.mirrorLast = frame.slice();
+    return this.mirrorLast;
+  }
 }
-const header = Buffer.alloc(12);
-header.writeUInt32LE(fw.width, 0);
-header.writeUInt32LE(fw.height, 4);
-header.writeUInt32LE(fps, 8);
-writeFileSync(output, Buffer.concat([header, ...frames.map((f) => Buffer.from(f))]));
-console.log(`${output}: ${frames.length} frames ${fw.width}x${fw.height} at ${fps} fps`);
+
+/* Whole sequences, the start included */
+function scenario(r: Recorder, name: NonNullable<Recording['scenario']>, seconds: number | undefined): void {
+  const config = projectConfig();
+  const alert = () => {
+    r.service('notify', { type: '2', content: '21°C' });
+    r.run(3500, true);
+  };
+  switch (name) {
+    case 'boot':
+      r.boot(true);
+      r.run((seconds ?? 2) * 1000, true);
+      return;
+    case 'tour':
+      r.boot(true);
+      for (const mode of config.modes) {
+        r.service('mode', { name: mode });
+        r.run(4000, true);
+      }
+      alert();
+      return;
+    case 'ota': {
+      r.boot();
+      r.run(1000, true);
+      r.fw.otaStart();
+      r.run(OTA_MS, true, (elapsed) => r.fw.otaProgress(Math.min(1, elapsed / OTA_MS)));
+      r.fw.otaProgress(1);
+      r.fw.otaEnd(true);
+      r.run(OTA_SHOWN_MS, true);
+      return;
+    }
+    case 'stream':
+      r.boot();
+      r.service('start_stream');
+      r.run(2000, true);
+      r.startStream();
+      r.run((seconds ?? 4) * 1000, true);
+      return;
+  }
+}
+
+function configuredScreen(slot: string): { type: string; params: Record<string, string> } {
+  const screen = projectConfig().catalog?.configured.screens.find((s) => s.slot === slot);
+  if (!screen) throw new Error(`no screen in the slot ${slot}`);
+  return screen;
+}
+
+export async function record(what: Recording, fps = 20): Promise<Frames> {
+  const config = projectConfig();
+  const settings = simulatorSettings();
+  const fw = await Firmware.load(deviceSettings(config, settings));
+  for (const [key, value] of Object.entries(startInputs(fw.describe().inputs, settings))) fw.input(key, value);
+  const r = new Recorder(fw, fps);
+  const ms = (what.seconds ?? 6) * 1000;
+  const options = what.options ?? {};
+
+  if (what.screen === 'offline' || what.screen === 'stream_remote') {
+    r.mirror = await Mirror.load(pathToFileURL(WEB_MODULE).href);
+    for (const [key, value] of Object.entries(startInputs(fw.describe().inputs, settings))) r.mirror.input(key, value);
+  }
+  if (what.screen && (what.type || what.options)) {
+    r.lab('screen', what.screen, what.type ?? configuredScreen(what.screen).type, options);
+  }
+
+  if (what.scenario) {
+    scenario(r, what.scenario, what.seconds);
+  } else if (what.mode) {
+    r.boot();
+    r.service('mode', { name: what.mode });
+    r.run(SETTLE_MS);
+    r.run(ms, true);
+  } else if (what.effect || what.effect_type) {
+    if (what.effect_type) r.lab('effect', LAB_EFFECT, what.effect_type, options);
+    r.boot();
+    r.service('start_effect', { name: what.effect ?? LAB_EFFECT });
+    r.run(SETTLE_MS);
+    r.run(ms, true);
+  } else if (what.view) {
+    const mode = config.catalog?.configured.modes.find((m) => m.name === what.view);
+    if (!mode?.view) throw new Error(`the mode ${what.view} has no view`);
+    // A mode keeps its own options; the view's come with `view` = its type (common/lab.ts).
+    r.lab('mode', mode.name, mode.type, { ...mode.params, ...options, view: what.type ?? mode.view.type });
+    r.boot();
+    r.service('mode', { name: mode.name });
+    r.run(SETTLE_MS);
+    r.run(ms, true);
+  } else if (what.notify || what.screen === 'notification') {
+    const notify = what.notify ?? { type: 0, content: '21°C' };
+    r.boot();
+    r.run(500);
+    if (what.lead) r.run(what.lead * 1000, true);
+    r.service('notify', { type: String(notify.type), content: notify.content });
+    r.run(SETTLE_MS);
+    r.run(ms, true);
+  } else if (what.screen) {
+    switch (what.screen) {
+      case 'splash':
+        r.boot(true, ['splash'], ms);  // from the first step, as the device starts
+        break;
+      case 'waiting':
+        r.timeKnown = false;  // no time from Home Assistant yet: the wait lasts
+        r.boot(false, ['splash']);
+        r.run(ms, true);
+        break;
+      case 'ota':
+        r.boot();
+        r.fw.otaStart();
+        r.run(SETTLE_MS);
+        r.run(ms, true, (elapsed) => r.fw.otaProgress(Math.min(1, elapsed / ms)));
+        break;
+      case 'stream_waiting':
+        r.boot();
+        r.service('start_stream');
+        r.run(SETTLE_MS);
+        r.run(ms, true);
+        break;
+      case 'stream_remote':
+        r.boot();
+        r.service('start_stream');
+        r.startStream();
+        r.run(1000);
+        r.run(ms, true);
+        break;
+      case 'offline':
+        r.boot();
+        r.run(1000);
+        r.mirror!.setOffline(true, 'SINCE 12:24');
+        r.run(ms, true);
+        break;
+      default:
+        throw new Error(`unknown slot ${what.screen}`);
+    }
+  } else {
+    throw new Error(`nothing to record in ${JSON.stringify(what)}`);
+  }
+  if (!r.frames.length) throw new Error(`no frame recorded for ${JSON.stringify(what)}`);
+  return { width: fw.width, height: fw.height, fps, frames: r.frames, look: resolveLook(settings.led ?? config.led) };
+}
+
+export function writeFrames(output: string, recording: Frames): void {
+  const header = Buffer.alloc(12);
+  header.writeUInt32LE(recording.width, 0);
+  header.writeUInt32LE(recording.height, 4);
+  header.writeUInt32LE(recording.fps, 8);
+  writeFileSync(output, Buffer.concat([header, ...recording.frames.map((f) => Buffer.from(f))]));
+  writeFileSync(`${output}.json`, `${JSON.stringify({ look: recording.look })}\n`);
+}
+
+/* The command line's WHAT */
+function parse(text: string): Recording {
+  if (text.startsWith('{')) return JSON.parse(text) as Recording;
+  if (text.startsWith('mode:')) return { mode: text.slice(5), seconds: 4 };
+  if (text.startsWith('effect:')) return { effect: text.slice(7) };
+  if (text === 'alert') return { notify: { type: 2, content: '21°C' }, seconds: 3.5 };
+  if (['boot', 'tour', 'ota', 'stream'].includes(text)) return { scenario: text as Recording['scenario'] };
+  throw new Error(`unknown recording ${text}: boot, tour, ota, stream, alert, mode:<name>, effect:<name> or JSON`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [what = 'tour', output = 'frames.bin', fps = '20'] = process.argv.slice(2);
+  const recording = await record(parse(what), Number(fps));
+  writeFrames(output, recording);
+  console.log(`${output}: ${recording.frames.length} frames ${recording.width}x${recording.height} at ${fps} fps`);
+}

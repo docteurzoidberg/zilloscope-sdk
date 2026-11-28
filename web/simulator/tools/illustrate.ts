@@ -1,0 +1,121 @@
+/* Draws the illustrations of the documentation site for one display: the list site/docs/illustrations/<project>.yaml,
+   recorded by record.ts and rendered by make_gif.py with the project's LED look, into
+   site/docs/public/media/<project>/<name>.webp (animated) and <name>.png (still). Run on the PC, after tools/build-wasm.sh; the images
+   are committed (the site's build needs neither ESPHome nor Emscripten).
+
+   npx tsx simulator/tools/illustrate.ts <project> [name...] [--force]
+
+   Only what changed is drawn again. The manifest (illustrations/<project>.manifest.json) keeps, for each image, the
+   digest of what drew it: the display's fingerprint (its configuration and the code of its pixels,
+   components/zilloscope/registry.py), the entry of the list and the recording tools; and of how it is rendered (LED
+   look, size, still image, make_gif.py). When one changed, the illustration is recorded again; when its frames and
+   its rendering are the same as before, the files are left as they are. Images no
+   longer in the list are removed. */
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+
+import { resolveLook } from '../../common/display.js';
+import { PROJECT, projectConfig, ROOT, simulatorSettings } from '../server/project.js';
+import { record, writeFrames, type Recording } from './record.js';
+
+interface Entry extends Recording {
+  still?: number;
+  loop?: number;  // a seamless loop: seconds recorded beyond `seconds`, faded into the start (make_gif.py)
+}
+
+interface List {
+  defaults?: { fps?: number; cell?: number; seconds?: number; max_mb?: number };
+  illustrations: Record<string, Entry>;
+}
+
+interface Drawn {
+  recording: string;  // digest of what records it
+  frames: string;     // digest of its frames
+  render: string;     // digest of how they are rendered
+}
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SITE = join(ROOT, 'site/docs');
+const LIST = join(SITE, 'illustrations', `${PROJECT}.yaml`);
+const MANIFEST = join(SITE, 'illustrations', `${PROJECT}.manifest.json`);
+const MEDIA = join(SITE, 'public/media', PROJECT);
+const MAKE_GIF = join(HERE, 'make_gif.py');
+const RECORDERS = ['record.ts', '../server/firmware.ts', '../server/project.ts', '../../common/mirror.ts']
+  .map((file) => join(HERE, file));
+const SCRATCH = join(ROOT, 'build/illustrations', PROJECT);
+
+const digest = (...parts: (string | Uint8Array)[]): string => {
+  const hash = createHash('sha256');
+  for (const part of parts) hash.update(part).update('\0');
+  return hash.digest('hex').slice(0, 16);
+};
+const fileDigest = (files: string[]): string => digest(...files.map((file) => readFileSync(file)));
+
+const args = process.argv.slice(3);
+const force = args.includes('--force');
+const only = new Set(args.filter((a) => !a.startsWith('--')));
+
+if (!existsSync(LIST)) throw new Error(`${LIST} missing: the list of the illustrations of ${PROJECT}`);
+const list = parse(readFileSync(LIST, 'utf8')) as List;
+for (const name of only) if (!list.illustrations[name]) throw new Error(`${name}: not in ${LIST}`);
+const manifest = (existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : {}) as Record<string, Drawn>;
+const config = projectConfig();
+const look = resolveLook(simulatorSettings().led ?? config.led);  // as record.ts
+const recorders = fileDigest(RECORDERS);
+const renderer = fileDigest([MAKE_GIF]);
+const defaults = { fps: 15, cell: 8, seconds: 4, max_mb: 4, ...list.defaults };
+mkdirSync(SCRATCH, { recursive: true });
+
+const counts = { unchanged: 0, same: 0, drawn: 0, removed: 0 };
+for (const [name, entry] of Object.entries(list.illustrations)) {
+  if (only.size && !only.has(name)) continue;
+  const { still, loop = 0, ...wanted } = entry;
+  const what: Recording = { seconds: defaults.seconds, ...wanted };
+  if (loop && what.seconds) what.seconds += loop;
+  if (what.scenario === 'boot' || what.scenario === 'tour') delete what.seconds;  // their own length
+  const webp = join(MEDIA, `${name}.webp`), png = join(MEDIA, `${name}.png`);
+  const present = existsSync(webp) && existsSync(png);
+  const was = manifest[name];
+  const recording = digest(JSON.stringify({ what, fps: defaults.fps }), config.fingerprint, recorders);
+  const render = digest(JSON.stringify({ look, cell: defaults.cell, max_mb: defaults.max_mb, still: still ?? 'middle', loop }),
+                        renderer);
+  if (!force && present && was?.recording === recording && was.render === render) {
+    counts.unchanged++;
+    continue;
+  }
+  const frames = await record(what, defaults.fps);
+  const framesDigest = digest(...frames.frames);
+  const seconds = frames.frames.length / frames.fps - loop;
+  const stillAt = Math.min(still ?? seconds / 2, seconds);
+  if (!force && present && was?.frames === framesDigest && was.render === render) {
+    manifest[name] = { recording, frames: framesDigest, render };
+    counts.same++;
+    continue;
+  }
+  const bin = join(SCRATCH, `${name.replace(/\//g, '-')}.bin`);
+  writeFrames(bin, frames);
+  mkdirSync(dirname(webp), { recursive: true });
+  const out = execFileSync('python3', [MAKE_GIF, bin, webp, '--cell', String(defaults.cell),
+    '--max-mb', String(defaults.max_mb), '--loop-blend', String(loop), '--still', String(stillAt), png],
+    { encoding: 'utf8' });
+  console.log(`${name}: ${out.trim().split('\n').filter((l) => l.includes('MB')).join(' ')}`);
+  manifest[name] = { recording, frames: framesDigest, render };
+  counts.drawn++;
+}
+if (!only.size) {
+  for (const name of Object.keys(manifest)) {
+    if (list.illustrations[name]) continue;
+    rmSync(join(MEDIA, `${name}.webp`), { force: true });
+    rmSync(join(MEDIA, `${name}.png`), { force: true });
+    delete manifest[name];
+    counts.removed++;
+  }
+}
+const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
+writeFileSync(MANIFEST, `${JSON.stringify(sorted, null, 2)}\n`);
+console.log(`${PROJECT} (fingerprint ${config.fingerprint}): ${counts.drawn} drawn, ${counts.same} recorded with the ` +
+  `same frames, ${counts.unchanged} unchanged, ${counts.removed} removed`);
