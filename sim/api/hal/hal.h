@@ -1,4 +1,4 @@
-// Cryptography the API files expect from tiny-engineer's HAL (same declarations). Implemented for the simulator
+// Cryptography the API files expect from the HAL. Implemented for the simulator
 // in ../../port/crypto.cpp, from Node's crypto module.
 #pragma once
 

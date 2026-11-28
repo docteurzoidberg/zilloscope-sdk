@@ -46,3 +46,8 @@ Préfixe du socle dans le code : `zilloscope` (`namespace zilloscope`, bloc YAML
 
 Langue : code, identifiants, commentaires, noms de fichiers et messages de commit en anglais ; documents en
 français.
+
+## Licence
+
+[MIT](LICENSE), sauf les polices de `assets/fonts/` et leurs conversions dans `components/zilloscope_fonts/`, qui
+gardent chacune leur licence (voir `assets/fonts/README.md`).

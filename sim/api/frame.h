@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/frame.h (commit d558d8d), unchanged unless noted.
 // Frames of the API, in clear or encrypted.
 // In clear: a zero byte, the payload length and the message type as varints, then the
 // payload. Encrypted, with the Noise protocol: 0x01, the body length on two bytes,
@@ -14,7 +13,7 @@ class NoiseCipher;
 
 // The largest payload kept. Beyond it, the rest of the payload is read and dropped,
 // and the connection goes on: the longest messages carry texts, the answer of a
-// language model for example, that the robot has no use for in full.
+// language model for example, that the device has no use for in full.
 constexpr size_t kFramePayloadCapacity = 2048;
 
 // Largest body of a handshake frame, as in ESPHome

@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/frame.cpp (commit d558d8d), unchanged unless noted.
 #include "frame.h"
 
 #include <algorithm>

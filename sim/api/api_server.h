@@ -1,8 +1,7 @@
 // ESPHome native API of the simulator, so that Home Assistant takes it for the real device: the same services
 // (zilloscope/services.h), the same published text sensors, the same Home Assistant subscriptions. Transport
 // only through bytes: the Node server owns the sockets and the mDNS announcement. In clear until Home Assistant
-// sets a key (through the key of zeros, as with a real ESPHome device), then Noise only (noise.h, from
-// tiny-engineer).
+// sets a key (through the key of zeros, as with a real ESPHome device), then Noise only (noise.h).
 #pragma once
 
 #include <cstddef>

@@ -1,7 +1,6 @@
-/* Copied from tiny-engineer-remastered simulator/src/server/crypto.ts (commit d558d8d). */
 /* Cryptography of the firmware's HAL in the simulator, from Node's crypto module:
    sim/port/crypto.cpp calls these hooks, handed to the module as `zsCrypto`.
-   The robot does the same with mbedTLS. */
+   A device does the same with mbedTLS. */
 import {
   createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, randomFillSync,
   type DecipherChaCha20Poly1305, type Hash,

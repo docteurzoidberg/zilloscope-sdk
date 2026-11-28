@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/ports/sim/crypto.cpp (commit d558d8d); hooks renamed zsCrypto.
 // Cryptography of the HAL in the simulator: Node's crypto module, through the hooks
 // that the server hands to the module as `zsCrypto` (web/simulator/server/crypto.ts).
 // Random bytes come from there too, not from the seed of hal::random32(): the keys of

@@ -1,7 +1,6 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/noise.h (commit d558d8d), unchanged unless noted.
 // Encryption of the native API: Noise_NNpsk0_25519_ChaChaPoly_SHA256, as ESPHome and
 // aioesphomeapi speak it. Written from the Noise specification, revision 34, with
-// ESPHome's api_frame_helper_noise.cpp for the framing. The robot is the responder:
+// ESPHome's api_frame_helper_noise.cpp for the framing. The device is the responder:
 //   -> psk, e
 //   <- e, ee
 // The primitives come from the HAL (hal::x25519, hal::sha256*, hal::aead*).

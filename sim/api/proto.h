@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/proto.h (commit d558d8d), unchanged unless noted.
 // Protocol Buffers, as much as the API needs: written by hand, without generated code.
 #pragma once
 

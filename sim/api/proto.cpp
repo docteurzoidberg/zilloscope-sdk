@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/proto.cpp (commit d558d8d), unchanged unless noted.
 #include "proto.h"
 
 #include <cstring>

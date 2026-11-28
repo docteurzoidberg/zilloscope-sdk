@@ -1,4 +1,3 @@
-// Copied from tiny-engineer-remastered firmware/voice/src/noise.cpp (commit d558d8d), unchanged unless noted.
 #include "noise.h"
 
 #include <cstring>
