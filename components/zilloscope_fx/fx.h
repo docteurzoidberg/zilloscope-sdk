@@ -1,6 +1,6 @@
 #pragma once
-// Drawing kit of the effects, ported from the animation lab of Megazillo (projects/megazillo/design/animations/) so
-// that its animations port line by line: the same pixel helpers (set, saturating add, per-channel max), Bresenham line,
+// Drawing kit of the effects, ported from the animation lab of Megazillo (design/animations/ in Megazillo's original
+// repository) so that its animations port line by line: the same pixel helpers (set, saturating add, per-channel max), Bresenham line,
 // midpoint circles, string sprites with palettes, gradient tables, the 256-step sine table and the 5x7 font.
 // Everything works on the RGB888 buffer of a Canvas, or on a one-byte mask for text.
 #include <cmath>

@@ -1,5 +1,5 @@
-// 5x7 bitmap font of the Megazillo animation lab (projects/megazillo/design/animations/), 6 px advance, upper case,
-// digits and punctuation. Generated from the page's FONT_CHARS / FONT_DATA; each byte is a row, bit 4 = left column.
+// 5x7 bitmap font of the Megazillo animation lab (design/animations/ in Megazillo's original repository), 6 px
+// advance, upper case, digits and punctuation. Generated from the page's FONT_CHARS / FONT_DATA; each byte is a row, bit 4 = left column.
 #pragma once
 #include <cstdint>
 

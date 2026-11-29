@@ -1,7 +1,6 @@
-//! E1.31 (sACN) for the relay: packets checked as the firmware does (firmware/components/megazillo/e131.cpp:
-//! ESPHome's e131 component, with the length checks of esphome/esphome#23329) and placed the same way: 170 RGB
-//! lights per universe from the first universe, light index = y * width + x. The cross-check
-//! (web/simulator/test/relay-cross-check.ts) compares the relay's frames with the firmware's.
+//! E1.31 (sACN) for the relay: packets checked as the core does (components/zilloscope/e131.cpp: ESPHome's e131
+//! component, with the length checks of esphome/esphome#23329) and placed the same way: 170 RGB lights per universe
+//! from the first universe, light index = y * width + x.
 
 pub const E131_PORT: u16 = 5568;
 pub const LIGHTS_PER_UNIVERSE: usize = 170;
