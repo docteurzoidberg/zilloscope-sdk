@@ -11,7 +11,6 @@
                                            web/node_modules (they come back on the next use)
 
 The tag is a digest of docker/toolchain/Dockerfile, tools/toolchain.versions and tools/requirements.txt."""
-import json
 import os
 import subprocess
 import sys
@@ -67,20 +66,14 @@ def in_image(command, tty=None) -> int:
 
 def version() -> None:
     tag = toolchain.require_image()
-    result = subprocess.run(toolchain.docker_args(ROOT, tty=False)
-                            + [tag, "python3", toolchain.container_path(ROOT / "tools" / "doctor.py"), "--json",
-                               "--offline"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if result.returncode != 0:
-        print(result.stderr, file=sys.stderr)
-        raise SystemExit("FAILED: tools/doctor.py in the image")
     print(f"image {tag}")
-    for name, tool in json.loads(result.stdout)["tools"].items():
+    for name, tool in toolchain.image_tools().items():
         if tool["found"]:
             state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
             want = f" (expected {tool['expected']})" if tool["expected"] else ""
-            print(f"  {name:<11}{state:<9}{tool['version'] or ''}{want}")
+            print(f"  {name:<12}{state:<9}{tool['version'] or ''}{want}")
         else:
-            print(f"  {name:<11}{'absent' if tool['optional'] else 'MISSING'}")
+            print(f"  {name:<12}{'absent' if tool['optional'] else 'MISSING'}")
 
 
 def prune(argv) -> None:

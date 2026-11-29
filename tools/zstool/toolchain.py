@@ -12,6 +12,7 @@ The entry scripts are of two kinds:
 The image's tag is a digest of the files it is built from (IMAGE_FILES): when one of them changes, the tools ask
 for the new image (tools/toolchain.py build-image) instead of building with a stale one."""
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -255,6 +256,24 @@ def prepare(root: Path = ROOT) -> None:
     if result.returncode != 0:
         raise SystemExit("npm ci failed in the image")
     stamp.write_text(digest + "\n", encoding="utf-8")
+
+
+def image_tools(root: Path = ROOT) -> dict | None:
+    """The build tools of the image, as tools/doctor.py sees them there (its "tools" section); None without Docker
+    or without the image of the expected tag."""
+    path = shutil.which("docker")
+    tag = image(root)
+    if path is None or not _output([path, "image", "inspect", "--format", "{{.Id}}", tag]):
+        return None
+    ensure_volumes(tag, root)
+    result = subprocess.run(docker_args(root, root=root, tty=False)
+                            + ["-e", f"{IMAGE_KEY}={tag}", tag, "python3", container_path(root / "tools" / "doctor.py"),
+                               "--json", "--offline"], capture_output=True, text=True, encoding="utf-8",
+                            errors="replace")
+    if result.returncode != 0:
+        last = (result.stderr.strip().splitlines() or ["?"])[-1]
+        raise SystemExit(f"tools/doctor.py failed in the image {tag}: {last}")
+    return json.loads(result.stdout)["tools"]
 
 
 def _output(args) -> str | None:

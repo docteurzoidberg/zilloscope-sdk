@@ -4,13 +4,17 @@ Home Assistant, the settings of .env. It changes nothing: for a missing tool it 
 The JSON form (tools/doctor.py --json) is read by /setup; its shape:
 
     {"platform": {"os", "wsl", "arch", "python"},
-     "tools": {name: {"found", "optional", "version", "path", "expected", "ok", "hint"}},
+     "tools": {name: {"found", "optional", "version", "path", "expected", "ok", "hint", "where"}},
+                where: "local" (this machine), or "image": with ZS_TOOLCHAIN=docker the build tools are the
+                image's, found by this same report run in it; this machine then needs only git, docker, and
+                smbprotocol for the copy method smb
      "toolchain": {"mode", "docker": {"found", "running", "version", "desktop", "host_network"},
                    "image": {"expected", "present"}},
      "ha": {"host", "port", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives
      "env": {"file", "from_example", "unset"},     unset: keys left empty, the tools use their default
      "global_skills": [names]}
 """
+import importlib.metadata
 import json
 import os
 import platform
@@ -94,20 +98,60 @@ def _tool(name, path, version, expected, hint, optional=False) -> dict:
             "hint": None if found else hint}
 
 
-def tools(expected: dict) -> dict:
+# The build tools: in the image with ZS_TOOLCHAIN=docker. The others always stay on this machine.
+BUILD = ("node", "npm", "cmake", "ninja", "cargo", "ffmpeg", "esphome", "emsdk", "rust_musl")
+
+
+def tools(expected: dict, docker: bool = False, copy: str | None = None) -> dict:
+    """The tools, in a fixed order; with docker, the build tools as the image has them."""
+    found = _host_tools(expected, docker, copy) if docker else {**_build_tools(expected),
+                                                                 **_host_tools(expected, docker, copy)}
+    for tool in found.values():
+        tool["where"] = "local"
+    if docker:
+        image = toolchain.image_tools()
+        for name in BUILD:
+            if image is not None and name in image:
+                found[name] = {**image[name], "where": "image"}
+            else:
+                found[name] = {"found": False, "optional": name in ("ninja", "cargo", "ffmpeg", "rust_musl"),
+                               "version": None, "path": None, "expected": expected.get(name), "ok": False,
+                               "hint": "tools/toolchain.py build-image", "where": "image"}
+    order = [*BUILD[:4], "git", "cargo", "ffmpeg", "ssh", "pixel-cast", "esphome", "emsdk", "rust_musl", "docker",
+             "smbprotocol"]
+    return {name: found[name] for name in order if name in found}
+
+
+def _host_tools(expected: dict, docker: bool, copy: str | None) -> dict:
+    found = {}
+    for name, flag, optional, hint in (
+            ("git", "--version", False, "install Git"),
+            ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
+            ("pixel-cast", "--version", True,
+             "cargo install --git https://github.com/docteurzoidberg/pixel-cast (test streams only)"),
+            ("docker", "--version", not docker, "install Docker (ZS_TOOLCHAIN=docker only)")):
+        path = shutil.which(name)
+        found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
+    try:
+        smb = importlib.metadata.version("smbprotocol")
+    except importlib.metadata.PackageNotFoundError:
+        smb = None
+    found["smbprotocol"] = _tool("smbprotocol", sys.executable if smb else None, smb, expected,
+                                 "pip install -r tools/requirements.txt, or pip install smbprotocol "
+                                 "(copy to Home Assistant with ZS_HA_COPY=smb)", optional=copy != "smb")
+    return found
+
+
+def _build_tools(expected: dict) -> dict:
     found = {}
     for name, flag, optional, hint in (
             ("node", "--version", False, "install Node.js (see web/package.json: engines)"),
             ("npm", "--version", False, "comes with Node.js"),
             ("cmake", "--version", False, "install CMake 3.20 or later"),
             ("ninja", "--version", True, "install Ninja (required on Windows)"),
-            ("git", "--version", False, "install Git"),
             ("cargo", "--version", True,
              "install Rust with rustup, then rustup toolchain install in addon/ (the add-on only)"),
-            ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)"),
-            ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
-            ("pixel-cast", "--version", True,
-             "cargo install --git https://github.com/docteurzoidberg/pixel-cast (test streams only)")):
+            ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)")):
         path = shutil.which(name)
         found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
 
@@ -147,7 +191,8 @@ def reachable(host: str, port: int, timeout: float = 2.0) -> bool:
 
 def report(offline: bool = False, root: Path = ROOT) -> dict:
     expected = expected_versions(root)
-    found = tools(expected)
+    copy = ha.chosen()
+    found = tools(expected, docker=toolchain.elsewhere(), copy=copy)
     host = env.get("ZS_HA_HOST", root=root)
     example = env.read_file(root / ".env.example")
     skills = Path.home() / ".claude" / "skills"
@@ -158,7 +203,7 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
         "toolchain": toolchain.doctor(),
         "ha": {"host": host, "port": HA_PORT,
                "reachable": None if offline or not host else reachable(host, HA_PORT),
-               "copy_methods": ha.available(), "copy": ha.chosen()},
+               "copy_methods": ha.available(), "copy": copy},
         "env": {"file": (root / ".env").is_file(),
                 "from_example": sorted(key for key in example if env.origin(key, root=root) == ".env.example"),
                 "unset": sorted(key for key in example if env.get(key, root=root) is None)},
@@ -168,15 +213,16 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
 
 def human(data: dict) -> str:
     platform_ = data["platform"]
-    lines = [f"platform   {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
+    lines = [f"platform    {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
              f"Python {platform_['python']}"]
     for name, tool in data["tools"].items():
         if tool["found"]:
             state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
             want = f" (expected {tool['expected']})" if tool["expected"] else ""
-            lines.append(f"{name:<11}{state:<9}{tool['version'] or '':<12}{tool['path'] or ''}{want}")
+            where = "(in the image)" if tool.get("where") == "image" else tool["path"] or ""
+            lines.append(f"{name:<12}{state:<9}{tool['version'] or '':<12}{where}{want}")
         else:
-            lines.append(f"{name:<11}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
+            lines.append(f"{name:<12}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
     toolchain_ = data["toolchain"]
     docker = toolchain_["docker"]
     if not docker["found"]:
@@ -186,14 +232,14 @@ def human(data: dict) -> str:
     else:
         engine = (f"Docker {docker['version']}{' (Docker Desktop)' if docker['desktop'] else ''}, image "
                   f"{toolchain_['image']['expected']} {'present' if toolchain_['image']['present'] else 'absent'}")
-    lines.append(f"toolchain  {toolchain_['mode']}; {engine}")
+    lines.append(f"toolchain   {toolchain_['mode']}; {engine}")
     ha = data["ha"]
     state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
-    lines.append(f"HA         {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
+    lines.append(f"HA          {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
                  f"(possible here: {', '.join(ha['copy_methods'])})")
     settings = data["env"]
-    lines.append(f".env       {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
+    lines.append(f".env        {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
                  + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
-    lines.append(f"skills     {' '.join(data['global_skills']) or 'none'} (global)")
+    lines.append(f"skills      {' '.join(data['global_skills']) or 'none'} (global)")
     return "\n".join(lines)

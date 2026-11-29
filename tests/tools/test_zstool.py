@@ -114,5 +114,28 @@ class Versions(unittest.TestCase):
         self.assertTrue(expected["node"].startswith(">="))
 
 
+
+class DoctorDocker(unittest.TestCase):
+    def test_build_tools_come_from_the_image(self):
+        from unittest import mock
+        from zstool import doctor
+        image = {name: {"found": True, "optional": False, "version": "1", "path": "/opt/x", "expected": None,
+                        "ok": None, "hint": None, "where": "local"} for name in doctor.BUILD}
+        with mock.patch("zstool.toolchain.image_tools", return_value=image):
+            tools = doctor.tools({}, docker=True, copy="smb")
+        self.assertEqual({name for name, tool in tools.items() if tool["where"] == "image"}, set(doctor.BUILD))
+        self.assertEqual(tools["git"]["where"], "local")
+        self.assertFalse(tools["docker"]["optional"])
+        self.assertFalse(tools["smbprotocol"]["optional"])  # the copy method needs it
+
+    def test_without_the_image(self):
+        from unittest import mock
+        from zstool import doctor
+        with mock.patch("zstool.toolchain.image_tools", return_value=None):
+            tools = doctor.tools({}, docker=True, copy="manual")
+        self.assertFalse(tools["node"]["found"])
+        self.assertEqual(tools["node"]["hint"], "tools/toolchain.py build-image")
+        self.assertTrue(tools["smbprotocol"]["optional"])
+
 if __name__ == "__main__":
     unittest.main()
