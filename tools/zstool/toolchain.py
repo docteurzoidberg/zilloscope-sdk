@@ -9,8 +9,8 @@ The entry scripts are of two kinds:
   zstool.start(sys.argv, host=True) and never move: they copy to Home Assistant, keep detached instances, read
   this machine. For one tool, they run a tool script, or the command that command() gives.
 
-The image's tag is a digest of the Dockerfile, tools/toolchain.versions and tools/requirements.txt: when one of them
-changes, the tools ask for the new image (tools/toolchain.py build-image) instead of building with a stale one."""
+The image's tag is a digest of the files it is built from (IMAGE_FILES): when one of them changes, the tools ask
+for the new image (tools/toolchain.py build-image) instead of building with a stale one."""
 import hashlib
 import os
 import shutil
@@ -24,12 +24,17 @@ from .locate import WINDOWS
 MODES = ("local", "docker")
 NAME = "zilloscope-toolchain"
 INSIDE = "ZS_IN_TOOLCHAIN"
+IMAGE_KEY = "ZS_TOOLCHAIN_IMAGE"  # given to the container: the tag it runs, for build_dir
 HOME = "/home/zs"
 HOME_VOLUME = "zilloscope-home"
 # Not passed to the container: the image has its own Python and emsdk, and the guard of zstool.interpreter belongs
 # to this machine's Python.
-NOT_PASSED = frozenset({"ZS_PYTHON", "ESPHOME_PYTHON", "EMSDK_DIR", "ZS_TOOLCHAIN", "ZS_TOOLS_PYTHON", INSIDE})
+NOT_PASSED = frozenset({"ZS_PYTHON", "ESPHOME_PYTHON", "EMSDK_DIR", "ZS_TOOLCHAIN", "ZS_TOOLS_PYTHON", INSIDE,
+                        IMAGE_KEY})
 PASSED = ("SOURCE_DATE_EPOCH",)
+# What the image is built from, besides its Dockerfile: the versions (toolchain.versions), the venv
+# (requirements.txt), Rust (the add-on's rust-toolchain.toml).
+IMAGE_FILES = ("tools/toolchain.versions", "tools/requirements.txt", "addon/rust-toolchain.toml")
 
 
 def mode() -> str:
@@ -49,6 +54,27 @@ def elsewhere() -> bool:
     return mode() == "docker" and not inside()
 
 
+def identity() -> str:
+    """Which tools build here: "local", or the image's tag in its container."""
+    return os.environ.get(IMAGE_KEY, "docker") if inside() else "local"
+
+
+def build_dir(path: Path) -> Path:
+    """A build folder (build/wasm, build/native) for the tools that run now. Built by others (the local tools, or
+    another image), it starts again from scratch: CMake does not notice that /usr/bin/c++ is another compiler, and
+    would mix the objects of both."""
+    mark = path / ".zs-toolchain"
+    here = identity()
+    if path.is_dir() and (not mark.is_file() or mark.read_text(encoding="utf-8").strip() != here):
+        before = mark.read_text(encoding="utf-8").strip() if mark.is_file() else "unknown tools"
+        print(f"{path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path}: built by {before}, "
+              f"built again from scratch with {here}", file=sys.stderr, flush=True)
+        shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+    mark.write_text(here + "\n", encoding="utf-8")
+    return path
+
+
 def dockerfile(root: Path = ROOT) -> Path:
     return root / "docker" / "toolchain" / "Dockerfile"
 
@@ -61,7 +87,7 @@ def versions(root: Path = ROOT) -> dict:
 def image(root: Path = ROOT) -> str:
     """The tag the image must have: a digest of the three files it is built from."""
     digest = hashlib.sha256()
-    for file in (dockerfile(root), root / "tools" / "toolchain.versions", root / "tools" / "requirements.txt"):
+    for file in (dockerfile(root), *(root / name for name in IMAGE_FILES)):
         digest.update(file.name.encode() + b"\0" + (file.read_bytes() if file.is_file() else b"") + b"\0")
     return f"{NAME}:{digest.hexdigest()[:12]}"
 
@@ -90,8 +116,8 @@ def require_image(root: Path = ROOT) -> str:
     if result.returncode != 0:
         if "no such image" not in result.stderr.lower():  # the daemon is down, or Docker Desktop is stopped
             raise SystemExit("ZS_TOOLCHAIN=docker: Docker does not answer; start it, or set ZS_TOOLCHAIN=local")
-        raise SystemExit(f"ZS_TOOLCHAIN=docker: no image {tag} (never built, or the Dockerfile, "
-                         "toolchain.versions or requirements.txt changed since): tools/toolchain.py build-image")
+        raise SystemExit(f"ZS_TOOLCHAIN=docker: no image {tag} (never built, or one of the files it is built from "
+                         "changed since): tools/toolchain.py build-image")
     ensure_volumes(tag, root)
     return tag
 
@@ -168,7 +194,8 @@ def maybe_reexec(argv) -> None:
         return
     tag = require_image()
     script = Path(argv[0]).absolute()
-    command = docker_args() + [tag, "python3", container_path(script), *_in_container(argv[1:])]
+    command = docker_args() + ["-e", f"{IMAGE_KEY}={tag}", tag, "python3", container_path(script),
+                               *_in_container(argv[1:])]
     sys.exit(subprocess.run(command).returncode)
 
 
@@ -186,8 +213,9 @@ def command(args, cwd=None, environ=None) -> list:
     if not elsewhere():
         return [str(arg) for arg in args]
     tag = require_image()
-    return (docker_args(cwd, environ=environ) + [tag, "python3", container_path(ROOT / "tools" / "toolchain.py"),
-                                                 "run", "--", *_in_container(args)])
+    return (docker_args(cwd, environ=environ) + ["-e", f"{IMAGE_KEY}={tag}", tag, "python3",
+                                                 container_path(ROOT / "tools" / "toolchain.py"), "run", "--",
+                                                 *_in_container(args)])
 
 
 def prepare(root: Path = ROOT) -> None:

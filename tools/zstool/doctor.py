@@ -60,12 +60,15 @@ def satisfies(version: str | None, expected: str | None) -> bool | None:
 
 
 def expected_versions(root: Path = ROOT) -> dict:
-    """The versions the repository expects, by tool: tools/toolchain.versions (KEY=value; RUST is cargo's),
-    ESPHome from tools/requirements.txt, Node from web/package.json's engines (finer than NODE, the image's major
-    version)."""
+    """The versions the repository expects, by tool: tools/toolchain.versions (KEY=value), ESPHome from
+    tools/requirements.txt, cargo from addon/rust-toolchain.toml, Node from web/package.json's engines (looser than
+    NODE, the image's exact version)."""
     expected = {key.lower(): value for key, value in env.read_file(root / "tools" / "toolchain.versions").items()}
-    if "rust" in expected:
-        expected["cargo"] = expected.pop("rust")
+    rust = root / "addon" / "rust-toolchain.toml"
+    if rust.is_file():
+        match = re.search(r'^channel = "(.+)"$', rust.read_text(encoding="utf-8"), re.MULTILINE)
+        if match:
+            expected["cargo"] = match.group(1)
     requirements = root / "tools" / "requirements.txt"
     if requirements.is_file():
         match = re.search(r"^esphome==(\S+)", requirements.read_text(encoding="utf-8"), re.MULTILINE)
@@ -99,7 +102,8 @@ def tools(expected: dict) -> dict:
             ("cmake", "--version", False, "install CMake 3.20 or later"),
             ("ninja", "--version", True, "install Ninja (required on Windows)"),
             ("git", "--version", False, "install Git"),
-            ("cargo", "--version", True, "install Rust with rustup (the add-on only)"),
+            ("cargo", "--version", True,
+             "install Rust with rustup, then rustup toolchain install in addon/ (the add-on only)"),
             ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)"),
             ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
             ("pixel-cast", "--version", True,

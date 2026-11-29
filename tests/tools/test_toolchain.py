@@ -100,6 +100,21 @@ class DockerArgs(unittest.TestCase):
         self.assertNotEqual(toolchain.node_volume(Path("/a/repo")), toolchain.node_volume(Path("/a/repo-docker")))
 
 
+class BuildDir(unittest.TestCase):
+    def test_other_tools_start_again(self):
+        build = Path(tempfile.mkdtemp()) / "native"
+        with mock.patch.dict(os.environ, {"ZS_IN_TOOLCHAIN": "", "ZS_TOOLCHAIN_IMAGE": ""}):
+            toolchain.build_dir(build)
+            (build / "object.o").write_text("local", encoding="utf-8")
+            toolchain.build_dir(build)
+            self.assertTrue((build / "object.o").is_file())  # same tools: kept
+        with mock.patch.dict(os.environ, {"ZS_IN_TOOLCHAIN": "1", "ZS_TOOLCHAIN_IMAGE": "zilloscope-toolchain:x"}):
+            with mock.patch("sys.stderr"):
+                toolchain.build_dir(build)
+            self.assertFalse((build / "object.o").exists())  # other tools: from scratch
+            self.assertEqual((build / ".zs-toolchain").read_text(encoding="utf-8").strip(), "zilloscope-toolchain:x")
+
+
 class LocalMode(unittest.TestCase):
     def test_command_unchanged(self):
         with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "local"}):

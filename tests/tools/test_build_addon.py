@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
+import build_addon  # noqa: E402
 from build_addon import bump, version  # noqa: E402
 
 
@@ -25,6 +26,14 @@ class Version(unittest.TestCase):
         self.assertRegex(version(Path(__file__).resolve().parents[2] / "addon/zilloscope_cast/config.yaml"),
                          r"^\d+\.\d+\.\d+$")
 
+
+class Reproducible(unittest.TestCase):
+    def test_paths_rewritten_and_rust_linker(self):
+        environ = build_addon.reproducible({"CARGO_HOME": "/home/me/.cargo"})
+        flags = environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS"]
+        self.assertIn(f"--remap-path-prefix={build_addon.WORKSPACE}=/zilloscope/addon", flags)
+        self.assertIn("--remap-path-prefix=/home/me/.cargo=/cargo", flags)
+        self.assertEqual(environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER"], "rust-lld")
 
 if __name__ == "__main__":
     unittest.main()

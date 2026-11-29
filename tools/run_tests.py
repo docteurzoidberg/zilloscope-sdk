@@ -10,7 +10,7 @@ import shutil
 import sys
 
 import zstool
-from zstool import ROOT
+from zstool import ROOT, toolchain
 from zstool.locate import WINDOWS, esphome_python
 from zstool.run import run
 
@@ -25,7 +25,7 @@ def main(argv) -> None:
     if python is None:
         raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
                          "then set ZS_PYTHON in .env (see .env.example)")
-    build = ROOT / "build" / "native"
+    build = toolchain.build_dir(ROOT / "build" / "native")
 
     # The configuration the witness replays on (build/generated/megazillo/).
     run([python, ROOT / "tools" / "gen_config.py", ROOT / "projects/megazillo/esphome/devices/megazillo.yaml"],

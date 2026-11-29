@@ -3,16 +3,16 @@
 #
 #     tools/toolchain.py build-image
 #
-# The versions come from tools/toolchain.versions (build arguments) and tools/requirements.txt (the venv); the tag
-# is a digest of the three files. The repository is not in the image: the relay mounts it, runs as this machine's
-# user, and keeps the caches (npm, cargo, ESP-IDF) and web/node_modules in volumes.
+# The versions come from tools/toolchain.versions (build arguments), tools/requirements.txt (the venv) and
+# addon/rust-toolchain.toml (Rust); the tag is a digest of these files and of this one. The repository is not in
+# the image: the relay mounts it, runs as this machine's user, and keeps the caches (npm, cargo, ESP-IDF) and
+# web/node_modules in volumes.
 
 ARG DEBIAN=trixie
 FROM debian:${DEBIAN}-slim
 
 ARG EMSDK
 ARG NODE
-ARG RUST
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -35,13 +35,17 @@ RUN test -n "$NODE" \
  && rm "node-v${NODE}-linux-x64.tar.xz"
 ENV PATH=/opt/node/bin:$PATH
 
-# Rust, clippy and the musl target of the add-on. The toolchains stay in /opt/rustup; the registry and the build
-# caches go to CARGO_HOME in the home volume, at run time.
+# Rust as addon/rust-toolchain.toml gives it (version, clippy, the musl target), also the default toolchain. The
+# toolchains stay in /opt/rustup; the registry and the build caches go to CARGO_HOME in the home volume, at run
+# time.
 ENV RUSTUP_HOME=/opt/rustup
-RUN test -n "$RUST" \
- && curl -fsSL https://sh.rustup.rs \
-      | CARGO_HOME=/opt/cargo sh -s -- -y --no-modify-path --profile minimal --default-toolchain "$RUST" \
-          --component clippy --target x86_64-unknown-linux-musl \
+COPY addon/rust-toolchain.toml /opt/zs-rust/rust-toolchain.toml
+RUN curl -fsSL https://sh.rustup.rs \
+      | CARGO_HOME=/opt/cargo sh -s -- -y --no-modify-path --profile minimal --default-toolchain none \
+ && cd /opt/zs-rust \
+ && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup toolchain install \
+ && version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml) \
+ && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup default "$version" \
  && chmod -R a+rX /opt/rustup /opt/cargo
 ENV PATH=/opt/cargo/bin:$PATH CARGO_HOME=/home/zs/.cargo
 

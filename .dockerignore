@@ -1,3 +1,4 @@
-# The image is built from docker/toolchain/Dockerfile with tools/requirements.txt only.
+# The image is built from docker/toolchain/Dockerfile with tools/requirements.txt and addon/rust-toolchain.toml only.
 *
 !tools/requirements.txt
+!addon/rust-toolchain.toml

@@ -5,6 +5,7 @@ Tests and clippy first, unless --quick. --bump raises the patch version in confi
 Assistant offers the update (it only reinstalls an add-on whose version changed). Then tools/deploy_addon.py.
 
     tools/build_addon.py [--quick] [--bump]"""
+import os
 import re
 import shutil
 import subprocess
@@ -41,6 +42,19 @@ def bump(config: Path) -> tuple:
     return old, new
 
 
+def reproducible(environ=None) -> dict:
+    """The environment of the musl build, for the same binaries byte for byte on every machine and in the image:
+    the version of addon/rust-toolchain.toml, paths of this copy of the repository and of CARGO_HOME rewritten
+    (they end up in the panic messages), Rust's own linker instead of the system's cc and binutils."""
+    environ = dict(os.environ if environ is None else environ)
+    cargo_home = Path(environ.get("CARGO_HOME") or Path.home() / ".cargo")
+    variable = "CARGO_TARGET_" + TARGET.upper().replace("-", "_")
+    environ[variable + "_RUSTFLAGS"] = " ".join((f"--remap-path-prefix={WORKSPACE}=/zilloscope/addon",
+                                                 f"--remap-path-prefix={cargo_home}=/cargo"))
+    environ[variable + "_LINKER"] = "rust-lld"
+    return environ
+
+
 def main(argv) -> None:
     zstool.start(sys.argv)
     if not set(argv) <= {"--quick", "--bump"}:
@@ -62,7 +76,7 @@ def main(argv) -> None:
         if subprocess.run([cargo, "clippy", "--quiet", "--all-targets", "--", "-D", "warnings"],
                           cwd=WORKSPACE).returncode != 0:
             raise SystemExit("clippy warnings")
-    run([cargo, "build", "--quiet", "--release", "--locked", "--target", TARGET], cwd=WORKSPACE)
+    run([cargo, "build", "--quiet", "--release", "--locked", "--target", TARGET], cwd=WORKSPACE, env=reproducible())
 
     config = ADDON / "config.yaml"
     if "--bump" in argv:
