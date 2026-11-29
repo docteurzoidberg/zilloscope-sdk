@@ -165,7 +165,8 @@ def run(project: str, options) -> None:
     note = ""
     if container and not host_network and mdns is not False and (mdns or values["mdns"]):
         if mdns:  # asked for: say why not
-            die("mDNS needs Docker's host network, which Docker Desktop has not: --no-mdns, or ZS_TOOLCHAIN=local")
+            die("mDNS needs Docker's host network, which Docker Desktop has not: --no-mdns"
+                + ("" if toolchain.DOCKER_ONLY else ", or ZS_TOOLCHAIN=local"))
         note = " (Docker Desktop)"
     if mdns is None:
         mdns = bool(values["mdns"]) and not note

@@ -1,5 +1,6 @@
-"""Where the build tools run: on this machine (ZS_TOOLCHAIN=local, the default) or in the repository's Docker image
-(ZS_TOOLCHAIN=docker, docker/toolchain/Dockerfile). Standard library only: the launcher must start on a machine
+"""Where the build tools run: on this machine (ZS_TOOLCHAIN=local) or in the repository's Docker image
+(ZS_TOOLCHAIN=docker, docker/toolchain/Dockerfile). Without ZS_TOOLCHAIN: docker on Windows and macOS, where only
+the image is supported (decision D3), local on Linux and WSL. Standard library only: the launcher must start on a machine
 that has only Python, Git and Docker.
 
 The entry scripts are of two kinds:
@@ -23,6 +24,8 @@ from . import ROOT, env
 from .locate import WINDOWS
 
 MODES = ("local", "docker")
+# Windows and macOS: the build tools in the image only; ZS_TOOLCHAIN=local still runs there, unsupported.
+DOCKER_ONLY = WINDOWS or sys.platform == "darwin"
 NAME = "zilloscope-toolchain"
 INSIDE = "ZS_IN_TOOLCHAIN"
 IMAGE_KEY = "ZS_TOOLCHAIN_IMAGE"  # given to the container: the tag it runs, for build_dir
@@ -38,8 +41,17 @@ PASSED = ("SOURCE_DATE_EPOCH",)
 IMAGE_FILES = ("tools/toolchain.versions", "tools/requirements.txt", "addon/rust-toolchain.toml")
 
 
+def or_local() -> str:
+    """The way out of a Docker failure: none but Docker where only the image is supported."""
+    return "" if DOCKER_ONLY else ", or set ZS_TOOLCHAIN=local"
+
+
+def default_mode(docker_only: bool | None = None) -> str:
+    return "docker" if (DOCKER_ONLY if docker_only is None else docker_only) else "local"
+
+
 def mode() -> str:
-    value = env.get("ZS_TOOLCHAIN", "local")
+    value = env.get("ZS_TOOLCHAIN") or default_mode()
     if value not in MODES:
         raise SystemExit(f"ZS_TOOLCHAIN={value}: expected one of {', '.join(MODES)}")
     return value
@@ -105,7 +117,7 @@ def container_path(path, windows: bool = WINDOWS) -> str:
 def docker() -> str:
     path = shutil.which("docker")
     if path is None:
-        raise SystemExit("ZS_TOOLCHAIN=docker: docker not found; install Docker, or set ZS_TOOLCHAIN=local")
+        raise SystemExit(f"ZS_TOOLCHAIN=docker: docker not found; install Docker{or_local()}")
     return path
 
 
@@ -116,7 +128,7 @@ def require_image(root: Path = ROOT) -> str:
                             text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         if "no such image" not in result.stderr.lower():  # the daemon is down, or Docker Desktop is stopped
-            raise SystemExit("ZS_TOOLCHAIN=docker: Docker does not answer; start it, or set ZS_TOOLCHAIN=local")
+            raise SystemExit(f"ZS_TOOLCHAIN=docker: Docker does not answer; start it{or_local()}")
         raise SystemExit(f"ZS_TOOLCHAIN=docker: no image {tag} (never built, or one of the files it is built from "
                          "changed since): tools/toolchain.py build-image")
     ensure_volumes(tag, root)
@@ -292,7 +304,8 @@ def doctor(root: Path = ROOT) -> dict:
     desktop = bool(system and "Docker Desktop" in system)
     tag = image(root)
     present = bool(version and _output([path, "image", "inspect", "--format", "{{.Id}}", tag]))
-    return {"mode": mode(),
+    current = mode()
+    return {"mode": current, "docker_only": DOCKER_ONLY, "supported": current == "docker" or not DOCKER_ONLY,
             "docker": {"found": path is not None, "running": version is not None, "version": version,
                        "desktop": desktop, "host_network": bool(version) and not desktop and sys.platform == "linux"},
             "image": {"expected": tag, "present": present}}

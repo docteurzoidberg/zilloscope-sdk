@@ -126,6 +126,15 @@ class LocalMode(unittest.TestCase):
             self.assertFalse(toolchain.elsewhere())
             self.assertEqual(toolchain.command(["npm", "run", "card"]), ["npm", "run", "card"])
 
+    def test_default_mode_by_system(self):  # D3: Windows and macOS through the image only
+        self.assertEqual(toolchain.default_mode(docker_only=True), "docker")
+        self.assertEqual(toolchain.default_mode(docker_only=False), "local")
+        with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": ""}), mock.patch("zstool.env.get", return_value=None), \
+                mock.patch.object(toolchain, "DOCKER_ONLY", True):
+            self.assertEqual(toolchain.mode(), "docker")
+        with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "local"}), mock.patch.object(toolchain, "DOCKER_ONLY", True):
+            self.assertEqual(toolchain.mode(), "local")  # still possible, unsupported
+
     def test_unknown_mode(self):
         with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "podman"}):
             with self.assertRaises(SystemExit):

@@ -99,6 +99,7 @@ def _tool(name, path, version, expected, hint, optional=False) -> dict:
 
 
 # The build tools: in the image with ZS_TOOLCHAIN=docker. The others always stay on this machine.
+UNSUPPORTED = "ZS_TOOLCHAIN=docker (or empty): on this system only the Docker image is supported"
 BUILD = ("node", "npm", "cmake", "ninja", "cargo", "ffmpeg", "esphome", "emsdk", "rust_musl")
 
 
@@ -108,6 +109,10 @@ def tools(expected: dict, docker: bool = False, copy: str | None = None) -> dict
                                                                  **_host_tools(expected, docker, copy)}
     for tool in found.values():
         tool["where"] = "local"
+    if not docker and toolchain.DOCKER_ONLY:  # local mode where it is unsupported: the way out, not install hints
+        for name in BUILD:
+            if name in found and not found[name]["found"]:
+                found[name]["hint"] = UNSUPPORTED
     if docker:
         image = toolchain.image_tools()
         for name in BUILD:
@@ -129,7 +134,8 @@ def _host_tools(expected: dict, docker: bool, copy: str | None) -> dict:
             ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
             ("pixel-cast", "--version", True,
              "cargo install --git https://github.com/docteurzoidberg/pixel-cast (test streams only)"),
-            ("docker", "--version", not docker, "install Docker (ZS_TOOLCHAIN=docker only)")):
+            ("docker", "--version", not docker and not toolchain.DOCKER_ONLY,
+             "install Docker (ZS_TOOLCHAIN=docker; the only way on Windows and macOS)")):
         path = shutil.which(name)
         found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
     try:
@@ -148,7 +154,7 @@ def _build_tools(expected: dict) -> dict:
             ("node", "--version", False, "install Node.js (see web/package.json: engines)"),
             ("npm", "--version", False, "comes with Node.js"),
             ("cmake", "--version", False, "install CMake 3.20 or later"),
-            ("ninja", "--version", True, "install Ninja (required on Windows)"),
+            ("ninja", "--version", True, "install Ninja"),
             ("cargo", "--version", True,
              "install Rust with rustup, then rustup toolchain install in addon/ (the add-on only)"),
             ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)")):
@@ -230,7 +236,8 @@ def human(data: dict) -> str:
     else:
         engine = (f"Docker {docker['version']}{' (Docker Desktop)' if docker['desktop'] else ''}, image "
                   f"{toolchain_['image']['expected']} {'present' if toolchain_['image']['present'] else 'absent'}")
-    lines.append(f"toolchain   {toolchain_['mode']}; {engine}")
+    unsupported = "" if toolchain_.get("supported", True) else " (NOT SUPPORTED on this system: ZS_TOOLCHAIN=docker)"
+    lines.append(f"toolchain   {toolchain_['mode']}{unsupported}; {engine}")
     ha = data["ha"]
     state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
     lines.append(f"HA          {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "

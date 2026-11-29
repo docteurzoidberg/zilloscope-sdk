@@ -137,5 +137,18 @@ class DoctorDocker(unittest.TestCase):
         self.assertEqual(tools["node"]["hint"], "tools/toolchain.py build-image")
         self.assertTrue(tools["smbprotocol"]["optional"])
 
+    def test_local_where_unsupported(self):  # D3: Windows and macOS, ZS_TOOLCHAIN=local
+        from unittest import mock
+        from zstool import doctor
+        with mock.patch("zstool.toolchain.DOCKER_ONLY", True), mock.patch("shutil.which", return_value=None), \
+                mock.patch("zstool.locate.esphome_python", return_value=None), \
+                mock.patch("zstool.locate.emsdk_dir", return_value=None):
+            tools = doctor.tools({}, docker=False, copy="manual")
+        self.assertEqual(tools["cmake"]["hint"], doctor.UNSUPPORTED)
+        self.assertEqual(tools["emsdk"]["hint"], doctor.UNSUPPORTED)
+        self.assertNotEqual(tools["git"]["hint"], doctor.UNSUPPORTED)
+        self.assertFalse(tools["docker"]["optional"])
+
+
 if __name__ == "__main__":
     unittest.main()

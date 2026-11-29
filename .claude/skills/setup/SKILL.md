@@ -60,7 +60,8 @@ recap. Put the recommended option first.
 3. **Build tools**: this machine's, or the repository's Docker image. Recommend Docker when tools are missing and
    Docker runs; this machine's when everything is there. Docker means `ZS_TOOLCHAIN=docker` in `.env`, the image
    built once (`python3 tools/toolchain.py build-image`, several GB, long the first time) and, with Docker Desktop,
-   no mDNS for the simulators.
+   no mDNS for the simulators. Not asked on Windows and macOS (`toolchain.docker_only` true): only the image is
+   supported there; record Docker, and say that Docker Desktop is needed if the survey did not find it.
 4. **Home Assistant**: none / HA OS or Supervised / Container or Core (skip it if the survey found the kind). Its
    address: the survey's `ha.host` as the proposal.
 
