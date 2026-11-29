@@ -17,7 +17,7 @@ Shape (the doctor part is described in zstool.doctor):
      "mcp": {"servers": [names] | null, "home_assistant", "chrome", "firefox", "browser"},   true / false / null
      "ha": {"token": bool, "kind": "supervised" | "core" | null, "version"},   kind: core = Container or Core
      "env": {"pc_host": bool, "docs": bool},      pc_host: set in .env or the environment; docs: the folder is there
-     "paths": {"cache": the tools' logs, "tools_python": the tools' venv Python or null},
+     "paths": {"root": the repository, "cache": the tools' logs, "tools_python": the tools' venv Python or null},
      "projects": [names of projects/<name>/ with a display YAML],
      "claude_local": bool, "profile": bool}
 """
@@ -107,7 +107,7 @@ def survey(names: str | None = None, offline: bool = False) -> dict:
         "ha": home_assistant(offline, doctor["ha"]["reachable"]),
         "env": {"pc_host": env.origin("ZS_PC_HOST") in ("environment", ".env"),  # .env.example's is an example
                 "docs": bool(docs) and (ROOT / docs).expanduser().is_dir()},
-        "paths": {"cache": str(cache_dir()), "tools_python": str(python) if python else None},
+        "paths": {"root": str(ROOT), "cache": str(cache_dir()), "tools_python": str(python) if python else None},
         "projects": projects(),
         "claude_local": (ROOT / "CLAUDE.local.md").is_file(),
         "profile": PROFILE.is_file(),

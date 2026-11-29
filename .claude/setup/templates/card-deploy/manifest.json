@@ -1,0 +1,9 @@
+{
+  "requires": {
+    "ha": "no Home Assistant",
+    "tools.node": "Node.js is missing (the card and the mirror modules are built with it)",
+    "tools.emsdk": "emsdk is missing (the mirror modules are WebAssembly)",
+    "tools.esphome": "ESPHome's Python is missing (the displays' configuration)"
+  },
+  "questions": ["ha.kind", "ha.copy", "ha.token", "ha.changes"]
+}

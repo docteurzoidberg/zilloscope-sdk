@@ -1,0 +1,8 @@
+{
+  "requires": {
+    "tools.node": "Node.js is missing (tools/doctor.py says how to install it, or the Docker image)",
+    "tools.emsdk": "emsdk is missing (tools/doctor.py says how to install it, or the Docker image)",
+    "tools.esphome": "ESPHome's Python is missing (pip install -r tools/requirements.txt in a venv, or the Docker image)"
+  },
+  "questions": ["projects", "toolchain", "ha.kind", "mdns"]
+}

@@ -24,3 +24,5 @@ __pycache__/
 /upstream/
 # ESTA standard: free to download from ESTA, not to redistribute (docs/standards/e131/sources/README.md)
 /docs/standards/e131/sources/*.pdf
+# /setup: the user's answers and survey (tools/setup/render.py writes the skills from it)
+/.claude/setup/profile.json
