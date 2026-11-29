@@ -21,7 +21,6 @@ tools/             Python tools: machine check, builds, simulators, tests, fonts
 addon/             Home Assistant add-on "Zilloscope Cast": E1.31 relay and DLNA casting, several displays
 tests/             native tests, tests of the tools (tools/), the core's test display (testbed, 192 x 64)
 docker/            the image of the build tools, if /setup chooses it (ZS_TOOLCHAIN=docker)
-docs/              shared documents: standards (standards/e131/)
 .claude/           the /setup skill, and the templates of the skills it produces for each machine (setup/templates/)
 projects/
   zillominee/      35 x 25, WS2812

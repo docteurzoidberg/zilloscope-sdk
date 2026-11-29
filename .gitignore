@@ -19,8 +19,8 @@ __pycache__/
 /projects/zillominee/docs/mockups.md
 /projects/zillominee/docs/mockups/
 /upstream/
-# ESTA standard: free to download from ESTA, not to redistribute (docs/standards/e131/sources/README.md)
-/docs/standards/e131/sources/*.pdf
+# Kept on the PC: the standards read (the E1.31 one is free to download from ESTA, not to redistribute)
+/docs/
 # The skills /setup writes for this machine (from .claude/setup/templates/); only /setup itself is in git
 /.claude/skills/*
 !/.claude/skills/setup/

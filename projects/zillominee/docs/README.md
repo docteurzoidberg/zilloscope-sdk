@@ -1,7 +1,6 @@
 # Documents: the Zillominee
 
-The documents specific to the Zillominee: the device, its hardware, its measurements. The documents shared by all the
-displays (E1.31 standards) are in the core's `docs/`.
+The documents specific to the Zillominee: the device, its hardware, its measurements.
 
 | Content | Origin, state |
 |---|---|
