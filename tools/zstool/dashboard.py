@@ -1,0 +1,176 @@
+"""The Home Assistant dashboards of the displays, in the user's language: what the projects' dashboard.py share.
+
+A project's projects/<name>/home-assistant/dashboard.py gives its views (the real device, its simulator), its modes
+and the icons of its effects, then calls main(). The labels come from LABELS, in the language of --lang, else of the
+ZS_LANG key (.env, see .env.example), else English. Only the labels are translated: the views' paths (their URLs),
+the entities, the services and the effects' names stay as they are. The dashboard is written to
+build/dashboards/<name>.yaml (out of git: it holds the addresses of .env), or printed as JSON with --json (for
+lovelace/config/save)."""
+import json
+import sys
+from pathlib import Path
+
+from . import ROOT, env
+
+LANGUAGES = ("en", "fr")
+LABELS = {
+    "en": {
+        "display": "Display", "brightness": "Brightness", "notification": "Notification", "type": "Type",
+        "text": "Text", "send": "Send", "modes": "Modes", "mode": "Mode", "stream": "E1.31 stream", "start": "Start",
+        "stop": "Stop", "effects": "Effects", "effect": "Effect", "simulator": "Simulator",
+        "simulator_of": "{name} (simulator)", "clock": "Clock", "time": "Time", "weather": "Weather",
+    },
+    "fr": {
+        "display": "Afficheur", "brightness": "Luminosité", "notification": "Notification", "type": "Type",
+        "text": "Texte", "send": "Envoyer", "modes": "Modes", "mode": "Mode", "stream": "Stream E1.31",
+        "start": "Démarrer", "stop": "Arrêter", "effects": "Effets", "effect": "Effet", "simulator": "Simulateur",
+        "simulator_of": "{name} (simulateur)", "clock": "Horloge", "time": "Heure", "weather": "Météo",
+    },
+}
+USAGE = "usage: dashboard.py [--json] [--lang en|fr]"
+
+
+def parse(argv) -> tuple:
+    """(--json given, the language of --lang or None); SystemExit on anything else."""
+    as_json, lang, rest = False, None, list(argv)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--json":
+            as_json = True
+        elif arg == "--lang" and rest:
+            lang = rest.pop(0)
+        else:
+            raise SystemExit(USAGE)
+    return as_json, lang
+
+
+def language(chosen=None, root: Path = ROOT) -> str:
+    """The language chosen, else ZS_LANG, else English; SystemExit for a language without labels."""
+    chosen = (chosen or env.get("ZS_LANG", root=root) or "en").strip().lower()
+    if chosen not in LANGUAGES:
+        raise SystemExit(f"no dashboard labels in {chosen!r}: {', '.join(LANGUAGES)}")
+    return chosen
+
+
+def action(service, data=None):
+    tap = {"action": "perform-action", "perform_action": service}
+    if data:
+        tap["data"] = data
+    return tap
+
+
+def button(name, icon, tap, columns, rows, show_name=True):
+    card = {"type": "button", "icon": icon, "show_state": False, "tap_action": tap, "hold_action": {"action": "none"},
+            "grid_options": {"columns": columns, "rows": rows}}
+    if show_name:
+        card["name"] = name
+    else:
+        card["show_name"] = False
+    return card
+
+
+def tile(entity, name, icon):
+    return {"type": "tile", "entity": entity, "name": name, "icon": icon, "tap_action": {"action": "none"},
+            "icon_tap_action": {"action": "none"}, "grid_options": {"columns": 8, "rows": 1}}
+
+
+def view(project, v, effects, modes, icons, relay, t):
+    """One view: v["kind"] is "device" (titled and headed by the project's name, path its name in lower case) or
+    "simulator" (path "simulator")."""
+    if v["kind"] == "device":
+        title, path, heading = project, project.lower(), project
+    else:
+        title, path, heading = t["simulator"], "simulator", t["simulator_of"].format(name=project)
+    service = f"esphome.{v['services']}_"
+    send = f"button.{v['notification']}_send_notification"
+    if v["brightness"].startswith("light."):
+        brightness = {"type": "tile", "entity": v["brightness"], "name": t["brightness"],
+                      "features_position": "inline", "features": [{"type": "light-brightness"}],
+                      "grid_options": {"columns": "full"}}
+        controls = [{"type": "entities", "entities": [{"entity": v["display"], "name": t["display"]}],
+                     "show_header_toggle": False, "grid_options": {"columns": "full"}}, brightness]
+    else:
+        controls = [{"type": "entities", "show_header_toggle": False, "grid_options": {"columns": "full"},
+                     "entities": [{"entity": v["display"], "name": t["display"]},
+                                  {"entity": v["brightness"], "name": t["brightness"]}]}]
+    return {
+        "title": title,
+        "path": path,
+        "type": "sections",
+        "max_columns": 3,
+        "sections": [
+            {"type": "grid", "column_span": 3, "cards": [
+                {"type": "markdown", "content": " ", "text_only": True, "grid_options": {"columns": 9, "rows": 1}},
+                {"type": "custom:zilloscope-card", "device": v["device"], "relay": relay + v["stream"],
+                 **({"simulator": v["simulator"]} if "simulator" in v else {}),
+                 "frame": False, "grid_options": {"columns": 18}},
+            ]},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": heading, "icon": "mdi:led-strip-variant"},
+                *controls,
+                {"type": "heading", "heading": t["notification"], "icon": "mdi:message-text-outline"},
+                {"type": "entities", "grid_options": {"columns": 9, "rows": 3}, "entities": [
+                    {"entity": f"select.{v['notification']}_notification_type", "name": t["type"]},
+                    {"entity": f"text.{v['notification']}_notification_text", "name": t["text"]}]},
+                {"type": "button", "entity": send, "name": t["send"], "icon": "mdi:send", "show_state": False,
+                 "tap_action": {"action": "perform-action", "perform_action": "button.press",
+                                "target": {"entity_id": send}},
+                 "hold_action": {"action": "none"}, "grid_options": {"columns": 3, "rows": 3}},
+            ]},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": t["modes"], "icon": "mdi:view-carousel"},
+                tile(v["mode"], t["mode"], "mdi:view-carousel"),
+                button("", "mdi:skip-previous", action(service + "mode_prev"), 2, 1, show_name=False),
+                button("", "mdi:skip-next", action(service + "mode_next"), 2, 1, show_name=False),
+                *[button(t[label], icon, action(service + "mode", {"name": name}), 4, 2)
+                  for name, label, icon in modes],
+                {"type": "heading", "heading": t["stream"], "icon": "mdi:play-network"},
+                button(t["start"], "mdi:play-network", action(service + "start_stream"), 6, 2),
+                button(t["stop"], "mdi:stop-circle-outline", action(service + "stop_stream"), 6, 2),
+            ]},
+            {"type": "grid", "cards": [
+                {"type": "heading", "heading": t["effects"], "icon": "mdi:auto-fix"},
+                tile(v["effect"], t["effect"], "mdi:auto-fix"),
+                button("", "mdi:skip-previous", action(service + "previous_effect"), 2, 1, show_name=False),
+                button("", "mdi:skip-next", action(service + "next_effect"), 2, 1, show_name=False),
+                *[button(name, icons.get(name, "mdi:auto-fix"), action(service + "start_effect", {"name": name}),
+                         3, 2) for name in effects],
+            ]},
+        ],
+    }
+
+
+def effect_names(device_yaml: Path) -> list:
+    import yaml
+    config = yaml.safe_load(device_yaml.read_text(encoding="utf-8"))
+    return [next(iter(item.values()))["name"] for item in config["zilloscope_effects"]]
+
+
+def dashboard(project, views, modes, icons, device_yaml: Path, lang: str, root: Path = ROOT) -> dict:
+    """The whole dashboard of a project. modes: (mode name, label key of LABELS, icon) in the order of the buttons."""
+    relay = f"ws://{env.require('ZS_HA_HOST', root=root)}:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
+    effects = effect_names(device_yaml)
+    return {"title": project, "views": [view(project, v, effects, modes, icons, relay, LABELS[lang]) for v in views]}
+
+
+def simulator_pages(simulator_json: Path, root: Path = ROOT) -> list:
+    """The simulator's page on the PC (its test bench in the card): by the PC's address, and by localhost for the PC's
+    own browser (it does not reach WSL by the PC's address)."""
+    port = json.loads(simulator_json.read_text(encoding="utf-8"))["port"]
+    return [f"http://{env.require('ZS_PC_HOST', root=root)}:{port}", f"http://localhost:{port}"]
+
+
+def main(project, views, modes, icons, device_yaml: Path, argv=None) -> None:
+    as_json, lang = parse(sys.argv[1:] if argv is None else argv)
+    config = dashboard(project, views, modes, icons, device_yaml, language(lang))
+    if as_json:
+        print(json.dumps(config, ensure_ascii=False))
+        return
+    import yaml
+    out = ROOT / "build" / "dashboards" / f"{project.lower()}.yaml"
+    header = ("# Generated by dashboard.py: edit the script, not this file. Paste it in the raw configuration\n"
+              "# editor of the dashboard, or save it with lovelace/config/save.\n")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(header + yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8",
+                   newline="\n")
+    print(out.relative_to(ROOT).as_posix())

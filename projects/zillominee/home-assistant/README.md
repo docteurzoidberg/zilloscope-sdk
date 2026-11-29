@@ -4,7 +4,7 @@ What goes into Home Assistant for the Zillominee.
 
 | File | Content |
 |---|---|
-| `dashboard.py` | writes `build/dashboards/zillominee.yaml` at the root of the repository (or JSON with `--json`): the "Zillominee" dashboard, modelled on Megazillo's, with a view for the device then one for the simulator, made from the same template; the effects come from `esphome/devices/zillominee.yaml`, the addresses of HA and of the PC from the root's `.env` (see `.env.example`) |
+| `dashboard.py` | writes `build/dashboards/zillominee.yaml` at the root of the repository (or JSON with `--json`; labels in English or in French: `--lang`, else the `ZS_LANG` key of `.env`): the "Zillominee" dashboard, modelled on Megazillo's, with a view for the device then one for the simulator, made from the same template; the effects come from `esphome/devices/zillominee.yaml`, the addresses of HA and of the PC from the root's `.env` (see `.env.example`) |
 | `build/dashboards/zillominee.yaml` | the dashboard produced, to paste into the raw configuration editor (or saved by `lovelace/config/save`): do not edit it by hand; out of git, since it holds the addresses of `.env` |
 
 What is **not** here, being shared by all the displays and provided by the core:

@@ -107,8 +107,10 @@ project (a throwaway copy in the scratchpad to try).
    relay: ws://{{ha.host}}:8771/ws/<name of the display in the add-on, in lower case>
    simulator: [http://<ZS_PC_HOST>:<the page's port>, http://localhost:<the page's port>]   # the simulator's view
    ```
-   (`dashboard.py` reads `ZS_HA_HOST` and `ZS_PC_HOST` in the `.env` at the repository's root (keys described in
-   `.env.example`), as the Zillominee's does; the `build/dashboards/<name>.yaml` it produces stays out of git.)
+   (`dashboard.py` gives its views, modes and effect icons to `tools/zstool/dashboard.py`, which lays them out and
+   reads `ZS_HA_HOST`, `ZS_PC_HOST` and `ZS_LANG` (the labels' language) in the `.env` at the repository's root (keys
+   described in `.env.example`), as the Zillominee's does; the `build/dashboards/<name>.yaml` it produces stays out
+   of git.)
    (`led`, `frame`, `frame_color`, `delay`, `controls` as options; the LEDs' look by default: `"led"` of
    `<name>.simulator.json`). `simulator` puts the simulator's test bench in the card (folded); `localhost`
 <!-- if wsl -->

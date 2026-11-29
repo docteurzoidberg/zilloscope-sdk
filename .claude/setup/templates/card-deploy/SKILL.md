@@ -18,7 +18,7 @@ has a new address, the browser's cache does not hide it. Never `testbed.js` on H
 
 The user's Home Assistant: {{ha.url}} ({{ha.kind.label}}; `ZS_HA_HOST` in `.env`, keys described in `.env.example`).
 Each project's dashboard is produced by `projects/<project>/home-assistant/dashboard.py` (`--json` for
-`lovelace/config/save`); where they are in Home Assistant: `CLAUDE.local.md`. The "simulator" views have the test
+`lovelace/config/save`, `--lang` for the labels' language, else `ZS_LANG`); where they are in Home Assistant: `CLAUDE.local.md`. The "simulator" views have the test
 bench in the card (option `simulator`, the simulator's page on the PC): the simulator must run to show it.
 
 ## 1. Build and copy

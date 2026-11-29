@@ -13,7 +13,7 @@ and the studies stay there too.
 | `esphome/devices/megazillo.yaml` | shared YAML: screens, modes `clock`, `weather`, `effects`, the 12 effects under their original names, entities |
 | `esphome/devices/megazillo-waveshare.yaml` | hardware: ESP32-S3, octal PSRAM, `hub75`, Wi-Fi, API, OTA, time, diagnostics (device only) |
 | `esphome/devices/megazillo.simulator.json` | simulator: page 8773, E1.31 5588; the identity of the former simulator, which HA knows ("Megazillo Simulator": API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
-| `home-assistant/` | `dashboard.py` writes `build/dashboards/megazillo.yaml` (out of git, addresses taken from the root's `.env`), HA's "Megazillo" dashboard (`/lovelace-tests`): the `zilloscope-card` card (`device: Megazillo Simulator`, relay `/ws/megazillo_sim`), commands, modes, effects |
+| `home-assistant/` | `dashboard.py` writes `build/dashboards/megazillo.yaml` (out of git, addresses taken from the root's `.env`; labels in the language of `--lang` or `ZS_LANG`), HA's "Megazillo" dashboard (`/lovelace-tests`): the `zilloscope-card` card (`device: Megazillo Simulator`, relay `/ws/megazillo_sim`), commands, modes, effects |
 | `tests/witness/` | `scenario.txt` and `megazillo-port.witness`, the port's witness |
 
 ## Witness
