@@ -4,10 +4,12 @@ the managed block of CLAUDE.local.md, from the templates of .claude/setup/templa
 the same files. Standard library only: it runs before ESPHome is installed.
 
     tools/setup/render.py [--profile FILE] [--out DIR] [--dry-run] [--force]
+    tools/setup/render.py --check [--mcp NAME,NAME...]    /setup check
 
---dry-run: shows the diff of every file, writes nothing. --out: another root to write into (default: the
-repository). --force: also replaces a file edited by hand, or one /setup did not write; only with the user's
-agreement.
+--dry-run: shows the diff of every file, writes nothing. --check: surveys this machine again (in memory) and says
+what /setup would change with the profile's answers, writing nothing; exit code 1 when something would. --out:
+another root to write into (default: the repository). --force: also replaces a file edited by hand, or one /setup
+did not write; only with the user's agreement.
 
 The profile (.claude/setup/profile.json, out of git):
 
@@ -317,10 +319,16 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=ROOT, help="the root to write into (default: the repository)")
     parser.add_argument("--dry-run", action="store_true", help="show the diff, write nothing")
     parser.add_argument("--force", action="store_true", help="also replace files edited by hand")
+    parser.add_argument("--check", action="store_true", help="survey again, say what would change, write nothing")
+    parser.add_argument("--mcp", help="with --check: the session's MCP servers, comma-separated")
     args = parser.parse_args()
     if not args.profile.is_file():
         raise SystemExit(f"no profile {args.profile}: /setup writes it (tools/setup/survey.py --save, then answers)")
     profile = json.loads(args.profile.read_text(encoding="utf-8"))
+    if args.check:
+        from survey import survey
+        profile["survey"] = survey(args.mcp)
+        args.dry_run = True
     try:
         writes, removals, refused, records, excluded = plan(profile, args.out, args.force)
     except TemplateError as error:
@@ -340,6 +348,8 @@ def main() -> None:
     if refused:
         print("REFUSED (nothing written; --force replaces them, with the user's agreement):", *refused,
               sep="\n  ", file=sys.stderr)
+        raise SystemExit(1)
+    if args.check and (writes or removals):
         raise SystemExit(1)
     if args.dry_run:
         return

@@ -12,7 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "setup"))
 
+import profile as setup_profile  # noqa: E402
 import render  # noqa: E402
+import settings  # noqa: E402
 from render import TemplateError, evaluate  # noqa: E402
 
 TOOLS = ("node", "npm", "cmake", "ninja", "git", "cargo", "ffmpeg", "ssh", "pixel-cast", "esphome", "emsdk",
@@ -211,6 +213,51 @@ class Writing(unittest.TestCase):
         with self.assertRaises(SystemExit):
             render.context(changed)
 
+
+
+class Settings(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        (self.root / ".env.example").write_text(
+            "# Home Assistant's host\n# second line\nZS_HA_HOST=homeassistant.local\nZS_HA_COPY=auto\nZS_HA_TOKEN=\n")
+
+    def env(self):
+        return (self.root / ".env").read_text()
+
+    def test_creates_env_with_the_comments(self):
+        report = settings.update([("ZS_HA_HOST", "ha.lan")], root=self.root)
+        self.assertEqual(report, ["ZS_HA_HOST           added = ha.lan"])
+        self.assertIn("# Home Assistant's host\n# second line\nZS_HA_HOST=ha.lan\n", self.env())
+
+    def test_refuses_another_value_without_replace(self):
+        (self.root / ".env").write_text("# mine\nZS_HA_HOST=old\nOTHER=1\n")
+        with self.assertRaises(SystemExit):
+            settings.update([("ZS_HA_HOST", "new"), ("ZS_HA_COPY", "smb")], root=self.root)
+        self.assertEqual(self.env(), "# mine\nZS_HA_HOST=old\nOTHER=1\n")  # nothing written
+        settings.update([("ZS_HA_HOST", "new")], replace=True, root=self.root)
+        self.assertEqual(self.env(), "# mine\nZS_HA_HOST=new\nOTHER=1\n")
+
+    def test_never_writes_a_secret(self):
+        with self.assertRaises(SystemExit):
+            settings.update([("ZS_HA_TOKEN", "abc")], root=self.root)
+        settings.update([("ZS_HA_TOKEN", "")], root=self.root)
+        self.assertIn("ZS_HA_TOKEN=\n", self.env())
+        (self.root / ".env").write_text("ZS_HA_TOKEN=secret-value\n")
+        lines = settings.show(["ZS_HA_TOKEN", "ZS_HA_HOST"], root=self.root)
+        self.assertNotIn("secret-value", "".join(lines))
+        self.assertIn("set (.env)", lines[0])
+
+
+class Answers(unittest.TestCase):
+    def test_checks_and_dates(self):
+        base = profile()
+        merged = setup_profile.merge(base, {"projects": ["zillominee"], "language": "French"}, today="2026-12-01")
+        self.assertEqual(merged["answers"]["date"], "2026-12-01")
+        self.assertEqual(merged["answers"]["ha"]["kind"], "supervised")  # kept from before
+        for wrong in ({"projects": ["nope"]}, {"devices": ["megazillo"]}, {"mdns": "always"}, {"colour": 1},
+                      {"ha": {"kind": "attic"}}):
+            with self.subTest(wrong=wrong), self.assertRaises(SystemExit):
+                setup_profile.merge(base, wrong, today="2026-12-01")
 
 if __name__ == "__main__":
     unittest.main()
