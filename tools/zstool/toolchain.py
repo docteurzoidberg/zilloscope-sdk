@@ -139,7 +139,8 @@ def node_volume(root: Path = ROOT) -> str:
 
 
 def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = False, name: str | None = None,
-                ports=(), tty: bool | None = None, executable: str | None = None) -> list:
+                ports=(), network: str | None = None, labels=(), tty: bool | None = None,
+                executable: str | None = None) -> list:
     """The common docker run line, without the image and its command (process.py adds its own for the simulator).
     Settings pass by name (-e KEY), their values by the environment of docker itself: a token never shows in a
     process list."""
@@ -154,14 +155,18 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
     except ValueError:
         workdir = repo
     args = [executable or docker(), "run"]
-    if detach:
-        args.append("-d")
+    if detach:  # a long-lived instance: --init passes docker stop's signal on to the whole tree
+        args += ["-d", "--init"]
     else:
         args += ["--rm", "-i"]
         if tty if tty is not None else (sys.stdin.isatty() and sys.stdout.isatty()):
             args.append("-t")
     if name:
         args += ["--name", name]
+    for label in labels:
+        args += ["--label", label]
+    if network:
+        args += ["--network", network]
     if not WINDOWS and hasattr(os, "getuid"):  # files written in the repository belong to this machine's user
         args += ["--user", f"{os.getuid()}:{os.getgid()}"]
     args += ["-e", f"HOME={HOME}", "-v", f"{root}:{repo}", "-w", workdir,
@@ -206,16 +211,30 @@ def tool(name: str) -> str:
     return shutil.which(name) or (f"{name}.cmd" if WINDOWS and name in ("npm", "npx") else name)
 
 
+def image_command(args, cwd=None, environ=None, **options) -> list:
+    """The docker run line of a command in the image, by tools/toolchain.py run (which first installs
+    web/node_modules in its volume when needed); options go to docker_args (detach, name, ports...)."""
+    tag = require_image()
+    return (docker_args(cwd, environ=environ, **options)
+            + ["-e", f"{IMAGE_KEY}={tag}", tag, "python3", container_path(ROOT / "tools" / "toolchain.py"), "run",
+               "--", *_in_container(args)])
+
+
 def command(args, cwd=None, environ=None) -> list:
-    """For this machine's scripts: the command as it is with the local tools, or run in the image (by
-    tools/toolchain.py run, which first installs web/node_modules in its volume when needed). Run it with the same
-    environ, so that its settings reach the container."""
+    """For this machine's scripts: the command as it is with the local tools, or run in the image. Run it with
+    the same environ, so that its settings reach the container."""
     if not elsewhere():
         return [str(arg) for arg in args]
-    tag = require_image()
-    return (docker_args(cwd, environ=environ) + ["-e", f"{IMAGE_KEY}={tag}", tag, "python3",
-                                                 container_path(ROOT / "tools" / "toolchain.py"), "run", "--",
-                                                 *_in_container(args)])
+    return image_command(args, cwd, environ)
+
+
+def host_network() -> bool:
+    """True when a container can share this machine's network (--network host: mDNS, every port as it is): a
+    Docker of Linux itself. Not Docker Desktop (Windows, macOS, WSL), whose host is its own virtual machine."""
+    if sys.platform != "linux" or shutil.which("docker") is None:
+        return False
+    system = _output([shutil.which("docker"), "info", "--format", "{{.OperatingSystem}}"])
+    return bool(system) and "Docker Desktop" not in system
 
 
 def prepare(root: Path = ROOT) -> None:

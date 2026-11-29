@@ -1,11 +1,14 @@
 """Detached instances (the simulators): start one that outlives the session, tell whether it runs and for how long,
-stop it with its children, and who holds a port. The local engine: processes of this machine, on Linux, macOS and
-Windows. psutil, when installed, names the process that holds a port; without it, the tools only say the port is
-taken.
-
-An instance is a pid file (its first line: the pid of the process group's leader) next to its log."""
+stop it with its children, and who holds a port. Two kinds, each with its state file in the instance's folder:
+- Local: a process of this machine (Linux, macOS, Windows), server.pid (the pid of the process group's leader)
+  next to its log server.log;
+- Container: a detached container of the toolchain's image (ZS_TOOLCHAIN=docker), server.container (its name);
+  its log is Docker's.
+psutil, when installed, names the process that holds a port; without it, the tools only say the port is taken."""
+import datetime
 import errno
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -108,7 +111,11 @@ def stop(pid: int, done=lambda: True, timeout: float = 10.0) -> None:
 def uptime(pid_file: Path) -> str:
     """How long the instance has run, as ps prints it: MM:SS, HH:MM:SS or D-HH:MM:SS (from its pid file, written
     when it started)."""
-    seconds = int(time.time() - pid_file.stat().st_mtime)
+    return elapsed(time.time() - pid_file.stat().st_mtime)
+
+
+def elapsed(seconds: float) -> str:
+    seconds = int(seconds)
     days, seconds = divmod(seconds, 86400)
     hours, seconds = divmod(seconds, 3600)
     minutes, seconds = divmod(seconds, 60)
@@ -172,3 +179,87 @@ def command_line(pid: int, width: int = 80) -> str:
         return " ".join(psutil.Process(pid).cmdline())[:width]
     except (psutil.NoSuchProcess, psutil.AccessDenied):
         return ""
+
+
+# ---- the two kinds of instances
+
+
+class Local:
+    """A detached process of this machine."""
+
+    def __init__(self, folder: Path):
+        self.pid_file, self.log = folder / "server.pid", folder / "server.log"
+
+    def running(self) -> str | None:
+        """How to name it while it runs ("pid 123"), else None."""
+        pid = running(self.pid_file)
+        return f"pid {pid}" if pid else None
+
+    def start(self, argv, cwd: Path, environment: dict) -> None:
+        start(argv, cwd, environment, self.log, self.pid_file)
+
+    def stop(self, done=lambda: True) -> None:
+        pid = running(self.pid_file)
+        if pid:
+            stop(pid, done)
+        self.forget()
+
+    def forget(self) -> None:
+        self.pid_file.unlink(missing_ok=True)
+
+    def uptime(self) -> str:
+        return uptime(self.pid_file)
+
+    def tail(self, lines: int) -> str:
+        from .run import tail
+        return tail(self.log, lines)
+
+
+class Container:
+    """A detached container of the toolchain's image, by its name."""
+
+    def __init__(self, folder: Path, name: str):
+        self.file = folder / "server.container"
+        self.name = self.file.read_text(encoding="utf-8").strip() if self.file.is_file() else name
+
+    def _inspect(self, field: str) -> str | None:
+        result = subprocess.run(["docker", "inspect", "--format", field, self.name], capture_output=True, text=True)
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    def running(self) -> str | None:
+        if not self.file.is_file() or shutil.which("docker") is None:
+            return None
+        return f"container {self.name}" if self._inspect("{{.State.Running}}") == "true" else None
+
+    def start(self, command, environment: dict) -> None:
+        """command: the docker run -d line (zstool.toolchain.image_command), which names the settings it passes;
+        their values come from environment, docker's own."""
+        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)  # an old one, stopped
+        result = subprocess.run([str(arg) for arg in command], capture_output=True, text=True, env=environment)
+        if result.returncode != 0:
+            raise SystemExit(f"docker run failed: {(result.stderr.strip().splitlines() or ['?'])[-1]}")
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_text(self.name + "\n", encoding="utf-8")
+
+    def stop(self, done=lambda: True) -> None:
+        subprocess.run(["docker", "stop", "--time", "10", self.name], capture_output=True)
+        self.forget()
+
+    def forget(self) -> None:
+        """Its state, and the container itself when it stopped (kept until now for its log)."""
+        if self.file.is_file() and shutil.which("docker"):
+            subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+        self.file.unlink(missing_ok=True)
+
+    def uptime(self) -> str:
+        started = self._inspect("{{.State.StartedAt}}") or ""
+        try:
+            moment = datetime.datetime.fromisoformat(started[:19]).replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            return "?"
+        return elapsed((datetime.datetime.now(datetime.timezone.utc) - moment).total_seconds())
+
+    def tail(self, lines: int) -> str:
+        result = subprocess.run(["docker", "logs", "--tail", str(lines), self.name], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        return result.stdout.rstrip("\n")

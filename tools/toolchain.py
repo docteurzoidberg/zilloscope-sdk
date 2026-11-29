@@ -11,6 +11,7 @@
 
 The tag is a digest of docker/toolchain/Dockerfile, tools/toolchain.versions and tools/requirements.txt."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -43,6 +44,11 @@ def run(argv) -> None:
     if toolchain.elsewhere():
         sys.exit(subprocess.run(toolchain.command(argv, Path.cwd())).returncode)
     toolchain.prepare()  # in the image: web/node_modules first, when package-lock.json changed
+    if toolchain.inside():  # the command takes this process's place: docker stop's signal reaches it
+        try:
+            os.execvp(argv[0], argv)
+        except FileNotFoundError:
+            raise SystemExit(f"{argv[0]}: not found")
     try:
         sys.exit(subprocess.run(argv).returncode)
     except FileNotFoundError:

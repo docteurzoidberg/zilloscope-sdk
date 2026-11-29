@@ -6,7 +6,8 @@
   simulator.py <project> test [config|native|mirror|all] [seconds]
 sim = the simulated device (<project>_sim), web = the mirror (<project>_web); one server runs the device and
 serves the page with the mirror, so run, stop and status take no part.
-Instances run detached (they outlive the Claude session): pid and log in web/simulator/.state/<project>/.
+Instances run detached (they outlive the Claude session): pid and log in web/simulator/.state/<project>/; with
+ZS_TOOLCHAIN=docker, a container zs-sim-<project> of the toolchain's image.
 Full build and test logs in the tools' cache (zstool.locate.cache_dir); only the useful lines are shown."""
 import json
 import math
@@ -20,7 +21,7 @@ import zstool
 from zstool import ROOT, process, toolchain
 from zstool.displays import displays
 from zstool.locate import cache_dir, esphome_python
-from zstool.run import logged, tail
+from zstool.run import logged
 from zstool.websocket import WebSocket
 
 PARTS = ("sim", "web")
@@ -44,12 +45,25 @@ def state_dir(project: str) -> Path:
     return ROOT / "web" / "simulator" / ".state" / project
 
 
-def pid_file(project: str) -> Path:
-    return state_dir(project) / "server.pid"
+def instance(project: str):
+    """The project's instance: the kind its state file says (it may have been started in the other mode), else
+    the kind of the current mode."""
+    folder = state_dir(project)
+    if (folder / "server.container").is_file():
+        return process.Container(folder, f"zs-sim-{project}")
+    if (folder / "server.pid").is_file() or not toolchain.elsewhere():
+        return process.Local(folder)
+    return process.Container(folder, f"zs-sim-{project}")
 
 
-def pid_of(project: str) -> int | None:
-    return process.running(pid_file(project))
+def running(project: str) -> str | None:
+    """How to name the project's instance while it runs ("pid 123", "container zs-sim-testbed"), else None."""
+    return instance(project).running()
+
+
+def ports_free(values: dict):
+    """Done once the ports are free (a server may outlive its watcher for a moment)."""
+    return lambda: not process.tcp_listening(values["port"]) and not process.tcp_listening(values["api_port"])
 
 
 def npx() -> str:
@@ -131,13 +145,12 @@ def run(project: str, options) -> None:
             mdns = False
         else:
             die(f"unknown option: {option}")
-    if toolchain.elsewhere():
-        die("ZS_TOOLCHAIN=docker: the simulator does not run in a container yet; run it with ZS_TOOLCHAIN=local")
     if not (ROOT / "build" / "wasm" / f"{project}_sim.mjs").is_file():
         die(f"{project} is not built: simulator.py {project} build")
-    pid = pid_of(project)
-    if pid:
-        die(f"{project} already runs (pid {pid}): simulator.py {project} restart")
+    label = running(project)
+    if label:
+        die(f"{project} already runs ({label}): simulator.py {project} restart")
+    instance(project).forget()  # a stopped instance's state, of either kind
     values = settings(project)
     port, api, e131 = values["port"], values["api_port"], values["e131_port"]
     taken, other = process.udp_taken(e131)
@@ -147,54 +160,68 @@ def run(project: str, options) -> None:
         message = port_taken_message(p)
         if message:
             die(message)
+    container = toolchain.elsewhere()
+    host_network = container and toolchain.host_network()
+    note = ""
+    if container and not host_network and mdns is not False and (mdns or values["mdns"]):
+        if mdns:  # asked for: say why not
+            die("mDNS needs Docker's host network, which Docker Desktop has not: --no-mdns, or ZS_TOOLCHAIN=local")
+        note = " (Docker Desktop)"
     if mdns is None:
-        mdns = bool(values["mdns"])
+        mdns = bool(values["mdns"]) and not note
 
     runner = [npx(), "tsx", "simulator/server/main.ts"]
     if watch:
         runner = [npx(), "tsx", "watch", "--clear-screen=false", "--include",
                   f"../build/wasm/{project}_sim.wasm", "simulator/server/main.ts"]
-    log = state_dir(project) / "server.log"
     environment = {**os.environ, "ZS_PROJECT": project, "ZS_MDNS": "1" if mdns else "0"}
-    process.start(runner, ROOT / "web", environment, log, pid_file(project))
-    for _ in range(40):
-        if process.tcp_listening(port) and process.tcp_listening(api):
+    if container:
+        # Ready once the page answers: Docker accepts on published ports before the server listens.
+        server = process.Container(state_dir(project), f"zs-sim-{project}")
+        server.start(toolchain.image_command(
+            runner, ROOT / "web", environment, detach=True, name=server.name,
+            labels=(f"zilloscope.project={project}",), network="host" if host_network else None,
+            ports=() if host_network else (f"{port}:{port}", f"{api}:{api}", f"{e131}:{e131}/udp")), environment)
+        ready, tries = (lambda: bool(page_status(port, 1.0))), 120
+    else:
+        server = process.Local(state_dir(project))
+        server.start(runner, ROOT / "web", environment)
+        ready, tries = (lambda: process.tcp_listening(port) and process.tcp_listening(api)), 40
+    for _ in range(tries):
+        if ready():
             break
-        if pid_of(project) is None:
-            print(tail(log, 20))
+        if server.running() is None:
+            print(server.tail(20))
             die(f"{project} stopped at start")
         time.sleep(0.5)
-    if not process.tcp_listening(port):
-        print(tail(log, 20))
+    else:
+        print(server.tail(20))
         die(f"{project} does not answer on port {port}")
-    print(f"{project}: http://localhost:{port}/  API {api}  mDNS {f'on ({project}-sim)' if mdns else 'off'}"
-          f"{'  (watch)' if watch else ''}  pid {pid_of(project)}")
+    print(f"{project}: http://localhost:{port}/  API {api}  mDNS {f'on ({project}-sim)' if mdns else 'off'}{note}"
+          f"{'  (watch)' if watch else ''}  {server.running()}")
 
 
 def stop(project: str) -> None:
-    pid = pid_of(project)
-    if pid is None:
+    server = instance(project)
+    if server.running() is None:
         print(f"{project}: not running")
-        pid_file(project).unlink(missing_ok=True)
+        server.forget()
         return
-    values = settings(project)
-    # Done once the group is gone and the ports are free (the server may outlive its watcher for a moment).
-    process.stop(pid, done=lambda: not process.tcp_listening(values["port"])
-                 and not process.tcp_listening(values["api_port"]))
-    pid_file(project).unlink(missing_ok=True)
+    server.stop(done=ports_free(settings(project)))
     print(f"{project}: stopped")
 
 
 def status(project: str) -> None:
     values = settings(project)
     port, api = values["port"], values["api_port"]
-    pid = pid_of(project)
-    if pid is None:
+    server = instance(project)
+    label = server.running()
+    if label is None:
         message = port_taken_message(port)
         print(f"{project}: not running" + (f" ({message}, not started by simulator.py)" if message else ""))
         return
     state = page_status(port)
-    line = f"{project}: pid {pid}, up {process.uptime(pid_file(project))}, http://localhost:{port}/, API {api}"
+    line = f"{project}: {label}, up {server.uptime()}, http://localhost:{port}/, API {api}"
     if state:
         ha = ("HA connected" + (" (encrypted)" if state.get("api_encrypted") else "")) if state.get("api_clients") \
             else "HA offline"
@@ -246,10 +273,9 @@ def list_displays() -> None:
     for project in displays():
         values = settings(project)
         module = ROOT / "build" / "wasm" / f"{project}_sim.mjs"
-        pid = pid_of(project)
         print(row.format(project, values["port"], values["api_port"], values["e131_port"],
                          str(values["mdns"]).lower(), built(module) if module.is_file() else "no",
-                         f"pid {pid}" if pid else "-"))
+                         running(project) or "-"))
 
 
 def main(argv) -> None:
@@ -264,14 +290,14 @@ def main(argv) -> None:
         return
     if argv[0] == "status":
         for project in known:
-            if pid_of(project):
+            if running(project):
                 status(project)
         return
     if argv[0] == "all":
         if argv[1:] != ["stop"]:
             die("simulator.py all stop")
         for project in known:
-            if pid_of(project):
+            if running(project):
                 stop(project)
         return
 
@@ -291,17 +317,15 @@ def main(argv) -> None:
     elif action == "stop":
         stop(project)
     elif action == "restart":
-        if pid_of(project):
-            pid = pid_of(project)
-            values = settings(project)
-            process.stop(pid, done=lambda: not process.tcp_listening(values["port"])
-                         and not process.tcp_listening(values["api_port"]))
-        pid_file(project).unlink(missing_ok=True)
+        server = instance(project)
+        if server.running():
+            server.stop(done=ports_free(settings(project)))
+        server.forget()
         run(project, rest)
     elif action == "status":
         status(project)
     elif action == "logs":
-        print(tail(state_dir(project) / "server.log", int(rest[0]) if rest else 30))
+        print(instance(project).tail(int(rest[0]) if rest else 30))
     elif action == "test":
         test(project, rest)
     else:
