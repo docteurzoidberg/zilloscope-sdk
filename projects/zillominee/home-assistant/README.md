@@ -1,21 +1,20 @@
-# Home Assistant : la Zillominee
+# Home Assistant: the Zillominee
 
-Ce qui se pose dans Home Assistant pour la Zillominee.
+What goes into Home Assistant for the Zillominee.
 
-| Fichier | Contenu |
+| File | Content |
 |---|---|
-| `dashboard.py` | écrit `build/dashboards/zillominee.yaml` à la racine du dépôt (ou du JSON avec `--json`) : le tableau « Zillominee », sur le modèle de celui de Megazillo, avec un onglet pour l'appareil puis un pour le simulateur, tirés du même gabarit ; les effets viennent de `esphome/devices/zillominee.yaml`, les adresses du HA et du PC du `.env` de la racine (voir `.env.example`) |
-| `build/dashboards/zillominee.yaml` | le tableau produit, à coller dans l'éditeur de configuration brute (ou enregistré par `lovelace/config/save`) : ne pas le modifier à la main ; hors git, car il contient les adresses du `.env` |
+| `dashboard.py` | writes `build/dashboards/zillominee.yaml` at the root of the repository (or JSON with `--json`): the "Zillominee" dashboard, modelled on Megazillo's, with a view for the device then one for the simulator, made from the same template; the effects come from `esphome/devices/zillominee.yaml`, the addresses of HA and of the PC from the root's `.env` (see `.env.example`) |
+| `build/dashboards/zillominee.yaml` | the dashboard produced, to paste into the raw configuration editor (or saved by `lovelace/config/save`): do not edit it by hand; out of git, since it holds the addresses of `.env` |
 
-Ce qui ne se trouve **pas** ici, car commun à tous les afficheurs et fourni par le socle :
+What is **not** here, being shared by all the displays and provided by the core:
 
-- la carte `custom:zilloscope-card` (`web/card/` du socle, construite dans `build/`), réglée pour la Zillominee par
-  ses paramètres (`device:`, style de LED `ws2812`) ; elle charge le module miroir de la Zillominee
-  (`/local/zilloscope/zillominee.js`) ;
-- l'add-on « Zilloscope Cast » (`addon/` du socle), où la Zillominee est une entrée de la liste des afficheurs
-  (relais E1.31, lecteur DLNA `media_player.zillominee`).
+- the `custom:zilloscope-card` card (the core's `web/card/`, built into `build/`), set for the Zillominee by its
+  parameters (`device:`, LED style `ws2812`); it loads the Zillominee's mirror module (`/local/zilloscope/zillominee.js`);
+- the "Zilloscope Cast" add-on (the core's `addon/`), where the Zillominee is an entry of the list of displays
+  (E1.31 relay, DLNA player `media_player.zillominee`).
 
-Rien n'est gardé du firmware d'origine (décision du 2026-11-27) : l'appareil revient dans Home Assistant comme un
-nouvel appareil, avec les noms d'entités du simulateur sous le nom `Zillominee` (`sensor.zillominee_mode`, …, comme
-`sensor.zillominee_simulator_mode`) ; son nom ESPHome reste `zillominee` (services `esphome.zillominee_*`) et ses
+Nothing is kept from the original firmware (decision of 2026-11-27): the device comes back into Home Assistant as a
+new device, with the simulator's entity names under the name `Zillominee` (`sensor.zillominee_mode`, …, like
+`sensor.zillominee_simulator_mode`); its ESPHome name stays `zillominee` (services `esphome.zillominee_*`) and its
 modes `time`, `meteo`, `effects`.

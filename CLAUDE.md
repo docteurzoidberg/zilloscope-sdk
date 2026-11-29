@@ -14,11 +14,10 @@ can have its own `CLAUDE.md` (Megazillo has one).
 
 ## Language
 
-- Code, identifiers, comments, file and folder names, scripts, YAML, commit messages, and the `CLAUDE.md` files:
-  **English**.
-- Documents (the other `*.md`, READMEs included): **French**.
-- Exception: the `setup` skill (`.claude/skills/setup/`) and the skill templates (`.claude/setup/templates/`) are in
-  **English**, for any user.
+- Code, identifiers, comments, file and folder names, scripts, YAML, commit messages, the `CLAUDE.md` files and
+  the READMEs: **English**.
+- The `setup` skill (`.claude/skills/setup/`) and the skill templates (`.claude/setup/templates/`) too, for any
+  user.
 - Replies: in the user's language, which `/setup` writes into `CLAUDE.local.md`.
 
 ## First time

@@ -313,33 +313,33 @@ zilloscope_effects:
   - gradient: { name: gradient }
 '''
 
-CLAUDE_MD = '''# @TITLE@ : consignes pour Claude
+CLAUDE_MD = '''# @TITLE@: instructions for Claude
 
-Projet d'afficheur @W@ × @H@ sur le socle zilloscope (`CLAUDE.md` à la racine du dépôt : ses règles s'appliquent
-ici). Squelette créé par `tools/new_display.py` (skill `new-display`).
+Display project, @W@ × @H@, on the zilloscope core (`CLAUDE.md` at the root of the repository: its rules apply here).
+Skeleton made by `tools/new_display.py` (skill `new-display`).
 
-- Écrans, vues et effets propres à cette taille : `esphome/components/@NAME@_screens/` et `@NAME@_effects/`
-  (namespace `@NS@`) ; un fichier `<type>.cpp` / `<type>.h` et une fonction `register_<type>` par effet.
-- YAML partagé par l'appareil et le simulateur : `esphome/devices/@NAME@.yaml` ; matériel dans un fichier à part.
-- Simulateur : skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`) ; ports dans
+- Screens, views and effects of this size: `esphome/components/@NAME@_screens/` and `@NAME@_effects/`
+  (namespace `@NS@`); one `<type>.cpp` / `<type>.h` file and one `register_<type>` function per effect.
+- YAML shared by the device and the simulator: `esphome/devices/@NAME@.yaml`; the hardware in a separate file.
+- Simulator: skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`); ports in
   `esphome/devices/@NAME@.simulator.json`.
-- Code, identifiants, commentaires, YAML, messages de commit : anglais ; documents et échanges : français.
+- Language: as the root's `CLAUDE.md` says.
 '''
 
 README_MD = '''# @TITLE@
 
-Afficheur @W@ × @H@ sur le socle zilloscope. Squelette créé par `tools/new_display.py` : les écrans sont provisoires
-(un type `@NAME@_screen` pour tous les emplacements), un seul effet d'exemple (`gradient`).
+A @W@ × @H@ display on the zilloscope core. Skeleton made by `tools/new_display.py`: the screens are placeholders (one
+`@NAME@_screen` type for every slot), a single example effect (`gradient`).
 
-| Dossier | Contenu |
+| Folder | Content |
 |---|---|
-| `esphome/components/@NAME@_screens/` | écrans (un par emplacement), notification, vues des modes |
-| `esphome/components/@NAME@_effects/` | effets, un couple de fichiers par effet |
-| `esphome/devices/@NAME@.yaml` | YAML partagé : écrans, modes, effets, entités vues par Home Assistant |
-| `esphome/devices/@NAME@.simulator.json` | ports du simulateur, mDNS, aspect des LED |
+| `esphome/components/@NAME@_screens/` | screens (one per slot), notification, views of the modes |
+| `esphome/components/@NAME@_effects/` | effects, a pair of files per effect |
+| `esphome/devices/@NAME@.yaml` | shared YAML: screens, modes, effects, entities seen by Home Assistant |
+| `esphome/devices/@NAME@.simulator.json` | ports of the simulator, mDNS, look of the LEDs |
 
-À faire : dessiner les écrans, ajouter les effets, écrire le YAML du matériel, puis le tableau de bord Home
-Assistant et l'entrée de l'add-on (skill `new-display`).
+To do: draw the screens, add the effects, write the hardware's YAML, then the Home Assistant dashboard and the add-on's
+entry (skill `new-display`).
 '''
 
 

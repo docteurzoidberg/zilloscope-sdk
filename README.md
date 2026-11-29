@@ -1,63 +1,62 @@
 # Zilloscope common
 
-Dépôt unique des afficheurs Zillo : le **socle** commun (firmware ESPHome, simulateur WebAssembly, carte Home
-Assistant, relais E1.31, diffusion DLNA, add-on HA, outils et skills) et les **projets** d'afficheurs qui s'en
-servent, chacun avec ses écrans, ses animations, son YAML et son matériel.
+One repository for the Zillo displays: the shared **core** (ESPHome firmware, WebAssembly simulator, Home Assistant
+card, E1.31 relay, DLNA casting, HA add-on, tools and skills) and the display **projects** built on it, each with its
+screens, animations, YAML and hardware.
 
-Noms :
+Names:
 
-- **Zilloscope** : le nom générique, celui de la famille d'afficheurs et du socle commun (préfixe `zilloscope` dans
-  le code, carte `zilloscope-card`). Ce n'est pas un afficheur.
-- **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
-- **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
+- **Zilloscope**: the generic name, that of the family of displays and of the shared core (prefix `zilloscope` in
+  the code, card `zilloscope-card`). It is not a display.
+- **Zillominee**: the 35 × 25 version (WS2812, ESP32), a display project (`projects/zillominee/`).
+- **Megazillo**: the 192 × 64 version (HUB75, ESP32-S3), another project.
 
-Disposition :
+Layout:
 
 ```
-components/        socle ESPHome : cœur, modes (clock, weather, effects), polices, effets graphiques, liaison
-sim/  web/         simulateur (WebAssembly + serveur Node), page, carte HA, miroir
-tools/             outils en Python : vérification du poste, compilation, simulateurs, tests, polices, nouvel
-                   afficheur, copie de la carte et de l'add-on vers HA, /setup
-addon/             add-on Home Assistant « Zilloscope Cast » : relais E1.31 et diffusion DLNA, plusieurs afficheurs
-tests/             tests natifs, tests des outils (tools/), afficheur de test du socle (testbed, 192 x 64)
-docker/            l'image des outils de compilation, au choix de /setup (ZS_TOOLCHAIN=docker)
-docs/              documents communs : normes (standards/e131/)
-.claude/           skill /setup, et les gabarits des skills qu'il produit pour chaque poste (setup/templates/)
+components/        ESPHome core: controller, modes (clock, weather, effects), fonts, graphics kit, binding
+sim/  web/         simulator (WebAssembly + Node server), page, HA card, mirror
+tools/             Python tools: machine check, builds, simulators, tests, fonts, new display, copy of the card
+                   and of the add-on to HA, /setup
+addon/             Home Assistant add-on "Zilloscope Cast": E1.31 relay and DLNA casting, several displays
+tests/             native tests, tests of the tools (tools/), the core's test display (testbed, 192 x 64)
+docker/            the image of the build tools, if /setup chooses it (ZS_TOOLCHAIN=docker)
+docs/              shared documents: standards (standards/e131/)
+.claude/           the /setup skill, and the templates of the skills it produces for each machine (setup/templates/)
 projects/
   zillominee/      35 x 25, WS2812
-  megazillo/       192 x 64, HUB75 (repris du dépôt d'origine de Megazillo, qui garde le matériel)
-build/             tout ce qui est compilé ou produit (hors git) : WebAssembly, carte, add-on, firmware, tableaux
+  megazillo/       192 x 64, HUB75 (taken from Megazillo's original repository, which keeps the hardware)
+build/             everything built or generated (out of git): WebAssembly, card, add-on, firmware, dashboards
 ```
 
-Vérifier le poste : `tools/doctor.py`. Tests : `tools/run_tests.py` (outils et tests natifs), `npm run test:mirror`
-dans `web/` (miroirs), `cargo test` dans `addon/` (relais et diffusion).
+Check the machine: `tools/doctor.py`. Tests: `tools/run_tests.py` (tools and native tests), `npm run test:mirror`
+in `web/` (mirrors), `cargo test` in `addon/` (relay and casting).
 
-Avec Claude Code : `/setup` la première fois ; il produit, selon le poste, les skills suivants.
+With Claude Code: `/setup` the first time; depending on the machine, it produces these skills.
 
-| Skill | Rôle |
+| Skill | Role |
 |---|---|
-| `simulator` | construire, lancer, tester les simulateurs (`tools/simulator.py`) |
-| `card-deploy` | copier la carte et les modules miroirs sur HA (`tools/deploy_card.py`) |
-| `cast-addon` | compiler et redéployer l'add-on, ajouter un afficheur à ses options |
-| `new-display` | créer un projet d'afficheur (`tools/new_display.py`) et le mener jusqu'à HA |
+| `simulator` | build, run and test the simulators (`tools/simulator.py`) |
+| `card-deploy` | copy the card and the mirror modules to HA (`tools/deploy_card.py`) |
+| `cast-addon` | build and deploy the add-on again, add a display to its options |
+| `new-display` | create a display project (`tools/new_display.py`) and take it all the way to HA |
 
-Réglages de l'installation (adresses du HA et du PC, partage Samba du HA) : copier `.env.example` en `.env`, hors
-git, et y mettre ses valeurs.
+Settings of the installation (addresses of HA and of the PC, HA's Samba share): copy `.env.example` to `.env`, out
+of git, and put your values in it.
 
-Documentation (guides utilisateur et développeur, en anglais et en français) : dans le dépôt à part
-`zilloscope-docs`, à placer à côté de celui-ci.
+Documentation (user and developer guides, in English and in French): in the separate repository `zilloscope-docs`,
+to be placed next to this one.
 
-Outil lié : [pixel-cast](https://github.com/docteurzoidberg/pixel-cast), qui envoie des mires, des images, des GIF
-et des vidéos en E1.31 (sACN), pour essayer les simulateurs, le relais et les afficheurs.
+Related tool: [pixel-cast](https://github.com/docteurzoidberg/pixel-cast), which sends test patterns, pictures, GIFs
+and videos over E1.31 (sACN), to try the simulators, the relay and the displays.
 
-Préfixe du socle dans le code : `zilloscope` (`namespace zilloscope`, bloc YAML `zilloscope:`, composants
-`zilloscope_*`, carte `custom:zilloscope-card`).
+Prefix of the core in the code: `zilloscope` (`namespace zilloscope`, YAML block `zilloscope:`, components
+`zilloscope_*`, card `custom:zilloscope-card`).
 
-Langue : code, identifiants, commentaires, noms de fichiers et messages de commit en anglais ; documents en
-français.
+Language: code, identifiers, comments, file names, commit messages and READMEs in English.
 
-## Licence
+## License
 
-[MIT](LICENSE), sauf les polices de `assets/fonts/` et leurs conversions dans `components/zilloscope_fonts/`, qui
-gardent chacune leur licence (voir `assets/fonts/README.md`) : SIL OFL 1.1 pour Press Start 2P et
-8-bit HUD, Creative Commons BY-NC-ND 3.0 (usage non commercial) pour pixelmix.
+[MIT](LICENSE), except the fonts of `assets/fonts/` and their conversions in `components/zilloscope_fonts/`, which
+each keep their own license (see `assets/fonts/README.md`): SIL OFL 1.1 for Press Start 2P and 8-bit HUD, Creative
+Commons BY-NC-ND 3.0 (non-commercial use) for pixelmix.

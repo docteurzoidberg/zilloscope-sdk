@@ -1,29 +1,28 @@
-# Scénarios d'arbitrage E1.31
+# E1.31 arbitration scenarios
 
-Scénarios communs aux deux versions de l'arbitrage des sources : le code commun du firmware
-(`components/zilloscope/e131_arbiter.*`, appareil et simulateur) et le relais (`addon/relay/src/arbiter.rs`).
-Les règles sont celles du composant `e131` d'ESPHome avec `arbitrate_sources` (PR esphome/esphome#23329, fusionnée
-le 2026-11-27 en `573f036c`, `E131Component::arbitrate_()`), décrites
-en tête de `e131_arbiter.h`. Alignées sur la version fusionnée le 2026-11-27 (commits de bdraco : dauphine
-chronométrée depuis son dernier paquet, gardée après une passation, perte de source à 2,5 s pile). Chaque version rejoue tous les fichiers `*.txt` de ce dossier.
+Scenarios shared by the two versions of the source arbitration: the firmware's shared code
+(`components/zilloscope/e131_arbiter.*`, device and simulator) and the relay (`addon/relay/src/arbiter.rs`). The rules
+are those of ESPHome's `e131` component with `arbitrate_sources` (PR esphome/esphome#23329, merged on 2026-11-27 as
+`573f036c`, `E131Component::arbitrate_()`), described at the top of `e131_arbiter.h`. Aligned on the version merged
+on 2026-11-27 (bdraco's commits: runner-up timed from its last packet, kept after a handoff, source lost at exactly
+2.5 s). Each version replays every `*.txt` file of this folder.
 
-Format, une instruction par ligne (`#` : commentaire jusqu'à la fin de la ligne) :
+Format, one instruction per line (`#`: comment to the end of the line):
 
-| Ligne | Sens |
+| Line | Meaning |
 |---|---|
-| `universes <premier> <nombre>` | univers arbitrés (en tête du fichier) |
-| `source <nom> <cid>` | une source et son CID (32 chiffres hexadécimaux) |
-| `packet <t_ms> <source> <priorité> <univers> <séquence> [terminated] [preview] -> <apply\|take_over\|ignore>` | un paquet reçu à `t_ms` et la décision attendue |
-| `shows <t_ms> <univers> <nom\|none>` | la source montrée par l'univers à `t_ms` |
-| `live <t_ms> <yes\|no>` | un univers au moins a une source à `t_ms` |
+| `universes <first> <count>` | universes arbitrated (at the top of the file) |
+| `source <name> <cid>` | a source and its CID (32 hexadecimal digits) |
+| `packet <t_ms> <source> <priority> <universe> <sequence> [terminated] [preview] -> <apply\|take_over\|ignore>` | a packet received at `t_ms` and the expected decision |
+| `shows <t_ms> <universe> <name\|none>` | the source shown by the universe at `t_ms` |
+| `live <t_ms> <yes\|no>` | at least one universe has a source at `t_ms` |
 
-Lancer les tests du code commun, puis ceux du relais :
+Run the tests of the shared code, then the relay's:
 
 ```bash
 python3 tools/run_tests.py
 (cd addon && cargo test)
 ```
 
-Le relais distingue en plus deux cas que les scénarios notent `ignore` : un paquet d'une source tenue à l'écart
-(il en renvoie un par seconde et par univers à l'appareil) et un paquet de fin de la source montrée (il le
-renvoie).
+The relay also tells apart two cases the scenarios mark `ignore`: a packet from a source kept out (it forwards one
+per second and per universe to the device) and an end packet of the source shown (it forwards it).

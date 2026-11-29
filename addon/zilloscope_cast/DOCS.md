@@ -1,72 +1,72 @@
 # Zilloscope Cast
 
-Add-on des afficheurs Zilloscope (Megazillo, Zillominee…) pour Home Assistant, pour **plusieurs afficheurs à la
-fois**. Il réunit deux programmes, qui lisent les mêmes options :
+Add-on of the Zilloscope displays (Megazillo, Zillominee…) for Home Assistant, for **several displays at once**. It
+brings together two programs, which read the same options:
 
-- **le relais E1.31** : il reçoit les émetteurs sACN (le service de diffusion, xLights, pixel-cast…) sur un seul
-  port, trie les paquets par afficheur d'après leur univers, choisit pour chaque afficheur la source montrée par
-  priorité, la renvoie à l'afficheur et sert ses images aux cartes du tableau de bord ;
-- **le service de diffusion** : un lecteur multimédia DLNA par afficheur, que Home Assistant découvre seul
-  (intégration « DLNA Digital Media Renderer ») ; « Lire sur Zillominee » depuis le navigateur de médias,
-  `media_player.play_media` ou une appli de téléphone, pour une vidéo, une image, un GIF, un flux de caméra ou la
-  pochette d'un morceau. ffmpeg réduit le média à la taille de l'afficheur et l'envoie en E1.31 au relais.
+- **the E1.31 relay**: it receives the sACN senders (the casting service, xLights, pixel-cast…) on a single port,
+  sorts the packets by display from their universe, picks for each display the source shown by priority, forwards
+  it to the display and serves its frames to the dashboard cards;
+- **the casting service**: one DLNA media player per display, which Home Assistant discovers by itself (the "DLNA
+  Digital Media Renderer" integration); "Play on Zillominee" from the media browser, `media_player.play_media` or a
+  phone app, for a video, a picture, a GIF, a camera stream or the cover of a song. ffmpeg brings the media down to
+  the display's size and sends it over E1.31 to the relay.
 
-Un afficheur passe seul en mode stream quand une source émet, et revient à son mode d'avant à la fin.
+A display switches to stream mode by itself when a source sends, and goes back to its previous mode at the end.
 
-## Afficheurs
+## Displays
 
-Une entrée par afficheur dans `displays` :
+One entry per display in `displays`:
 
 ```yaml
 displays:
-  - name: Megazillo          # nom du lecteur DLNA ; carte : relay: ws://<ha>:8771/ws/megazillo
-    target: megazillo.local  # l'afficheur (hôte ou hôte:port) ; plusieurs, séparés par des virgules
+  - name: Megazillo          # name of the DLNA player; card: relay: ws://<ha>:8771/ws/megazillo
+    target: megazillo.local  # the display (host or host:port); several, separated by commas
     width: 192
     height: 64
-    universe: 1              # univers 1 à 73 en entrée du relais
+    universe: 1              # universes 1 to 73 on the relay's input
   - name: Zillominee
     target: zillominee.local
     width: 35
     height: 25
-    universe: 101            # univers 101 à 106 en entrée du relais
-    device_universe: 1       # l'appareil écoute à partir de l'univers 1
-    fit: fill                # et ses propres réglages de diffusion
+    universe: 101            # universes 101 to 106 on the relay's input
+    device_universe: 1       # the device listens from universe 1
+    fit: fill                # and its own casting settings
 ```
 
-| Option d'un afficheur | Défaut | Rôle |
+| Option of a display | Default | Role |
 |---|---|---|
-| `name` | — | nom du lecteur dans Home Assistant et les applis ; en minuscules, chemin de sa WebSocket (`/ws/<nom>`) |
-| `target` | aucune | où le relais renvoie la source montrée (`hôte[:port]`, port 5568 par défaut) |
-| `width`, `height` | — | taille de l'afficheur en pixels |
-| `universe` | — | premier univers **en entrée du relais** ; chaque afficheur a sa plage (170 pixels par univers), sans chevauchement |
-| `device_universe` | `universe` | premier univers des paquets renvoyés : le `e131_universe` de l'appareil |
-| `cast` | oui | lecteur DLNA pour cet afficheur |
-| `priority`, `fps`, `fit` | ceux du bas | réglages de diffusion propres à l'afficheur |
+| `name` | — | name of the player in Home Assistant and the apps; in lower case, the path of its WebSocket (`/ws/<name>`) |
+| `target` | none | where the relay forwards the source shown (`host[:port]`, port 5568 by default) |
+| `width`, `height` | — | size of the display in pixels |
+| `universe` | — | first universe **on the relay's input**; each display has its own range (170 pixels per universe), without overlap |
+| `device_universe` | `universe` | first universe of the forwarded packets: the device's `e131_universe` |
+| `cast` | yes | a DLNA player for this display |
+| `priority`, `fps`, `fit` | those below | casting settings of this display |
 
-Deux plages d'univers qui se chevauchent, ou deux afficheurs du même nom : l'add-on refuse de démarrer et le dit
-dans son journal.
+Two ranges of universes that overlap, or two displays with the same name: the add-on refuses to start and says so in
+its log.
 
-## Options communes
+## Shared options
 
-| Option | Défaut | Rôle |
+| Option | Default | Role |
 |---|---|---|
-| `listen_port` | 5568 | relais : port UDP d'entrée des émetteurs (le port standard d'E1.31) |
-| `multicast` | non | relais : rejoindre aussi les groupes de multidiffusion des univers |
-| `ws_port` | 8771 | relais : WebSocket des cartes (`/ws/<nom>`) et `GET /status` |
-| `max_fps` | 30 | relais : images par seconde vers les cartes |
-| `cast` | oui | lancer les lecteurs DLNA ; coupé, l'add-on n'est que le relais |
-| `priority` | 150 | priorité sACN de la diffusion (défaut de la norme : 100) |
-| `fps` | 30 | images par seconde de la diffusion |
-| `fit` | `fit` | cadrage : `fit` (bandes noires), `fill` (rognée), `stretch` (déformée) |
-| `http_port` | 8772 | port TCP du premier lecteur DLNA ; les suivants prennent 8773, 8774… dans l'ordre de la liste |
+| `listen_port` | 5568 | relay: UDP input port of the senders (the standard E1.31 port) |
+| `multicast` | no | relay: also join the multicast groups of the universes |
+| `ws_port` | 8771 | relay: WebSocket of the cards (`/ws/<name>`) and `GET /status` |
+| `max_fps` | 30 | relay: frames per second to the cards |
+| `cast` | yes | run the DLNA players; off, the add-on is only the relay |
+| `priority` | 150 | sACN priority of the casting (the standard's default: 100) |
+| `fps` | 30 | frames per second of the casting |
+| `fit` | `fit` | framing: `fit` (black bars), `fill` (cropped), `stretch` (distorted) |
+| `http_port` | 8772 | TCP port of the first DLNA player; the next ones take 8773, 8774… in the order of the list |
 
-## Réseau
+## Network
 
-Réseau de l'hôte : UDP `listen_port` (E1.31), TCP `ws_port` (cartes), TCP `http_port` et suivants, UDP 1900
-(DLNA). Chaque lecteur s'annonce au démarrage puis toutes les 10 minutes.
+Host network: UDP `listen_port` (E1.31), TCP `ws_port` (cards), TCP `http_port` and the next ones, UDP 1900 (DLNA).
+Each player announces itself at start, then every 10 minutes.
 
-## Construction
+## Build
 
-Les binaires sont compilés sur le PC (`tools/build_addon.py --bump`, Rust, musl statique, version +1) et rassemblés
-avec les fichiers de l'add-on dans `build/addon/zilloscope_cast/`, copié dans le dossier `/addons/` de Home Assistant
-(`tools/deploy_addon.py`) ; l'image ajoute ffmpeg (Alpine).
+The binaries are built on the PC (`tools/build_addon.py --bump`, Rust, static musl, version +1) and gathered with the
+add-on's files in `build/addon/zilloscope_cast/`, copied into Home Assistant's `/addons/` folder
+(`tools/deploy_addon.py`); the image adds ffmpeg (Alpine).

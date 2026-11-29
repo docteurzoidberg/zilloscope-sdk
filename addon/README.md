@@ -1,20 +1,19 @@
-# Add-on Home Assistant : Zilloscope Cast
+# Home Assistant add-on: Zilloscope Cast
 
-Tout ce qui tourne dans Home Assistant pour les afficheurs, dans un seul add-on à plusieurs afficheurs (un add-on
-ne s'installe qu'une fois par Home Assistant). Repris de
-« Megazillo Cast » (dossiers `relay/`, `cast/`, `addon/` du dépôt d'origine de Megazillo), généralisé à plusieurs afficheurs
-(liste `displays`, une plage d'univers par afficheur, un renderer DLNA par afficheur : `zilloscope_cast/DOCS.md`).
+Everything that runs in Home Assistant for the displays, in a single add-on for several displays (an add-on is
+installed only once per Home Assistant). Taken from "Megazillo Cast" (folders `relay/`, `cast/`, `addon/` of
+Megazillo's original repository) and generalised to several displays (the `displays` list, one range of universes
+per display, one DLNA renderer per display: `zilloscope_cast/DOCS.md`).
 
-| Dossier | Contenu |
+| Folder | Content |
 |---|---|
-| `relay/` | crate Rust du relais E1.31 : reçoit les émetteurs, arbitre les sources (priorité sACN), renvoie la gagnante à l'afficheur et sert les images aux cartes HA (WebSocket) |
-| `cast/` | crate Rust du lecteur DLNA : Home Assistant y diffuse vidéos, images et caméras, lues par ffmpeg et envoyées en E1.31 |
-| `zilloscope_cast/` | **l'add-on tel que Home Assistant le lit** : `config.yaml` (liste des afficheurs : nom, cible, taille, univers, ports), `Dockerfile`, `run.sh`, `DOCS.md`, `translations/` ; `tools/build_addon.py` le rassemble avec les binaires compilés dans `build/addon/zilloscope_cast/` |
+| `relay/` | Rust crate of the E1.31 relay: receives the senders, arbitrates the sources (sACN priority), forwards the winner to the display and serves the frames to the HA cards (WebSocket) |
+| `cast/` | Rust crate of the DLNA player: Home Assistant casts videos, pictures and cameras to it, read by ffmpeg and sent over E1.31 |
+| `zilloscope_cast/` | **the add-on as Home Assistant reads it**: `config.yaml` (the list of displays: name, target, size, universes, ports), `Dockerfile`, `run.sh`, `DOCS.md`, `translations/`; `tools/build_addon.py` gathers it with the built binaries in `build/addon/zilloscope_cast/` |
 
-Les deux crates forment un workspace Cargo dont la racine est ce dossier (`Cargo.toml`, `Cargo.lock`) : les commandes
-`cargo` se lancent depuis `addon/` ou depuis une crate, et compilent dans `build/rust/` à la racine du dépôt
-(`.cargo/config.toml`). Les deux programmes servent aussi hors de Home Assistant, devant le simulateur ou un
-afficheur, avec `pixel-cast` ; `ZS_OPTIONS_FILE` leur donne alors un autre fichier d'options que
-`/data/options.json`.
+The two crates form a Cargo workspace rooted in this folder (`Cargo.toml`, `Cargo.lock`): `cargo` commands run from
+`addon/` or from a crate, and build into `build/rust/` at the root of the repository (`.cargo/config.toml`). Both
+programs also run outside Home Assistant, in front of the simulator or of a display, with `pixel-cast`;
+`ZS_OPTIONS_FILE` then gives them another options file than `/data/options.json`.
 
-Seul `build/addon/zilloscope_cast/` part sur Home Assistant (`tools/deploy_addon.py`) : jamais les sources Rust.
+Only `build/addon/zilloscope_cast/` goes to Home Assistant (`tools/deploy_addon.py`): never the Rust sources.

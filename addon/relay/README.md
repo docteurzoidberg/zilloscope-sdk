@@ -1,109 +1,107 @@
-# Relais E1.31
+# E1.31 relay
 
-Proxy E1.31 (sACN) placé devant l'afficheur. Les émetteurs (outil de stream, xLights, agents) visent le relais ;
-lui renvoie les paquets à l'appareil et sert les images aux cartes Home Assistant, qui ne peuvent pas recevoir
-d'UDP. Il tourne dans l'add-on Home Assistant « Zilloscope Cast » (`../zilloscope_cast/`).
-Écrit en Rust (binaire statique, réécrit le 2026-11-26 depuis une première version TypeScript,
-mêmes réglages et même sortie) ; il arbitre les sources comme l'appareil.
+E1.31 (sACN) proxy placed in front of the displays. The senders (the stream tool, xLights, agents) aim at the relay;
+it forwards the packets to the device and serves the frames to the Home Assistant cards, which cannot receive UDP.
+It runs in the Home Assistant add-on "Zilloscope Cast" (`../zilloscope_cast/`). Written in Rust (static binary,
+rewritten on 2026-11-26 from a first TypeScript version, same settings and same output); it arbitrates the sources as
+the device does.
 
 ```mermaid
 flowchart LR
-  SRC["émetteurs"] -->|"E1.31, UDP 5568"| RELAY["relais"]
-  RELAY -->|"E1.31 unicast"| DEV["appareil (ou simulateur)"]
-  RELAY -->|"WebSocket /ws, images"| CARD["cartes HA (relay:)"]
+  SRC["senders"] -->|"E1.31, UDP 5568"| RELAY["relay"]
+  RELAY -->|"E1.31 unicast"| DEV["device (or simulator)"]
+  RELAY -->|"WebSocket /ws, frames"| CARD["HA cards (relay:)"]
 ```
 
-- **Entrée** : UDP 5568, en unicast, et en multidiffusion si l'option `multicast` est activée, pour tous les
-  afficheurs à la fois. Chaque afficheur a sa plage d'univers à partir de son `universe` (170 pixels par univers :
-  73 univers pour 192 × 64, 6 pour 35 × 25) ; le relais trie les paquets par afficheur et ignore les autres.
-- **Arbitrage** : univers par univers, une seule source par afficheur, avec les règles de l'appareil
-  (`src/arbiter.rs`, reprises de `components/zilloscope/e131_arbiter.h` du socle) : la plus haute priorité gagne, à
-  priorité égale le plus petit CID ; `Stream_Terminated` retire la source tout de suite, 2,5 s sans paquet aussi ; à
-  son départ, la meilleure source qu'elle tenait à l'écart reprend la main (règles du composant `e131` d'ESPHome
-  fusionné, `arbitrate_sources`) ; paquets `Preview_Data`, priorités au-delà de 200 et paquets hors séquence
-  ignorés. Les deux versions rejouent les mêmes scénarios (`tests/e131-arbitration/`).
-- **Sortie vers l'appareil** : les paquets de la source montrée sont renvoyés en unicast aux cibles de l'afficheur
-  (`target`), renumérotés à partir de son `device_universe`, ses paquets de fin compris (l'appareil rend la main
-  tout de suite, lui aussi). Des sources tenues à l'écart, un paquet par seconde et par univers seulement :
-  l'appareil connaît ainsi la source qui reprendra la main et reste en mode stream pendant la passation. L'appareil
-  n'a pas besoin de rejoindre les groupes de multidiffusion de ses univers.
-- **Sortie vers les cartes** : `ws://<hôte>:8771/ws/<afficheur>` (son nom en minuscules ; `/ws` seul : le premier
-  afficheur), une image RGB brute (largeur × hauteur × 3 octets) à chaque changement, au plus `max_fps` par seconde.
-  Un message JSON `{"t":"relay","width":…,"height":…,"active":…}` arrive à la connexion et à chaque début ou fin de
-  flux : le flux est actif tant qu'une source est montrée, ou qu'une source tenue à l'écart émet encore.
-- **État** : `GET /status` : paquets étrangers (`ignored` : pas de l'E1.31, ou hors des univers des afficheurs) ;
-  par afficheur, paquets montrés (`packets`), renvoyés (`forwarded`), écartés par l'arbitrage (`kept_out`), débits,
-  sources (CID, adresse, nom, priorité, `shown`), cibles, cartes connectées.
-- **Placement des pixels** : il suit les mêmes règles que le firmware (`src/e131.rs`, d'après
-  `components/zilloscope/e131.h` du socle).
+- **Input**: UDP 5568, unicast, and multicast if the `multicast` option is on, for all the displays at once. Each
+  display has its range of universes from its `universe` (170 pixels per universe: 73 universes for 192 × 64, 6 for
+  35 × 25); the relay sorts the packets by display and ignores the others.
+- **Arbitration**: universe by universe, a single source per display, with the device's rules (`src/arbiter.rs`,
+  taken from the core's `components/zilloscope/e131_arbiter.h`): the highest priority wins, the lowest CID at equal
+  priority; `Stream_Terminated` removes the source at once, and so do 2.5 s without a packet; when it leaves, the
+  best source it kept out takes over (rules of ESPHome's merged `e131` component, `arbitrate_sources`);
+  `Preview_Data` packets, priorities above 200 and out-of-sequence packets are ignored. Both versions replay the same
+  scenarios (`tests/e131-arbitration/`).
+- **Output to the device**: the packets of the source shown go on in unicast to the display's targets (`target`),
+  renumbered from its `device_universe`, its end packets included (the device lets go at once too). Of the sources
+  kept out, only one packet per second and per universe: the device thus knows the source that will take over and
+  stays in stream mode during the handoff. The device does not need to join the multicast groups of its universes.
+- **Output to the cards**: `ws://<host>:8771/ws/<display>` (its name in lower case; `/ws` alone: the first display),
+  a raw RGB frame (width × height × 3 bytes) at each change, at most `max_fps` per second. A JSON message
+  `{"t":"relay","width":…,"height":…,"active":…}` arrives on connection and at each start or end of a stream: the
+  stream is active while a source is shown, or while a source kept out still sends.
+- **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
+  packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates, sources (CID,
+  address, name, priority, `shown`), targets, connected cards.
+- **Pixel placement**: the firmware's rules (`src/e131.rs`, after the core's `components/zilloscope/e131.h`).
 
-## Avec ou sans relais
+## With or without the relay
 
-Le relais n'est pas nécessaire pour streamer : l'appareil reçoit l'E1.31 lui-même (son propre récepteur, UDP 5568,
-unicast, avec le même arbitrage), et ne fait aucune différence entre un paquet venu du relais et un paquet venu d'une source. Le relais
-sert à **montrer** le flux dans les cartes Home Assistant.
+The relay is not needed to stream: the device receives E1.31 itself (its own receiver, UDP 5568, unicast, with the
+same arbitration), and makes no difference between a packet from the relay and a packet from a source. The relay is
+there to **show** the stream in the Home Assistant cards.
 
 ```figure
-{strong:Sans relais}  (la carte ne voit pas les images)
+{strong:Without the relay}  (the card does not see the frames)
 
-  source E1.31 ──UDP 5568──► {accent:Megazillo} (panneaux)
-  carte HA : écran « E1.31 STREAM / LIVE ON THE DEVICE »
+  E1.31 source ──UDP 5568──► {accent:Megazillo} (panels)
+  HA card: screen "E1.31 STREAM / LIVE ON THE DEVICE"
 
-{strong:Avec relais}  (la carte voit le flux)
+{strong:With the relay}  (the card sees the stream)
 
-  source E1.31 ──UDP──► {accent:relais} ──UDP 5568──► {accent:Megazillo}
+  E1.31 source ──UDP──► {accent:relay} ──UDP 5568──► {accent:Megazillo}
                            │
-                           └──WebSocket /ws──► carte(s) HA
+                           └──WebSocket /ws──► HA card(s)
 ```
 
-| | Sans relais | Avec relais |
+| | Without the relay | With the relay |
 |---|---|---|
-| Cible de la source | IP de l'appareil, port 5568 | IP du relais, qui renvoie à l'appareil (`targets`) |
-| Panneaux | flux affiché | flux affiché |
-| Carte HA | « LIVE ON THE DEVICE » | les images du flux |
-| Sans source | « WAITING FOR SOURCE » partout | « WAITING FOR SOURCE » partout |
+| Target of the source | the device's IP, port 5568 | the relay's IP, which forwards to the device (`target`) |
+| Panels | stream shown | stream shown |
+| HA card | "LIVE ON THE DEVICE" | the stream's frames |
+| No source | "WAITING FOR SOURCE" everywhere | "WAITING FOR SOURCE" everywhere |
 
-Dans les deux cas, l'appareil passe seul en mode stream dès les premières images, et revient au mode d'avant à la
-fin du flux (`start_stream` tient le mode stream, `stop_stream` le quitte). Streamer
-directement vers l'appareil :
+Either way, the device switches to stream mode by itself on the first frames, and goes back to the previous mode at
+the end of the stream (`start_stream` holds the stream mode, `stop_stream` leaves it). Streaming straight to the
+device:
 
 ```bash
-cd web && npx tsx simulator/tools/stream.ts pattern plasma --host <ip-du-megazillo>
+cd web && npx tsx simulator/tools/stream.ts pattern plasma --host <megazillo-ip>
 ```
 
-Troisième voie, la **multidiffusion** : la source envoie aux groupes des univers (`239.255.<hi>.<lo>`), et l'appareil
-comme le relais (`multicast: true`) les écoutent sans renvoi. L'appareil est en unicast (`method: unicast` dans
-`projects/megazillo/esphome/devices/megazillo.yaml`) : en multidiffusion il rejoindrait 73 groupes, à vérifier contre la limite de la
-pile réseau de l'ESP32 (lwIP).
+A third way, **multicast**: the source sends to the groups of the universes (`239.255.<hi>.<lo>`), and the device
+as well as the relay (`multicast: true`) listen to them, without forwarding. The device uses unicast
+(`method: unicast` in `projects/megazillo/esphome/devices/megazillo.yaml`): in multicast it would join 73 groups, to
+be checked against the limit of the ESP32's network stack (lwIP).
 
-## Réglages
+## Settings
 
-Ils viennent de `/data/options.json` (options de l'add-on ; `ZS_OPTIONS_FILE` pour un autre fichier), puis des
-variables d'environnement `ZS_RELAY_<NOM>`. Les afficheurs sont la liste `displays`, décrite avec ses options dans
-`../zilloscope_cast/DOCS.md` (`name`, `target`, `width`, `height`, `universe`, `device_universe`). Les autres options
-sont communes :
+They come from `/data/options.json` (the add-on's options; `ZS_OPTIONS_FILE` for another file), then from the
+`ZS_RELAY_<NAME>` environment variables. The displays are the `displays` list, described with its options in
+`../zilloscope_cast/DOCS.md` (`name`, `target`, `width`, `height`, `universe`, `device_universe`). The other options
+are shared:
 
-| Option | Défaut | Rôle |
+| Option | Default | Role |
 |---|---|---|
-| `listen_port` | 5568 | port UDP d'entrée |
-| `multicast` | false | rejoindre aussi le groupe de chaque univers |
-| `ws_port` | 8771 | WebSocket et `/status` |
-| `max_fps` | 30 | images envoyées aux cartes, au plus |
+| `listen_port` | 5568 | UDP input port |
+| `multicast` | false | also join the group of each universe |
+| `ws_port` | 8771 | WebSocket and `/status` |
+| `max_fps` | 30 | frames sent to the cards, at most |
 
-Sans `displays`, un seul afficheur nommé `display`, réglé par `targets`, `universe`, `width` et `height` au premier
-niveau (défauts : aucune cible, 1, 192, 64) : la forme des essais et des variables d'environnement.
+Without `displays`, a single display named `display`, set by `targets`, `universe`, `width` and `height` at the top
+level (defaults: no target, 1, 192, 64): the form of the tests and of the environment variables.
 
-## Construire et essayer
+## Build and try
 
-Depuis la racine du dépôt :
+From the root of the repository:
 
 ```bash
-(cd addon/relay && cargo test)             # décodage, placement, réglages, arbitrage (tests/e131-arbitration/)
-(cd addon/relay && cargo build --release)  # build/rust/release/zilloscope-relay (≈ 0,9 Mo)
+(cd addon/relay && cargo test)             # decoding, placement, settings, arbitration (tests/e131-arbitration/)
+(cd addon/relay && cargo build --release)  # build/rust/release/zilloscope-relay (≈ 0.9 MB)
 ```
 
-Lancer le binaire en local, devant le simulateur (qui écoute le port 5568 du PC), puis lui envoyer un flux avec
-[pixel-cast](https://github.com/docteurzoidberg/pixel-cast) :
+Run the binary locally, in front of the simulator (which listens on the PC's port 5568), then send it a stream with
+[pixel-cast](https://github.com/docteurzoidberg/pixel-cast):
 
 ```bash
 ZS_RELAY_LISTEN_PORT=15568 ZS_RELAY_TARGETS=127.0.0.1:5568 build/rust/release/zilloscope-relay
@@ -111,16 +109,15 @@ pixel-cast --host 127.0.0.1 --port 15568 --size 192x64 --duration 10s pattern pl
 curl -s localhost:8771/status
 ```
 
-## Add-on Home Assistant
+## Home Assistant add-on
 
-Le relais tourne dans l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), avec le service de diffusion : binaire
-statique compilé sur le PC et rassemblé avec l'add-on dans `build/addon/zilloscope_cast/` (`tools/build_addon.py`),
-copié dans le dossier `/addons/` de HA (`tools/deploy_addon.py`). Ses
-options : `../zilloscope_cast/DOCS.md` (liste `displays`, une plage d'univers et une cible par afficheur). Réseau de
-l'hôte (`host_network`) : l'UDP 5568 et le port des cartes (8771) sont ceux de l'hôte HA, sans redirection ; la
-multidiffusion marche si l'option est activée.
+The relay runs in the "Zilloscope Cast" add-on (`../zilloscope_cast/`, `DOCS.md`), with the casting service: a static
+binary built on the PC and gathered with the add-on in `build/addon/zilloscope_cast/` (`tools/build_addon.py`), copied
+into HA's `/addons/` folder (`tools/deploy_addon.py`). Its options: `../zilloscope_cast/DOCS.md` (the `displays` list,
+one range of universes and one target per display). Host network (`host_network`): UDP 5568 and the cards' port
+(8771) are those of the HA host, without port mapping; multicast works if the option is on.
 
-- **Carte** : `relay: ws://homeassistant.local:8771/ws/<afficheur>` (l'adresse du HA, le nom de l'afficheur en minuscules). Une page HA servie en HTTPS refuse un `ws://`
-  (contenu mixte) : passer par l'adresse HTTP locale, ou attendre une entrée par Ingress.
-- **Journal** : avec `ZS_LOG_TAG=relay` (posé par l'add-on), chaque ligne porte `[relay]` après l'heure.
-- Le relais refuse de démarrer si `/data/options.json` existe mais ne se lit pas.
+- **Card**: `relay: ws://homeassistant.local:8771/ws/<display>` (HA's address, the display's name in lower case). A HA
+  page served over HTTPS refuses a `ws://` (mixed content): use the local HTTP address, or wait for an Ingress entry.
+- **Log**: with `ZS_LOG_TAG=relay` (set by the add-on), each line carries `[relay]` after the time.
+- The relay refuses to start if `/data/options.json` exists but cannot be read.

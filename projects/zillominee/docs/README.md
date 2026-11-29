@@ -1,13 +1,12 @@
-# Documents : la Zillominee
+# Documents: the Zillominee
 
-Les documents propres à la Zillominee : l'appareil, son matériel, ses mesures. Les documents communs à tous les
-afficheurs (architecture du socle, normes E1.31) sont dans `docs/` du socle.
+The documents specific to the Zillominee: the device, its hardware, its measurements. The documents shared by all the
+displays (E1.31 standards) are in the core's `docs/`.
 
-| Contenu | Origine, état |
+| Content | Origin, state |
 |---|---|
-| `mockups.md` et `mockups/` : maquettes animées des effets et des écrans, une page HTML par maquette | `docs/zillominee-mockups.md` et `design/mockups/zillominee/` du dépôt d'origine de Megazillo, déplacés ici le 2026-11-27 |
-| Fiche du matériel : ESP32 `esp32doit-devkit-v1`, bande WS2812 (875 LED, serpentin par colonnes, image tournée de 180°), relais d'alimentation | à rédiger depuis le relevé et l'appareil |
-| Mesures sur l'appareil : images par seconde, RAM et flash, puissance | à la mise en service |
+| `mockups.md` and `mockups/`: animated mock-ups of the effects and the screens, one HTML page per mock-up | `docs/zillominee-mockups.md` and `design/mockups/zillominee/` of Megazillo's original repository, moved here on 2026-11-27 |
+| Hardware sheet: ESP32 `esp32doit-devkit-v1`, WS2812 strip (875 LEDs, serpentine by columns, picture rotated by 180°), power relay | to be written from the survey and the device |
+| Measurements on the device: frames per second, RAM and flash, power | at commissioning |
 
-Comme dans Megazillo : une cote ou une caractéristique cite sa source, et ce qui est déduit ou estimé est signalé
-comme tel.
+As in Megazillo: a dimension or a characteristic cites its source, and what is deduced or estimated is marked as such.

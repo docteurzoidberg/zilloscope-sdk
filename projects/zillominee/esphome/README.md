@@ -1,27 +1,27 @@
-# ESPHome : la Zillominee
+# ESPHome: the Zillominee
 
-Tout ce que compile ESPHome pour la Zillominee (35 × 25, WS2812, ESP32 sans PSRAM). Le socle (`components/` à la
-racine du dépôt) apporte le cœur, les modes `clock`, `weather` et `effects`, les polices et le kit de dessin des
-effets ; ce dossier apporte ce qui est propre à cet afficheur, dont **tous** ses écrans (le socle n'en a aucun).
+Everything ESPHome compiles for the Zillominee (35 × 25, WS2812, ESP32 without PSRAM). The core (`components/` at the
+root of the repository) brings the controller, the modes `clock`, `weather` and `effects`, the fonts and the effects'
+drawing kit; this folder brings what is specific to this display, **all** its screens included (the core has none).
 
-| Dossier | Contenu |
+| Folder | Content |
 |---|---|
-| `devices/` | `zillominee.yaml` : configuration commune à l'appareil et au simulateur (socle, modes `time`, `meteo` et `effects`, écrans, effets, noms vus par Home Assistant) ; `zillominee-esp32.yaml` : le matériel (carte électronique, bande WS2812 en serpentin, rotation, relais d'alimentation, lumière), qui inclut le premier |
-| `components/zillominee_screens/` | les écrans dessinés pour 35 × 25, tous obligatoires, sans image : accueil (`splash`), attente de connexion (`waiting`), notification, OTA et flux (`ota_stream`), hors ligne, vues de l'heure (`clock_view`) et de la météo (`weather_icons`) ; enregistrement dans `screens.cpp` |
-| `components/zillominee_effects/` | les 10 types d'effets, pour 35 × 25 : `fire` (le feu d'origine), `aquarium`, `sapin`, `snow`, `aliens`, `aurora`, `matrix`, `plasma`, `warp`, `sunset`, déclinés en 21 effets dans `zillominee.yaml` ; outils communs dans `kit.h` ; aucun effet ne vient du socle |
+| `devices/` | `zillominee.yaml`: configuration shared by the device and the simulator (core, modes `time`, `meteo` and `effects`, screens, effects, names seen by Home Assistant); `zillominee-esp32.yaml`: the hardware (board, serpentine WS2812 strip, rotation, power relay, light), which includes the first one |
+| `components/zillominee_screens/` | the screens drawn for 35 × 25, all required, without pictures: splash (`splash`), waiting for the connection (`waiting`), notification, OTA and stream (`ota_stream`), offline, views of the time (`clock_view`) and of the weather (`weather_icons`); registration in `screens.cpp` |
+| `components/zillominee_effects/` | the 10 effect types, for 35 × 25: `fire` (the original fire), `aquarium`, `sapin`, `snow`, `aliens`, `aurora`, `matrix`, `plasma`, `warp`, `sunset`, declined into 21 effects in `zillominee.yaml`; shared helpers in `kit.h`; no effect comes from the core |
 
-Règles :
+Rules:
 
-- Composants **à plat** (ESPHome ne compile que les fichiers à la racine d'un composant), ajoutés aux registres du
-  socle par leur `__init__.py`.
-- **Pas de lambdas** dans le YAML : le simulateur et la carte Home Assistant ne pourraient pas les exécuter.
-- Les YAML lisent le socle et les composants du projet en `type: local` :
+- **Flat** components (ESPHome only compiles the files at the root of a component), added to the core's registries by
+  their `__init__.py`.
+- **No lambdas** in the YAML: the simulator and the Home Assistant card could not run them.
+- The YAML files read the core and the project's components as `type: local`:
 
   ```yaml
   external_components:
-    - source: { type: local, path: ../../../../components }  # socle, à la racine du dépôt
-    - source: { type: local, path: ../components }           # composants de la Zillominee
+    - source: { type: local, path: ../../../../components }  # the core, at the root of the repository
+    - source: { type: local, path: ../components }           # the Zillominee's components
   ```
 
-- Ne pas compiler ni flasher sans demande explicite. Le composant d'origine de la Zillominee s'appelle aussi
-  `zilloscope` : un même YAML ne charge jamais les deux.
+- Never compile nor flash without an explicit request. The Zillominee's original component is also called
+  `zilloscope`: one YAML never loads both.

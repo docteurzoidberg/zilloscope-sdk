@@ -1,135 +1,135 @@
 # Zilloscope cast
 
-Service qui fait de l'afficheur une destination de diffusion pour Home Assistant (renderer DLNA, décodage par
-ffmpeg) et qui envoie les images en E1.31 au relais, ou à l'appareil sans relais, comme n'importe quel émetteur.
-Aucun appel à HA ni à l'API de l'appareil : l'appareil passe seul en mode stream.
+A service that makes the display a cast target for Home Assistant (DLNA renderer, decoding by ffmpeg) and sends the
+frames over E1.31 to the relay, or to the device without a relay, like any sender. No call to HA nor to the device's
+API: the device switches to stream mode by itself.
 
-Écrit en Rust, indépendant du relais (pas de crate partagée) : l'émetteur E1.31, le lecteur ffmpeg et le renderer
-DLNA. Il tourne avec le relais dans l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), un renderer par
-afficheur : binaire statique compilé sur le PC (`tools/build_addon.py`), ffmpeg 6.1.2 d'Alpine 3.22 dans l'image ;
-journal marqué `[cast]` (`ZS_LOG_TAG`).
+Written in Rust, independent of the relay (no shared crate): the E1.31 sender, the ffmpeg player and the DLNA
+renderer. It runs with the relay in the "Zilloscope Cast" add-on (`../zilloscope_cast/`, `DOCS.md`), one renderer
+per display: a static binary built on the PC (`tools/build_addon.py`), ffmpeg 6.1.2 from Alpine 3.22 in the image;
+log tagged `[cast]` (`ZS_LOG_TAG`).
 
-## Émetteur E1.31
+## E1.31 sender
 
-- **Paquets** : E1.31-2025, tableau 4-1 (`src/e131.rs`). Les pixels de l'afficheur sur des univers de 170 LED RGB à
-  partir de `universe`, index = y × largeur + x, comme le récepteur de l'appareil ; le dernier univers porte le reste
-  (pour 192 × 64 : 73 univers, 48 LED dans le dernier). Nom de source « Zilloscope cast », priorité `priority` (150 par
-  défaut, 200 au plus), un compteur de séquence par univers.
-- **CID** : tiré au premier lancement et gardé dans `data_dir/cid` (`/data` dans l'add-on,
-  `~/.local/share/zilloscope-cast` sinon) : le relais et l'appareil reconnaissent la même source d'un lancement à
-  l'autre.
-- **Image fixe, pause** : une image nouvelle part trois fois (une par période d'image), puis une fois par seconde
-  tant qu'elle ne change pas (§6.6.2), sous le délai de 2,5 s des récepteurs : un paquet par univers et par seconde
-  pour une image fixe.
-- **Fin** : trois paquets `Stream_Terminated` par univers, avec les dernières valeurs (§6.2.6) : l'appareil et le
-  relais rendent la main tout de suite.
-- **Erreurs d'envoi** : comptées, la première écrite au journal ; un réseau qui tombe un moment n'arrête pas le flux.
-- **Images identiques** : une image égale à la précédente compte comme inchangée (une scène fixe d'une vidéo coûte
-  ce que coûte une image fixe).
+- **Packets**: E1.31-2025, table 4-1 (`src/e131.rs`). The display's pixels on universes of 170 RGB LEDs from
+  `universe`, index = y × width + x, as the device's receiver; the last universe carries the rest (for 192 × 64: 73
+  universes, 48 LEDs in the last one). Source name "Zilloscope cast", priority `priority` (150 by default, 200 at
+  most), one sequence counter per universe.
+- **CID**: drawn at the first start and kept in `data_dir/cid` (`/data` in the add-on, `~/.local/share/zilloscope-cast`
+  otherwise): the relay and the device recognise the same source from one start to the next.
+- **Still picture, pause**: a new picture goes out three times (one per frame period), then once a second while it
+  does not change (§6.6.2), within the receivers' 2.5 s timeout: one packet per universe and per second for a still
+  picture.
+- **End**: three `Stream_Terminated` packets per universe, with the last values (§6.2.6): the device and the relay let
+  go at once.
+- **Send errors**: counted, the first one written to the log; a network that drops for a while does not stop the
+  stream.
+- **Identical frames**: a frame equal to the previous one counts as unchanged (a still scene of a video costs what a
+  still picture costs).
 
-## Lecteur ffmpeg
+## ffmpeg player
 
-`src/player.rs` : ffprobe dit ce qu'est le média, ffmpeg le décode, le met à la taille de l'afficheur selon `fit`,
-le rééchantillonne à `fps` et écrit du RGB brut sur sa sortie, lue image par image.
+`src/player.rs`: ffprobe says what the media is, ffmpeg decodes it, sizes it to the display according to `fit`,
+resamples it to `fps` and writes raw RGB on its output, read frame by frame.
 
-| Média | Reconnu par ffprobe | Lecture |
+| Media | Recognised by ffprobe | Playback |
 |---|---|---|
-| vidéo (fichier, HTTP, HLS) | flux vidéo | à vitesse réelle jusqu'à la fin ; reprise à une position (`-ss`) si la durée est connue |
-| GIF animé | format `gif`, plus d'une image | en boucle |
-| image (PNG, JPEG, GIF d'une image) | format `image2` ou `*_pipe`, GIF d'une image | une image, tenue jusqu'à l'arrêt |
-| audio avec pochette | flux vidéo `attached_pic` | la pochette, pendant la durée de l'audio |
-| audio sans pochette | aucun flux vidéo | la pochette des métadonnées DLNA (`upnp:albumArtURI`), pendant la durée de l'audio ; sans elle, erreur « nothing to show » |
+| video (file, HTTP, HLS) | video stream | in real time until the end; resumed at a position (`-ss`) if the duration is known |
+| animated GIF | `gif` format, more than one frame | in a loop |
+| picture (PNG, JPEG, one-frame GIF) | `image2` or `*_pipe` format, one-frame GIF | one frame, held until stopped |
+| audio with cover art | `attached_pic` video stream | the cover, for the length of the audio |
+| audio without cover art | no video stream | the cover from the DLNA metadata (`upnp:albumArtURI`), for the length of the audio; without it, the error "nothing to show" |
 
-- **Cadence** : tenue par le service, pas par `-re`. Depuis ffmpeg 6.1, `-re` envoie d'un coup les 0,5 premières
-  secondes (`-readrate_initial_burst`) : une rafale d'images et un saut à l'écran. ffmpeg attend sur le tuyau plein ;
-  chaque image part à son heure, et une source en retard (réseau) repart de là où elle en est, sans rattrapage.
-- **Cadrage** : `fit` (tout le média, bandes noires), `fill` (tout l'afficheur, rogné), `stretch` (déformé) ;
-  réduction `area`.
-- **Position** : début + images lues / `fps` ; durée par ffprobe. Réseau : 10 s sans données font échouer la
-  lecture (`-rw_timeout`), 15 s pour ffprobe.
-- **Erreurs** : la dernière ligne d'erreur de ffmpeg ou de ffprobe est rendue telle quelle, au journal et dans l'état
-  DLNA (`TransportStatus` `ERROR_OCCURRED`).
-- **Lecture interrompue** : une commande peut tomber au milieu d'une image ; la lecture d'une image est reprise là
-  où elle en était (lecture sûre à l'annulation), sans décalage du flux.
+- **Pace**: kept by the service, not by `-re`. Since ffmpeg 6.1, `-re` sends the first 0.5 seconds at once
+  (`-readrate_initial_burst`): a burst of frames and a jump on screen. ffmpeg waits on the full pipe; each frame goes
+  out on time, and a late source (network) starts again from where it is, without catching up.
+- **Framing**: `fit` (the whole media, black bars), `fill` (the whole display, cropped), `stretch` (distorted);
+  `area` downscaling.
+- **Position**: start + frames read / `fps`; duration from ffprobe. Network: 10 s without data make the playback fail
+  (`-rw_timeout`), 15 s for ffprobe.
+- **Errors**: the last error line of ffmpeg or ffprobe is passed on as it is, to the log and in the DLNA state
+  (`TransportStatus` `ERROR_OCCURRED`).
+- **Interrupted reads**: a command can arrive in the middle of a frame; the read of a frame resumes where it was
+  (cancellation-safe read), without shifting the stream.
 
-## Renderer DLNA
+## DLNA renderer
 
-`zilloscope-cast serve` : un UPnP MediaRenderer:1 écrit pour ce service (aucune crate de renderer ne gère les
-abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
+`zilloscope-cast serve`: a UPnP MediaRenderer:1 written for this service (no renderer crate handles event
+subscriptions); HTTP by axum on `http_port`, like the relay.
 
-| Partie | Fichier | Rôle |
+| Part | File | Role |
 |---|---|---|
-| découverte | `src/ssdp.rs` | groupe 239.255.255.250:1900 : `NOTIFY ssdp:alive` au départ puis toutes les 10 min (`max-age` 1800), `byebye` à l'arrêt ; réponse aux `M-SEARCH` avec l'adresse de l'interface qui joint le demandeur |
-| descriptions | `src/description.rs` | appareil (`/description.xml`, UDN = `uuid:` + CID), et les trois services, réduits aux actions tenues |
-| commandes | `src/renderer.rs` | actions SOAP → réponse et commande pour le moteur (sans réseau, testé à part) |
-| moteur | `src/engine.rs` | tâche qui joue un média à la fois : lecture, pause, reprise, seek, stop ; état publié |
-| événements | `src/gena.rs`, `src/dmr.rs` | `SUBSCRIBE`, renouvellement, `UNSUBSCRIBE` ; `LastChange` d'AVTransport et de RenderingControl à chaque changement ; une tâche d'envoi par abonnement |
+| discovery | `src/ssdp.rs` | group 239.255.255.250:1900: `NOTIFY ssdp:alive` at start then every 10 min (`max-age` 1800), `byebye` when stopping; answers `M-SEARCH` with the address of the interface that reaches the requester |
+| descriptions | `src/description.rs` | the device (`/description.xml`, UDN = `uuid:` + CID), and the three services, reduced to the actions supported |
+| commands | `src/renderer.rs` | SOAP actions → answer and command for the engine (no network, tested on its own) |
+| engine | `src/engine.rs` | task that plays one media at a time: play, pause, resume, seek, stop; state published |
+| events | `src/gena.rs`, `src/dmr.rs` | `SUBSCRIBE`, renewal, `UNSUBSCRIBE`; `LastChange` of AVTransport and RenderingControl at each change; one sending task per subscription |
 
-| Action | Effet |
+| Action | Effect |
 |---|---|
-| `SetAVTransportURI` | retient l'URL et les métadonnées DIDL-Lite (titre, pochette) ; arrête le média en cours |
-| `Play` | lance la lecture (état `TRANSITIONING` le temps de ffprobe), ou reprend après une pause |
-| `Pause` | arrête ffmpeg et tient la dernière image ; pas pour une image fixe |
-| `Seek` (`REL_TIME`) | relance ffmpeg à la position ; vidéo de durée connue seulement |
-| `Stop`, fin du média | fin du flux (`Stream_Terminated`), état `STOPPED` |
-| `GetVolume`, `SetVolume`, `GetMute`, `SetMute` | valeur retenue et rendue, rien d'autre (pas de son) |
+| `SetAVTransportURI` | keeps the URL and the DIDL-Lite metadata (title, cover); stops the current media |
+| `Play` | starts playback (state `TRANSITIONING` while ffprobe runs), or resumes after a pause |
+| `Pause` | stops ffmpeg and holds the last frame; not for a still picture |
+| `Seek` (`REL_TIME`) | restarts ffmpeg at the position; only for a video of known duration |
+| `Stop`, end of the media | end of the stream (`Stream_Terminated`), state `STOPPED` |
+| `GetVolume`, `SetVolume`, `GetMute`, `SetMute` | value kept and returned, nothing else (no sound) |
 
-- **Ce que HA propose** : l'intégration `dlna_dmr` déduit ses boutons de la description (ni suivant, ni précédent, ni
-  préréglages, ni lecture aléatoire) et de `CurrentTransportActions` selon l'état : `Play,Stop` à l'arrêt,
-  `Pause,Stop,Seek` en lecture d'une vidéo, `Stop` pour une image. Jamais vide : `async_upnp_client` comprend une
-  liste vide comme « tout ».
-- **Formats annoncés** (`GetProtocolInfo`) : 20 types listés un à un (vidéo, HLS, images, audio pour la pochette) ;
-  le navigateur de médias de HA ne garde que les types annoncés exactement, sans joker.
-- **Positions** : jamais envoyées par événement (la norme les exclut) ; HA les demande (`GetPositionInfo`).
-- **Journal** : une ligne par commande (média, lecture, pause, seek, stop), pas pour les interrogations régulières ;
-  les URL y sont écrites sans leur requête, où HA met sa signature (`authSig`, valable 24 h).
-- **Média servi** : ffmpeg lit l'URL donnée ; un MP4 dont l'index est à la fin demande un serveur qui accepte les
-  requêtes `Range` (c'est le cas de HA ; pas de `python -m http.server`).
+- **What HA offers**: the `dlna_dmr` integration derives its buttons from the description (no next, no previous, no
+  presets, no shuffle) and from `CurrentTransportActions` according to the state: `Play,Stop` when stopped,
+  `Pause,Stop,Seek` while playing a video, `Stop` for a picture. Never empty: `async_upnp_client` reads an empty list
+  as "everything".
+- **Formats announced** (`GetProtocolInfo`): 20 types listed one by one (video, HLS, pictures, audio for the cover);
+  HA's media browser only keeps the types announced exactly, without wildcards.
+- **Positions**: never sent by event (the standard excludes them); HA asks for them (`GetPositionInfo`).
+- **Log**: one line per command (media, play, pause, seek, stop), none for the regular polling; URLs are written
+  without their query, where HA puts its signature (`authSig`, valid for 24 h).
+- **Media served**: ffmpeg reads the given URL; an MP4 with its index at the end needs a server that accepts `Range`
+  requests (HA does; `python -m http.server` does not).
 
-## Réglages
+## Settings
 
-`/data/options.json` (options de l'add-on), puis variables `ZS_CAST_<NOM>` ; une valeur vide est ignorée.
+`/data/options.json` (the add-on's options), then the `ZS_CAST_<NAME>` variables; an empty value is ignored.
 
-Dans l'add-on, les afficheurs sont la liste `displays` (`../zilloscope_cast/DOCS.md`) : un renderer par afficheur,
-chacun dans son propre processus (`ZS_CAST_DISPLAY` : 0, 1…), qui diffuse vers le relais de l'add-on
-(`127.0.0.1:listen_port`) sur les univers d'entrée de son afficheur, sur le port `http_port` + son rang, et garde son
-CID dans `data_dir/<nom>`. Hors de l'add-on, un seul renderer, réglé ainsi :
+In the add-on, the displays are the `displays` list (`../zilloscope_cast/DOCS.md`): one renderer per display, each in
+its own process (`ZS_CAST_DISPLAY`: 0, 1…), which casts to the add-on's relay (`127.0.0.1:listen_port`) on its
+display's input universes, on port `http_port` + its rank, and keeps its CID in `data_dir/<name>`. Outside the
+add-on, a single renderer, set as follows:
 
-| Option | Défaut | Rôle |
+| Option | Default | Role |
 |---|---|---|
-| `name` | Zilloscope | nom affiché dans HA et les applis (`friendlyName` du renderer) |
-| `target` | aucune | `hôte[:port]` : le relais, ou l'appareil sans relais (port 5568 par défaut) |
-| `universe`, `width`, `height` | 1, 192, 64 | comme le relais et le récepteur de l'appareil |
-| `priority` | 150 | priorité sACN (défaut de la norme : 100) |
-| `fps` | 30 | images par seconde |
-| `fit` | `fit` | cadrage : `fit`, `fill` ou `stretch` |
-| `http_port` | 8772 | renderer : descriptions, commandes et événements (SSDP reste sur l'UDP 1900) |
-| `data_dir` | `/data` ou `~/.local/share/zilloscope-cast` | où garder le CID (variable seulement) |
+| `name` | Zilloscope | name shown in HA and the apps (the renderer's `friendlyName`) |
+| `target` | none | `host[:port]`: the relay, or the device without a relay (port 5568 by default) |
+| `universe`, `width`, `height` | 1, 192, 64 | as the relay and the device's receiver |
+| `priority` | 150 | sACN priority (the standard's default: 100) |
+| `fps` | 30 | frames per second |
+| `fit` | `fit` | framing: `fit`, `fill` or `stretch` |
+| `http_port` | 8772 | renderer: descriptions, commands and events (SSDP stays on UDP 1900) |
+| `data_dir` | `/data` or `~/.local/share/zilloscope-cast` | where the CID is kept (variable only) |
 
-## Construire et essayer
+## Build and try
 
-Depuis la racine du dépôt :
+From the root of the repository:
 
 ```bash
-(cd addon/cast && cargo test)             # 36 tests : paquets, CID, réglages, XML, SOAP, SSDP, événements,
-                                          # moteur et ffmpeg réel
-(cd addon/cast && cargo build --release)  # build/rust/release/zilloscope-cast (≈ 1,1 Mo)
+(cd addon/cast && cargo test)             # 36 tests: packets, CID, settings, XML, SOAP, SSDP, events,
+                                          # engine and real ffmpeg
+(cd addon/cast && cargo build --release)  # build/rust/release/zilloscope-cast (≈ 1.1 MB)
 ```
 
-ffmpeg et ffprobe doivent être dans le `PATH`.
+ffmpeg and ffprobe must be on the `PATH`.
 
-`still` envoie une image fixe jusqu'à `--duration` (secondes) ou Ctrl+C, puis termine le flux. Sans fichier, une
-mire : bordure blanche, coins rouge (haut gauche), vert (haut droite), bleu (bas gauche), teintes de gauche à droite.
-Le fichier est du RGB brut de la taille de l'afficheur, que ffmpeg sait produire :
+`still` sends a still picture until `--duration` (seconds) or Ctrl+C, then ends the stream. Without a file, a test
+pattern: white border, red (top left), green (top right) and blue (bottom left) corners, hues from left to right. The
+file is raw RGB of the display's size, which ffmpeg can make:
 
 ```bash
 ffmpeg -i picture.png -vf scale=192:64 -frames:v 1 -f rawvideo -pix_fmt rgb24 picture.rgb
-build/rust/release/zilloscope-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulateur
-build/rust/release/zilloscope-cast still --target homeassistant.local --priority 150         # relais de HA
+build/rust/release/zilloscope-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulator
+build/rust/release/zilloscope-cast still --target homeassistant.local --priority 150         # HA's relay
 ```
 
-`play` lit un fichier ou une URL comme le fera le renderer : une vidéo jusqu'à sa fin, un GIF en boucle, une image
-tenue, une pochette le temps de l'audio ; `--fit`, `--start` (secondes, vidéo), `--duration`.
+`play` reads a file or a URL as the renderer will: a video until its end, a GIF in a loop, a picture held, a cover
+for the length of the audio; `--fit`, `--start` (seconds, video), `--duration`.
 
 ```bash
 build/rust/release/zilloscope-cast play video.mp4 --target 127.0.0.1
@@ -137,20 +137,20 @@ build/rust/release/zilloscope-cast play http://camera/stream.m3u8 --target homea
 build/rust/release/zilloscope-cast play aliens.gif --target 127.0.0.1 --duration 30
 ```
 
-`serve` lance le renderer jusqu'à Ctrl+C ou SIGTERM ; il apparaît sur le réseau sous le nom `--name` :
+`serve` runs the renderer until Ctrl+C or SIGTERM; it appears on the network under the name `--name`:
 
 ```bash
 build/rust/release/zilloscope-cast serve --target 127.0.0.1 --name Megazillo
 ```
 
-`tests/dlna_dmr_check.py` l'essaie comme l'intégration `dlna_dmr` de HA, avec sa bibliothèque à la version que HA
-épingle : découverte SSDP, abonnements, puis vidéo (lecture, pause, seek pendant la pause, reprise, fin), image,
-son avec pochette dans les métadonnées, son sans pochette, volume ; 27 contrôles.
+`tests/dlna_dmr_check.py` tries it as HA's `dlna_dmr` integration does, with its library at the version HA pins:
+SSDP discovery, subscriptions, then video (play, pause, seek while paused, resume, end), picture, sound with a cover
+in the metadata, sound without a cover, volume; 27 checks.
 
 ```bash
 python3 -m venv /tmp/upnp && /tmp/upnp/bin/pip install async-upnp-client==0.49.0
-/tmp/upnp/bin/python addon/cast/tests/dlna_dmr_check.py      # renderer lancé à côté ; code 0 si tout passe
+/tmp/upnp/bin/python addon/cast/tests/dlna_dmr_check.py      # renderer running alongside; exit code 0 if all pass
 ```
 
-Codes de sortie : 0 fin normale (Ctrl+C et SIGTERM compris), 2 usage ou réglages, 3 fichier ou média illisible,
-4 réseau, 5 ffmpeg absent ou en échec.
+Exit codes: 0 normal end (Ctrl+C and SIGTERM included), 2 usage or settings, 3 unreadable file or media, 4 network,
+5 ffmpeg missing or failing.

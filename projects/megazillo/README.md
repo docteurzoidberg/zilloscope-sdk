@@ -1,51 +1,50 @@
 # Megazillo
 
-Afficheur mural 192 × 64 (6 panneaux HUB75 64 × 32 P2,5, carte Waveshare ESP32-S3-RGB-Matrix) sur le socle
-zilloscope. Code repris le 2026-11-27 du dépôt d'origine de Megazillo (commit `41971da`, dépôt à publier) et réécrit au format du socle :
-mêmes dessins, mêmes effets, mêmes noms d'entités. Sans l'historique git, qui
-reste dans l'ancien dépôt ; le matériel (boîtier Blender, impression, fiches techniques, sources PDF) et les études
-y restent aussi.
+A 192 × 64 wall display (6 HUB75 panels of 64 × 32, P2.5, a Waveshare ESP32-S3-RGB-Matrix board) on the zilloscope
+core. Code taken on 2026-11-27 from Megazillo's original repository (commit `41971da`, repository still to be
+published) and rewritten in the core's format: same drawings, same effects, same entity names. Without the git
+history, which stays in the original repository; the hardware (Blender enclosure, printing, datasheets, PDF sources)
+and the studies stay there too.
 
-| Dossier | Contenu |
+| Folder | Content |
 |---|---|
-| `esphome/components/megazillo_screens/` | un écran du socle par fichier : `splash` (le titre qui tombe), `waiting` (le radar), `notification`, `ota_stream` (OTA avec sa progression, attente et direct du flux), `offline` ; vues `clock_view` et `weather_view` (avec `weather_icons`) ; l'allure commune dans `style.h` ; enregistrement dans `screens.cpp` |
-| `esphome/components/megazillo_effects/` | les 10 types d'effets (`fire` avec `block: 1, 2 ou 4`) ; `palette.h`, la palette de la Zillominee, propre au projet |
-| `esphome/devices/megazillo.yaml` | YAML partagé : écrans, modes `clock`, `weather`, `effects`, les 12 effets sous leurs noms d'origine, entités |
-| `esphome/devices/megazillo-waveshare.yaml` | matériel : ESP32-S3, PSRAM octale, `hub75`, Wi-Fi, API, OTA, heure, diagnostics (appareil seul) |
-| `esphome/devices/megazillo.simulator.json` | simulateur : page 8773, E1.31 5588 ; l'identité de l'ancien simulateur, que HA connaît (« Megazillo Simulator » : API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
-| `home-assistant/` | `dashboard.py` écrit `build/dashboards/megazillo.yaml` (hors git, adresses tirées du `.env` de la racine), le tableau « Megazillo » de HA (`/lovelace-tests`) : la carte `zilloscope-card` (`device: Megazillo Simulator`, relais `/ws/megazillo_sim`), commandes, modes, effets |
-| `tests/witness/` | `scenario.txt` et `megazillo-port.witness`, le témoin du port |
+| `esphome/components/megazillo_screens/` | one core screen per file: `splash` (the falling title), `waiting` (the radar), `notification`, `ota_stream` (OTA with its progress, waiting for and live stream), `offline`; views `clock_view` and `weather_view` (with `weather_icons`); the shared look in `style.h`; registration in `screens.cpp` |
+| `esphome/components/megazillo_effects/` | the 10 effect types (`fire` with `block: 1, 2 or 4`); `palette.h`, the legacy Zillominee palette, the project's own |
+| `esphome/devices/megazillo.yaml` | shared YAML: screens, modes `clock`, `weather`, `effects`, the 12 effects under their original names, entities |
+| `esphome/devices/megazillo-waveshare.yaml` | hardware: ESP32-S3, octal PSRAM, `hub75`, Wi-Fi, API, OTA, time, diagnostics (device only) |
+| `esphome/devices/megazillo.simulator.json` | simulator: page 8773, E1.31 5588; the identity of the former simulator, which HA knows ("Megazillo Simulator": API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
+| `home-assistant/` | `dashboard.py` writes `build/dashboards/megazillo.yaml` (out of git, addresses taken from the root's `.env`), HA's "Megazillo" dashboard (`/lovelace-tests`): the `zilloscope-card` card (`device: Megazillo Simulator`, relay `/ws/megazillo_sim`), commands, modes, effects |
+| `tests/witness/` | `scenario.txt` and `megazillo-port.witness`, the port's witness |
 
-## Témoin
+## Witness
 
-`tools/run_tests.py` rejoue le scénario (5 305 pas) sur le contrôleur du socle (`tests/megazillo_witness_test.cpp`,
-configuré par `megazillo.yaml`) et compare chaque image à `megazillo-port.witness` : tout écart fait échouer le test.
-Après un changement voulu d'un dessin : `tools/run_tests.py --record-witness`. Le rendu n'avait pas à rester
-identique à celui de l'ancien firmware (décision du 2026-11-27). Au passage sur le socle, 17 sections du scénario s'en
-sont écartées. Le témoin enregistré sur l'ancien firmware, `megazillo.witness`, a servi à les relever ; il a été retiré
-le 2026-11-29 et reste dans l'historique de git. Les écarts :
+`tools/run_tests.py` replays the scenario (5,305 steps) on the core's controller (`tests/megazillo_witness_test.cpp`,
+configured by `megazillo.yaml`) and compares each frame with `megazillo-port.witness`: any difference fails the test.
+After a deliberate change of a drawing: `tools/run_tests.py --record-witness`. The rendering did not have to stay
+identical to the former firmware's (decision of 2026-11-27). Moving to the core, 17 sections of the scenario moved
+away from it. The witness recorded on the former firmware, `megazillo.witness`, was used to list them; it was removed
+on 2026-11-29 and stays in the git history. The differences:
 
 | Sections | Cause |
 |---|---|
-| démarrage (`boot_syncing`, `boot_starting`, `splash`) | ordre du socle : le titre d'abord, puis le radar s'il faut attendre |
-| `effect_snow`, `effect_aliens`, `effect_sunset` | table des sinus du socle écrite en dur (Megazillo la calculait en float) ; vérifié : avec l'ancien calcul, identiques |
-| `effect_aurora` | la même table, et l'atténuation des rideaux écrite en dur au lieu de `std::exp` |
-| icônes météo (`weather_sunny`, `partlycloudy`, `rainy`, `pouring`, `snowy`, `lightning_rainy`, `fog`) | `fx::sin_phase` / `cos_phase` au lieu de `std::sin` / `std::cos` |
-| `weather_unavailable`, et la météo de `stream_terminated` | le mode météo du socle lit « unavailable » comme une absence : « -- » au lieu de « UNAVAILABLE » |
-| `ota` | l'écran montre la progression et le résultat que le socle lui donne (`UPDATED`, `FAILED`) |
+| boot (`boot_syncing`, `boot_starting`, `splash`) | the core's order: the title first, then the radar if it has to wait |
+| `effect_snow`, `effect_aliens`, `effect_sunset` | the core's sine table written out (Megazillo computed it in float); checked: identical with the former computation |
+| `effect_aurora` | the same table, and the curtains' attenuation written out instead of `std::exp` |
+| weather icons (`weather_sunny`, `partlycloudy`, `rainy`, `pouring`, `snowy`, `lightning_rainy`, `fog`) | `fx::sin_phase` / `cos_phase` instead of `std::sin` / `std::cos` |
+| `weather_unavailable`, and the weather of `stream_terminated` | the core's weather mode reads "unavailable" as missing: "--" instead of "UNAVAILABLE" |
+| `ota` | the screen shows the progress and the result the core gives it (`UPDATED`, `FAILED`) |
 
-Plus aucun appel à `std::sin`, `std::cos` ou `std::exp` : l'ESP32 et les miroirs WebAssembly calculent les mêmes
-pixels.
+No more calls to `std::sin`, `std::cos` or `std::exp`: the ESP32 and the WebAssembly mirrors compute the same pixels.
 
-## Dans Home Assistant
+## In Home Assistant
 
-- **Simulateur** : un appareil ESPHome « Megazillo Simulator » (nom, MAC et port de
-  `esphome/devices/megazillo.simulator.json`) : entités `*.megazillo_simulator_*`, services `esphome.megazillo_sim_*`.
-- **Carte** : `custom:zilloscope-card` et le module miroir `megazillo.js` (`tools/deploy_card.py`).
-- **Add-on « Zilloscope Cast »** : une entrée par afficheur dans `displays`, par exemple `Megazillo` (univers 1 à 73)
-  et `Megazillo Sim` (le simulateur, port E1.31 5588 du PC) ; un lecteur DLNA pour chacun.
+- **Simulator**: an ESPHome device "Megazillo Simulator" (name, MAC and port from
+  `esphome/devices/megazillo.simulator.json`): entities `*.megazillo_simulator_*`, services `esphome.megazillo_sim_*`.
+- **Card**: `custom:zilloscope-card` and the mirror module `megazillo.js` (`tools/deploy_card.py`).
+- **"Zilloscope Cast" add-on**: one entry per display in `displays`, for example `Megazillo` (universes 1 to 73) and
+  `Megazillo Sim` (the simulator, E1.31 port 5588 of the PC); one DLNA player for each.
 
-## À faire
+## To do
 
-- La vue de l'appareil réel dans `dashboard.py`, une fois le firmware sur la carte Waveshare (compilation et flash
-  seulement sur demande).
+- The real device's view in `dashboard.py`, once the firmware is on the Waveshare board (compiling and flashing only
+  on request).
