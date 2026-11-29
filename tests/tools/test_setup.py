@@ -20,7 +20,7 @@ TOOLS = ("node", "npm", "cmake", "ninja", "git", "cargo", "ffmpeg", "ssh", "pixe
 
 
 def profile(*, os="linux", wsl=False, mode="local", desktop=False, missing=(), kind="supervised", copy_="smb",
-            token=True, servers=("home-assistant", "chrome-devtools"), skills=("esphome",), mdns="ask",
+            token=True, servers=("home-assistant", "chrome-devtools"), skills=(), mdns="ask",
             changes="tasks") -> dict:
     """A profile as /setup would write it, for an imaginary machine."""
     return {"version": 1, "survey": {
@@ -127,7 +127,7 @@ class Skills(unittest.TestCase):
         # This machine: system, build tools, global skills, mDNS; with and without Home Assistant.
         for os_, (mode, desktop), skills, mdns, kind in itertools.product(
                 ("linux", "windows"), (("local", False), ("docker", False), ("docker", True)),
-                ((), ("esphome", "pixel-cast", "navigateurs-windows")), ("ask", "allowed"), ("supervised", "none")):
+                ((), ("navigateurs-windows",)), ("ask", "allowed"), ("supervised", "none")):
             yield dict(os=os_, mode=mode, desktop=desktop, skills=skills, mdns=mdns, kind=kind)
         # Home Assistant: its kind, the copy method, the token, the MCP servers.
         for os_, copies in (("linux", ("smb", "ssh", "mount", "manual")), ("windows", ("unc",))):

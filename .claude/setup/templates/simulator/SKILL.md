@@ -76,12 +76,8 @@ A container has no mDNS here (Docker Desktop has no host network): its ports are
   ESPHome generates in memory, without compiling) with the simulator's: a difference = the simulator does not do what
   the device does, to fix before anything else.
 - `test mirror` replays in virtual time: `0 / N steps differ` expected for every mode. It is the reference.
-<!-- if skill.esphome -->
-- No firmware compiled or uploaded here: skill `esphome`, on explicit request only.
-<!-- else -->
 - No firmware compiled or uploaded here: on explicit request only, with
   `{{python}} tools/toolchain.py run esphome compile <yaml>`.
-<!-- end -->
 
 ## Tests and test bench (the simulator's page)
 

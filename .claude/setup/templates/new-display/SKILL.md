@@ -73,19 +73,12 @@ After each addition: `{{python}} tools/simulator.py <name> build` then `test mir
 
 ## 3. The hardware YAML
 
-<!-- if skill.esphome -->
-Load the skill `esphome`.
-<!-- end -->
 A file `esphome/devices/<name>-<chip>.yaml` includes the shared YAML through `packages:` and provides the display
 of id `matrix` (the size of the block `zilloscope:`), the time `ha_time`, Wi-Fi, the encrypted API and OTA. Model:
 `projects/zillominee/esphome/devices/zillominee-esp32.yaml` (WS2812, `pixel_mapper`, relay, light). Secrets, the same
 names for every display, in a `secrets.yaml` next to the file (out of git): `wifi_ssid`, `wifi_password` and
 `<name>_api_key` (`openssl rand -base64 32`, one key per device, taken up by the OTA).
-<!-- if skill.esphome -->
-`esph.sh config` only;
-<!-- else -->
 `{{python}} tools/toolchain.py run esphome config <yaml>` only;
-<!-- end -->
 **no compile nor flash without an explicit request**, never a `secrets.yaml` read or created next to the real
 project (a throwaway copy in the scratchpad to try).
 <!-- if ha -->
@@ -129,8 +122,7 @@ project (a throwaway copy in the scratchpad to try).
 4. **Add-on**: an entry in `displays` of the Zilloscope Cast add-on (its options), a free universe range.
 <!-- end -->
 <!-- if tools.pixel_cast -->
-5. **pixel-cast**: the simulator's target (`--port <e131_port> --size WxH`) and the relay's<!-- if skill.pixel_cast -->,
-   in the skill `pixel-cast`<!-- end -->.
+5. **pixel-cast**: the simulator's target (`--port <e131_port> --size WxH`) and the relay's.
 <!-- end -->
 <!-- end -->
 
