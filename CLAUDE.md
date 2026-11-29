@@ -1,60 +1,61 @@
-# Zilloscope common : consignes pour Claude
+# Zilloscope common: instructions for Claude
 
-Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'affichage lié à la résolution), les
-**projets** d'afficheurs dans `projects/<nom>/` (écrans, animations, YAML, matériel, documents). Plans et
-études : hors git, voir `CLAUDE.local.md`. Adresses de l'installation (HA, PC) : `.env`, clés dans `.env.example`. Chaque projet a son propre `CLAUDE.md`.
+One repository for the Zillo displays: the **core** at the root (everything but the drawing tied to a resolution),
+the display **projects** in `projects/<name>/` (screens, animations, YAML, hardware, documents). Plans and studies:
+out of git, see `CLAUDE.local.md`. Addresses of the installation (HA, PC): `.env`, keys in `.env.example`. A project
+can have its own `CLAUDE.md` (Megazillo has one).
 
-## Noms
+## Names
 
-- **Zilloscope** : le nom générique, celui de la famille d'afficheurs et du socle commun (préfixe `zilloscope` dans
-  le code, carte `zilloscope-card`). Ce n'est pas un afficheur.
-- **Zillominee** : la version 35 × 25 (WS2812, ESP32), un projet d'afficheur (`projects/zillominee/`).
-- **Megazillo** : la version 192 × 64 (HUB75, ESP32-S3), un autre projet.
+- **Zilloscope**: the generic name, that of the family of displays and of the shared core (prefix `zilloscope` in
+  the code, card `zilloscope-card`). It is not a display.
+- **Zillominee**: the 35 × 25 version (WS2812, ESP32), a display project (`projects/zillominee/`).
+- **Megazillo**: the 192 × 64 version (HUB75, ESP32-S3), another project.
 
-## Langue
+## Language
 
-- Code, identifiants, commentaires, noms de fichiers et de dossiers, scripts, YAML, messages de commit : **anglais**.
-- Documents (`*.md`) et échanges : **français**.
-- Exception : le skill `setup` (`.claude/skills/setup/`) et les gabarits de skills (`.claude/setup/templates/`) sont
-  en **anglais**, pour tout utilisateur ; la langue des échanges est un choix de `/setup`.
+- Code, identifiers, comments, file and folder names, scripts, YAML, commit messages, and the `CLAUDE.md` files:
+  **English**.
+- Documents (the other `*.md`, READMEs included): **French**.
+- Exception: the `setup` skill (`.claude/skills/setup/`) and the skill templates (`.claude/setup/templates/`) are in
+  **English**, for any user.
+- Replies: in the user's language, which `/setup` writes into `CLAUDE.local.md`.
 
-## Première fois
+## First time
 
-- `/setup` : relevé du poste, quelques questions, puis `.env`, un bloc géré dans `CLAUDE.local.md` et les skills
-  utilisables ici, produits d'après `.claude/setup/templates/` (hors git). `/setup check` quand un skill échoue sur
-  le poste ; `/setup` de nouveau après un `git pull` qui change un gabarit.
+- `/setup`: a survey of the machine, a few questions, then `.env`, a managed block in `CLAUDE.local.md` and the skills
+  usable here, produced from `.claude/setup/templates/` (out of git). `/setup check` when a skill fails on the
+  machine; `/setup` again after a `git pull` that changes a template.
 
-## Règles du socle
+## Rules of the core
 
-- Préfixe du socle : `zilloscope` (`namespace zilloscope`, bloc YAML `zilloscope:`, composants `zilloscope_*`).
-- Code commun en C++17 **sans dépendance de plateforme** (ni ESPHome, ni ESP-IDF, ni Emscripten) ; la liaison
-  ESPHome est dans les fichiers `*_esphome.*`, exclus de la compilation WebAssembly.
-- Composants ESPHome **à plat** : ESPHome ne compile que les fichiers à la racine d'un composant.
-- **Pas de lambdas** dans le YAML : le simulateur et le miroir ne pourraient pas les exécuter.
-- **Déterminisme** : pas d'affichage de 33 ms, numérotés depuis l'epoch ; hasard seulement par le `Rng` donné à chaque scène ;
-  l'appareil, le simulateur et le miroir de la carte dessinent les mêmes pixels au même pas.
-- Rien de propre à une résolution dans le socle : les écrans et les animations dessinés pour une taille vont dans
-  leur projet. Le socle ne fournit aucun écran : chaque projet les implémente tous, sinon sa configuration est
-  refusée (décision du 2026-11-27).
-- Ne pas compiler ni flasher de firmware sans demande explicite. Firmware : `tools/toolchain.py run esphome config`
-  ou `compile <yaml>`.
-- Skills produits par `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, selon le poste) : les charger
-  avant la tâche qu'ils couvrent. Les modifier dans leur gabarit, pas dans `.claude/skills/`.
+- Prefix of the core: `zilloscope` (`namespace zilloscope`, YAML block `zilloscope:`, components `zilloscope_*`).
+- Shared code in C++17 **without platform dependency** (neither ESPHome, nor ESP-IDF, nor Emscripten); the ESPHome
+  binding is in the `*_esphome.*` files, left out of the WebAssembly build.
+- **Flat** ESPHome components: ESPHome only compiles the files at the root of a component.
+- **No lambdas** in the YAML: the simulator and the mirror could not run them.
+- **Determinism**: display steps of 33 ms, numbered from the epoch; randomness only through the `Rng` given to each
+  scene; the device, the simulator and the card's mirror draw the same pixels at the same step.
+- Nothing specific to a resolution in the core: screens and animations drawn for one size go in their project. The
+  core provides no screen: each project implements them all, or its configuration is refused (decision of
+  2026-11-27).
+- Never compile nor flash a firmware without an explicit request. Firmware: `tools/toolchain.py run esphome config`
+  or `compile <yaml>`.
+- Skills produced by `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, depending on the machine):
+  load them before the task they cover. Change them in their template, not in `.claude/skills/`.
 
 ## Documentation
 
-- Le site de documentation (guide utilisateur et guide développeur, en anglais et en français) est dans un **dépôt
-  public à part**, `zilloscope-docs`, placé à côté de celui-ci : `../zilloscope-docs`, ou le chemin de la clé
-  `ZS_DOCS` du `.env`. Son mode d'emploi est dans son `README.md`, et sa table des matières dans
-  `.vitepress/toc.ts`.
-- **La tenir à jour.** Un changement fait ici qui touche ce que la documentation décrit doit mettre à jour, dans
-  le même travail, les pages concernées de `zilloscope-docs`, dans les deux langues. Sont concernés :
-  - les services, les entités, les options YAML ;
-  - le comportement des modes, des effets, des notifications et du flux ;
-  - la carte, l'add-on ;
-  - les outils et leurs commandes ;
-  - les projets d'afficheurs.
-- Côté `zilloscope-docs`, `npm test` vérifie que les deux langues avancent ensemble. Une page pas encore écrite se
-  met à jour par sa description dans `toc.ts`.
-- Si les pixels de Megazillo changent, redessiner aussi les illustrations : `npm run illustrate -- megazillo` dans
-  `web/`.
+- The documentation site (user guide and developer guide, in English and in French) is in a **separate public
+  repository**, `zilloscope-docs`, placed next to this one: `../zilloscope-docs`, or the path of the `ZS_DOCS` key
+  of `.env`. How to use it is in its `README.md`, and its table of contents in `.vitepress/toc.ts`.
+- **Keep it up to date.** A change made here that touches what the documentation describes updates, in the same
+  work, the pages concerned in `zilloscope-docs`, in both languages. This covers:
+  - the services, the entities, the YAML options;
+  - the behaviour of the modes, the effects, the notifications and the stream;
+  - the card, the add-on;
+  - the tools and their commands;
+  - the display projects.
+- In `zilloscope-docs`, `npm test` checks that both languages move together. A page not written yet is updated
+  through its description in `toc.ts`.
+- If Megazillo's pixels change, draw the illustrations again too: `npm run illustrate -- megazillo` in `web/`.
