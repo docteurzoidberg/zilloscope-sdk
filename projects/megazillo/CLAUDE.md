@@ -16,6 +16,6 @@ l'historique. Ne pas compiler ni flasher sans demande explicite.
 - Code au format du socle : en-têtes qualifiés `zilloscope::`, `using namespace zilloscope;` seulement dans les `.cpp` ;
   pas de `std::sin` / `cos` / `exp` (l'ESP32 et WebAssembly arrondissent différemment) : `fx::isin`, `fx::sin_phase`,
   `fx::cos_phase` ou une table écrite en dur.
-- Simulateur : skill `simulator` (`simulator.sh megazillo build`, `run`, `test`) ; ports dans
+- Simulateur : skill `simulator` (`tools/simulator.py megazillo build`, `run`, `test`) ; ports dans
   `esphome/devices/megazillo.simulator.json`.
 - Code, identifiants, commentaires, YAML, messages de commit : anglais ; documents et échanges : français.

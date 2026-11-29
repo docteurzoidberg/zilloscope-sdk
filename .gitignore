@@ -24,6 +24,9 @@ __pycache__/
 /upstream/
 # ESTA standard: free to download from ESTA, not to redistribute (docs/standards/e131/sources/README.md)
 /docs/standards/e131/sources/*.pdf
+# The skills /setup writes for this machine (from .claude/setup/templates/); only /setup itself is in git
+/.claude/skills/*
+!/.claude/skills/setup/
 # /setup: the user's answers and survey (tools/setup/render.py writes the skills from it)
 /.claude/setup/profile.json
 /.claude/setup/answers.json

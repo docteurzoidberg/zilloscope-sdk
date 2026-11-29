@@ -20,16 +20,18 @@ tools/             configuration des projets, compilation, polices, nouvel affic
 addon/             add-on Home Assistant « Zilloscope Cast » : relais E1.31 et diffusion DLNA, plusieurs afficheurs
 tests/             tests natifs et afficheur de test du socle (testbed, 192 x 64)
 docs/              documents communs : normes (standards/e131/)
-.claude/skills/    skills Claude Code du dépôt, chargés dans les sessions ouvertes ici
+.claude/           skill /setup, et les gabarits des skills qu'il produit pour chaque poste (setup/templates/)
 projects/
   zillominee/      35 x 25, WS2812
   megazillo/       192 x 64, HUB75 (repris du dépôt d'origine de Megazillo, qui garde le matériel)
 ```
 
-| Skill du dépôt | Rôle |
+Avec Claude Code : `/setup` la première fois ; il produit, selon le poste, les skills suivants.
+
+| Skill | Rôle |
 |---|---|
-| `simulator` | construire, lancer, tester les simulateurs (`simulator.sh`) |
-| `card-deploy` | copier la carte et les modules miroirs sur HA (`tools/deploy-card.sh`) |
+| `simulator` | construire, lancer, tester les simulateurs (`tools/simulator.py`) |
+| `card-deploy` | copier la carte et les modules miroirs sur HA (`tools/deploy_card.py`) |
 | `cast-addon` | compiler et redéployer l'add-on, ajouter un afficheur à ses options |
 | `new-display` | créer un projet d'afficheur (`tools/new_display.py`) et le mener jusqu'à HA |
 

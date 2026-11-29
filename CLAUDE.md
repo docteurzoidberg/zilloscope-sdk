@@ -15,6 +15,14 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
 
 - Code, identifiants, commentaires, noms de fichiers et de dossiers, scripts, YAML, messages de commit : **anglais**.
 - Documents (`*.md`) et échanges : **français**.
+- Exception : le skill `setup` (`.claude/skills/setup/`) et les gabarits de skills (`.claude/setup/templates/`) sont
+  en **anglais**, pour tout utilisateur ; la langue des échanges est un choix de `/setup`.
+
+## Première fois
+
+- `/setup` : relevé du poste, quelques questions, puis `.env`, un bloc géré dans `CLAUDE.local.md` et les skills
+  utilisables ici, produits d'après `.claude/setup/templates/` (hors git). `/setup check` quand un skill échoue sur
+  le poste ; `/setup` de nouveau après un `git pull` qui change un gabarit.
 
 ## Règles du socle
 
@@ -28,9 +36,10 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
 - Rien de propre à une résolution dans le socle : les écrans et les animations dessinés pour une taille vont dans
   leur projet. Le socle ne fournit aucun écran : chaque projet les implémente tous, sinon sa configuration est
   refusée (décision du 2026-11-27).
-- Ne pas compiler ni flasher de firmware sans demande explicite. Charger le skill `esphome` avant tout YAML.
-- Skills du dépôt (`.claude/skills/`) : `simulator`, `card-deploy`, `cast-addon`, `new-display` ; les charger avant
-  la tâche qu'ils couvrent.
+- Ne pas compiler ni flasher de firmware sans demande explicite. Firmware : `tools/toolchain.py run esphome config`
+  ou `compile <yaml>`.
+- Skills produits par `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, selon le poste) : les charger
+  avant la tâche qu'ils couvrent. Les modifier dans leur gabarit, pas dans `.claude/skills/`.
 
 ## Documentation
 
