@@ -23,6 +23,13 @@
 
 ---
 
+> [!TIP]
+> **This SDK is made to be used with [Claude Code](https://claude.com/claude-code).** The repository carries the
+> instructions and the skills that let Claude set up your machine, run the simulators, create a display, and take
+> it all the way to Home Assistant, following the rules of the core. Start with [`/setup`](#quick-start): it
+> prepares your development environment with you, fully assisted. Everything also works by hand, with the Python
+> tools of `tools/`.
+
 ## See it
 
 Megazillo (192 × 64), recorded from the simulator, which draws the same pixels as the device and the Home Assistant
@@ -61,7 +68,7 @@ One repository for the whole family: the shared **core**, and the display **proj
   display live, and the **Zilloscope Cast** add-on (DLNA casting from a phone, E1.31 relay).
 - 🛠️ **To build your own**: a WebAssembly simulator that draws the same pixels as the device, screens and effects
   as C++ components, any size of WS2812 or HUB75 panel, and Python tools for Linux and Windows.
-- 🤖 **With your coding agent**: `/setup` in Claude Code writes skills fitted to your machine: a new display, the
+- 🤖 **With Claude Code**: `/setup` prepares your machine and writes the skills that fit it: a new display, the
   simulator, the card, the add-on.
 
 ## The displays
@@ -76,26 +83,43 @@ One repository for the whole family: the shared **core**, and the display **proj
 
 ## Quick start
 
-Try a display in your browser, no hardware needed:
+You need [Claude Code](https://claude.com/claude-code) and git. Clone the repository and start Claude Code in it:
 
 ```sh
 git clone https://github.com/docteurzoidberg/zilloscope-sdk.git
 cd zilloscope-sdk
-python3 tools/doctor.py                    # what this machine has, and what is missing
-python3 tools/simulator.py megazillo build
-python3 tools/simulator.py megazillo run   # prints the page's address
+claude
 ```
 
-Then follow the [documentation](https://docteurzoidberg.github.io/zilloscope-docs/) to add it to Home Assistant,
-flash a real display, or create your own.
+Then, in Claude Code:
 
-Settings of your installation (addresses of Home Assistant and of the PC, its Samba share): copy `.env.example` to
-`.env` (out of git) and put your values in it.
+```text
+/setup
+```
 
-## Working with Claude Code
+`/setup` sets up your development environment with you, step by step:
 
-Run `/setup` the first time: it surveys the machine, asks a few questions, then writes `.env` and the skills that
-fit it.
+1. 🔍 **Survey**: what your machine has (Python, Node, Emscripten, ESPHome, Rust, Docker) and whether Home
+   Assistant answers. It installs nothing and changes nothing in Home Assistant.
+2. 💬 **Questions**: the displays you use and those you have as hardware, the build tools (your machine's, or the
+   repository's Docker image), your Home Assistant and how to copy files to it, your language.
+3. 📋 **Recap**: everything it is about to write, before writing anything.
+4. ✍️ **Write**: `.env`, your local instructions for Claude (`CLAUDE.local.md`) and the skills that fit your
+   machine. Secrets (the Home Assistant token, the Samba password) you paste into `.env` yourself: they never go
+   through the conversation.
+5. ✅ **Check**: the tools and the skills, and what is left to do.
+
+Then just ask Claude, in your own words:
+
+```text
+Start the Megazillo simulator.
+Create a new 64 × 32 display.
+Deploy the card to Home Assistant.
+```
+
+After a `git pull` that changes a skill template, run `/setup` again; `/setup check` only shows what would change.
+
+The skills `/setup` can write, depending on your machine:
 
 | Skill | Role |
 |---|---|
@@ -105,6 +129,23 @@ fit it.
 | `new-display` | create a display project (`tools/new_display.py`) and take it all the way to Home Assistant |
 
 ## For contributors
+
+<details>
+<summary><b>Without Claude Code</b></summary>
+
+Copy `.env.example` to `.env` (out of git) and put your values in it (addresses of Home Assistant and of the PC,
+its Samba share). Then, to try a display in your browser:
+
+```sh
+python3 tools/doctor.py                    # what this machine has, and what is missing
+python3 tools/simulator.py megazillo build
+python3 tools/simulator.py megazillo run   # prints the page's address
+```
+
+The [documentation](https://docteurzoidberg.github.io/zilloscope-docs/) covers the rest: Home Assistant, a real
+display, your own.
+
+</details>
 
 <details>
 <summary><b>Repository layout</b></summary>
