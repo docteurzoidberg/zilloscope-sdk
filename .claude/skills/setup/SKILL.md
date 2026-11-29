@@ -86,7 +86,8 @@ recap. Put the recommended option first.
 3. **Changes visible in Home Assistant**: only when they ask for that change explicitly (`request`) / within the
    tasks they start, such as deploying the card (`tasks`).
 4. **mDNS of the simulators**: never without asking (`ask`, recommended) / allowed (`allowed`). Say that mDNS makes
-   Home Assistant discover each simulator as a new device.
+   Home Assistant discover each simulator as a new device. Not asked with the Docker image on Docker Desktop
+   (`toolchain.docker.host_network` false): no mDNS is possible there; record `ask`.
 
 **Call 3, if needed**: anything the user wants Claude to know about this installation (dashboards' paths, devices
 already added to Home Assistant, a browser to start a certain way): free text, kept as `notes`. Optional.
