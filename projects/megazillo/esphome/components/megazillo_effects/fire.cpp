@@ -1,3 +1,4 @@
+// The fire effect algorithm is Liemmerle's; see fire.h.
 #include "fire.h"
 
 #include <algorithm>

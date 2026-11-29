@@ -18,6 +18,7 @@ def _effect(name, schema):
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
+# fire: Liemmerle's fire effect algorithm (fire.h).
 # block: the fire's cell size in pixels, 2 by default (1 fine, 4 coarse).
 _effect("fire", cv.Schema({cv.Optional("block"): cv.one_of(1, 2, 4, int=True)}))
 for _name in ("bubbles", "snow", "matrix", "trees", "aliens", "aurora", "warp", "sunset", "plasma"):

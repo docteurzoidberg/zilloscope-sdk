@@ -1,3 +1,5 @@
+// The fire effect algorithm is Liemmerle's (credited by the original firmware: "thanks to Liemmerle for the fire
+// effect algorithm"); see fire.h.
 #include "fire.h"
 
 #include <algorithm>

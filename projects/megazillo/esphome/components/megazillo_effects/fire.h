@@ -5,9 +5,10 @@
 
 namespace megazillo {
 
-// Integer heat propagation ("spread fire") on 1x, 2x or 4x blocks, with wind and sparks. Ported from the animation
-// lab (FireAnim). Cost at 2x (default): ~2.5 k cell updates and ~0.6 k random draws per step, 24 steps/s; frames
-// without a step do no work, the canvas keeps the last image.
+// Integer heat propagation ("spread fire") on 1x, 2x or 4x blocks, with wind and sparks. Ported from the animation lab
+// (FireAnim); the fire effect algorithm is Liemmerle's, the source of the original Zillominee's fire too ("thanks to
+// Liemmerle for the fire effect algorithm"). Cost at 2x (default): ~2.5 k cell updates and ~0.6 k random draws per
+// step, 24 steps/s; frames without a step do no work, the canvas keeps the last image.
 class FireEffect : public zilloscope::Effect {
  public:
   explicit FireEffect(int block_size = 2) : block_(block_size == 1 || block_size == 4 ? block_size : 2) {}

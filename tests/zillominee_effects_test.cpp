@@ -31,9 +31,10 @@ void check(bool ok, const std::string &what) {
   }
 }
 
-// The original, line for line, with its timer as a parameter (it read millis()) and two int overflows written out:
-// the hash's, which wraps on the ESP32 and is kept; and periodic_time * 1000, which overflowed past 2 147 483 ms
-// (36 min) and turned the intended two-hour swing into jumps: computed without overflow, as fire.cpp does.
+// The original (fire effect algorithm by Liemmerle, as the original firmware credits it), line for line, with its timer
+// as a parameter (it read millis()) and two int overflows written out: the hash's, which wraps on the ESP32 and is
+// kept; and periodic_time * 1000, which overflowed past 2 147 483 ms (36 min) and turned the intended two-hour swing
+// into jumps: computed without overflow, as fire.cpp does.
 class OriginalFire {
  public:
   int max_flame_height = 1000;
