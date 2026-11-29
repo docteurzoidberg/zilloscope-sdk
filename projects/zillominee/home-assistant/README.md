@@ -4,8 +4,8 @@ Ce qui se pose dans Home Assistant pour la Zillominee. Vide pour l'instant.
 
 | Fichier | Contenu prévu |
 |---|---|
-| `dashboard.py` | écrit `dashboard.yaml` (ou du JSON avec `--json`) : le tableau « Zillominee », sur le modèle de celui de Megazillo, avec un onglet pour l'appareil puis un pour le simulateur, tirés du même gabarit ; les effets viennent de `esphome/devices/zillominee.yaml`, les adresses du HA et du PC du `.env` de la racine (voir `.env.example`) |
-| `dashboard.yaml` | le tableau produit, à coller dans l'éditeur de configuration brute (ou enregistré par `lovelace/config/save`) : ne pas le modifier à la main ; hors git, car il contient les adresses du `.env` |
+| `dashboard.py` | écrit `build/dashboards/zillominee.yaml` à la racine du dépôt (ou du JSON avec `--json`) : le tableau « Zillominee », sur le modèle de celui de Megazillo, avec un onglet pour l'appareil puis un pour le simulateur, tirés du même gabarit ; les effets viennent de `esphome/devices/zillominee.yaml`, les adresses du HA et du PC du `.env` de la racine (voir `.env.example`) |
+| `build/dashboards/zillominee.yaml` | le tableau produit, à coller dans l'éditeur de configuration brute (ou enregistré par `lovelace/config/save`) : ne pas le modifier à la main ; hors git, car il contient les adresses du `.env` |
 
 Ce qui ne se trouve **pas** ici, car commun à tous les afficheurs et fourni par le socle :
 

@@ -93,15 +93,14 @@ Ils viennent de `/data/options.json` (options d'un add-on), puis des variables d
 ```bash
 cd relay
 cargo test                          # décodage, placement, réglages, horodatage
-cargo build --release               # target/release/zilloscope-relay (≈ 0,9 Mo)
-cd ../web && npm run test:relay     # cross-check avec le firmware, à travers le vrai binaire
+cargo build --release               # ../build/rust/release/zilloscope-relay (≈ 0,9 Mo)
 ```
 
 Lancer le binaire en local, devant le simulateur (qui écoute le port 5568 du PC), puis lui envoyer un flux avec
 [pixel-cast](https://github.com/docteurzoidberg/pixel-cast) :
 
 ```bash
-ZS_RELAY_LISTEN_PORT=15568 ZS_RELAY_TARGETS=127.0.0.1:5568 relay/target/release/zilloscope-relay
+ZS_RELAY_LISTEN_PORT=15568 ZS_RELAY_TARGETS=127.0.0.1:5568 ../build/rust/release/zilloscope-relay
 pixel-cast --host 127.0.0.1 --port 15568 --size 192x64 --duration 10s pattern plasma
 curl -s localhost:8771/status
 ```

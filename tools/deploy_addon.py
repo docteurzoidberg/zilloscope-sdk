@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Copies the add-on (built by tools/build_addon.py) to Home Assistant's /addons/zilloscope_cast/, with the copy method of
-ZS_HA_COPY (see tools/zstool/ha.py). Only zilloscope_cast/ goes: never the Rust sources nor target/. Then, in Home
+"""Copies the add-on to Home Assistant's /addons/zilloscope_cast/, with the copy method of ZS_HA_COPY (see
+tools/zstool/ha.py): gathered again first in build/addon/zilloscope_cast/ (the files of addon/zilloscope_cast/ as they
+are now, the binaries last built by tools/build_addon.py), and only that goes, never the Rust sources. Then, in Home
 Assistant: install it the first time, or update / rebuild it. With ZS_HA_COPY=manual, nothing is copied and the
 script says which files go where.
 
@@ -11,9 +12,8 @@ import zstool
 from zstool import ROOT
 from zstool.ha import DOC_ADDON, Folder, copier
 
-HERE = ROOT / "addon" / "zilloscope_cast"
-FILES = ["config.yaml", "Dockerfile", "run.sh", "DOCS.md", "translations/en.yaml", "translations/fr.yaml",
-         "bin/zilloscope-relay", "bin/zilloscope-cast"]
+from build_addon import FILES, STAGE, assemble
+
 FOLDER = Folder("addons", "zilloscope_cast")
 
 
@@ -21,17 +21,15 @@ def main(argv) -> None:
     zstool.start(sys.argv, host=True)
     if argv:
         raise SystemExit("usage: deploy_addon.py")
-    for name in FILES:
-        if not (HERE / name).exists():
-            raise SystemExit(f"missing {name} (run tools/build_addon.py first)")
+    assemble()
     method = copier()
     if not method.automatic:
         for name in FILES:
-            print(f"  addon/zilloscope_cast/{name}")
+            print(f"  {(STAGE / name).relative_to(ROOT).as_posix()}")
         print(f"manual copy (ZS_HA_COPY=manual): copy these files to {method.where(FOLDER)} on Home Assistant, "
               f"keeping their folders, then install or update the add-on: see {DOC_ADDON}")
         return
-    method.put(FOLDER, HERE, FILES)
+    method.put(FOLDER, STAGE, FILES)
     for name, size in method.listing(FOLDER):
         print(f"  {name}  {size} bytes")
     print(f"copied to {method.where(FOLDER)}")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the Zilloscope Cast add-on's programs, the E1.31 relay and the cast service (the Cargo workspace of
-addon/), as static binaries (musl, x86_64) into addon/zilloscope_cast/bin/, the files the add-on's image copies.
-Tests and clippy first, unless --quick. --bump raises the patch version in config.yaml first, so that Home
+addon/, built in build/rust/), as static binaries (musl, x86_64), then gathers the add-on as Home Assistant reads it
+in build/addon/zilloscope_cast/: the files of addon/zilloscope_cast/ and the binaries in bin/, the files the add-on's
+image copies. Tests and clippy first, unless --quick. --bump raises the patch version in config.yaml first, so that Home
 Assistant offers the update (it only reinstalls an add-on whose version changed). Then tools/deploy_addon.py.
 
     tools/build_addon.py [--quick] [--bump]"""
@@ -18,8 +19,12 @@ from zstool.run import run
 
 WORKSPACE = ROOT / "addon"
 ADDON = WORKSPACE / "zilloscope_cast"
+TARGET_DIR = ROOT / "build" / "rust"  # addon/.cargo/config.toml
 TARGET = "x86_64-unknown-linux-musl"
 CRATES = ("zilloscope-relay", "zilloscope-cast")
+STAGE = ROOT / "build" / "addon" / "zilloscope_cast"  # the add-on as Home Assistant reads it
+SOURCES = ("config.yaml", "Dockerfile", "run.sh", "DOCS.md", "translations/en.yaml", "translations/fr.yaml")
+FILES = (*SOURCES, *(f"bin/{crate}" for crate in CRATES))  # what goes to Home Assistant, relative to STAGE
 VERSION = re.compile(r'^version: "(.*)"$', re.MULTILINE)
 USAGE = "usage: build_addon.py [--quick] [--bump]"
 
@@ -42,6 +47,22 @@ def bump(config: Path) -> tuple:
     return old, new
 
 
+def assemble(addon: Path = ADDON, release: Path = TARGET_DIR / TARGET / "release", stage: Path = STAGE) -> None:
+    """Gathers the add-on in stage/ from scratch: the files of addon/zilloscope_cast/ as they are now, and the
+    binaries last built (in bin/)."""
+    missing = [crate for crate in CRATES if not (release / crate).is_file()]
+    if missing:
+        raise SystemExit(f"no {', '.join(missing)} in {release} (run tools/build_addon.py first)")
+    if stage.exists():
+        shutil.rmtree(stage)
+    for name in SOURCES:
+        (stage / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(addon / name, stage / name)
+    (stage / "bin").mkdir()
+    for crate in CRATES:
+        shutil.copy2(release / crate, stage / "bin" / crate)
+
+
 def reproducible(environ=None) -> dict:
     """The environment of the musl build, for the same binaries byte for byte on every machine and in the image:
     the version of addon/rust-toolchain.toml, paths of this copy of the repository and of CARGO_HOME rewritten
@@ -50,8 +71,10 @@ def reproducible(environ=None) -> dict:
     cargo_home = Path(environ.get("CARGO_HOME") or Path.home() / ".cargo")
     variable = "CARGO_TARGET_" + TARGET.upper().replace("-", "_")
     environ[variable + "_RUSTFLAGS"] = " ".join((f"--remap-path-prefix={WORKSPACE}=/zilloscope/addon",
+                                                 f"--remap-path-prefix={TARGET_DIR}=/zilloscope/build/rust",
                                                  f"--remap-path-prefix={cargo_home}=/cargo"))
     environ[variable + "_LINKER"] = "rust-lld"
+    environ["CARGO_TARGET_DIR"] = str(TARGET_DIR)  # as addon/.cargo/config.toml, but without addon/../ in it
     return environ
 
 
@@ -83,13 +106,10 @@ def main(argv) -> None:
         old, new = bump(config)
         print(f"version {old} -> {new}")
 
-    binaries = ADDON / "bin"
-    binaries.mkdir(exist_ok=True)
+    assemble()
+    print(f"add-on {version(config)} in {STAGE.relative_to(ROOT).as_posix()}/:")
     for crate in CRATES:
-        shutil.copy2(WORKSPACE / "target" / TARGET / "release" / crate, binaries / crate)
-    print(f"add-on {version(config)}:")
-    for binary in sorted(binaries.iterdir()):
-        print(f"  {binary.name}  {binary.stat().st_size} bytes")
+        print(f"  bin/{crate}  {(STAGE / 'bin' / crate).stat().st_size} bytes")
 
 
 if __name__ == "__main__":

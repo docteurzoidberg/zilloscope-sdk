@@ -1,4 +1,5 @@
-"""Unit tests of tools/build_addon.py (the version of the add-on's config.yaml):
+"""Unit tests of tools/build_addon.py (the version of the add-on's config.yaml, its build environment, the add-on
+gathered in build/addon/):
 
     python3 -m unittest discover -s tests/tools
 """
@@ -10,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
 import build_addon  # noqa: E402
-from build_addon import bump, version  # noqa: E402
+from build_addon import CRATES, FILES, SOURCES, assemble, bump, version  # noqa: E402
 
 
 class Version(unittest.TestCase):
@@ -32,8 +33,38 @@ class Reproducible(unittest.TestCase):
         environ = build_addon.reproducible({"CARGO_HOME": "/home/me/.cargo"})
         flags = environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS"]
         self.assertIn(f"--remap-path-prefix={build_addon.WORKSPACE}=/zilloscope/addon", flags)
+        self.assertIn(f"--remap-path-prefix={build_addon.TARGET_DIR}=/zilloscope/build/rust", flags)
         self.assertIn("--remap-path-prefix=/home/me/.cargo=/cargo", flags)
         self.assertEqual(environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER"], "rust-lld")
+        self.assertEqual(environ["CARGO_TARGET_DIR"], str(build_addon.TARGET_DIR))
+
+class Assemble(unittest.TestCase):
+    def setUp(self):
+        root = Path(tempfile.mkdtemp())
+        self.addon, self.release, self.stage = root / "zilloscope_cast", root / "release", root / "stage"
+        for name in SOURCES:
+            (self.addon / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.addon / name).write_text(name, encoding="utf-8")
+        self.release.mkdir()
+
+    def test_sources_and_binaries_only(self):
+        for crate in CRATES:
+            (self.release / crate).write_bytes(crate.encode())
+            (self.release / crate).chmod(0o755)
+        (self.addon / "notes.txt").write_text("not shipped", encoding="utf-8")
+        (self.stage / "bin").mkdir(parents=True)
+        (self.stage / "bin" / "old-binary").write_bytes(b"gone")
+        assemble(self.addon, self.release, self.stage)
+        found = sorted(path.relative_to(self.stage).as_posix() for path in self.stage.rglob("*") if path.is_file())
+        self.assertEqual(found, sorted(FILES))
+        self.assertEqual((self.stage / "config.yaml").read_text(encoding="utf-8"), "config.yaml")
+        self.assertTrue((self.stage / "bin" / CRATES[0]).stat().st_mode & 0o100)
+
+    def test_binaries_missing(self):
+        with self.assertRaises(SystemExit):
+            assemble(self.addon, self.release, self.stage)
+        self.assertFalse(self.stage.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

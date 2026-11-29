@@ -4,7 +4,8 @@
     tools/toolchain.py build-image     builds the image of the expected tag (long the first time)
     tools/toolchain.py run <command>   runs a command with the build tools: in the image in docker mode, here in
                                        local mode, the tools' venv first on PATH (esphome compile <yaml>,
-                                       npm run dev, npx tsc, npm run illustrate -- megazillo...)
+                                       npm run dev, npx tsc, npm run illustrate -- megazillo...); ESPHome
+                                       builds in build/esphome/
     tools/toolchain.py shell           a shell in the image
     tools/toolchain.py version         the image's tools and their versions, as tools/doctor.py sees them
     tools/toolchain.py prune [--volumes]   removes the image's older tags; --volumes also its caches and
@@ -48,6 +49,10 @@ def run(argv) -> None:
     python = esphome_python()  # the tools' venv first: esphome, as the image or this machine has it
     if python:
         os.environ["PATH"] = str(python.parent) + os.pathsep + os.environ.get("PATH", "")
+    if Path(argv[0]).name.startswith("esphome"):
+        # ESPHome's builds in build/esphome/ rather than in a .esphome/ next to each YAML; started again from scratch
+        # when other tools built them (the local ones, or another image), as build/native.
+        os.environ["ESPHOME_DATA_DIR"] = str(toolchain.build_dir(ROOT / "build" / "esphome"))
     if toolchain.inside():  # the command takes this process's place: docker stop's signal reaches it
         try:
             os.execvp(argv[0], argv)

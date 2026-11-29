@@ -108,7 +108,7 @@ project (a throwaway copy in the scratchpad to try).
    simulator: [http://<ZS_PC_HOST>:<the page's port>, http://localhost:<the page's port>]   # the simulator's view
    ```
    (`dashboard.py` reads `ZS_HA_HOST` and `ZS_PC_HOST` in the `.env` at the repository's root (keys described in
-   `.env.example`), as the Zillominee's does; the `dashboard.yaml` it produces stays out of git.)
+   `.env.example`), as the Zillominee's does; the `build/dashboards/<name>.yaml` it produces stays out of git.)
    (`led`, `frame`, `frame_color`, `delay`, `controls` as options; the LEDs' look by default: `"led"` of
    `<name>.simulator.json`). `simulator` puts the simulator's test bench in the card (folded); `localhost`
 <!-- if wsl -->

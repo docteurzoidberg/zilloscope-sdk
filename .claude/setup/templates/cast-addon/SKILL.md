@@ -30,7 +30,7 @@ Standard ports: E1.31 5568, cards 8771, DLNA players from 8772 on, in the order 
 
 ```bash
 cd {{paths.root}}
-{{python}} tools/build_addon.py --bump           # tests + clippy -D warnings, version +1 (0.1.0 -> 0.1.1), static musl in zilloscope_cast/bin/
+{{python}} tools/build_addon.py --bump           # tests + clippy -D warnings, version +1 (0.1.0 -> 0.1.1), static musl, the add-on gathered in build/addon/zilloscope_cast/
 {{python}} tools/build_addon.py --quick --bump   # without tests or clippy (repeated tries)
 ```
 
@@ -217,10 +217,10 @@ Go back to the simulator's tab afterwards if a demonstration is going on.
 ## Pitfalls
 
 <!-- if windows -->
-- **No DLNA renderer started on the PC at the same time** (`addon/target/.../zilloscope-cast`): two players of the
+- **No DLNA renderer started on the PC at the same time** (`build/rust/.../zilloscope-cast`): two players of the
   same name on the network. `tasklist /FI "IMAGENAME eq zilloscope-cast.exe"`; stop it by its name.
 <!-- else -->
-- **No DLNA renderer started on the PC at the same time** (`addon/target/.../zilloscope-cast`): two players of the
+- **No DLNA renderer started on the PC at the same time** (`build/rust/.../zilloscope-cast`): two players of the
   same name on the network. `pgrep -x zilloscope-cast`; stop it with `pkill -x` (never `pkill -f`).
 <!-- end -->
 - **No restart of Home Assistant** without the user's agreement; an update of the add-on does not need one.

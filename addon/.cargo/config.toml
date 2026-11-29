@@ -1,0 +1,4 @@
+# The workspace's build goes to build/rust/ at the root of the repository, with everything else that is generated
+# (relative to addon/, the folder that holds .cargo/).
+[build]
+target-dir = "../build/rust"

@@ -104,7 +104,7 @@ abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
 ```bash
 cd cast
 cargo test                  # 35 tests : paquets, CID, réglages, XML, SOAP, SSDP, événements, moteur et ffmpeg réel
-cargo build --release       # target/release/zilloscope-cast (≈ 1,1 Mo ; ffmpeg et ffprobe dans le PATH)
+cargo build --release       # ../build/rust/release/zilloscope-cast (≈ 1,1 Mo ; ffmpeg et ffprobe dans le PATH)
 ```
 
 `still` envoie une image fixe jusqu'à `--duration` (secondes) ou Ctrl+C, puis termine le flux. Sans fichier, une
@@ -113,23 +113,23 @@ Le fichier est du RGB brut de la taille de l'afficheur, que ffmpeg sait produire
 
 ```bash
 ffmpeg -i picture.png -vf scale=192:64 -frames:v 1 -f rawvideo -pix_fmt rgb24 picture.rgb
-cast/target/release/zilloscope-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulateur
-cast/target/release/zilloscope-cast still --target homeassistant.local --priority 150         # relais de HA
+../build/rust/release/zilloscope-cast still picture.rgb --target 127.0.0.1 --duration 10       # simulateur
+../build/rust/release/zilloscope-cast still --target homeassistant.local --priority 150         # relais de HA
 ```
 
 `play` lit un fichier ou une URL comme le fera le renderer : une vidéo jusqu'à sa fin, un GIF en boucle, une image
 tenue, une pochette le temps de l'audio ; `--fit`, `--start` (secondes, vidéo), `--duration`.
 
 ```bash
-cast/target/release/zilloscope-cast play video.mp4 --target 127.0.0.1
-cast/target/release/zilloscope-cast play http://camera/stream.m3u8 --target homeassistant.local --fit fill
-cast/target/release/zilloscope-cast play media/gifs/megazillo-aliens.gif --target 127.0.0.1 --duration 30
+../build/rust/release/zilloscope-cast play video.mp4 --target 127.0.0.1
+../build/rust/release/zilloscope-cast play http://camera/stream.m3u8 --target homeassistant.local --fit fill
+../build/rust/release/zilloscope-cast play media/gifs/megazillo-aliens.gif --target 127.0.0.1 --duration 30
 ```
 
 `serve` lance le renderer jusqu'à Ctrl+C ou SIGTERM ; il apparaît sur le réseau sous le nom `--name` :
 
 ```bash
-cast/target/release/zilloscope-cast serve --target 127.0.0.1 --name Megazillo
+../build/rust/release/zilloscope-cast serve --target 127.0.0.1 --name Megazillo
 ```
 
 `tests/dlna_dmr_check.py` l'essaie comme l'intégration `dlna_dmr` de HA, avec sa bibliothèque à la version que HA
