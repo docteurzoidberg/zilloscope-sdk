@@ -87,7 +87,9 @@ def expected_versions(root: Path = ROOT) -> dict:
 
 
 def is_wsl() -> bool:
-    return Path("/proc/sys/fs/binfmt_misc/WSLInterop").exists() or "microsoft" in platform.release().lower()
+    """A WSL distribution, not a container on Docker Desktop: that one has the same kernel ("microsoft" in its
+    release) but neither WSL's interop nor /run/WSL."""
+    return Path("/proc/sys/fs/binfmt_misc/WSLInterop").exists() or Path("/run/WSL").is_dir()
 
 
 def _tool(name, path, version, expected, hint, optional=False) -> dict:
