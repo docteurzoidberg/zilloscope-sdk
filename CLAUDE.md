@@ -31,3 +31,21 @@ Dépôt unique des afficheurs Zillo : le **socle** à la racine (tout sauf l'aff
 - Ne pas compiler ni flasher de firmware sans demande explicite. Charger le skill `esphome` avant tout YAML.
 - Skills du dépôt (`.claude/skills/`) : `simulator`, `card-deploy`, `cast-addon`, `new-display` ; les charger avant
   la tâche qu'ils couvrent.
+
+## Documentation
+
+- Le site de documentation (guide utilisateur et guide développeur, en anglais et en français) est dans un **dépôt
+  public à part**, `zilloscope-docs`, placé à côté de celui-ci : `../zilloscope-docs`, ou le chemin de la clé
+  `ZS_DOCS` du `.env`. Son mode d'emploi est dans son `README.md`, et sa table des matières dans
+  `.vitepress/toc.ts`.
+- **La tenir à jour.** Un changement fait ici qui touche ce que la documentation décrit doit mettre à jour, dans
+  le même travail, les pages concernées de `zilloscope-docs`, dans les deux langues. Sont concernés :
+  - les services, les entités, les options YAML ;
+  - le comportement des modes, des effets, des notifications et du flux ;
+  - la carte, l'add-on ;
+  - les outils et leurs commandes ;
+  - les projets d'afficheurs.
+- Côté `zilloscope-docs`, `npm test` vérifie que les deux langues avancent ensemble. Une page pas encore écrite se
+  met à jour par sa description dans `toc.ts`.
+- Si les pixels de Megazillo changent, redessiner aussi les illustrations : `npm run illustrate -- megazillo` dans
+  `web/`.

@@ -36,6 +36,9 @@ projects/
 Réglages de l'installation (adresses du HA et du PC, partage Samba du HA) : copier `.env.example` en `.env`, hors
 git, et y mettre ses valeurs.
 
+Documentation (guides utilisateur et développeur, en anglais et en français) : dans le dépôt à part
+`zilloscope-docs`, à placer à côté de celui-ci.
+
 Outil lié : [pixel-cast](https://github.com/docteurzoidberg/pixel-cast), qui envoie des mires, des images, des GIF
 et des vidéos en E1.31 (sACN), pour essayer les simulateurs, le relais et les afficheurs.
 

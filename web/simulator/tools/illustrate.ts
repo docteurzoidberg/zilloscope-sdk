@@ -1,7 +1,8 @@
-/* Draws the illustrations of the documentation site for one display: the list site/docs/illustrations/<project>.yaml,
+/* Draws the illustrations of the documentation site for one display: the list <docs>/illustrations/<project>.yaml,
    recorded by record.ts and rendered by make_gif.py with the project's LED look, into
-   site/docs/public/media/<project>/<name>.webp (animated) and <name>.png (still). Run on the PC, after tools/build-wasm.sh; the images
-   are committed (the site's build needs neither ESPHome nor Emscripten).
+   <docs>/public/media/<project>/<name>.webp (animated) and <name>.png (still). <docs> is the zilloscope-docs
+   repository: ZS_DOCS of .env (see .env.example), a path relative to this repository's root. Run on the PC, after
+   tools/build-wasm.sh; the images are committed there (the site's build needs neither ESPHome nor Emscripten).
 
    npx tsx simulator/tools/illustrate.ts <project> [name...] [--force]
 
@@ -14,13 +15,13 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
 import { resolveLook } from '../../common/display.js';
 import { PROJECT, projectConfig, ROOT, simulatorSettings } from '../server/project.js';
-import { python } from './local-env.js';
+import { localEnv, python } from './local-env.js';
 import { record, writeFrames, type Recording } from './record.js';
 
 interface Entry extends Recording {
@@ -40,7 +41,9 @@ interface Drawn {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SITE = join(ROOT, 'site/docs');
+/* ZS_DOCS: the environment, else .env, else .env.example (local-env.ts, the rules of tools/zstool/env.py) */
+const SITE = resolve(ROOT, localEnv('ZS_DOCS', '../zilloscope-docs')!);
+if (!existsSync(join(SITE, '.vitepress'))) throw new Error(`${SITE}: not the documentation site (set ZS_DOCS in .env)`);
 const LIST = join(SITE, 'illustrations', `${PROJECT}.yaml`);
 const MANIFEST = join(SITE, 'illustrations', `${PROJECT}.manifest.json`);
 const MEDIA = join(SITE, 'public/media', PROJECT);
