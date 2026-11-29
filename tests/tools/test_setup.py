@@ -40,7 +40,7 @@ def profile(*, os="linux", wsl=False, mode="local", desktop=False, missing=(), k
                 "chrome": "chrome-devtools" in servers, "firefox": False, "browser": "chrome-devtools" in servers},
         "ha": {"token": token, "kind": None, "version": None},
         "env": {"pc_host": True, "docs": True},
-        "paths": {"root": "/home/me/zilloscope-common", "cache": "/home/me/.cache/zilloscope",
+        "paths": {"root": "/home/me/zilloscope-sdk", "cache": "/home/me/.cache/zilloscope",
                   "tools_python": "/home/me/venv/bin/python"},
         "projects": ["zillominee"], "claude_local": False, "profile": False},
         "answers": {"date": "2026-11-29", "language": "English", "projects": ["zillominee"], "devices": [],

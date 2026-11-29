@@ -1,4 +1,4 @@
-# Zilloscope common: instructions for Claude
+# Zilloscope SDK: instructions for Claude
 
 One repository for the Zillo displays: the **core** at the root (everything but the drawing tied to a resolution),
 the display **projects** in `projects/<name>/` (screens, animations, YAML, hardware, documents). Plans and studies:

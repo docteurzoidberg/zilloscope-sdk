@@ -1,4 +1,4 @@
-# Zilloscope common
+# Zilloscope SDK
 
 One repository for the Zillo displays: the shared **core** (ESPHome firmware, WebAssembly simulator, Home Assistant
 card, E1.31 relay, DLNA casting, HA add-on, tools and skills) and the display **projects** built on it, each with its
