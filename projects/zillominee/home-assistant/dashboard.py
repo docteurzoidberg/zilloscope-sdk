@@ -161,7 +161,6 @@ def view(v, effects):
                 button("", "mdi:skip-next", action(service + "next_effect"), 2, 1, show_name=False),
                 *[button(name, EFFECT_ICONS.get(name, "mdi:auto-fix"), action(service + "start_effect", {"name": name}),
                          3, 2) for name in effects],
-                button("Arrêter", "mdi:stop-circle-outline", action(service + "stop_effect"), 3, 2),
             ]},
         ],
     }
