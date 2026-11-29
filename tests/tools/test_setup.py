@@ -20,7 +20,7 @@ TOOLS = ("node", "npm", "cmake", "ninja", "git", "cargo", "ffmpeg", "ssh", "pixe
 
 
 def profile(*, os="linux", wsl=False, mode="local", desktop=False, missing=(), kind="supervised", copy_="smb",
-            token=True, servers=("home-assistant", "chrome-devtools"), skills=(), mdns="ask",
+            token=True, servers=("home-assistant", "chrome-devtools"), mdns="ask",
             changes="tasks") -> dict:
     """A profile as /setup would write it, for an imaginary machine."""
     return {"version": 1, "survey": {
@@ -33,7 +33,7 @@ def profile(*, os="linux", wsl=False, mode="local", desktop=False, missing=(), k
                           "image": {"expected": "zilloscope-toolchain:x", "present": True}},
             "ha": {"host": "ha.example", "port": 8123, "reachable": True, "copy_methods": [copy_], "copy": copy_},
             "env": {"file": True, "from_example": [], "unset": []},
-            "global_skills": list(skills)},
+            "global_skills": []},
         "python": "py" if os == "windows" else "python3",
         "mcp": {"servers": list(servers), "home_assistant": "home-assistant" in servers,
                 "chrome": "chrome-devtools" in servers, "firefox": False, "browser": "chrome-devtools" in servers},
@@ -124,11 +124,11 @@ class Skills(unittest.TestCase):
         impossible ones are left out (unc outside Windows, Docker Desktop without Docker, a copy method without
         Home Assistant)."""
         servers = ((), ("home-assistant",), ("firefox-devtools",), ("home-assistant", "chrome-devtools"))
-        # This machine: system, build tools, global skills, mDNS; with and without Home Assistant.
-        for os_, (mode, desktop), skills, mdns, kind in itertools.product(
+        # This machine: system, build tools, mDNS; with and without Home Assistant.
+        for os_, (mode, desktop), mdns, kind in itertools.product(
                 ("linux", "windows"), (("local", False), ("docker", False), ("docker", True)),
-                ((), ("navigateurs-windows",)), ("ask", "allowed"), ("supervised", "none")):
-            yield dict(os=os_, mode=mode, desktop=desktop, skills=skills, mdns=mdns, kind=kind)
+                ("ask", "allowed"), ("supervised", "none")):
+            yield dict(os=os_, mode=mode, desktop=desktop, mdns=mdns, kind=kind)
         # Home Assistant: its kind, the copy method, the token, the MCP servers.
         for os_, copies in (("linux", ("smb", "ssh", "mount", "manual")), ("windows", ("unc",))):
             for kind, copy_, token, servers_ in itertools.product(("supervised", "core"), copies, (False, True),
@@ -145,7 +145,7 @@ class Skills(unittest.TestCase):
                 for path, (_, text) in files.items():
                     self.assertNotRegex(text, r"<!-- (if|elif|else|end)\b", path)
                     self.assertNotIn("{{python}}", text)
-        self.assertEqual(count, 128)
+        self.assertEqual(count, 104)
 
 
 class Writing(unittest.TestCase):

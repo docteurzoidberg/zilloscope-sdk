@@ -69,9 +69,9 @@ With the token of `.env` (`ZS_HA_TOKEN`):
 <!-- if mcp.browser -->
 <!-- if ha.token -->
 
-Or through the driven browser (MCP `{{mcp.browser.server}}`<!-- if skill.navigateurs_windows -->, skill `navigateurs-windows` first<!-- end -->), in a Home Assistant tab (`evaluate_script`):
+Or through the driven browser (MCP `{{mcp.browser.server}}`), in a Home Assistant tab (`evaluate_script`):
 <!-- else -->
-Through the driven browser (MCP `{{mcp.browser.server}}`<!-- if skill.navigateurs_windows -->, skill `navigateurs-windows` first<!-- end -->), in a Home Assistant tab (`evaluate_script`):
+Through the driven browser (MCP `{{mcp.browser.server}}`), in a Home Assistant tab (`evaluate_script`):
 <!-- end -->
 
 ```js
@@ -102,7 +102,7 @@ do it only when they asked for it explicitly.
 ## 3. Check
 
 <!-- if mcp.browser -->
-Through the driven browser (MCP `{{mcp.browser.server}}`<!-- if skill.navigateurs_windows -->, skill `navigateurs-windows` first<!-- end -->), in the dashboard's tab (`evaluate_script`<!-- if mcp.browser.chrome -->, `waitForStableDom: false`<!-- end -->): the
+Through the driven browser (MCP `{{mcp.browser.server}}`), in the dashboard's tab (`evaluate_script`<!-- if mcp.browser.chrome -->, `waitForStableDom: false`<!-- end -->): the
 addresses loaded and the card's message.
 
 ```js

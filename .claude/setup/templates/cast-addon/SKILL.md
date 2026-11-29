@@ -194,7 +194,7 @@ options is visible in Home Assistant: only at the user's request.
 
 ## 6. Through the browser, only if needed
 
-Log, options, rebuild without changing the version. The driven browser (MCP `{{mcp.browser.server}}`<!-- if skill.navigateurs_windows -->, skill `navigateurs-windows` first<!-- end -->), open
+Log, options, rebuild without changing the version. The driven browser (MCP `{{mcp.browser.server}}`), open
 `{{ha.url}}/config/app/local_zilloscope_cast/info`, then in that tab (`evaluate_script`):
 
 ```js

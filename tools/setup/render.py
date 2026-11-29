@@ -218,8 +218,6 @@ def context(profile: dict) -> dict:
     }
     for name, found in tools.items():
         values[f"tools.{name.replace('-', '_')}"] = found
-    for name in ("navigateurs-windows",):
-        values[f"skill.{name.replace('-', '_')}"] = name in doctor["global_skills"]
     return values
 
 
