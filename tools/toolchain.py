@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""The repository's Docker image of the build tools (ZS_TOOLCHAIN=docker; see zstool.toolchain).
+
+    tools/toolchain.py build-image     builds the image of the expected tag (long the first time)
+    tools/toolchain.py run <command>   runs a command with the build tools: in the image in docker mode, here in
+                                       local mode (npm run dev, npx tsc, npm run illustrate -- megazillo...)
+    tools/toolchain.py shell           a shell in the image
+    tools/toolchain.py version         the image's tools and their versions, as tools/doctor.py sees them
+    tools/toolchain.py prune [--volumes]   removes the image's older tags; --volumes also its caches and
+                                           web/node_modules (they come back on the next use)
+
+The tag is a digest of docker/toolchain/Dockerfile, tools/toolchain.versions and tools/requirements.txt."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import zstool
+from zstool import ROOT, toolchain
+
+USAGE = __doc__.split("\n\n")[1]
+
+
+def build_image() -> None:
+    dockerfile = toolchain.dockerfile()
+    if not dockerfile.is_file():
+        raise SystemExit(f"no {dockerfile.relative_to(ROOT).as_posix()}: the image cannot be built yet")
+    tag = toolchain.image()
+    arguments = [item for key, value in sorted(toolchain.versions().items())
+                 for item in ("--build-arg", f"{key}={value}")]
+    command = [toolchain.docker(), "build", "-f", str(dockerfile), "-t", tag, "--label", f"zilloscope.toolchain={tag}",
+               *arguments, str(ROOT)]
+    if subprocess.run(command).returncode != 0:
+        raise SystemExit("FAILED: docker build")
+    print(f"image {tag}")
+
+
+def run(argv) -> None:
+    if argv[:1] == ["--"]:
+        argv = argv[1:]
+    if not argv:
+        raise SystemExit(USAGE)
+    if toolchain.elsewhere():
+        sys.exit(subprocess.run(toolchain.command(argv, Path.cwd())).returncode)
+    toolchain.prepare()  # in the image: web/node_modules first, when package-lock.json changed
+    try:
+        sys.exit(subprocess.run(argv).returncode)
+    except FileNotFoundError:
+        raise SystemExit(f"{argv[0]}: not found")
+
+
+def in_image(command, tty=None) -> int:
+    tag = toolchain.require_image()
+    return subprocess.run(toolchain.docker_args(Path.cwd(), tty=tty) + [tag, *command]).returncode
+
+
+def version() -> None:
+    tag = toolchain.require_image()
+    result = subprocess.run(toolchain.docker_args(ROOT, tty=False)
+                            + [tag, "python3", toolchain.container_path(ROOT / "tools" / "doctor.py"), "--json",
+                               "--offline"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        print(result.stderr, file=sys.stderr)
+        raise SystemExit("FAILED: tools/doctor.py in the image")
+    print(f"image {tag}")
+    for name, tool in json.loads(result.stdout)["tools"].items():
+        if tool["found"]:
+            state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
+            want = f" (expected {tool['expected']})" if tool["expected"] else ""
+            print(f"  {name:<11}{state:<9}{tool['version'] or ''}{want}")
+        else:
+            print(f"  {name:<11}{'absent' if tool['optional'] else 'MISSING'}")
+
+
+def prune(argv) -> None:
+    if argv not in ([], ["--volumes"]):
+        raise SystemExit(USAGE)
+    docker, keep = toolchain.docker(), toolchain.image()
+    tags = subprocess.run([docker, "image", "ls", toolchain.NAME, "--format", "{{.Repository}}:{{.Tag}}"],
+                          capture_output=True, text=True).stdout.split()
+    old = [tag for tag in tags if tag != keep]
+    if old:
+        subprocess.run([docker, "image", "rm", *old], check=False)
+    print(f"removed {len(old)} older image(s); kept {keep if keep in tags else 'none'}")
+    if argv:
+        volumes = [toolchain.HOME_VOLUME, toolchain.node_volume()]
+        subprocess.run([docker, "volume", "rm", "-f", *volumes], check=False, capture_output=True)
+        print(f"removed the volumes {' '.join(volumes)}")
+
+
+def main(argv) -> None:
+    zstool.start(sys.argv, host=True)
+    command, rest = (argv[0], argv[1:]) if argv else ("", [])
+    if command == "build-image" and not rest:
+        build_image()
+    elif command == "run":
+        run(rest)
+    elif command == "shell" and not rest:
+        sys.exit(in_image(["bash"], tty=True))
+    elif command == "version" and not rest:
+        version()
+    elif command == "prune":
+        prune(rest)
+    else:
+        raise SystemExit(USAGE)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

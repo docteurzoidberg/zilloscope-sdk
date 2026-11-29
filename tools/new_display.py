@@ -24,6 +24,8 @@ import re
 import sys
 from pathlib import Path
 
+import zstool
+
 ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 
@@ -356,6 +358,7 @@ def used_ports():
 
 
 def main():
+    zstool.start(sys.argv, host=True)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("name", help="project name: lower case, digits, underscores (also the ESPHome name)")
     parser.add_argument("--size", required=True, help="WIDTHxHEIGHT in pixels, e.g. 64x32")

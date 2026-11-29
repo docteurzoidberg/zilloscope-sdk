@@ -5,7 +5,8 @@ The JSON form (tools/doctor.py --json) is read by /setup; its shape:
 
     {"platform": {"os", "wsl", "arch", "python"},
      "tools": {name: {"found", "optional", "version", "path", "expected", "ok", "hint"}},
-     "toolchain": {"mode", "docker"},
+     "toolchain": {"mode", "docker": {"found", "running", "version", "desktop", "host_network"},
+                   "image": {"expected", "present"}},
      "ha": {"host", "port", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives
      "env": {"file", "from_example", "unset"},     unset: keys left empty, the tools use their default
      "global_skills": [names]}
@@ -59,9 +60,12 @@ def satisfies(version: str | None, expected: str | None) -> bool | None:
 
 
 def expected_versions(root: Path = ROOT) -> dict:
-    """The versions the repository expects: tools/toolchain.versions (KEY=value) when it exists, ESPHome from
-    tools/requirements.txt, Node from web/package.json."""
+    """The versions the repository expects, by tool: tools/toolchain.versions (KEY=value; RUST is cargo's),
+    ESPHome from tools/requirements.txt, Node from web/package.json's engines (finer than NODE, the image's major
+    version)."""
     expected = {key.lower(): value for key, value in env.read_file(root / "tools" / "toolchain.versions").items()}
+    if "rust" in expected:
+        expected["cargo"] = expected.pop("rust")
     requirements = root / "tools" / "requirements.txt"
     if requirements.is_file():
         match = re.search(r"^esphome==(\S+)", requirements.read_text(encoding="utf-8"), re.MULTILINE)
@@ -71,7 +75,7 @@ def expected_versions(root: Path = ROOT) -> dict:
     if package.is_file():
         node = json.loads(package.read_text(encoding="utf-8")).get("engines", {}).get("node")
         if node:
-            expected.setdefault("node", node)
+            expected["node"] = node
     return expected
 
 
@@ -170,7 +174,15 @@ def human(data: dict) -> str:
         else:
             lines.append(f"{name:<11}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
     toolchain_ = data["toolchain"]
-    lines.append(f"toolchain  {toolchain_['mode']}")
+    docker = toolchain_["docker"]
+    if not docker["found"]:
+        engine = "Docker absent"
+    elif not docker["running"]:
+        engine = "Docker not running"
+    else:
+        engine = (f"Docker {docker['version']}{' (Docker Desktop)' if docker['desktop'] else ''}, image "
+                  f"{toolchain_['image']['expected']} {'present' if toolchain_['image']['present'] else 'absent'}")
+    lines.append(f"toolchain  {toolchain_['mode']}; {engine}")
     ha = data["ha"]
     state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
     lines.append(f"HA         {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "

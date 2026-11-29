@@ -1,13 +1,35 @@
-"""Where the tools run: on this machine (ZS_TOOLCHAIN=local, the default) or in the repository's Docker image
-(ZS_TOOLCHAIN=docker). Every entry script calls maybe_reexec(sys.argv) first.
+"""Where the build tools run: on this machine (ZS_TOOLCHAIN=local, the default) or in the repository's Docker image
+(ZS_TOOLCHAIN=docker, docker/toolchain/Dockerfile). Standard library only: the launcher must start on a machine
+that has only Python, Git and Docker.
 
-For now only the local toolchain exists: this module is the placeholder the Docker toolchain will replace, with the
-same two functions."""
+The entry scripts are of two kinds:
+- the tools' scripts (build_wasm, run_tests, build_card, build_addon, gen_config) call zstool.start(sys.argv): in
+  docker mode, maybe_reexec runs the whole script again in the image and exits with its exit code;
+- this machine's scripts (doctor, deploy_card, deploy_addon, ha_api, simulator, new_display, toolchain) call
+  zstool.start(sys.argv, host=True) and never move: they copy to Home Assistant, keep detached instances, read
+  this machine. For one tool, they run a tool script, or the command that command() gives.
+
+The image's tag is a digest of the Dockerfile, tools/toolchain.versions and tools/requirements.txt: when one of them
+changes, the tools ask for the new image (tools/toolchain.py build-image) instead of building with a stale one."""
+import hashlib
 import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path, PureWindowsPath
 
-from . import env
+from . import ROOT, env
+from .locate import WINDOWS
 
 MODES = ("local", "docker")
+NAME = "zilloscope-toolchain"
+INSIDE = "ZS_IN_TOOLCHAIN"
+HOME = "/home/zs"
+HOME_VOLUME = "zilloscope-home"
+# Not passed to the container: the image has its own Python and emsdk, and the guard of zstool.interpreter belongs
+# to this machine's Python.
+NOT_PASSED = frozenset({"ZS_PYTHON", "ESPHOME_PYTHON", "EMSDK_DIR", "ZS_TOOLCHAIN", "ZS_TOOLS_PYTHON", INSIDE})
+PASSED = ("SOURCE_DATE_EPOCH",)
 
 
 def mode() -> str:
@@ -17,14 +39,177 @@ def mode() -> str:
     return value
 
 
+def inside() -> bool:
+    """True in the image's container (the image sets ZS_IN_TOOLCHAIN)."""
+    return bool(os.environ.get(INSIDE))
+
+
+def elsewhere() -> bool:
+    """True when the tools run in the image but this process does not."""
+    return mode() == "docker" and not inside()
+
+
+def dockerfile(root: Path = ROOT) -> Path:
+    return root / "docker" / "toolchain" / "Dockerfile"
+
+
+def versions(root: Path = ROOT) -> dict:
+    """tools/toolchain.versions: the versions of the build tools, the image's build arguments."""
+    return env.read_file(root / "tools" / "toolchain.versions")
+
+
+def image(root: Path = ROOT) -> str:
+    """The tag the image must have: a digest of the three files it is built from."""
+    digest = hashlib.sha256()
+    for file in (dockerfile(root), root / "tools" / "toolchain.versions", root / "tools" / "requirements.txt"):
+        digest.update(file.name.encode() + b"\0" + (file.read_bytes() if file.is_file() else b"") + b"\0")
+    return f"{NAME}:{digest.hexdigest()[:12]}"
+
+
+def container_path(path, windows: bool = WINDOWS) -> str:
+    """Where a path of this machine is seen in the container: the same one, or /c/Users/... for C:\\Users\\... on
+    Windows (where the repository cannot be mounted at its own path)."""
+    if not windows:
+        return str(path)
+    parts = PureWindowsPath(path)
+    return "/" + "/".join([parts.drive.rstrip(":").lower(), *parts.parts[1:]])
+
+
+def docker() -> str:
+    path = shutil.which("docker")
+    if path is None:
+        raise SystemExit("ZS_TOOLCHAIN=docker: docker not found; install Docker, or set ZS_TOOLCHAIN=local")
+    return path
+
+
+def require_image(root: Path = ROOT) -> str:
+    """The expected tag, once it is sure the image is there."""
+    tag = image(root)
+    result = subprocess.run([docker(), "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True,
+                            text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        if "no such image" not in result.stderr.lower():  # the daemon is down, or Docker Desktop is stopped
+            raise SystemExit("ZS_TOOLCHAIN=docker: Docker does not answer; start it, or set ZS_TOOLCHAIN=local")
+        raise SystemExit(f"ZS_TOOLCHAIN=docker: no image {tag} (never built, or the Dockerfile, "
+                         "toolchain.versions or requirements.txt changed since): tools/toolchain.py build-image")
+    return tag
+
+
+def node_volume(root: Path = ROOT) -> str:
+    """The volume of web/node_modules in the container: one per copy of the repository (a worktree has its own)."""
+    return f"zilloscope-node-modules-{hashlib.sha256(str(root).encode()).hexdigest()[:8]}"
+
+
+def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = False, name: str | None = None,
+                ports=(), tty: bool | None = None, executable: str | None = None) -> list:
+    """The common docker run line, without the image and its command (process.py adds its own for the simulator).
+    Settings pass by name (-e KEY), their values by the environment of docker itself: a token never shows in a
+    process list."""
+    environ = os.environ if environ is None else environ
+    repo = container_path(root)
+    cwd = Path(cwd or Path.cwd())
+    try:
+        workdir = container_path(root / cwd.absolute().relative_to(root))
+    except ValueError:
+        workdir = repo
+    args = [executable or docker(), "run"]
+    if detach:
+        args.append("-d")
+    else:
+        args += ["--rm", "-i"]
+        if tty if tty is not None else (sys.stdin.isatty() and sys.stdout.isatty()):
+            args.append("-t")
+    if name:
+        args += ["--name", name]
+    if not WINDOWS and hasattr(os, "getuid"):  # files written in the repository belong to this machine's user
+        args += ["--user", f"{os.getuid()}:{os.getgid()}"]
+    args += ["-e", f"HOME={HOME}", "-v", f"{root}:{repo}", "-w", workdir,
+             "-v", f"{HOME_VOLUME}:{HOME}", "-v", f"{node_volume(root)}:{repo}/web/node_modules"]
+    settings = root / ".env"
+    if settings.is_symlink():  # a worktree's .env links to another copy, which the container does not see
+        args += ["-v", f"{settings.resolve()}:{repo}/.env:ro"]
+    docs = env.get("ZS_DOCS", root=root, environ=environ)
+    if docs and (root / docs).is_dir():
+        docs_path = (root / docs).resolve()
+        args += ["-v", f"{docs_path}:{container_path(docs_path)}"]
+    for key in sorted(environ):
+        if (key.startswith("ZS_") and key not in NOT_PASSED) or key in PASSED:
+            args += ["-e", key]
+    for port in ports:
+        args += ["-p", str(port)]
+    return args
+
+
+def _in_container(args, root: Path = ROOT) -> list:
+    """Paths of the repository in args, as the container sees them."""
+    prefix = str(root)
+    return [container_path(arg) if str(arg).startswith(prefix) else str(arg) for arg in args]
+
+
 def maybe_reexec(argv) -> None:
-    """Returns when the script runs where it should (local toolchain, or already inside the image); otherwise runs
-    it again in the image and exits with its exit code."""
-    if mode() == "local" or os.environ.get("ZS_IN_TOOLCHAIN"):
+    """A tool script's first call: returns when it runs where it should (local tools, or already in the image);
+    otherwise runs it again in the image and exits with its exit code."""
+    if not elsewhere():
         return
-    raise SystemExit("ZS_TOOLCHAIN=docker: the Docker toolchain is not available yet; set ZS_TOOLCHAIN=local")
+    tag = require_image()
+    script = Path(argv[0]).absolute()
+    command = docker_args() + [tag, "python3", container_path(script), *_in_container(argv[1:])]
+    sys.exit(subprocess.run(command).returncode)
 
 
-def doctor() -> dict:
+def tool(name: str) -> str:
+    """The program to put in a command: its name in the image, or where it is on this machine."""
+    if elsewhere():
+        return name
+    return shutil.which(name) or (f"{name}.cmd" if WINDOWS and name in ("npm", "npx") else name)
+
+
+def command(args, cwd=None, environ=None) -> list:
+    """For this machine's scripts: the command as it is with the local tools, or run in the image (by
+    tools/toolchain.py run, which first installs web/node_modules in its volume when needed). Run it with the same
+    environ, so that its settings reach the container."""
+    if not elsewhere():
+        return [str(arg) for arg in args]
+    tag = require_image()
+    return (docker_args(cwd, environ=environ) + [tag, "python3", container_path(ROOT / "tools" / "toolchain.py"),
+                                                 "run", "--", *_in_container(args)])
+
+
+def prepare(root: Path = ROOT) -> None:
+    """In the container: npm ci into web/node_modules (a volume) when web/package-lock.json changed since the last
+    one. Its output goes to the errors, so that a tool's own output stays as it is."""
+    lock = root / "web" / "package-lock.json"
+    modules = root / "web" / "node_modules"
+    if not inside() or not lock.is_file():
+        return
+    stamp = modules / ".zs-package-lock"
+    digest = hashlib.sha256(lock.read_bytes()).hexdigest()
+    if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
+        return
+    print("web/node_modules: npm ci in the image's volume (package-lock.json changed)", file=sys.stderr, flush=True)
+    result = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=root / "web", stdout=sys.stderr)
+    if result.returncode != 0:
+        raise SystemExit("npm ci failed in the image")
+    stamp.write_text(digest + "\n", encoding="utf-8")
+
+
+def _output(args) -> str | None:
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def doctor(root: Path = ROOT) -> dict:
     """The toolchain section of tools/doctor.py --json."""
-    return {"mode": mode(), "docker": None}
+    path = shutil.which("docker")
+    version = _output([path, "version", "--format", "{{.Server.Version}}"]) if path else None
+    system = _output([path, "info", "--format", "{{.OperatingSystem}}"]) if version else None
+    desktop = bool(system and "Docker Desktop" in system)
+    tag = image(root)
+    present = bool(version and _output([path, "image", "inspect", "--format", "{{.Id}}", tag]))
+    return {"mode": mode(),
+            "docker": {"found": path is not None, "running": version is not None, "version": version,
+                       "desktop": desktop, "host_network": bool(version) and not desktop and sys.platform == "linux"},
+            "image": {"expected": tag, "present": present}}

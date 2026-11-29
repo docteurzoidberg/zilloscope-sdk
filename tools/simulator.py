@@ -12,17 +12,16 @@ import json
 import math
 import os
 import re
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 import zstool
-from zstool import ROOT, process
+from zstool import ROOT, process, toolchain
 from zstool.displays import displays
-from zstool.locate import WINDOWS, cache_dir, esphome_python
+from zstool.locate import cache_dir, esphome_python
 from zstool.run import logged, tail
+from zstool.websocket import WebSocket
 
 PARTS = ("sim", "web")
 ACTIONS = "build, run, stop, restart, status, logs, test"
@@ -54,7 +53,27 @@ def pid_of(project: str) -> int | None:
 
 
 def npx() -> str:
-    return shutil.which("npx") or ("npx.cmd" if WINDOWS else "npx")
+    return toolchain.tool("npx")
+
+
+def page_status(port: int, timeout: float = 3.0) -> dict:
+    """The status message of a running instance's page WebSocket; {} when it does not answer within timeout."""
+    deadline = time.monotonic() + timeout
+    try:
+        socket = WebSocket(f"ws://127.0.0.1:{port}/ws", timeout=timeout)
+    except OSError:
+        return {}
+    try:
+        while (left := deadline - time.monotonic()) > 0:
+            socket.sock.settimeout(left)
+            message = socket.receive()
+            if message.get("t") == "status":
+                return message.get("status") or {}
+    except (OSError, ValueError):
+        return {}
+    finally:
+        socket.close()
+    return {}
 
 
 def built(path: Path) -> str:
@@ -112,6 +131,8 @@ def run(project: str, options) -> None:
             mdns = False
         else:
             die(f"unknown option: {option}")
+    if toolchain.elsewhere():
+        die("ZS_TOOLCHAIN=docker: the simulator does not run in a container yet; run it with ZS_TOOLCHAIN=local")
     if not (ROOT / "build" / "wasm" / f"{project}_sim.mjs").is_file():
         die(f"{project} is not built: simulator.py {project} build")
     pid = pid_of(project)
@@ -172,10 +193,7 @@ def status(project: str) -> None:
         message = port_taken_message(port)
         print(f"{project}: not running" + (f" ({message}, not started by simulator.py)" if message else ""))
         return
-    node = shutil.which("node") or "node"
-    result = subprocess.run([node, ROOT / "web" / "simulator" / "tools" / "status.mjs", str(port)],
-                            capture_output=True, text=True, cwd=ROOT / "web")
-    state = json.loads(result.stdout or "{}") if result.stdout.strip().startswith("{") else {}
+    state = page_status(port)
     line = f"{project}: pid {pid}, up {process.uptime(pid_file(project))}, http://localhost:{port}/, API {api}"
     if state:
         ha = ("HA connected" + (" (encrypted)" if state.get("api_encrypted") else "")) if state.get("api_clients") \
@@ -212,9 +230,11 @@ def test(project: str, args) -> None:
         check("native.log", [sys.executable, ROOT / "tools" / "run_tests.py"], r"failure",
               lambda lines: [line for line in lines if re.search(r"FAIL|error|failure", line)][-20:])
     if what in ("mirror", "all"):
-        check(f"{project}.mirror.log", [npx(), "tsx", "simulator/test/mirror-replay.ts", seconds],
-              r"differ|each", lambda lines: lines[-20:], cwd=ROOT / "web",
-              env={**os.environ, "ZS_PROJECT": project})
+        environment = {**os.environ, "ZS_PROJECT": project}
+        mirror = toolchain.command([npx(), "tsx", "simulator/test/mirror-replay.ts", seconds], ROOT / "web",
+                                   environment)
+        check(f"{project}.mirror.log", mirror, r"differ|each", lambda lines: lines[-20:], cwd=ROOT / "web",
+              env=environment)
     if failed:
         die(f"FAILED (logs in {CACHE})")
     print("OK")
@@ -233,7 +253,7 @@ def list_displays() -> None:
 
 
 def main(argv) -> None:
-    zstool.start(sys.argv)
+    zstool.start(sys.argv, host=True)
     CACHE.mkdir(parents=True, exist_ok=True)
     if not argv:
         print("\n".join(__doc__.splitlines()[:9]))

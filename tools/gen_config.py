@@ -25,6 +25,8 @@ import re
 import sys
 from pathlib import Path
 
+import zstool
+
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_NAME = ".zilloscope-gen.yaml"  # never written: the stand-in device lives in memory
 
@@ -271,6 +273,7 @@ inline void configure(zilloscope::Controller &controller) {{
 
 
 def main():
+    zstool.start(sys.argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("yaml", type=Path, help="shared YAML of the display (projects/<name>/esphome/devices/)")
     parser.add_argument("--out", type=Path, default=ROOT / "build/generated", help="output root")

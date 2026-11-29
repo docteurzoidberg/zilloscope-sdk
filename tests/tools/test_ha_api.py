@@ -56,6 +56,10 @@ class WebSocketFrames(unittest.TestCase):
         self.assertEqual(self.ws.receive()["result"], list(range(100)))
         self.assertEqual(unmask(self.server.recv(4096)), (0xA, b"hi"))  # the pong
 
+    def test_binary_messages_are_skipped(self):
+        self.server.sendall(frame(0x2, b"\x00\x01pixels") + frame(0x1, b'{"t": "status"}'))
+        self.assertEqual(self.ws.receive(), {"t": "status"})
+
     def test_closed(self):
         self.server.sendall(frame(0x8, b""))
         with self.assertRaises(ConnectionError):

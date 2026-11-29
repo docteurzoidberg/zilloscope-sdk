@@ -1,0 +1,115 @@
+"""Unit tests of the relay to the Docker image (tools/zstool/toolchain.py), without Docker:
+
+    python3 -m unittest discover -s tests/tools
+"""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+
+from zstool import toolchain  # noqa: E402
+
+
+def repository() -> Path:
+    root = Path(tempfile.mkdtemp())
+    (root / "tools").mkdir()
+    (root / "docker" / "toolchain").mkdir(parents=True)
+    (root / "web").mkdir()
+    (root / "tools" / "toolchain.versions").write_text("NODE=22\n", encoding="utf-8")
+    (root / "tools" / "requirements.txt").write_text("esphome==1\n", encoding="utf-8")
+    (root / "docker" / "toolchain" / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+    (root / ".env.example").write_text("ZS_TOOLCHAIN=local\n", encoding="utf-8")
+    return root
+
+
+class Paths(unittest.TestCase):
+    def test_posix_path_is_kept(self):
+        self.assertEqual(toolchain.container_path("/home/a/repo", windows=False), "/home/a/repo")
+
+    def test_windows_drive_becomes_a_folder(self):
+        self.assertEqual(toolchain.container_path(r"C:\Users\a\repo", windows=True), "/c/Users/a/repo")
+
+
+class Image(unittest.TestCase):
+    def test_tag_follows_the_three_files(self):
+        root = repository()
+        first = toolchain.image(root)
+        self.assertTrue(first.startswith("zilloscope-toolchain:"))
+        self.assertEqual(toolchain.image(root), first)
+        for file in ("tools/toolchain.versions", "tools/requirements.txt", "docker/toolchain/Dockerfile"):
+            path = root / file
+            before = path.read_text(encoding="utf-8")
+            path.write_text(before + "# changed\n", encoding="utf-8")
+            self.assertNotEqual(toolchain.image(root), first, file)
+            path.write_text(before, encoding="utf-8")
+        self.assertEqual(toolchain.image(root), first)
+
+
+class DockerArgs(unittest.TestCase):
+    def args(self, root, environ, **options):
+        return toolchain.docker_args(root / "web", root=root, environ=environ, tty=False, executable="docker",
+                                     **options)
+
+    def test_settings_pass_by_name_only(self):
+        root = repository()
+        environ = {"ZS_HA_TOKEN": "secret", "ZS_PROJECT": "testbed", "ZS_PYTHON": "/venv/bin/python",
+                   "ZS_TOOLCHAIN": "docker", "SOURCE_DATE_EPOCH": "1", "HOME": "/home/me"}
+        args = self.args(root, environ)
+        passed = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
+        self.assertIn("ZS_HA_TOKEN", passed)
+        self.assertIn("ZS_PROJECT", passed)
+        self.assertIn("SOURCE_DATE_EPOCH", passed)
+        self.assertNotIn("ZS_PYTHON", passed)
+        self.assertNotIn("ZS_TOOLCHAIN", passed)
+        self.assertFalse(any("secret" in arg for arg in args))
+
+    def test_mounts_and_working_directory(self):
+        root = repository()
+        args = self.args(root, {})
+        self.assertEqual(args[:4], ["docker", "run", "--rm", "-i"])
+        self.assertIn(f"{root}:{root}", args)
+        self.assertEqual(args[args.index("-w") + 1], str(root / "web"))
+        self.assertIn(f"{toolchain.node_volume(root)}:{root}/web/node_modules", args)
+        if hasattr(os, "getuid"):
+            self.assertIn(f"{os.getuid()}:{os.getgid()}", args)
+
+    def test_linked_env_is_mounted(self):
+        root, other = repository(), Path(tempfile.mkdtemp())
+        (other / ".env").write_text("ZS_HA_HOST=x\n", encoding="utf-8")
+        (root / ".env").symlink_to(other / ".env")
+        self.assertIn(f"{(other / '.env').resolve()}:{root}/.env:ro", self.args(root, {}))
+
+    def test_detached_with_ports(self):
+        args = self.args(repository(), {}, detach=True, name="zs-sim-testbed", ports=("8772:8772", "5578:5578/udp"))
+        self.assertIn("-d", args)
+        self.assertNotIn("--rm", args)
+        self.assertEqual(args[args.index("--name") + 1], "zs-sim-testbed")
+        self.assertIn("5578:5578/udp", args)
+
+    def test_one_volume_per_copy(self):
+        self.assertNotEqual(toolchain.node_volume(Path("/a/repo")), toolchain.node_volume(Path("/a/repo-docker")))
+
+
+class LocalMode(unittest.TestCase):
+    def test_command_unchanged(self):
+        with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "local"}):
+            self.assertEqual(toolchain.command(["npx", "tsx", Path("a.ts")]), ["npx", "tsx", "a.ts"])
+            toolchain.maybe_reexec(["x.py"])  # returns
+
+    def test_inside_the_image_nothing_moves(self):
+        with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "docker", "ZS_IN_TOOLCHAIN": "1"}):
+            self.assertFalse(toolchain.elsewhere())
+            self.assertEqual(toolchain.command(["npm", "run", "card"]), ["npm", "run", "card"])
+
+    def test_unknown_mode(self):
+        with mock.patch.dict(os.environ, {"ZS_TOOLCHAIN": "podman"}):
+            with self.assertRaises(SystemExit):
+                toolchain.mode()
+
+
+if __name__ == "__main__":
+    unittest.main()

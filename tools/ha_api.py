@@ -84,7 +84,7 @@ def update() -> None:
 
 
 def main(argv) -> None:
-    zstool.start(sys.argv)
+    zstool.start(sys.argv, host=True)
     if argv[:1] == ["card-resource"]:
         card_resource(argv[1:])
     elif argv[:1] == ["addon"]:

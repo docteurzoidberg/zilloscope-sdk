@@ -14,7 +14,7 @@ from zstool.doctor import human, report
 
 
 def main() -> None:
-    zstool.start(sys.argv)
+    zstool.start(sys.argv, host=True)
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--json", action="store_true", help="machine-readable output, for /setup")
     parser.add_argument("--offline", action="store_true", help="do not try to reach Home Assistant")

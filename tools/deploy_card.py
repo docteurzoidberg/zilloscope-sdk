@@ -11,12 +11,11 @@ fingerprint changes with the YAML and with the drawing code (registry.code_diges
 (zilloscope-card.js) is a dashboard resource, /local/zilloscope/zilloscope-card.js?v=<n>: when it changed, the
 script says so, and its version must be raised in Home Assistant (skill card-deploy), else browsers keep the old one."""
 import json
-import shutil
 import sys
 
 import zstool
 import zstool.env
-from zstool import ROOT
+from zstool import ROOT, toolchain
 from zstool.displays import TESTBED, displays
 from zstool.ha import DOC_CARD, Folder, copier
 from zstool.locate import cache_dir
@@ -45,16 +44,16 @@ def parse(argv, known) -> tuple:
 
 
 def main(argv) -> None:
-    zstool.start(sys.argv)
+    zstool.start(sys.argv, host=True)
     dry, build, projects = parse(argv, displays())
     method = copier()
     out = ROOT / "build" / "card"
 
     if build:
         log = cache_dir() / "deploy-card.log"
-        npm = shutil.which("npm") or "npm"
+        card = toolchain.command([toolchain.tool("npm"), "run", "card"], ROOT / "web")
         if not (logged([sys.executable, ROOT / "tools" / "build_wasm.py", *projects, "web"], log)
-                and logged([npm, "run", "card"], log.with_suffix(".card.log"), cwd=ROOT / "web")):
+                and logged(card, log.with_suffix(".card.log"), cwd=ROOT / "web")):
             failed = log if not log.with_suffix(".card.log").exists() else log.with_suffix(".card.log")
             print(tail(failed, 30), file=sys.stderr)
             raise SystemExit(f"build failed (log: {failed})")

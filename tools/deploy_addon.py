@@ -18,7 +18,7 @@ FOLDER = Folder("addons", "zilloscope_cast")
 
 
 def main(argv) -> None:
-    zstool.start(sys.argv)
+    zstool.start(sys.argv, host=True)
     if argv:
         raise SystemExit("usage: deploy_addon.py")
     for name in FILES:
