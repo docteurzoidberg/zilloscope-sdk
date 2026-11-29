@@ -6,7 +6,6 @@
 <h1 align="center">Zilloscope SDK</h1>
 
 <p align="center">
-  <b>LED matrix displays for Home Assistant, built on ESPHome.</b><br>
   Clocks, weather, animated effects and notifications on your wall, driven by your automations.
 </p>
 
@@ -69,7 +68,7 @@ One repository for the whole family: the shared **core**, and the display **proj
 
 | | Display | Matrix | Hardware |
 |---|---|---|---|
-| <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/megazillo/home/matrix.webp" width="240" alt="Megazillo"> | **[Megazillo](projects/megazillo/)** | 192 × 64 | HUB75 panels, ESP32-S3 |
+| <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/megazillo/effects/sunset.webp" width="240" alt="Megazillo"> | **[Megazillo](projects/megazillo/)** | 192 × 64 | HUB75 panels, ESP32-S3 |
 | <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/zillominee/cover.webp" width="140" alt="Zillominee"> | **[Zillominee](projects/zillominee/)** | 35 × 25 | WS2812 LEDs, ESP32 |
 
 **Zilloscope** is the name of the family and of the shared core, not of a display: each display is a project in
@@ -111,18 +110,21 @@ fit it.
 <summary><b>Repository layout</b></summary>
 
 ```
-components/        ESPHome core: controller, modes (clock, weather, effects), fonts, graphics kit, binding
-sim/  web/         simulator (WebAssembly + Node server), page, HA card, mirror
-tools/             Python tools: machine check, builds, simulators, tests, fonts, new display, copy of the card
-                   and of the add-on to HA, /setup
-addon/             Home Assistant add-on "Zilloscope Cast": E1.31 relay and DLNA casting, several displays
-tests/             native tests, tests of the tools (tools/), the core's test display (testbed, 192 x 64)
-docker/            the image of the build tools, if /setup chooses it (ZS_TOOLCHAIN=docker)
-.claude/           the /setup skill, and the templates of the skills it produces for each machine (setup/templates/)
+components/     ESPHome core: controller, modes (clock, weather, effects), fonts,
+                graphics kit, binding
+sim/  web/      simulator (WebAssembly + Node server), page, HA card, mirror
+tools/          Python tools: machine check, builds, simulators, tests, fonts,
+                new display, copy of the card and of the add-on to HA, /setup
+addon/          Home Assistant add-on "Zilloscope Cast": E1.31 relay, DLNA casting
+tests/          native tests, tests of the tools, the core's test display
+                (testbed, 192 x 64)
+docker/         image of the build tools, if /setup chooses it (ZS_TOOLCHAIN=docker)
+.claude/        the /setup skill and the templates of the skills it writes
 projects/
-  zillominee/      35 x 25, WS2812
-  megazillo/       192 x 64, HUB75 (taken from Megazillo's original repository, which keeps the hardware)
-build/             everything built or generated (out of git): WebAssembly, card, add-on, firmware, dashboards
+  zillominee/   35 x 25, WS2812
+  megazillo/    192 x 64, HUB75 (the hardware stays in Megazillo's original repository)
+build/          everything built or generated (out of git): WebAssembly, card,
+                add-on, firmware, dashboards
 ```
 
 </details>
