@@ -11,8 +11,7 @@ The JSON form (tools/doctor.py --json) is read by /setup; its shape:
      "toolchain": {"mode", "docker": {"found", "running", "version", "desktop", "host_network"},
                    "image": {"expected", "present"}},
      "ha": {"host", "port", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives
-     "env": {"file", "from_example", "unset"},     unset: keys left empty, the tools use their default
-     "global_skills": [names]}
+     "env": {"file", "from_example", "unset"}}     unset: keys left empty, the tools use their default
 """
 import importlib.metadata
 import json
@@ -27,7 +26,6 @@ from pathlib import Path
 
 from . import ROOT, env, ha, locate, toolchain
 
-GLOBAL_SKILLS = ("esphome", "pixel-cast", "navigateurs-windows")
 HA_PORT = 8123
 
 
@@ -197,7 +195,6 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
     found = tools(expected, docker=toolchain.elsewhere(), copy=copy)
     host = env.get("ZS_HA_HOST", root=root)
     example = env.read_file(root / ".env.example")
-    skills = Path.home() / ".claude" / "skills"
     return {
         "platform": {"os": {"nt": "windows", "posix": "macos" if sys.platform == "darwin" else "linux"}[os.name],
                      "wsl": is_wsl(), "arch": platform.machine(), "python": platform.python_version()},
@@ -209,7 +206,6 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
         "env": {"file": (root / ".env").is_file(),
                 "from_example": sorted(key for key in example if env.origin(key, root=root) == ".env.example"),
                 "unset": sorted(key for key in example if env.get(key, root=root) is None)},
-        "global_skills": [name for name in GLOBAL_SKILLS if (skills / name / "SKILL.md").is_file()],
     }
 
 
@@ -243,5 +239,4 @@ def human(data: dict) -> str:
     lines.append(f".env        {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
                  + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
-    lines.append(f"skills      {' '.join(data['global_skills']) or 'none'} (global)")
     return "\n".join(lines)
