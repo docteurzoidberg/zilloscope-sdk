@@ -16,15 +16,21 @@ Disposition :
 ```
 components/        socle ESPHome : cœur, modes (clock, weather, effects), polices, effets graphiques, liaison
 sim/  web/         simulateur (WebAssembly + serveur Node), page, carte HA, miroir
-tools/             configuration des projets, compilation, polices, nouvel afficheur, déploiement de la carte
+tools/             outils en Python : vérification du poste, compilation, simulateurs, tests, polices, nouvel
+                   afficheur, copie de la carte et de l'add-on vers HA, /setup
 addon/             add-on Home Assistant « Zilloscope Cast » : relais E1.31 et diffusion DLNA, plusieurs afficheurs
-tests/             tests natifs et afficheur de test du socle (testbed, 192 x 64)
+tests/             tests natifs, tests des outils (tools/), afficheur de test du socle (testbed, 192 x 64)
+docker/            l'image des outils de compilation, au choix de /setup (ZS_TOOLCHAIN=docker)
 docs/              documents communs : normes (standards/e131/)
 .claude/           skill /setup, et les gabarits des skills qu'il produit pour chaque poste (setup/templates/)
 projects/
   zillominee/      35 x 25, WS2812
   megazillo/       192 x 64, HUB75 (repris du dépôt d'origine de Megazillo, qui garde le matériel)
+build/             tout ce qui est compilé ou produit (hors git) : WebAssembly, carte, add-on, firmware, tableaux
 ```
+
+Vérifier le poste : `tools/doctor.py`. Tests : `tools/run_tests.py` (outils et tests natifs), `npm run test:mirror`
+dans `web/` (miroirs), `cargo test` dans `addon/` (relais et diffusion).
 
 Avec Claude Code : `/setup` la première fois ; il produit, selon le poste, les skills suivants.
 

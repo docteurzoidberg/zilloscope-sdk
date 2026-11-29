@@ -13,8 +13,8 @@ ne s'installe qu'une fois par Home Assistant). Repris de
 
 Les deux crates forment un workspace Cargo dont la racine est ce dossier (`Cargo.toml`, `Cargo.lock`) : les commandes
 `cargo` se lancent depuis `addon/` ou depuis une crate, et compilent dans `build/rust/` à la racine du dépôt
-(`.cargo/config.toml`). Le relais sert aussi hors
-de Home Assistant : test croisé avec le simulateur, cible de `pixel-cast`. Hors de Home Assistant, `ZS_OPTIONS_FILE`
-donne aux deux programmes un autre fichier d'options que `/data/options.json`.
+(`.cargo/config.toml`). Les deux programmes servent aussi hors de Home Assistant, devant le simulateur ou un
+afficheur, avec `pixel-cast` ; `ZS_OPTIONS_FILE` leur donne alors un autre fichier d'options que
+`/data/options.json`.
 
 Seul `build/addon/zilloscope_cast/` part sur Home Assistant (`tools/deploy_addon.py`) : jamais les sources Rust.

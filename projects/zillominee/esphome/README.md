@@ -1,14 +1,14 @@
 # ESPHome : la Zillominee
 
 Tout ce que compile ESPHome pour la Zillominee (35 × 25, WS2812, ESP32 sans PSRAM). Le socle (`components/` à la
-racine du dépôt) apporte le cœur, les modes `clock` et `weather`, le kit d'effets et le lecteur d'animations
-d'images ; ce dossier apporte ce qui est propre à cet afficheur, dont **tous** ses écrans (le socle n'en a aucun).
+racine du dépôt) apporte le cœur, les modes `clock`, `weather` et `effects`, les polices et le kit de dessin des
+effets ; ce dossier apporte ce qui est propre à cet afficheur, dont **tous** ses écrans (le socle n'en a aucun).
 
-| Dossier | Contenu prévu |
+| Dossier | Contenu |
 |---|---|
-| `devices/` | `zillominee.yaml` : configuration commune à l'appareil et au simulateur (socle, modes, écrans, effets, noms vus par Home Assistant) ; `zillominee-esp32.yaml` : le matériel (carte électronique, bande WS2812 en serpentin, rotation, relais d'alimentation, lumière), qui inclut le premier |
-| `components/zillominee_screens/` | les écrans dessinés pour 35 × 25, tous obligatoires : démarrage, accueil, notification, OTA, attente du cast, flux sur l'appareil, hors ligne, vues des modes `clock` et `weather` ; images converties depuis `../assets/` |
-| `components/zillominee_effects/` | tous les effets de la Zillominee, pour 35 × 25 : feu, bulles, `matrix`, `snow` avec le Père Noël et ses rennes (repris des effets C++ d'origine) ; aucun effet ne vient du socle |
+| `devices/` | `zillominee.yaml` : configuration commune à l'appareil et au simulateur (socle, modes `time`, `meteo` et `effects`, écrans, effets, noms vus par Home Assistant) ; `zillominee-esp32.yaml` : le matériel (carte électronique, bande WS2812 en serpentin, rotation, relais d'alimentation, lumière), qui inclut le premier |
+| `components/zillominee_screens/` | les écrans dessinés pour 35 × 25, tous obligatoires, sans image : accueil (`splash`), attente de connexion (`waiting`), notification, OTA et flux (`ota_stream`), hors ligne, vues de l'heure (`clock_view`) et de la météo (`weather_icons`) ; enregistrement dans `screens.cpp` |
+| `components/zillominee_effects/` | les 10 types d'effets, pour 35 × 25 : `fire` (le feu d'origine), `aquarium`, `sapin`, `snow`, `aliens`, `aurora`, `matrix`, `plasma`, `warp`, `sunset`, déclinés en 21 effets dans `zillominee.yaml` ; outils communs dans `kit.h` ; aucun effet ne vient du socle |
 
 Règles :
 

@@ -37,16 +37,13 @@ le 2026-11-29 et reste dans l'historique de git. Les écarts :
 Plus aucun appel à `std::sin`, `std::cos` ou `std::exp` : l'ESP32 et les miroirs WebAssembly calculent les mêmes
 pixels.
 
-## Dans Home Assistant (2026-11-27)
+## Dans Home Assistant
 
-- **Simulateur** : l'appareil ESPHome « Megazillo Simulator » de l'ancien dépôt, repris tel quel (mêmes nom, MAC, port
-  et clé, copiée dans `web/simulator/.state/megazillo/api_key`) : entités `*.megazillo_simulator_*`, services
-  `esphome.megazillo_sim_*`.
-- **Carte** : `zilloscope-card` et le module `megazillo.js` (skill `card-deploy`) ; l'ancienne `megazillo-card` n'est
-  plus une ressource du tableau de bord.
-- **Add-on « Zilloscope Cast »** : afficheurs `Megazillo` (univers 1 à 73, `megazillo.local`, en attente de
-  l'appareil) et `Megazillo Sim` (201 à 273, le simulateur sur le port 5588 du PC) ; lecteurs `media_player.megazillo`
-  et `media_player.megazillo_sim`. « Megazillo Cast » est désinstallé.
+- **Simulateur** : un appareil ESPHome « Megazillo Simulator » (nom, MAC et port de
+  `esphome/devices/megazillo.simulator.json`) : entités `*.megazillo_simulator_*`, services `esphome.megazillo_sim_*`.
+- **Carte** : `custom:zilloscope-card` et le module miroir `megazillo.js` (`tools/deploy_card.py`).
+- **Add-on « Zilloscope Cast »** : une entrée par afficheur dans `displays`, par exemple `Megazillo` (univers 1 à 73)
+  et `Megazillo Sim` (le simulateur, port E1.31 5588 du PC) ; un lecteur DLNA pour chacun.
 
 ## À faire
 
