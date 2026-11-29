@@ -1,5 +1,10 @@
 # Zilloscope SDK
 
+> ## [📖 Read the documentation](https://docteurzoidberg.github.io/zilloscope-docs/)
+>
+> User guide and developer guide: install a display, use it from Home Assistant, build your own.
+> In English, and [in French](https://docteurzoidberg.github.io/zilloscope-docs/fr/).
+
 One repository for the Zillo displays: the shared **core** (ESPHome firmware, WebAssembly simulator, Home Assistant
 card, E1.31 relay, DLNA casting, HA add-on, tools and skills) and the display **projects** built on it, each with its
 screens, animations, YAML and hardware.
@@ -43,8 +48,9 @@ With Claude Code: `/setup` the first time; depending on the machine, it produces
 Settings of the installation (addresses of HA and of the PC, HA's Samba share): copy `.env.example` to `.env`, out
 of git, and put your values in it.
 
-Documentation (user and developer guides, in English and in French): in the separate repository `zilloscope-docs`,
-to be placed next to this one.
+Sources of the documentation: the separate repository
+[zilloscope-docs](https://github.com/docteurzoidberg/zilloscope-docs), to be placed next to this one to update it
+along with the code.
 
 Related tool: [pixel-cast](https://github.com/docteurzoidberg/pixel-cast), which sends test patterns, pictures, GIFs
 and videos over E1.31 (sACN), to try the simulators, the relay and the displays.
