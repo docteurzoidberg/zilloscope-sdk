@@ -9,12 +9,12 @@ import argparse
 import json
 import sys
 
-from zstool import toolchain
+import zstool
 from zstool.doctor import human, report
 
 
 def main() -> None:
-    toolchain.maybe_reexec(sys.argv)
+    zstool.start(sys.argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--json", action="store_true", help="machine-readable output, for /setup")
     parser.add_argument("--offline", action="store_true", help="do not try to reach Home Assistant")

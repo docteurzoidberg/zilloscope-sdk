@@ -6,11 +6,10 @@ The JSON form (tools/doctor.py --json) is read by /setup; its shape:
     {"platform": {"os", "wsl", "arch", "python"},
      "tools": {name: {"found", "optional", "version", "path", "expected", "ok", "hint"}},
      "toolchain": {"mode", "docker"},
-     "ha": {"host", "port", "reachable", "copy_methods"},
+     "ha": {"host", "port", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives
      "env": {"file", "from_example", "unset"},     unset: keys left empty, the tools use their default
      "global_skills": [names]}
 """
-import importlib.util
 import json
 import os
 import platform
@@ -21,7 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT, env, locate, toolchain
+from . import ROOT, env, ha, locate, toolchain
 
 GLOBAL_SKILLS = ("esphome", "pixel-cast", "navigateurs-windows")
 HA_PORT = 8123
@@ -107,7 +106,7 @@ def tools(expected: dict) -> dict:
     python = locate.esphome_python()
     output = _output([python, "-c", "import esphome.const as c; print(c.__version__)"]) if python else None
     found["esphome"] = _tool("esphome", python if output else None, output, expected,
-                             "pip install -r tools/requirements.txt in a venv, then ESPHOME_PYTHON in .env")
+                             "pip install -r tools/requirements.txt in a venv, then ZS_PYTHON in .env")
 
     emsdk = locate.emsdk_dir()
     emcc = shutil.which("emcc")
@@ -127,11 +126,6 @@ def tools(expected: dict) -> dict:
     found["rust_musl"] = {"found": has_musl, "optional": True, "version": None, "path": None, "expected": None,
                           "ok": None, "hint": None if has_musl else f"rustup target add {musl} (the add-on only)"}
 
-    if is_wsl():
-        fallback = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
-        powershell = shutil.which("powershell.exe") or (fallback if fallback.exists() else None)
-        found["powershell"] = _tool("powershell", powershell, None, expected,
-                                    "Windows PowerShell, to copy to Home Assistant through Windows", True)
     return found
 
 
@@ -141,23 +135,6 @@ def reachable(host: str, port: int, timeout: float = 2.0) -> bool:
             return True
     except OSError:
         return False
-
-
-def copy_methods(found: dict) -> list:
-    """The ways this machine could copy files to Home Assistant."""
-    methods = []
-    if found.get("powershell", {}).get("found"):
-        methods.append("powershell")
-    if os.name == "nt":
-        methods.append("unc")
-    mount = env.get("ZS_HA_MOUNT")
-    if mount and Path(mount).expanduser().is_dir():
-        methods.append("mount")
-    if importlib.util.find_spec("smbprotocol") is not None:
-        methods.append("smb")
-    if found["ssh"]["found"]:
-        methods.append("ssh")
-    return methods
 
 
 def report(offline: bool = False, root: Path = ROOT) -> dict:
@@ -173,7 +150,7 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
         "toolchain": toolchain.doctor(),
         "ha": {"host": host, "port": HA_PORT,
                "reachable": None if offline or not host else reachable(host, HA_PORT),
-               "copy_methods": copy_methods(found)},
+               "copy_methods": ha.available(), "copy": ha.chosen()},
         "env": {"file": (root / ".env").is_file(),
                 "from_example": sorted(key for key in example if env.origin(key, root=root) == ".env.example"),
                 "unset": sorted(key for key in example if env.get(key, root=root) is None)},
@@ -196,7 +173,8 @@ def human(data: dict) -> str:
     lines.append(f"toolchain  {toolchain_['mode']}")
     ha = data["ha"]
     state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
-    lines.append(f"HA         {ha['host']}:{ha['port']} {state}; copy: {', '.join(ha['copy_methods']) or 'none'}")
+    lines.append(f"HA         {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
+                 f"(possible here: {', '.join(ha['copy_methods'])})")
     settings = data["env"]
     lines.append(f".env       {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")

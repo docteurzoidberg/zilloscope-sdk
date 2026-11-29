@@ -8,12 +8,13 @@
 import shutil
 import sys
 
-from zstool import ROOT, toolchain
+import zstool
+from zstool import ROOT
 from zstool.displays import TESTBED
 
 
 def main() -> None:
-    toolchain.maybe_reexec(sys.argv)
+    zstool.start(sys.argv)
     out = ROOT / "build" / "card"
     out.mkdir(parents=True, exist_ok=True)
     for module in sorted((ROOT / "build" / "wasm").glob("*_web.mjs")):

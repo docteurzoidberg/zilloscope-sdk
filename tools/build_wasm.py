@@ -6,12 +6,13 @@ card). Displays: projects/<project>/esphome/devices/<project>.yaml, and the core
 
     tools/build_wasm.py [project...] [sim|web]
 
-ESPHome's Python: ESPHOME_PYTHON (environment or .env), see zstool.locate. Emscripten: emcc on PATH, else emsdk
+ESPHome's Python: the tools' venv, ZS_PYTHON (environment or .env), see zstool.locate. Emscripten: emcc on PATH, else emsdk
 (EMSDK_DIR, or ~/sdk/emsdk)."""
 import shutil
 import sys
 
-from zstool import ROOT, toolchain
+import zstool
+from zstool import ROOT
 from zstool.displays import displays
 from zstool.locate import emsdk_environment, esphome_python
 from zstool.run import run
@@ -36,13 +37,13 @@ def parse(argv, known) -> tuple:
 
 
 def main(argv) -> None:
-    toolchain.maybe_reexec(sys.argv)
+    zstool.start(sys.argv)
     known = displays()
     wanted, parts = parse(argv, known)
     python = esphome_python()
     if python is None:
         raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
-                         "then set ESPHOME_PYTHON in .env (see .env.example)")
+                         "then set ZS_PYTHON in .env (see .env.example)")
 
     targets = ["zs_logic"]
     for project in wanted:

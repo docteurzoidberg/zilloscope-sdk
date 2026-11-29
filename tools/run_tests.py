@@ -9,7 +9,8 @@ deliberate change).
 import shutil
 import sys
 
-from zstool import ROOT, toolchain
+import zstool
+from zstool import ROOT
 from zstool.locate import WINDOWS, esphome_python
 from zstool.run import run
 
@@ -17,13 +18,13 @@ USAGE = "usage: run_tests.py [--record-witness]"
 
 
 def main(argv) -> None:
-    toolchain.maybe_reexec(sys.argv)
+    zstool.start(sys.argv)
     if argv not in ([], ["--record-witness"]):
         raise SystemExit(USAGE)
     python = esphome_python()
     if python is None:
         raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
-                         "then set ESPHOME_PYTHON in .env (see .env.example)")
+                         "then set ZS_PYTHON in .env (see .env.example)")
     build = ROOT / "build" / "native"
 
     # The configuration the witness replays on (build/generated/megazillo/).

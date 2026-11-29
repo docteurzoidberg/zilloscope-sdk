@@ -1,5 +1,6 @@
 """Where the tools are: ESPHome's Python, emsdk, the cache of logs. A setting (environment, .env) always wins; then
 the places the tools usually are, the first that exists."""
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -25,12 +26,14 @@ def imports_esphome(python: str | Path) -> bool:
 
 
 def esphome_python() -> Path | None:
-    """The Python interpreter that has ESPHome: ESPHOME_PYTHON, else the one running this tool if it has ESPHome,
-    else the venv of tools/requirements.txt at ~/esphome/venv. None when none of them does."""
-    setting = env.get("ESPHOME_PYTHON")
-    if setting:
-        return Path(setting).expanduser()
-    if imports_esphome(sys.executable):
+    """The Python interpreter of the tools, the venv of tools/requirements.txt (it has ESPHome): ZS_PYTHON, else
+    ESPHOME_PYTHON (its former name), else the one running this tool if it has ESPHome, else ~/esphome/venv. None
+    when none of them does."""
+    for key in ("ZS_PYTHON", "ESPHOME_PYTHON"):
+        setting = env.get(key)
+        if setting:
+            return Path(setting).expanduser()
+    if importlib.util.find_spec("esphome") is not None:
         return Path(sys.executable)
     candidate = _venv_python(Path.home() / "esphome" / "venv")
     return candidate if candidate.exists() else None
