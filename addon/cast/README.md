@@ -103,7 +103,7 @@ abonnements aux événements) ; HTTP par axum sur `http_port`, comme le relais.
 
 ```bash
 cd cast
-cargo test                  # 35 tests : paquets, CID, réglages, XML, SOAP, SSDP, événements, moteur et ffmpeg réel
+cargo test                  # 36 tests : paquets, CID, réglages, XML, SOAP, SSDP, événements, moteur et ffmpeg réel
 cargo build --release       # ../build/rust/release/zilloscope-cast (≈ 1,1 Mo ; ffmpeg et ffprobe dans le PATH)
 ```
 

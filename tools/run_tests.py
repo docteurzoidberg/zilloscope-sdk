@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Builds and runs the native tests of the shared code in build/native/: E1.31 packets, placement and the
-arbitration scenarios shared with the relay (tests/e131-arbitration/); the controller and its stream mode with the
-test project (tests/test_project.h), at 35 x 25 and 192 x 64; the Zillominee's effects (fire against its original,
-aquarium stateless); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness rewrites it after a
-deliberate change).
+"""Runs the unit tests of the tools (tests/tools/), then builds and runs the native tests of the shared code in
+build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
+the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
+Zillominee's effects (fire against its original, aquarium stateless); Megazillo's witness
+(projects/megazillo/tests/witness/; --record-witness rewrites it after a deliberate change).
 
     tools/run_tests.py [--record-witness]"""
 import shutil
+import subprocess
 import sys
 
 import zstool
@@ -17,10 +18,22 @@ from zstool.run import run
 USAGE = "usage: run_tests.py [--record-witness]"
 
 
+def tools_tests() -> None:
+    """tests/tools/, with the standard library only: one line when they pass, their whole output when they fail."""
+    result = subprocess.run([sys.executable, "-m", "unittest", "discover", "-q", "-s", ROOT / "tests" / "tools"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        print(result.stdout + result.stderr, file=sys.stderr)
+        raise SystemExit("tools: tests fail")
+    ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
+    print(f"tools: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
+
+
 def main(argv) -> None:
     zstool.start(sys.argv)
     if argv not in ([], ["--record-witness"]):
         raise SystemExit(USAGE)
+    tools_tests()
     python = esphome_python()
     if python is None:
         raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
@@ -45,8 +58,7 @@ def main(argv) -> None:
     if argv == ["--record-witness"]:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness", "--record")
     else:
-        test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness",
-             "--original", witness / "megazillo.witness")
+        test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness")
 
 
 if __name__ == "__main__":

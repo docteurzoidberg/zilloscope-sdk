@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Checks megazillo-cast's DLNA renderer the way Home Assistant's dlna_dmr integration uses it, with the same library
+"""Checks zilloscope-cast's DLNA renderer the way Home Assistant's dlna_dmr integration uses it, with the same library
 (async_upnp_client, at the version Home Assistant pins): SSDP discovery, the description, event subscriptions, then
 play / pause / seek / stop with a video, a picture and a sound, as media_player.play_media does them.
 
-The renderer must be running (megazillo-cast serve). The media are made with ffmpeg and served over HTTP by this
+The renderer must be running (zilloscope-cast serve). The media are made with ffmpeg and served over HTTP by this
 script, as Home Assistant serves its media.
 
     python3 -m venv venv && venv/bin/pip install async-upnp-client==0.49.0
@@ -54,7 +54,7 @@ async def discover(ip):
     found = []
 
     async def on_response(headers):
-        if "megazillo-cast" in headers.get("SERVER", ""):
+        if "zilloscope-cast/" in headers.get("SERVER", ""):
             found.append(headers["LOCATION"])
 
     started = time.monotonic()
@@ -164,7 +164,7 @@ async def main():
     idle = (TransportState.NO_MEDIA_PRESENT, TransportState.STOPPED)  # STOPPED: a media left by an earlier run
     check(dmr.transport_state in idle, f"nothing playing ({dmr.transport_state.value})")
 
-    folder = Path(tempfile.mkdtemp(prefix="megazillo-dmr-check-"))
+    folder = Path(tempfile.mkdtemp(prefix="zilloscope-dmr-check-"))
     make_media(folder)
     runner, base = await serve_media(folder, ip)
 

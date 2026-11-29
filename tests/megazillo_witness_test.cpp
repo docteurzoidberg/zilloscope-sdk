@@ -2,10 +2,8 @@
 // projects/megazillo/tests/witness/scenario.txt on the core's controller, configured by Megazillo's YAML (the generated
 // build/generated/megazillo/zilloscope_config.h), and fingerprints the canvas at every step.
 //
-//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> [--original <megazillo.witness>]
-//       compares with the port's witness, exit 1 on any difference; with --original, also tells, section by section,
-//       how far the port has moved from Megazillo's own firmware (megazillo.witness, recorded on it before the move),
-//       for information only
+//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness>
+//       compares with the port's witness, exit 1 on any difference
 //   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> --record
 //       writes the port's witness, after a deliberate change of a drawing (tools/run_tests.py --record-witness)
 //
@@ -291,10 +289,8 @@ Differences compare(const std::vector<std::string> &witness, const std::vector<s
 
 int main(int argc, char **argv) {
   const bool record = argc == 4 && std::strcmp(argv[3], "--record") == 0;
-  const bool original = argc == 5 && std::strcmp(argv[3], "--original") == 0;
-  if (!(argc == 3 || record || original)) {
-    std::printf("usage: zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> "
-                "[--record | --original <megazillo.witness>]\n");
+  if (!(argc == 3 || record)) {
+    std::printf("usage: zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> [--record]\n");
     return 2;
   }
   bool ok;
@@ -320,20 +316,6 @@ int main(int argc, char **argv) {
       out << line << '\n';
     std::printf("megazillo witness: %zu steps recorded in %s\n", runner.lines.size(), argv[2]);
     return out ? 0 : 1;
-  }
-
-  if (original) {
-    const std::vector<std::string> before = read_lines(argv[4], ok);
-    if (!ok) {
-      std::printf("cannot read %s\n", argv[4]);
-      return 2;
-    }
-    const Differences d = compare(before, runner.lines);
-    std::string list;
-    for (const std::string &section : d.order)
-      list += " " + section + " (" + std::to_string(d.sections.at(section).first) + ")";
-    std::printf("megazillo witness, against Megazillo's own firmware (information): %zu section(s) differ:%s\n",
-                d.order.size(), list.c_str());
   }
 
   const std::vector<std::string> witness = read_lines(argv[2], ok);

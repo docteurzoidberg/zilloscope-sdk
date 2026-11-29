@@ -14,15 +14,16 @@ y restent aussi.
 | `esphome/devices/megazillo-waveshare.yaml` | matériel : ESP32-S3, PSRAM octale, `hub75`, Wi-Fi, API, OTA, heure, diagnostics (appareil seul) |
 | `esphome/devices/megazillo.simulator.json` | simulateur : page 8773, E1.31 5588 ; l'identité de l'ancien simulateur, que HA connaît (« Megazillo Simulator » : API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
 | `home-assistant/` | `dashboard.py` écrit `build/dashboards/megazillo.yaml` (hors git, adresses tirées du `.env` de la racine), le tableau « Megazillo » de HA (`/lovelace-tests`) : la carte `zilloscope-card` (`device: Megazillo Simulator`, relais `/ws/megazillo_sim`), commandes, modes, effets |
-| `tests/witness/` | `scenario.txt` ; `megazillo.witness`, enregistré sur l'ancien firmware avant le déménagement ; `megazillo-port.witness`, celui du port |
+| `tests/witness/` | `scenario.txt` et `megazillo-port.witness`, le témoin du port |
 
 ## Témoin
 
 `tools/run_tests.py` rejoue le scénario (5 305 pas) sur le contrôleur du socle (`tests/megazillo_witness_test.cpp`,
 configuré par `megazillo.yaml`) et compare chaque image à `megazillo-port.witness` : tout écart fait échouer le test.
-Après un changement voulu d'un dessin : `tools/run_tests.py --record-witness`. Le test dit aussi, pour information,
-quelles sections s'écartent de l'ancien firmware (`megazillo.witness`). Le rendu n'a pas à rester identique au pixel
-(décision du 2026-11-27) ; au passage sur le socle, les écarts sont :
+Après un changement voulu d'un dessin : `tools/run_tests.py --record-witness`. Le rendu n'avait pas à rester
+identique à celui de l'ancien firmware (décision du 2026-11-27). Au passage sur le socle, 17 sections du scénario s'en
+sont écartées. Le témoin enregistré sur l'ancien firmware, `megazillo.witness`, a servi à les relever ; il a été retiré
+le 2026-11-29 et reste dans l'historique de git. Les écarts :
 
 | Sections | Cause |
 |---|---|
