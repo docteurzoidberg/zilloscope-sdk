@@ -1,0 +1,204 @@
+"""What this machine has for the repository's tools: platform, tools and their versions against the expected ones,
+Home Assistant, the settings of .env. It changes nothing: for a missing tool it gives the command to run.
+
+The JSON form (tools/doctor.py --json) is read by /setup; its shape:
+
+    {"platform": {"os", "wsl", "arch", "python"},
+     "tools": {name: {"found", "optional", "version", "path", "expected", "ok", "hint"}},
+     "toolchain": {"mode", "docker"},
+     "ha": {"host", "port", "reachable", "copy_methods"},
+     "env": {"file", "from_example", "unset"},     unset: keys left empty, the tools use their default
+     "global_skills": [names]}
+"""
+import importlib.util
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+from . import ROOT, env, locate, toolchain
+
+GLOBAL_SKILLS = ("esphome", "pixel-cast", "navigateurs-windows")
+HA_PORT = 8123
+
+
+def _output(args, timeout=20) -> str | None:
+    """The standard output (or errors, when empty) of a command; None when it cannot run or fails."""
+    try:
+        result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return (result.stdout or result.stderr).strip()
+
+
+def _version(text: str | None) -> str | None:
+    match = re.search(r"\d+(?:\.\d+)+", text or "")
+    return match.group(0) if match else None
+
+
+def _numbers(version: str) -> tuple:
+    return tuple(int(part) for part in re.findall(r"\d+", version))
+
+
+def satisfies(version: str | None, expected: str | None) -> bool | None:
+    """True when version meets expected: ">=22.12" (at least), or "1.100" (same leading numbers). None when there is
+    nothing to compare."""
+    if not version or not expected:
+        return None
+    if expected.startswith(">="):
+        return _numbers(version) >= _numbers(expected[2:])
+    want = _numbers(expected)
+    return _numbers(version)[:len(want)] == want
+
+
+def expected_versions(root: Path = ROOT) -> dict:
+    """The versions the repository expects: tools/toolchain.versions (KEY=value) when it exists, ESPHome from
+    tools/requirements.txt, Node from web/package.json."""
+    expected = {key.lower(): value for key, value in env.read_file(root / "tools" / "toolchain.versions").items()}
+    requirements = root / "tools" / "requirements.txt"
+    if requirements.is_file():
+        match = re.search(r"^esphome==(\S+)", requirements.read_text(encoding="utf-8"), re.MULTILINE)
+        if match:
+            expected["esphome"] = match.group(1)
+    package = root / "web" / "package.json"
+    if package.is_file():
+        node = json.loads(package.read_text(encoding="utf-8")).get("engines", {}).get("node")
+        if node:
+            expected.setdefault("node", node)
+    return expected
+
+
+def is_wsl() -> bool:
+    return Path("/proc/sys/fs/binfmt_misc/WSLInterop").exists() or "microsoft" in platform.release().lower()
+
+
+def _tool(name, path, version, expected, hint, optional=False) -> dict:
+    found = path is not None
+    return {"found": found, "optional": optional, "version": version if found else None,
+            "path": str(path) if found else None,
+            "expected": expected.get(name), "ok": satisfies(version, expected.get(name)) if found else False,
+            "hint": None if found else hint}
+
+
+def tools(expected: dict) -> dict:
+    found = {}
+    for name, flag, optional, hint in (
+            ("node", "--version", False, "install Node.js (see web/package.json: engines)"),
+            ("npm", "--version", False, "comes with Node.js"),
+            ("cmake", "--version", False, "install CMake 3.20 or later"),
+            ("ninja", "--version", True, "install Ninja (required on Windows)"),
+            ("git", "--version", False, "install Git"),
+            ("cargo", "--version", True, "install Rust with rustup (the add-on only)"),
+            ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)"),
+            ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
+            ("pixel-cast", "--version", True, "https://github.com/docteurzoidberg/pixel-cast")):
+        path = shutil.which(name)
+        found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
+
+    python = locate.esphome_python()
+    output = _output([python, "-c", "import esphome.const as c; print(c.__version__)"]) if python else None
+    found["esphome"] = _tool("esphome", python if output else None, output, expected,
+                             "pip install -r tools/requirements.txt in a venv, then ESPHOME_PYTHON in .env")
+
+    emsdk = locate.emsdk_dir()
+    emcc = shutil.which("emcc")
+    version = None
+    if emcc:
+        version = _version(_output([emcc, "--version"]))
+    elif emsdk and (emsdk / "upstream" / "emscripten" / "emscripten-version.txt").is_file():
+        emcc = emsdk / "upstream" / "emscripten" / "emcc"
+        version = (emsdk / "upstream" / "emscripten" / "emscripten-version.txt").read_text().strip().strip('"')
+    found["emsdk"] = _tool("emsdk", emcc, version, expected,
+                           "install emsdk (https://emscripten.org/docs/getting_started/), then EMSDK_DIR in .env")
+
+    rustup = shutil.which("rustup")
+    targets = _output([rustup, "target", "list", "--installed"]) if rustup else None
+    musl = "x86_64-unknown-linux-musl"
+    has_musl = bool(targets and musl in targets.split())
+    found["rust_musl"] = {"found": has_musl, "optional": True, "version": None, "path": None, "expected": None,
+                          "ok": None, "hint": None if has_musl else f"rustup target add {musl} (the add-on only)"}
+
+    if is_wsl():
+        fallback = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+        powershell = shutil.which("powershell.exe") or (fallback if fallback.exists() else None)
+        found["powershell"] = _tool("powershell", powershell, None, expected,
+                                    "Windows PowerShell, to copy to Home Assistant through Windows", True)
+    return found
+
+
+def reachable(host: str, port: int, timeout: float = 2.0) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def copy_methods(found: dict) -> list:
+    """The ways this machine could copy files to Home Assistant."""
+    methods = []
+    if found.get("powershell", {}).get("found"):
+        methods.append("powershell")
+    if os.name == "nt":
+        methods.append("unc")
+    mount = env.get("ZS_HA_MOUNT")
+    if mount and Path(mount).expanduser().is_dir():
+        methods.append("mount")
+    if importlib.util.find_spec("smbprotocol") is not None:
+        methods.append("smb")
+    if found["ssh"]["found"]:
+        methods.append("ssh")
+    return methods
+
+
+def report(offline: bool = False, root: Path = ROOT) -> dict:
+    expected = expected_versions(root)
+    found = tools(expected)
+    host = env.get("ZS_HA_HOST", root=root)
+    example = env.read_file(root / ".env.example")
+    skills = Path.home() / ".claude" / "skills"
+    return {
+        "platform": {"os": {"nt": "windows", "posix": "macos" if sys.platform == "darwin" else "linux"}[os.name],
+                     "wsl": is_wsl(), "arch": platform.machine(), "python": platform.python_version()},
+        "tools": found,
+        "toolchain": toolchain.doctor(),
+        "ha": {"host": host, "port": HA_PORT,
+               "reachable": None if offline or not host else reachable(host, HA_PORT),
+               "copy_methods": copy_methods(found)},
+        "env": {"file": (root / ".env").is_file(),
+                "from_example": sorted(key for key in example if env.origin(key, root=root) == ".env.example"),
+                "unset": sorted(key for key in example if env.get(key, root=root) is None)},
+        "global_skills": [name for name in GLOBAL_SKILLS if (skills / name / "SKILL.md").is_file()],
+    }
+
+
+def human(data: dict) -> str:
+    platform_ = data["platform"]
+    lines = [f"platform   {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
+             f"Python {platform_['python']}"]
+    for name, tool in data["tools"].items():
+        if tool["found"]:
+            state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
+            want = f" (expected {tool['expected']})" if tool["expected"] else ""
+            lines.append(f"{name:<11}{state:<9}{tool['version'] or '':<12}{tool['path'] or ''}{want}")
+        else:
+            lines.append(f"{name:<11}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
+    toolchain_ = data["toolchain"]
+    lines.append(f"toolchain  {toolchain_['mode']}")
+    ha = data["ha"]
+    state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
+    lines.append(f"HA         {ha['host']}:{ha['port']} {state}; copy: {', '.join(ha['copy_methods']) or 'none'}")
+    settings = data["env"]
+    lines.append(f".env       {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
+                 + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
+                 + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
+    lines.append(f"skills     {' '.join(data['global_skills']) or 'none'} (global)")
+    return "\n".join(lines)

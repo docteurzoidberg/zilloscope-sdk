@@ -1,0 +1,84 @@
+"""Where the tools are: ESPHome's Python, emsdk, the cache of logs. A setting (environment, .env) always wins; then
+the places the tools usually are, the first that exists."""
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from . import env
+
+WINDOWS = os.name == "nt"
+
+
+def _venv_python(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
+
+
+def imports_esphome(python: str | Path) -> bool:
+    """True when this interpreter can import esphome."""
+    try:
+        return subprocess.run([str(python), "-c", "import esphome.const"], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def esphome_python() -> Path | None:
+    """The Python interpreter that has ESPHome: ESPHOME_PYTHON, else the one running this tool if it has ESPHome,
+    else the venv of tools/requirements.txt at ~/esphome/venv. None when none of them does."""
+    setting = env.get("ESPHOME_PYTHON")
+    if setting:
+        return Path(setting).expanduser()
+    if imports_esphome(sys.executable):
+        return Path(sys.executable)
+    candidate = _venv_python(Path.home() / "esphome" / "venv")
+    return candidate if candidate.exists() else None
+
+
+def emsdk_dir() -> Path | None:
+    """emsdk's directory: EMSDK_DIR, else EMSDK (set by emsdk_env), else ~/sdk/emsdk or ~/emsdk."""
+    for setting in (env.get("EMSDK_DIR"), os.environ.get("EMSDK")):
+        if setting:
+            return Path(setting).expanduser()
+    for candidate in (Path.home() / "sdk" / "emsdk", Path.home() / "emsdk"):
+        if (candidate / "emsdk.py").exists():
+            return candidate
+    return None
+
+
+def emsdk_environment(base: dict | None = None) -> dict:
+    """The environment with Emscripten's tools: unchanged when emcc is already on PATH, else the one emsdk_env
+    gives (EMSDK, EMSDK_NODE, PATH). Exits when emsdk cannot be found."""
+    base = dict(os.environ if base is None else base)
+    if shutil.which("emcc", path=base.get("PATH")):
+        return base
+    directory = emsdk_dir()
+    if directory is None:
+        raise SystemExit("emcc not found: install emsdk, or set EMSDK_DIR in .env (see .env.example)")
+    if WINDOWS:
+        command = ["cmd", "/d", "/c", f'call "{directory / "emsdk_env.bat"}" >nul 2>&1 && set']
+        separator = "\r\n"
+    else:
+        # emsdk_env.sh writes to stdout and reads undefined variables.
+        command = ["bash", "-c", 'set +u; . "$1" >/dev/null 2>&1; env -0', "_", str(directory / "emsdk_env.sh")]
+        separator = "\0"
+    result = subprocess.run(command, env=base, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 0:
+        raise SystemExit(f"{directory}: emsdk_env failed\n{result.stderr.strip()}")
+    environment = dict(line.split("=", 1) for line in result.stdout.split(separator) if "=" in line)
+    if not shutil.which("emcc", path=environment.get("PATH")):
+        raise SystemExit(f"{directory}: emsdk_env gives no emcc (is a version activated? emsdk activate latest)")
+    return environment
+
+
+def cache_dir() -> Path:
+    """The tools' logs and caches: %LOCALAPPDATA%\\zilloscope on Windows, else $XDG_CACHE_HOME/zilloscope, else
+    ~/.cache/zilloscope."""
+    if WINDOWS and os.environ.get("LOCALAPPDATA"):
+        base = Path(os.environ["LOCALAPPDATA"])
+    elif os.environ.get("XDG_CACHE_HOME"):
+        base = Path(os.environ["XDG_CACHE_HOME"])
+    else:
+        base = Path.home() / ".cache"
+    return base / "zilloscope"
