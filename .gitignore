@@ -26,3 +26,4 @@ __pycache__/
 /docs/standards/e131/sources/*.pdf
 # /setup: the user's answers and survey (tools/setup/render.py writes the skills from it)
 /.claude/setup/profile.json
+/.claude/setup/answers.json

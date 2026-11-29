@@ -123,9 +123,18 @@ Home Assistant's.
 
 ## 4. Record the answers
 
-```bash
-python3 tools/setup/profile.py answers '{"language": "French", "projects": ["zillominee"], "devices": ["zillominee"], "ha": {"kind": "supervised", "changes": "tasks"}, "mdns": "ask", "notes": ["…"]}'
+Write them with your file tool to `.claude/setup/answers.json` (out of git), then record them:
+
+```json
+{"language": "French", "projects": ["zillominee"], "devices": ["zillominee"],
+ "ha": {"kind": "supervised", "changes": "tasks"}, "mdns": "ask", "notes": ["…"]}
 ```
+
+```bash
+python3 tools/setup/profile.py answers .claude/setup/answers.json
+```
+
+(A file, not the JSON as an argument: PowerShell 5 drops the double quotes of an argument.)
 
 `ha.kind`: `supervised` (HA OS or Supervised), `core` (Container or Core) or `none`. The script checks the answers
 (unknown project, a device not among the projects, Home Assistant's own kind) and sets the date.

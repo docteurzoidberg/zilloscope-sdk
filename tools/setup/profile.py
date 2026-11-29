@@ -2,7 +2,9 @@
 """/setup's profile (.claude/setup/profile.json, out of git): shows it, records the interview's answers.
 
     tools/setup/profile.py show            the survey in short, then the answers
-    tools/setup/profile.py answers JSON    merges these answers into the profile, checked first
+    tools/setup/profile.py answers FILE    merges the answers of a JSON file into the profile, checked first
+    tools/setup/profile.py answers JSON    the same, the JSON given as the argument (not from PowerShell 5, which
+                                           drops its double quotes)
 
 The answers (see tools/setup/render.py): {"date", "language", "projects", "devices", "ha": {"kind", "changes"},
 "mdns", "notes"}. Only what .env cannot hold: Home Assistant's address, the copy method, the token and the build
@@ -77,8 +79,12 @@ def main(argv) -> None:
     if argv == ["show"]:
         print(summary(load()))
     elif len(argv) == 2 and argv[0] == "answers":
+        source = Path(argv[1])
         try:
-            answers = json.loads(argv[1])
+            text = source.read_text(encoding="utf-8-sig") if source.suffix == ".json" else argv[1]
+            answers = json.loads(text)
+        except OSError as error:
+            raise SystemExit(f"answers: {error}")
         except ValueError as error:
             raise SystemExit(f"answers: not JSON: {error}")
         if not isinstance(answers, dict):
