@@ -218,10 +218,13 @@ class ZilloscopeCard extends HTMLElement {
     if (config.entity) return config.entity;
     const wanted = config.device!;
     const devices = Object.values(hass.devices ?? {});
-    const device = devices.find((d) => d.id === wanted) ??
-      devices.find((d) => [d.name_by_user, d.name].some((n) => n && (n === wanted || slug(n) === slug(wanted))));
-    if (!device) return undefined;
-    return Object.values(hass.entities ?? {}).find((e) => e.device_id === device.id &&
+    const byId = devices.find((d) => d.id === wanted);
+    // Other devices may share the display's name (the add-on's media players are named after it): the one with a
+    // display_state sensor is the display.
+    const candidates = byId ? [byId] :
+      devices.filter((d) => [d.name_by_user, d.name].some((n) => n && (n === wanted || slug(n) === slug(wanted))));
+    const ids = new Set(candidates.map((d) => d.id));
+    return Object.values(hass.entities ?? {}).find((e) => !!e.device_id && ids.has(e.device_id) &&
       e.entity_id.startsWith('sensor.') && e.entity_id.endsWith('_display_state'))?.entity_id;
   }
 
