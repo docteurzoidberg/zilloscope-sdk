@@ -319,7 +319,7 @@ ici). Squelette créé par `tools/new_display.py` (skill `new-display`).
 - Écrans, vues et effets propres à cette taille : `esphome/components/@NAME@_screens/` et `@NAME@_effects/`
   (namespace `@NS@`) ; un fichier `<type>.cpp` / `<type>.h` et une fonction `register_<type>` par effet.
 - YAML partagé par l'appareil et le simulateur : `esphome/devices/@NAME@.yaml` ; matériel dans un fichier à part.
-- Simulateur : skill `simulator` (`simulator.sh @NAME@ build`, `run`, `test`) ; ports dans
+- Simulateur : skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`) ; ports dans
   `esphome/devices/@NAME@.simulator.json`.
 - Code, identifiants, commentaires, YAML, messages de commit : anglais ; documents et échanges : français.
 '''
@@ -419,7 +419,7 @@ def main():
     print(f"{name}: {width} x {height}, simulator page {simulator['port']}, API {simulator['api_port']}, "
           f"E1.31 {simulator['e131_port']}, MAC {simulator['mac']}, mDNS off")
     if not args.dry_run:
-        print(f"next: .claude/skills/simulator/scripts/simulator.sh {name} build")
+        print(f"next: tools/simulator.py {name} build")
 
 
 if __name__ == "__main__":
