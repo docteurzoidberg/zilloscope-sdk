@@ -92,7 +92,19 @@ def require_image(root: Path = ROOT) -> str:
             raise SystemExit("ZS_TOOLCHAIN=docker: Docker does not answer; start it, or set ZS_TOOLCHAIN=local")
         raise SystemExit(f"ZS_TOOLCHAIN=docker: no image {tag} (never built, or the Dockerfile, "
                          "toolchain.versions or requirements.txt changed since): tools/toolchain.py build-image")
+    ensure_volumes(tag, root)
     return tag
+
+
+def ensure_volumes(tag: str, root: Path = ROOT) -> None:
+    """Creates the volumes once, open to every user: a new volume mounted where the image has no folder
+    (web/node_modules) belongs to root, and the container runs as this machine's user."""
+    for volume in (HOME_VOLUME, node_volume(root)):
+        if subprocess.run([docker(), "volume", "inspect", volume], capture_output=True).returncode == 0:
+            continue
+        subprocess.run([docker(), "volume", "create", volume], capture_output=True, check=True)
+        subprocess.run([docker(), "run", "--rm", "--user", "0", "-v", f"{volume}:/volume", tag,
+                        "chmod", "1777", "/volume"], capture_output=True, check=True)
 
 
 def node_volume(root: Path = ROOT) -> str:
@@ -106,6 +118,9 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
     Settings pass by name (-e KEY), their values by the environment of docker itself: a token never shows in a
     process list."""
     environ = os.environ if environ is None else environ
+    if (root / "web" / "node_modules").is_symlink():
+        raise SystemExit("web/node_modules is a link: Docker cannot mount the image's web/node_modules over it "
+                         "(npm would write through it); make it a folder, or remove it")
     repo = container_path(root)
     cwd = Path(cwd or Path.cwd())
     try:

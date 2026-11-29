@@ -1,0 +1,90 @@
+# The build tools of the zilloscope repository, for ZS_TOOLCHAIN=docker (see tools/zstool/toolchain.py): ESPHome and
+# the tools' Python packages, emsdk, Node.js, CMake and Ninja, Rust with the musl target, ffmpeg.
+#
+#     tools/toolchain.py build-image
+#
+# The versions come from tools/toolchain.versions (build arguments) and tools/requirements.txt (the venv); the tag
+# is a digest of the three files. The repository is not in the image: the relay mounts it, runs as this machine's
+# user, and keeps the caches (npm, cargo, ESP-IDF) and web/node_modules in volumes.
+
+ARG DEBIAN=trixie
+FROM debian:${DEBIAN}-slim
+
+ARG EMSDK
+ARG NODE
+ARG RUST
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# Debian's tools: compilers, CMake, Ninja, Python, ffmpeg (GIF and video streams), git (ESPHome, emsdk).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      bash bzip2 ca-certificates cmake curl ffmpeg file g++ gcc git libc6-dev make ninja-build procps \
+      python3 python3-venv xz-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && git config --system --add safe.directory '*'
+
+# Node.js, the exact version of toolchain.versions, checked against nodejs.org's checksums.
+RUN test -n "$NODE" \
+ && cd /tmp \
+ && curl -fsSLO "https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-x64.tar.xz" \
+ && curl -fsSL "https://nodejs.org/dist/v${NODE}/SHASUMS256.txt" | grep " node-v${NODE}-linux-x64.tar.xz\$" \
+      | sha256sum -c - \
+ && mkdir /opt/node \
+ && tar -xJf "node-v${NODE}-linux-x64.tar.xz" -C /opt/node --strip-components=1 \
+ && rm "node-v${NODE}-linux-x64.tar.xz"
+ENV PATH=/opt/node/bin:$PATH
+
+# Rust, clippy and the musl target of the add-on. The toolchains stay in /opt/rustup; the registry and the build
+# caches go to CARGO_HOME in the home volume, at run time.
+ENV RUSTUP_HOME=/opt/rustup
+RUN test -n "$RUST" \
+ && curl -fsSL https://sh.rustup.rs \
+      | CARGO_HOME=/opt/cargo sh -s -- -y --no-modify-path --profile minimal --default-toolchain "$RUST" \
+          --component clippy --target x86_64-unknown-linux-musl \
+ && chmod -R a+rX /opt/rustup /opt/cargo
+ENV PATH=/opt/cargo/bin:$PATH CARGO_HOME=/home/zs/.cargo
+
+# emsdk, and the system libraries the simulators link with, built once here: a container is thrown away after
+# each command, so a library built at run time would be built again every time. The flags are the repository's
+# (CMakeLists.txt: Release, -fno-exceptions -fno-rtti, the sim and web link lines).
+RUN test -n "$EMSDK" \
+ && git clone --quiet --depth 1 https://github.com/emscripten-core/emsdk.git /opt/emsdk \
+ && cd /opt/emsdk \
+ && ./emsdk install "$EMSDK" \
+ && ./emsdk activate "$EMSDK" \
+ && rm -rf /opt/emsdk/downloads /opt/emsdk/.git \
+ && source /opt/emsdk/emsdk_env.sh >/dev/null 2>&1 \
+ && cd /tmp \
+ && printf '%s\n' '#include <cmath>' '#include <cstdio>' '#include <cstring>' '#include <string>' \
+      '#include <vector>' '#include <algorithm>' \
+      'std::vector<std::string> names;' \
+      'extern "C" int run(int n) { names.emplace_back(std::to_string(n)); std::sort(names.begin(), names.end());' \
+      '  char text[32]; std::snprintf(text, sizeof text, "%f", std::sin(n * 0.5));' \
+      '  return (int) (std::strlen(text) + names.size()); }' \
+      'int main() { return run(1); }' > warm.cpp \
+ && common='-O3 -DNDEBUG -std=c++17 -fno-exceptions -fno-rtti -ffp-contract=off -sMODULARIZE=1 -sEXPORT_ES6=1 \
+      -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=8388608 -sSTACK_SIZE=65536' \
+ && em++ $common warm.cpp -o warm_sim.mjs -sENVIRONMENT=node -sSTACK_OVERFLOW_CHECK=1 \
+      "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPU8']" \
+ && em++ $common warm.cpp -o warm_web.mjs -sENVIRONMENT=web -sSINGLE_FILE=1 \
+      "-sEXPORTED_FUNCTIONS=['_malloc','_free']" "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8']" \
+ && rm -f warm* \
+ && chmod -R a+rwX /opt/emsdk/upstream/emscripten/cache
+
+# The tools' venv: the same tools/requirements.txt as on a machine with the local tools.
+COPY tools/requirements.txt /opt/zs-requirements.txt
+RUN python3 -m venv /opt/zs-venv \
+ && /opt/zs-venv/bin/pip install --no-cache-dir --quiet --upgrade pip \
+ && /opt/zs-venv/bin/pip install --no-cache-dir --quiet -r /opt/zs-requirements.txt
+
+# Open to whatever user the relay runs as: the home volume takes these rights when it is created.
+RUN mkdir -p -m 1777 /home/zs
+
+ENV HOME=/home/zs \
+    ZS_IN_TOOLCHAIN=1 \
+    ZS_PYTHON=/opt/zs-venv/bin/python \
+    EMSDK_DIR=/opt/emsdk \
+    PYTHONUTF8=1
+WORKDIR /home/zs
+CMD ["bash"]

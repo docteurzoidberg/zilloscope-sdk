@@ -1,0 +1,3 @@
+# The image is built from docker/toolchain/Dockerfile with tools/requirements.txt only.
+*
+!tools/requirements.txt

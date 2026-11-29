@@ -83,6 +83,12 @@ class DockerArgs(unittest.TestCase):
         (root / ".env").symlink_to(other / ".env")
         self.assertIn(f"{(other / '.env').resolve()}:{root}/.env:ro", self.args(root, {}))
 
+    def test_linked_node_modules_refused(self):
+        root, other = repository(), Path(tempfile.mkdtemp())
+        (root / "web" / "node_modules").symlink_to(other)
+        with self.assertRaises(SystemExit):
+            self.args(root, {})
+
     def test_detached_with_ports(self):
         args = self.args(repository(), {}, detach=True, name="zs-sim-testbed", ports=("8772:8772", "5578:5578/udp"))
         self.assertIn("-d", args)

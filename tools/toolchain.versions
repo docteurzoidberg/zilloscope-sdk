@@ -1,8 +1,9 @@
 # The versions of the build tools: the same for this machine (tools/doctor.py compares them) and for the Docker image
 # (docker/toolchain/Dockerfile takes them as build arguments; its tag is a digest of this file, of the Dockerfile and
 # of tools/requirements.txt). ESPHome's version is in tools/requirements.txt only. A version is matched by its
-# leading numbers: NODE=22 accepts 22.18.0.
+# leading numbers: RUST=1.100 accepts 1.100.0. On this machine, Node is compared with web/package.json's engines
+# (>=22.12); NODE is the image's exact version.
 DEBIAN=trixie
 EMSDK=6.0.6
-NODE=22
+NODE=22.18.0
 RUST=1.100
