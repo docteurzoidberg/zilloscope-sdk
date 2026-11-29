@@ -208,11 +208,14 @@ class ZilloscopeComponent : public Component,
   } e131_report_;  // the counters at the last report
   std::unique_ptr<::zilloscope::Controller> controller_;
   display::Display *display_{nullptr};
+  // The frame as ESPHome's 888 block layout wants it: b, g, r in memory (the canvas is r, g, b).
+  std::vector<uint8_t> frame_bgr_;
 #ifdef USE_TIME
   time::RealTimeClock *time_{nullptr};
 #endif
   // epoch_ms = millis() + epoch_base_ms_, once the time source is valid (before: millis() alone, the controller
-  // shifts its scenes when the clock arrives).
+  // shifts its scenes when the clock arrives). The base comes from the system time to the millisecond, so it only
+  // moves when the time source sets the clock.
   int64_t epoch_base_ms_{0};
   bool epoch_valid_{false};
   uint64_t epoch_ms_{0};  // of the last current_step_() call

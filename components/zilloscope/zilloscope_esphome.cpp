@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <sys/time.h>
 
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
@@ -82,10 +83,22 @@ void ZilloscopeComponent::setup() {
   // Stream mode: E1.31 received here, decided by the controller.
   this->setup_e131_();
 
-  // The frames are pushed by loop(): the display must not redraw on its own.
+  // The frames are pushed by loop(): the display must not redraw on its own. ESPHome's 888 blocks are b, g, r in
+  // memory (the LVGL layout, for every driver: the base per pixel copy as hub75's block copy), the canvas is r, g, b:
+  // swapped into a buffer of the same size.
   this->display_->set_writer([this](display::Display &it) {
     const auto &canvas = this->controller_->frame();
-    it.draw_pixels_at(0, 0, canvas.width(), canvas.height(), canvas.data(), display::COLOR_BITNESS_888, false);
+    const size_t size = size_t(canvas.width()) * size_t(canvas.height()) * 3;
+    if (this->frame_bgr_.size() != size)
+      this->frame_bgr_.resize(size);
+    const uint8_t *rgb = canvas.data();
+    uint8_t *bgr = this->frame_bgr_.data();
+    for (size_t i = 0; i < size; i += 3) {
+      bgr[i] = rgb[i + 2];
+      bgr[i + 1] = rgb[i + 1];
+      bgr[i + 2] = rgb[i];
+    }
+    it.draw_pixels_at(0, 0, canvas.width(), canvas.height(), bgr, display::COLOR_BITNESS_888, false);
   });
 
   register_service(&ZilloscopeComponent::on_mode, "mode", {"name"});
@@ -300,12 +313,16 @@ uint32_t ZilloscopeComponent::current_step_() {
   const uint32_t now = millis();
 #ifdef USE_TIME
   if (this->time_ != nullptr) {
-    const ESPTime t = this->time_->now();
-    if (t.is_valid()) {
-      // The second ticks over between two loops: the anchor seen right at the change is the most accurate one,
-      // later ones are late by up to a loop. Keep the latest anchor unless the clock moved (sync, drift).
-      const int64_t base = int64_t(t.timestamp) * 1000 - int64_t(now);
-      if (!this->epoch_valid_ || base > this->epoch_base_ms_ || this->epoch_base_ms_ - base > 500) {
+    if (this->time_->now().is_valid()) {
+      // The system time to the millisecond (the time source sets it), against millis(): both run on the same timer,
+      // so the base stays put between two syncs. Whole seconds would not do: within a second the base read from
+      // them falls by up to 999 ms, and moving the anchor back stalls the scenes (the controller skips past steps).
+      struct timeval tv;
+      gettimeofday(&tv, nullptr);
+      const int64_t base = int64_t(tv.tv_sec) * 1000 + int64_t(tv.tv_usec / 1000) - int64_t(now);
+      // A few milliseconds of rounding are not a move of the clock: kept, the steps do not jitter.
+      const int64_t moved = base - this->epoch_base_ms_;
+      if (!this->epoch_valid_ || moved > 20 || moved < -20) {
         this->epoch_base_ms_ = base;
         this->epoch_valid_ = true;
       }
