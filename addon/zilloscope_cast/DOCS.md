@@ -67,6 +67,6 @@ Réseau de l'hôte : UDP `listen_port` (E1.31), TCP `ws_port` (cartes), TCP `htt
 
 ## Construction
 
-Les binaires sont compilés sur le PC (`addon/build.sh --bump`, Rust, musl statique, version +1), puis le dossier
-`zilloscope_cast/` est copié dans le partage `addons` de Home Assistant (`addon/install.sh`) ; l'image ajoute ffmpeg
+Les binaires sont compilés sur le PC (`tools/build_addon.py --bump`, Rust, musl statique, version +1), puis le dossier
+`zilloscope_cast/` est copié dans le dossier `/addons/` de Home Assistant (`tools/deploy_addon.py`) ; l'image ajoute ffmpeg
 (Alpine).

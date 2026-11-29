@@ -6,7 +6,7 @@ Aucun appel à HA ni à l'API de l'appareil : l'appareil passe seul en mode stre
 
 Écrit en Rust, indépendant du relais (pas de crate partagée). État au 2026-11-26 : étapes 4 à 8, l'émetteur E1.31,
 le lecteur ffmpeg, le renderer DLNA, l'essai avec HA et l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), qui
-le fait tourner avec le relais : binaire statique compilé sur le PC (`addon/build.sh`), ffmpeg 6.1.2 d'Alpine 3.22
+le fait tourner avec le relais : binaire statique compilé sur le PC (`tools/build_addon.py`), ffmpeg 6.1.2 d'Alpine 3.22
 dans l'image ; journal marqué `[cast]` (`ZS_LOG_TAG`).
 
 ## Émetteur E1.31

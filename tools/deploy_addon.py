@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""Copies the add-on (built by build.sh) to Home Assistant's /addons/zilloscope_cast/, with the copy method of
+"""Copies the add-on (built by tools/build_addon.py) to Home Assistant's /addons/zilloscope_cast/, with the copy method of
 ZS_HA_COPY (see tools/zstool/ha.py). Only zilloscope_cast/ goes: never the Rust sources nor target/. Then, in Home
 Assistant: install it the first time, or update / rebuild it. With ZS_HA_COPY=manual, nothing is copied and the
 script says which files go where.
 
-    addon/install.py"""
+    tools/deploy_addon.py"""
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import zstool
+from zstool import ROOT
+from zstool.ha import DOC_ADDON, Folder, copier
 
-import zstool  # noqa: E402
-from zstool.ha import DOC_ADDON, Folder, copier  # noqa: E402
-
-HERE = Path(__file__).resolve().parent / "zilloscope_cast"
+HERE = ROOT / "addon" / "zilloscope_cast"
 FILES = ["config.yaml", "Dockerfile", "run.sh", "DOCS.md", "translations/en.yaml", "translations/fr.yaml",
          "bin/zilloscope-relay", "bin/zilloscope-cast"]
 FOLDER = Folder("addons", "zilloscope_cast")
@@ -22,10 +20,10 @@ FOLDER = Folder("addons", "zilloscope_cast")
 def main(argv) -> None:
     zstool.start(sys.argv)
     if argv:
-        raise SystemExit("usage: install.py")
+        raise SystemExit("usage: deploy_addon.py")
     for name in FILES:
         if not (HERE / name).exists():
-            raise SystemExit(f"missing {name} (run build.sh first)")
+            raise SystemExit(f"missing {name} (run tools/build_addon.py first)")
     method = copier()
     if not method.automatic:
         for name in FILES:

@@ -125,7 +125,7 @@ simulateur par `host.docker.internal:5568`. La carte prend `relay: ws://localhos
 ## Add-on Home Assistant
 
 Le relais tourne dans l'add-on « Zilloscope Cast » (`../zilloscope_cast/`, `DOCS.md`), avec le service de diffusion : binaire
-statique compilé sur le PC (`addon/build.sh`), copié dans le partage `addons` de HA (`addon/install.sh`). Ses
+statique compilé sur le PC (`tools/build_addon.py`), copié dans le dossier `/addons/` de HA (`tools/deploy_addon.py`). Ses
 options : `../zilloscope_cast/DOCS.md` (liste `displays`, une plage d'univers et une cible par afficheur). Réseau de
 l'hôte (`host_network`) : l'UDP 5568 et le port des cartes (8771) sont ceux de l'hôte HA, sans redirection ; la
 multidiffusion marche si l'option est activée.

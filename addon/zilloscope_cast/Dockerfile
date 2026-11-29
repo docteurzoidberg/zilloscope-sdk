@@ -1,4 +1,4 @@
-# Zilloscope Cast add-on: the relay and the cast service, static binaries built on the PC (addon/build.sh), with
+# Zilloscope Cast add-on: the relay and the cast service, static binaries built on the PC (tools/build_addon.py), with
 # ffmpeg from Alpine. Runs as root: the Supervisor writes /data/options.json readable by root only.
 FROM alpine:3.22
 RUN apk add --no-cache ffmpeg

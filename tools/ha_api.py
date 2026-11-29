@@ -76,7 +76,7 @@ def update() -> None:
             break
         time.sleep(1)
     else:
-        print(f"{entity}: {installed}, nothing newer (raise the version in config.yaml: addon/build.sh --bump)")
+        print(f"{entity}: {installed}, nothing newer (raise the version in config.yaml: tools/build_addon.py --bump)")
         return
     print(f"{entity}: {installed} -> {latest}, installing")
     ha_api.rest("/api/services/update/install", "POST", {"entity_id": entity, "backup": False}, timeout=600)
