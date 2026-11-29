@@ -1,4 +1,4 @@
-/* The display's logic compiled to WebAssembly (tools/build-wasm.sh, project.ts), as the server sees it. */
+/* The display's logic compiled to WebAssembly (tools/build_wasm.py, project.ts), as the server sees it. */
 import { pathToFileURL } from 'node:url';
 
 import type { Description } from '../shared/messages.js';

@@ -1,5 +1,5 @@
 # Builds the shared Zilloscope logic: every component source except the ESPHome bindings (*_esphome.*), natively
-# for the tests (tools/run-tests.sh) and to WebAssembly for the simulator and the card mirrors (tools/build-wasm.sh).
+# for the tests (tools/run_tests.py) and to WebAssembly for the simulator and the card mirrors (tools/build_wasm.py).
 cmake_minimum_required(VERSION 3.20)
 project(zilloscope CXX)
 
@@ -29,14 +29,14 @@ if(ZS_PROJECT_SOURCES)
 endif()
 
 if(NOT EMSCRIPTEN)
-  # Native tests of the shared code (tools/run-tests.sh).
+  # Native tests of the shared code (tools/run_tests.py).
   foreach(test e131 controller stream_mode zillominee_effects)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
-  # Megazillo's witness, on its generated configuration (tools/run-tests.sh makes it).
+  # Megazillo's witness, on its generated configuration (tools/run_tests.py makes it).
   set(ZS_MEGAZILLO_CONFIG ${CMAKE_CURRENT_BINARY_DIR}/../generated/megazillo)
   if(EXISTS ${ZS_MEGAZILLO_CONFIG}/zilloscope_config.h)
     add_executable(zs_megazillo_witness_test tests/megazillo_witness_test.cpp)
@@ -48,7 +48,7 @@ if(NOT EMSCRIPTEN)
 endif()
 
 if(EMSCRIPTEN)
-  # For every project whose configuration was generated (tools/gen_config.py, run by tools/build-wasm.sh): its
+  # For every project whose configuration was generated (tools/gen_config.py, run by tools/build_wasm.py): its
   # simulated device for the Node server (<project>_sim.mjs) and its mirror for browsers (<project>_web.mjs).
   file(GLOB ZS_API_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sim/api/*.cpp)
   file(GLOB ZS_GENERATED CONFIGURE_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../generated/*/zilloscope_config.h)

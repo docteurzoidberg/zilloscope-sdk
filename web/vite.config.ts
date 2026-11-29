@@ -1,5 +1,5 @@
 // Builds the Home Assistant card as one ES module: ../build/card/zilloscope-card.js. The mirror modules of the
-// projects stay apart (build/wasm/<project>_web.mjs, copied by tools/build-card.sh): the card loads them on demand.
+// projects stay apart (build/wasm/<project>_web.mjs, copied by tools/build_card.py): the card loads them on demand.
 import { defineConfig } from 'vite';
 
 export default defineConfig({

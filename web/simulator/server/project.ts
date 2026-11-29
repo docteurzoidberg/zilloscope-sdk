@@ -1,6 +1,6 @@
 /* The display the simulator plays: one project of projects/, chosen by ZS_PROJECT or the first argument (the only
    built one otherwise). Its configuration comes from build/generated/<project>/config.json (tools/gen_config.py,
-   run by tools/build-wasm.sh), its WebAssembly from build/wasm/<project>_sim.mjs and <project>_web.mjs. The
+   run by tools/build_wasm.py), its WebAssembly from build/wasm/<project>_sim.mjs and <project>_web.mjs. The
    optional <project>.simulator.json, next to the display's shared YAML, sets what the YAML does not say: identity of
    the simulated device (name, friendly_name, mac), ports, mDNS announcement, and the Home Assistant values to start
    with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
@@ -56,7 +56,7 @@ function chooseProject(): string {
   if (argument && existsSync(join(dir, argument, 'config.json'))) return argument;
   const built = existsSync(dir) ? readdirSync(dir).filter((p) => existsSync(join(dir, p, 'config.json'))) : [];
   if (built.length === 1) return built[0];
-  throw new Error(`which display? ${built.length ? built.join(', ') : 'none built (tools/build-wasm.sh)'}: ` +
+  throw new Error(`which display? ${built.length ? built.join(', ') : 'none built (tools/build_wasm.py)'}: ` +
     'give its name as the first argument or in ZS_PROJECT');
 }
 
@@ -68,7 +68,7 @@ export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
 
 export function projectConfig(): ProjectConfig {
   const file = join(GENERATED, 'config.json');
-  if (!existsSync(file)) throw new Error(`${file} missing: run tools/build-wasm.sh`);
+  if (!existsSync(file)) throw new Error(`${file} missing: run tools/build_wasm.py`);
   return JSON.parse(readFileSync(file, 'utf8')) as ProjectConfig;
 }
 

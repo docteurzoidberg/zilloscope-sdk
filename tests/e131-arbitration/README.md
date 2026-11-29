@@ -20,7 +20,7 @@ Format, une instruction par ligne (`#` : commentaire jusqu'à la fin de la ligne
 Lancer les tests du code commun, puis ceux du relais :
 
 ```bash
-tools/run-tests.sh
+python3 tools/run_tests.py
 (cd addon && cargo test)
 ```
 

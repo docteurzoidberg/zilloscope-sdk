@@ -1,6 +1,6 @@
 # Test display of the core at Megazillo's size (192 x 64), with the test project (zilloscope_test): checks that the
 # core, gen_config and the simulator work at another size than the Zillominee's. Run its simulator with
-# `npm run dev -- testbed` once tools/build-wasm.sh has built it.
+# `npm run dev -- testbed` once tools/build_wasm.py has built it.
 external_components:
   - source: { type: local, path: ../../../components }  # the core
   - source: { type: local, path: ../components }        # zilloscope_test

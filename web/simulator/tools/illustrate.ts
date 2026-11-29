@@ -2,7 +2,7 @@
    recorded by record.ts and rendered by make_gif.py with the project's LED look, into
    <docs>/public/media/<project>/<name>.webp (animated) and <name>.png (still). <docs> is the zilloscope-docs
    repository: ZS_DOCS of .env (see .env.example), a path relative to this repository's root. Run on the PC, after
-   tools/build-wasm.sh; the images are committed there (the site's build needs neither ESPHome nor Emscripten).
+   tools/build_wasm.py; the images are committed there (the site's build needs neither ESPHome nor Emscripten).
 
    npx tsx simulator/tools/illustrate.ts <project> [name...] [--force]
 

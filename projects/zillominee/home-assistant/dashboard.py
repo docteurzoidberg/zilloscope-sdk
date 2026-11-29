@@ -13,9 +13,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "zillominee.yaml"
 sys.path.insert(0, str(HERE.parents[2] / "tools"))
-from local_env import local_env  # noqa: E402  (addresses of the installation: .env, see .env.example)
+from zstool.env import settings  # noqa: E402  (addresses of the installation: .env, see .env.example)
 
-ENV = local_env()
+ENV = settings()
 SIMULATOR_JSON = HERE.parent / "esphome" / "devices" / "zillominee.simulator.json"
 PAGE_PORT = json.loads(SIMULATOR_JSON.read_text(encoding="utf-8"))["port"]
 RELAY = f"ws://{ENV['ZS_HA_HOST']}:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant

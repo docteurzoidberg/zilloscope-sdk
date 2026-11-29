@@ -11,8 +11,8 @@ l'historique. Ne pas compiler ni flasher sans demande explicite.
 - YAML partagé par l'appareil et le simulateur : `esphome/devices/megazillo.yaml` ; matériel :
   `megazillo-waveshare.yaml` (secrets `wifi_ssid`, `wifi_password`, `megazillo_api_key`, jamais lus).
 - Les noms des effets fixent leur hasard : les changer change leurs images.
-- Témoin : `tools/run-tests.sh` (voir `README.md`) ; un écart avec `megazillo-port.witness` est une régression, ou un
-  changement voulu : alors `tools/run-tests.sh --record-witness`.
+- Témoin : `tools/run_tests.py` (voir `README.md`) ; un écart avec `megazillo-port.witness` est une régression, ou un
+  changement voulu : alors `tools/run_tests.py --record-witness`.
 - Code au format du socle : en-têtes qualifiés `zilloscope::`, `using namespace zilloscope;` seulement dans les `.cpp` ;
   pas de `std::sin` / `cos` / `exp` (l'ESP32 et WebAssembly arrondissent différemment) : `fx::isin`, `fx::sin_phase`,
   `fx::cos_phase` ou une table écrite en dur.

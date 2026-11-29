@@ -18,9 +18,9 @@ y restent aussi.
 
 ## Témoin
 
-`tools/run-tests.sh` rejoue le scénario (5 305 pas) sur le contrôleur du socle (`tests/megazillo_witness_test.cpp`,
+`tools/run_tests.py` rejoue le scénario (5 305 pas) sur le contrôleur du socle (`tests/megazillo_witness_test.cpp`,
 configuré par `megazillo.yaml`) et compare chaque image à `megazillo-port.witness` : tout écart fait échouer le test.
-Après un changement voulu d'un dessin : `tools/run-tests.sh --record-witness`. Le test dit aussi, pour information,
+Après un changement voulu d'un dessin : `tools/run_tests.py --record-witness`. Le test dit aussi, pour information,
 quelles sections s'écartent de l'ancien firmware (`megazillo.witness`). Le rendu n'a pas à rester identique au pixel
 (décision du 2026-11-27) ; au passage sur le socle, les écarts sont :
 

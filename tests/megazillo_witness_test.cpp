@@ -7,7 +7,7 @@
 //       how far the port has moved from Megazillo's own firmware (megazillo.witness, recorded on it before the move),
 //       for information only
 //   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> --record
-//       writes the port's witness, after a deliberate change of a drawing (tools/run-tests.sh --record-witness)
+//       writes the port's witness, after a deliberate change of a drawing (tools/run_tests.py --record-witness)
 //
 // Witness lines: "<step> <section> <state> <mode> <fingerprint>", the fingerprint a 64-bit FNV-1a of the 192 x 64 RGB
 // canvas. State and mode are there to read, only the fingerprint is compared.
@@ -349,6 +349,6 @@ int main(int argc, char **argv) {
     std::printf("DIFF length: %zu steps in the witness, %zu replayed\n", witness.size(), runner.lines.size());
   const bool same = d.order.empty() && !d.length_differs;
   std::printf("megazillo witness: %zu steps, %s\n", runner.lines.size(),
-              same ? "identical" : "DIFFERENT (a deliberate change: tools/run-tests.sh --record-witness)");
+              same ? "identical" : "DIFFERENT (a deliberate change: tools/run_tests.py --record-witness)");
   return same ? 0 : 1;
 }
