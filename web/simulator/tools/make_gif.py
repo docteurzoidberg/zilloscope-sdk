@@ -130,7 +130,7 @@ def read_look(options) -> dict:
         return {**PANEL, **json.loads(options.look)}
     sidecar = options.frames + ".json"
     if os.path.exists(sidecar):
-        return {**PANEL, **json.load(open(sidecar)).get("look", {})}
+        return {**PANEL, **json.load(open(sidecar, encoding="utf-8")).get("look", {})}
     return dict(PANEL)
 
 

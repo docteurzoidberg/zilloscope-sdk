@@ -83,7 +83,7 @@ def main() -> None:
         "}  // namespace zilloscope",
         "",
     ]
-    output.write_text("\n".join(lines))
+    output.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print(f"{output}: {LAST - FIRST + 1} glyphs, {len(bitmap)} bytes, ascent {ascent}, line {ascent + descent}")
 
 

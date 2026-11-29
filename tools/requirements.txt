@@ -1,0 +1,11 @@
+# Python packages of the repository's tools, all in one virtual environment (the Docker image installs this same
+# file). This is the only place where ESPHome's version is set. ESPHome brings PyYAML and voluptuous (gen_config.py,
+# the components), aioesphomeapi (web/simulator/tools/api_check.py) and Pillow; Pillow is also named here because
+# tools/make_font.py and web/simulator/tools/make_gif.py import it directly.
+#
+#   python3 -m venv <venv> && <venv>/bin/pip install -r tools/requirements.txt
+#
+# Not here: addon/cast/tests/dlna_dmr_check.py keeps its own environment, pinned to the async-upnp-client version
+# Home Assistant uses (see its header).
+esphome==2026.11.1
+pillow

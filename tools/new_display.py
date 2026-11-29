@@ -346,7 +346,7 @@ def used_ports():
         ROOT.glob("tests/esphome/devices/*.simulator.json"))
     ports = {"port": [], "api_port": [], "e131_port": [], "mac": []}
     for path in files:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         for key in ("port", "api_port", "e131_port"):
             if key in data:
                 ports[key].append(int(data[key]))
@@ -415,7 +415,7 @@ def main():
         print(f"{'would write' if args.dry_run else 'write'} {path.relative_to(ROOT)}")
         if not args.dry_run:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(fill(template))
+            path.write_text(fill(template), encoding="utf-8", newline="\n")
     print(f"{name}: {width} x {height}, simulator page {simulator['port']}, API {simulator['api_port']}, "
           f"E1.31 {simulator['e131_port']}, MAC {simulator['mac']}, mDNS off")
     if not args.dry_run:

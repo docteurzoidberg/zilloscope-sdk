@@ -169,12 +169,13 @@ def generate(shared, out_root, check_device=False):
              for method, name, kind, params in identity.calls]
     # The LED look of the simulator page and of the card, by default (<project>.simulator.json, "led").
     simulator_file = shared.parent / f"{stem}.simulator.json"
-    led = json.loads(simulator_file.read_text()).get("led", {}) if simulator_file.exists() else {}
+    led = json.loads(simulator_file.read_text(encoding="utf-8")).get("led", {}) if simulator_file.exists() else {}
 
     out = out_root / project
     out.mkdir(parents=True, exist_ok=True)
     source = shared.resolve().relative_to(ROOT) if shared.resolve().is_relative_to(ROOT) else shared
-    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint, led, lab))
+    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint, led, lab),
+                                             encoding="utf-8", newline="\n")
     description = {
         "project": project,
         "source": str(source),
@@ -201,7 +202,7 @@ def generate(shared, out_root, check_device=False):
             if value is not None
         },
     }
-    (out / "config.json").write_text(json.dumps(description, indent=2) + "\n")
+    (out / "config.json").write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8", newline="\n")
     if check_device:
         check(calls, project, fingerprint)
     return out, fingerprint
