@@ -171,6 +171,8 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
         args += ["--user", f"{os.getuid()}:{os.getgid()}"]
     args += ["-e", f"HOME={HOME}", "-v", f"{root}:{repo}", "-w", workdir,
              "-v", f"{HOME_VOLUME}:{HOME}", "-v", f"{node_volume(root)}:{repo}/web/node_modules"]
+    if not WINDOWS and Path("/etc/localtime").exists():  # this machine's time zone: firmware build times, logs
+        args += ["-v", "/etc/localtime:/etc/localtime:ro"]
     settings = root / ".env"
     if settings.is_symlink():  # a worktree's .env links to another copy, which the container does not see
         args += ["-v", f"{settings.resolve()}:{repo}/.env:ro"]
