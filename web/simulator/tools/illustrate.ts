@@ -20,6 +20,7 @@ import { parse } from 'yaml';
 
 import { resolveLook } from '../../common/display.js';
 import { PROJECT, projectConfig, ROOT, simulatorSettings } from '../server/project.js';
+import { python } from './local-env.js';
 import { record, writeFrames, type Recording } from './record.js';
 
 interface Entry extends Recording {
@@ -99,7 +100,7 @@ for (const [name, entry] of Object.entries(list.illustrations)) {
   const bin = join(SCRATCH, `${name.replace(/\//g, '-')}.bin`);
   writeFrames(bin, frames);
   mkdirSync(dirname(webp), { recursive: true });
-  const out = execFileSync('python3', [MAKE_GIF, bin, webp, '--cell', String(defaults.cell),
+  const out = execFileSync(python(), [MAKE_GIF, bin, webp, '--cell', String(defaults.cell),
     '--max-mb', String(defaults.max_mb), '--loop-blend', String(loop), '--still', String(stillAt), png],
     { encoding: 'utf8' });
   console.log(`${name}: ${out.trim().split('\n').filter((l) => l.includes('MB')).join(' ')}`);
