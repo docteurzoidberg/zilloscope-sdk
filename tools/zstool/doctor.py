@@ -99,7 +99,8 @@ def tools(expected: dict) -> dict:
             ("cargo", "--version", True, "install Rust with rustup (the add-on only)"),
             ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)"),
             ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
-            ("pixel-cast", "--version", True, "https://github.com/docteurzoidberg/pixel-cast")):
+            ("pixel-cast", "--version", True,
+             "cargo install --git https://github.com/docteurzoidberg/pixel-cast (test streams only)")):
         path = shutil.which(name)
         found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
 
