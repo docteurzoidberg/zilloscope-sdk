@@ -15,6 +15,7 @@ import shutil
 import sys
 
 import zstool
+import zstool.env
 from zstool import ROOT
 from zstool.displays import TESTBED, displays
 from zstool.ha import DOC_CARD, Folder, copier
@@ -92,7 +93,9 @@ def main(argv) -> None:
     method.put(FOLDER, out, changed)
     print(f"copied to {method.where(FOLDER)}: {' '.join(changed)}")
     if CARD in changed:
-        print(f"{CARD} changed: raise the version of its dashboard resource (?v=)")
+        how = ("tools/ha_api.py card-resource --bump" if zstool.env.get("ZS_HA_TOKEN")
+               else f"by hand in Home Assistant, see {DOC_CARD}")
+        print(f"{CARD} changed: raise the version of its dashboard resource (?v=): {how}")
 
 
 def fingerprints(projects) -> None:
