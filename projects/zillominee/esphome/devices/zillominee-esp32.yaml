@@ -1,4 +1,4 @@
-# The real Zillominee: ESP32 (esp32doit-devkit-v1), 875 WS2812 in a 35 x 25 matrix, a power supply relay. Device only:
+# The real Zillominee: ESP32 (esp32doit-devkit-v1), 875 WS2815 (12 V) in a 35 x 25 matrix, a power supply relay. Device only:
 # the simulator reads zillominee.yaml (screens, modes, effects), included below.
 #
 # A new device for Home Assistant (decision of 2026-11-27: nothing kept from the original firmware, whose configuration
@@ -56,12 +56,20 @@ light:
   - platform: esp32_rmt_led_strip
     id: matrix_leds
     name: Matrix
-    chipset: WS2812
+    chipset: WS2812  # the WS2815's protocol is the WS2812's
     channel_colors: GRB
     pin: GPIO25
     num_leds: 875
     max_refresh_rate: 16ms
-    color_correct: [70%, 70%, 70%]
+    # Lower than ESPHome's 2.8, and no color_correct cap: both apply before the gamma rounds to 8 bits, and the dark
+    # colours the scenes draw for a screen (a channel under 41 at 2.8 with a 70 % cap) went dark on the LEDs.
+    gamma_correct: 1.8
+    # The brightness cap, after the gamma (a lit LED stays lit), not a current limit (the supply has plenty): ESPHome's
+    # estimate, with its default 20 mA per channel and 1 mA idle per LED, only measures a frame against a full white one
+    # (875 x 61 mA). 20 A caps a full white frame at about 37 % of its light, what the old 70 % color_correct at gamma
+    # 2.8 left (0.7^2.8); darker frames are not touched.
+    power_estimation:
+      max_current_ma: 20000
     default_transition_length: 0s
     restore_mode: ALWAYS_ON
     on_turn_on:

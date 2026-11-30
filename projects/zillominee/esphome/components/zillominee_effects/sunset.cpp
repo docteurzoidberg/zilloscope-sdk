@@ -48,7 +48,9 @@ int near_top(int x) {
 // The grid at a point below the horizon: depth z = 40 / rows below it; `roll` is how far it has come, 0 to 3.
 Color grid_at(float px, float py, float roll) {
   const float z = 40 / (py - float(kHorizon)), wx = (px - kCX) * z / 8;
-  const float fade = std::clamp(1.3f - z / 12, 0.0f, 1.0f);  // far away the lines would merge: they fade out
+  // Far away the lines would merge: they fade out, down to a dim haze rather than black. At 0, the two rows under the
+  // horizon were the background alone, (6, 0, 16), which a screen shows but the LEDs do not.
+  const float fade = std::clamp(1.3f - z / 12, 0.15f, 1.0f);
   const float lz = wrapf(z + roll, 3), lx = wrapf(wx, 3);
   const bool line = fade > 0 && (std::min(lz, 3 - lz) < z * z / 80 || std::min(lx, 3 - lx) < z / 16);  // half a LED
   return line ? Color{255 * fade, 50 * fade, 10 + 200 * fade} : rgb(6, 0, 16);

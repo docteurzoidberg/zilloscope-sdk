@@ -1,5 +1,5 @@
 # The Zillominee on the zilloscope core: what the device and its simulator share (screens, modes, effects, names
-# seen by Home Assistant). The hardware (ESP32, WS2812 strip, relay, light, display `matrix`, time `ha_time`) is in
+# seen by Home Assistant). The hardware (ESP32, WS2815 strip, relay, light, display `matrix`, time `ha_time`) is in
 # zillominee-esp32.yaml, which includes this file.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
@@ -20,8 +20,9 @@ zilloscope:
     stream_waiting: zillominee_stream_waiting
     stream_remote: zillominee_stream_remote
     offline: { type: zillominee_offline, style: mast }  # mast, unplugged or no_signal; scroller: true
-  # 875 LED x 60 mA at 5 V, in theory.
-  full_white_watts: 52
+  # 875 WS2815 x 0.18 W, the datasheet's maximum (WS2815B-V1, at 12 V). In theory: on the device, ESPHome's gamma and
+  # its brightness cap (zillominee-esp32.yaml) draw less.
+  full_white_watts: 158
   display_state_sensor:
     name: Display state
   display_notification_sensor:
