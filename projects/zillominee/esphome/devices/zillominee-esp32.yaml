@@ -28,6 +28,7 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   fast_connect: true
+  power_save_mode: none  # the web page's latency: modem sleep adds 40 to 110 ms to a message after a pause
 
 api:
   encryption:

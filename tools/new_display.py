@@ -308,6 +308,13 @@ zilloscope_mode:
     view: @NAME@_clock
   - platform: zilloscope_mode_effects
     name: effects
+  - platform: zilloscope_mode_paint
+    name: paint  # drawn from the display's web page
+
+# The display's own web page (http://<display>/), with its paint feature; ESPHome's interface in a tab. On the device,
+# set power_save_mode: none in the hardware's wifi: block (the page's latency).
+zilloscope_web:
+  features: [paint]
 
 zilloscope_effects:
   - gradient: { name: gradient }

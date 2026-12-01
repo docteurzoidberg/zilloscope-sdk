@@ -66,6 +66,13 @@ zilloscope_mode:
         - { color: "#ff3c28" }
   - platform: zilloscope_mode_effects
     name: effects
+  - platform: zilloscope_mode_paint
+    name: paint  # drawn from the display's web page; kept until the display restarts
+
+# The display's own web page (http://<display>/), with its paint feature: draw on the display from a browser. ESPHome's
+# interface in a tab of the page (esphome_ui, on by default). The simulator serves it on its web_port.
+zilloscope_web:
+  features: [paint]
 
 # The effects of the effects mode, by their original names.
 zilloscope_effects:
