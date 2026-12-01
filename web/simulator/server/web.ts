@@ -74,6 +74,13 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
       res.end(JSON.stringify({ name: options.name, protocol: firmware().webProtocol, width: options.width, height: options.height,
         ws_port: options.port, esphome_ui: false, features: options.features }));
     } else if (path === '/zilloscope/message' && req.method === 'POST') {
+      // As the device's server: no body read without a content type, nor from a form
+      const type = req.headers['content-type'] ?? '';
+      if (!type || type.startsWith('application/x-www-form-urlencoded') || type.startsWith('multipart/')) {
+        res.writeHead(400, { 'content-type': 'text/plain' }).end('bad body');
+        req.resume();
+        return;
+      }
       const chunks: Buffer[] = [];
       let size = 0;
       req.on('data', (chunk: Buffer) => { size += chunk.length; if (size <= MAX_MESSAGE) chunks.push(chunk); });

@@ -126,7 +126,12 @@ export class Channel {
   private post(message: Uint8Array): void {
     this.http = this.http.then(async () => {
       try {
-        const response = await fetch('/zilloscope/message', { method: 'POST', body: message as BodyInit });
+        // A type the device's server leaves alone: without one, or as a form, it reads no body (400)
+        const response = await fetch('/zilloscope/message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: message as BodyInit,
+        });
         if (!response.ok) throw new Error(String(response.status));
         const bytes = new Uint8Array(await response.arrayBuffer());
         for (let at = 0; at + 2 <= bytes.length;) {
