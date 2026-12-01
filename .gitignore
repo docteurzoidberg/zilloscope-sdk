@@ -19,6 +19,10 @@ __pycache__/
 /projects/zillominee/docs/mockups.md
 /projects/zillominee/docs/mockups/
 /upstream/
+# GIFs of the effects, recorded from the simulator to show around (record.ts, make_gif.py)
+/projects/*/gifs/
+# The .gitignore ESPHome writes next to a YAML it compiles (its rules are above)
+/projects/*/esphome/devices/.gitignore
 # Kept on the PC: the standards read (the E1.31 one is free to download from ESTA, not to redistribute)
 /docs/
 # The skills /setup writes for this machine (from .claude/setup/templates/); only /setup itself is in git
