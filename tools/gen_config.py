@@ -9,8 +9,9 @@ written next to the YAML). The result goes to build/generated/<project>/:
 
 - zilloscope_config.h: the same calls as the ESPHome binding (set_screen, add_mode, add_effect, the registration
   functions), compiled into the simulator and the mirrors of the project;
-- config.json: what the Node server needs (size, names and icons of the entities, fingerprint, and the catalog of
-  the page's test bench: the compiled types and their options, registry.catalog).
+- config.json: what the Node server needs (size, names and icons of the entities, fingerprint, the catalog of
+  the page's test bench: the compiled types and their options, registry.catalog; and with zilloscope_web, the
+  features of the display's web page).
 
 The fingerprint identifies the configuration and the version of the code that draws it (registry.code_digest): a
 mirror built from another YAML or from other sources than the device's can tell.
@@ -188,6 +189,10 @@ def generate(shared, out_root, check_device=False):
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
         "catalog": registry.catalog(config, identity),
+        # The display's own web page (zilloscope_web), served by the simulator on its web_port.
+        **({"web": {"features": list(config["zilloscope_web"]["features"]),
+                    "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"])}}
+           if "zilloscope_web" in config else {}),
         "entities": {
             key: value
             for key, value in {
@@ -228,6 +233,7 @@ def header(project, source, settings, registers, calls, fingerprint, led, lab=()
 #include "zilloscope/controller.h"
 #include "zilloscope/core.h"
 #include "zilloscope_mode_clock/clock_mode.h"
+#include "zilloscope_mode_paint/paint_mode.h"
 #include "zilloscope_mode_weather/weather_mode.h"
 
 {chr(10).join(declarations)}

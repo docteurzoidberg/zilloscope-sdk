@@ -15,6 +15,7 @@ import { startApi } from './api.js';
 import { startE131 } from './e131.js';
 import { BuiltinSources } from './e131-source.js';
 import { Firmware, ROOT } from './firmware.js';
+import { startWeb } from './web.js';
 import { deviceSettings, PROJECT, projectConfig, simulatorSettings, startInputs, STATE_DIR, WEB_MODULE } from './project.js';
 
 const config = projectConfig();
@@ -82,6 +83,12 @@ const api = await startApi(
     log: (line) => console.log(line) },
   () => firmware,
 );
+
+/* The display's own web page (zilloscope_web), on its own port as on the device */
+const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
+if (config.web)
+  startWeb({ port: WEB_PORT, width: config.width, height: config.height, features: config.web.features,
+    log: (line) => console.log(line) }, () => firmware);
 
 const httpServer = createHttpServer();
 const vite = await createViteServer({
@@ -310,13 +317,15 @@ setInterval(() => {
   keepDisplay(deviceStatus);
   if (wss.clients.size === 0) return;
   // Stream mode: the frames come from outside, the mirrors cannot compute them; they get them from here (relay).
-  if (deviceStatus.mode === 'stream' || ota) broadcast(firmware.frame());
+  // The same for a mode they cannot draw (paint: its drawing comes from the display's web page).
+  if (deviceStatus.mode === 'stream' || ota || !deviceStatus.mirrorable) broadcast(firmware.frame());
   if (now - statusAt >= 250) {
     statusAt = now;
     const status: Status = {
       ...deviceStatus, fps: Math.round(fps * 10) / 10, e131_pps: e131Pps,
       api_clients: firmware.apiClients(), api_encrypted: storedKey() !== '',
       step: firmware.stepIndex(), frame_hash: frameHash(firmware.frame()),
+      ...(config.web ? { web_port: WEB_PORT } : {}),
     };
     broadcast({ t: 'status', status });
   }

@@ -2,5 +2,6 @@
   "port": 8772,
   "api_port": 6056,
   "e131_port": 5578,
+  "web_port": 8782,
   "mdns": false
 }

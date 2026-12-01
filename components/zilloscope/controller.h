@@ -132,6 +132,9 @@ class Controller {
   // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode): frame() is
   // not what the device shows, the card and the simulator page show a placeholder instead.
   bool frame_known() const;
+  // False while the controller shows a mode that is not mirrored: its mirrors cannot know the frame (the
+  // simulator then sends its frames to its page, as for the stream mode).
+  bool mirrorable() const;
   // The first mode of a type, or nullptr (a feature finds its mode: the paint page its paint mode).
   Mode *find_mode_of_type(const std::string &type) const;
   State state() const { return state_; }

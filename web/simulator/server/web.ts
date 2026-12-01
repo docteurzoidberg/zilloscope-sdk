@@ -1,0 +1,99 @@
+/* The display's own web page (zilloscope_web), served as the device serves it: the page at /, /zilloscope/info, the
+   HTTP fallback (POST /zilloscope/message) and the web channel's WebSocket at /ws, all on one port (the device uses
+   80 and 81). The messages go through the simulated device's web channel (sim.cpp, zs_web), so the page draws on
+   the simulator as on the display. ESPHome's own interface is not simulated (esphome_ui false). */
+import { readFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { join } from 'node:path';
+
+import { WebSocket, WebSocketServer } from 'ws';
+
+import type { Firmware, WebMessage } from './firmware.js';
+import { ROOT } from './project.js';
+
+const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
+const MAX_MESSAGE = 1024;  // protocol.h, kWebMaxMessage
+const HTTP_CLIENT = -2;  // the fallback's client, as zilloscope_web_esphome.h
+const BROADCAST = -1;
+
+export interface WebOptions {
+  port: number;
+  width: number;
+  height: number;
+  features: string[];
+  log: (line: string) => void;
+}
+
+export function startWeb(options: WebOptions, firmware: () => Firmware): Server {
+  const clients = new Map<number, WebSocket>();
+  let nextClient = 1;
+
+  /* What the channel sent: to the WebSocket clients; the HTTP fallback's answers, framed as on the device
+     (length u16, then the message) */
+  function deliver(out: WebMessage[]): Uint8Array {
+    const replies: number[] = [];
+    for (const message of out) {
+      if (message.to === HTTP_CLIENT) {
+        replies.push(message.data.length & 0xff, message.data.length >> 8, ...message.data);
+      } else if (message.to === BROADCAST) {
+        for (const [id, ws] of clients)
+          if (id !== message.except && ws.readyState === WebSocket.OPEN) ws.send(message.data);
+      } else {
+        const ws = clients.get(message.to);
+        if (ws?.readyState === WebSocket.OPEN) ws.send(message.data);
+      }
+    }
+    return Uint8Array.from(replies);
+  }
+
+  const server = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    if (path === '/' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' });
+      res.end(readFileSync(PAGE));  // read each time: an edited page shows at the next reload
+    } else if (path === '/favicon.ico') {
+      res.writeHead(204).end();
+    } else if (path === '/zilloscope/info') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify({ protocol: firmware().webProtocol, width: options.width, height: options.height,
+        ws_port: options.port, esphome_ui: false, features: options.features }));
+    } else if (path === '/zilloscope/message' && req.method === 'POST') {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      req.on('data', (chunk: Buffer) => { size += chunk.length; if (size <= MAX_MESSAGE) chunks.push(chunk); });
+      req.on('end', () => {
+        if (size === 0 || size > MAX_MESSAGE) {
+          res.writeHead(size ? 413 : 400, { 'content-type': 'text/plain' }).end('bad body');
+          return;
+        }
+        const replies = deliver(firmware().web(HTTP_CLIENT, new Uint8Array(Buffer.concat(chunks))));
+        res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(replies);
+      });
+    } else {
+      res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+    }
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url === '/ws') wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    else socket.destroy();
+  });
+  wss.on('connection', (ws) => {
+    const id = nextClient++;
+    clients.set(id, ws);
+    ws.on('message', (data, binary) => {
+      if (!binary) return;  // text frames are not the channel's (as on the device)
+      const bytes = new Uint8Array(Array.isArray(data) ? Buffer.concat(data) : data as Buffer);
+      // Over the limit: the device answers TOO_LONG without reading it, then closes the connection
+      const message = bytes.length > MAX_MESSAGE ? Uint8Array.from([firmware().webProtocol, 0, ...new Uint8Array(MAX_MESSAGE)])
+        : bytes;
+      deliver(firmware().web(id, message));
+      if (bytes.length > MAX_MESSAGE) ws.close();
+    });
+    ws.on('close', () => clients.delete(id));
+  });
+
+  server.listen(options.port, () => options.log(`web page: http://localhost:${options.port}/ (${options.features.join(', ') || 'no feature'})`));
+  return server;
+}

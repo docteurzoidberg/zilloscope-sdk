@@ -41,6 +41,12 @@ zilloscope_mode:
     view: test_weather
   - platform: zilloscope_mode_effects
     name: effects
+  - platform: zilloscope_mode_paint
+    name: paint
+
+# The display's own web page with its paint feature, served by the simulator on its web_port.
+zilloscope_web:
+  features: [paint]
 
 zilloscope_effects:
   - sparks: { name: sparks }

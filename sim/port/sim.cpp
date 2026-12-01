@@ -17,6 +17,8 @@
 #include "../api/api_server.h"
 #include "../lab.h"
 #include "zilloscope_config.h"
+#include "zilloscope_mode_paint/paint_feature.h"
+#include "zilloscope_web/protocol.h"
 
 using zilloscope::Controller;
 using zilloscope::ControllerConfig;
@@ -75,6 +77,30 @@ void send_notification() {
     return;
   g_controller->call("notify", {{"type", std::to_string(zilloscope::kNotificationTypeValues[g_notification_type])},
                                 {"content", g_notification_text}});
+}
+
+// The web channel (zilloscope_web/protocol.h), as on the device: the server carries the bytes between the page's
+// WebSocket clients and zs_web; what the channel sends waits in g_web_out for zs_web_output, as records
+// [to i32][except i32][length u32][bytes] (little endian). Its features come from the YAML (zs_config web_features).
+zilloscope::WebApi g_web;
+std::string g_web_features;
+std::vector<uint8_t> g_web_out;
+
+void web_append_u32(uint32_t value) {
+  for (int i = 0; i < 4; i++)
+    g_web_out.push_back(uint8_t(value >> (8 * i)));
+}
+
+void setup_web() {
+  g_web.set_size(g_config.width, g_config.height);
+  g_web.set_sender([](zilloscope::WebClient to, zilloscope::WebClient except, const uint8_t *data, size_t length) {
+    web_append_u32(uint32_t(to));
+    web_append_u32(uint32_t(except));
+    web_append_u32(uint32_t(length));
+    g_web_out.insert(g_web_out.end(), data, data + length);
+  });
+  if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
+    zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
 }
 
 // ESPHome's object id of a name: lower case, spaces as underscores.
@@ -168,6 +194,8 @@ EMSCRIPTEN_KEEPALIVE void zs_config(const char *key, const char *value) {
     g_brightness_percent = float(std::atof(value));
   else if (k == "display_on")
     g_display_on = std::strcmp(value, "true") == 0;
+  else if (k == "web_features")
+    g_web_features = value;  // comma separated
 }
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
@@ -176,6 +204,7 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   zilloscope_config::register_lab_types(g_registry);  // the test bench's other types (not the device's)
   g_controller.reset(new Controller(g_config, g_registry));
   zilloscope_config::configure(*g_controller);
+  setup_web();
   const bool ready = g_controller->ready();
   for (auto &sensor : g_sensors)
     sensor.object_id = sensor.name.empty() ? std::string() : object_id_of(sensor.name);
@@ -400,12 +429,20 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
            "\",\"brightness\":" + std::to_string(g_controller->brightness()) + ",\"brightness_percent\":" +
            std::to_string(int(std::lround(g_controller->brightness_percent()))) + ",\"display_on\":" +
            (g_controller->display_on() ? "true" : "false") + ",\"power_w\":" + power +
-           ",\"queue\":" + std::to_string(g_controller->pending_notifications()) + "}";
+           ",\"queue\":" + std::to_string(g_controller->pending_notifications()) +
+           ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") + "}";
   return g_json.c_str();
 }
 
 // ---- ESPHome native API (bytes only; the server owns the sockets and mDNS)
 EMSCRIPTEN_KEEPALIVE int zs_api_open() { return zsapi::open(); }
+// The web channel: a message of a client (its bytes in zs_api_buffer), handled at once as the device's loop does.
+EMSCRIPTEN_KEEPALIVE void zs_web(int client, uint32_t length) { g_web.handle(client, g_api_buffer.data(), length); }
+EMSCRIPTEN_KEEPALIVE uint32_t zs_web_output_length() { return uint32_t(g_web_out.size()); }
+EMSCRIPTEN_KEEPALIVE const uint8_t *zs_web_output() { return g_web_out.data(); }
+EMSCRIPTEN_KEEPALIVE void zs_web_sent() { g_web_out.clear(); }
+EMSCRIPTEN_KEEPALIVE int zs_web_protocol() { return zilloscope::kWebProtocolVersion; }
+
 EMSCRIPTEN_KEEPALIVE uint8_t *zs_api_buffer(uint32_t length) {
   g_api_buffer.resize(length);
   return g_api_buffer.data();

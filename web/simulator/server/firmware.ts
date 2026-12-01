@@ -13,6 +13,13 @@ interface WasmModule {
   ccall(name: string, returnType: 'number' | 'string' | null, types: string[], values: unknown[]): unknown;
 }
 
+/* A message of the web channel: to a client, or to every client but `except` (to = -1) */
+export interface WebMessage {
+  to: number;
+  except: number;
+  data: Uint8Array;
+}
+
 export class Firmware {
   private constructor(private readonly wasm: WasmModule) {}
 
@@ -149,6 +156,31 @@ export class Firmware {
       first: this.wasm.ccall('zs_e131_first', 'number', [], []) as number,
       count: this.wasm.ccall('zs_e131_count', 'number', [], []) as number,
     };
+  }
+
+  /* ---- web channel (zilloscope_web/protocol.h): a client's message, and what the channel sends back: to a client,
+     or to every client but `except` (to -1) */
+  web(client: number, data: Uint8Array): WebMessage[] {
+    const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [data.length]) as number;
+    this.wasm.HEAPU8.set(data, pointer);
+    this.wasm.ccall('zs_web', null, ['number', 'number'], [client, data.length]);
+    const length = this.wasm.ccall('zs_web_output_length', 'number', [], []) as number;
+    const out: WebMessage[] = [];
+    if (length === 0) return out;
+    const base = this.wasm.ccall('zs_web_output', 'number', [], []) as number;
+    const bytes = this.wasm.HEAPU8.slice(base, base + length);
+    this.wasm.ccall('zs_web_sent', null, [], []);
+    const view = new DataView(bytes.buffer);
+    for (let at = 0; at < bytes.length;) {
+      const to = view.getInt32(at, true), except = view.getInt32(at + 4, true), size = view.getUint32(at + 8, true);
+      out.push({ to, except, data: bytes.slice(at + 12, at + 12 + size) });
+      at += 12 + size;
+    }
+    return out;
+  }
+
+  get webProtocol(): number {
+    return this.wasm.ccall('zs_web_protocol', 'number', [], []) as number;
   }
 
   apiOpen(): number {

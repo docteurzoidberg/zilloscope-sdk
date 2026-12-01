@@ -29,6 +29,8 @@ export interface ProjectConfig {
   modes: string[];
   effects: string[];
   catalog?: import('../shared/messages.js').Catalog;
+  /* The display's own web page (zilloscope_web): its features; ESPHome's interface is not simulated */
+  web?: { features: string[]; esphome_ui: boolean };
   entities: Partial<Record<
     'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
     'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;
@@ -40,6 +42,9 @@ export interface SimulatorSettings {
   mac?: string;
   port?: number;
   api_port?: number;
+  /* The display's own web page and its WebSocket (zilloscope_web), as the device serves them on ports 80 and 81.
+     Default: port + 10. */
+  web_port?: number;
   /* E1.31 input (stream mode): one per simulator on the PC. Default 5568. */
   e131_port?: number;
   /* Announce the device over mDNS: Home Assistant discovers it (a new device to add). Default false. */
@@ -120,5 +125,6 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
     out[`${key}_name`] = e[key].name;
     out[`${key}_icon`] = e[key].icon;
   }
+  if (config.web) out.web_features = config.web.features.join(',');
   return out;
 }

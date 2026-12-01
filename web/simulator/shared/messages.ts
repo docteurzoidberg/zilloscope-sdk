@@ -108,6 +108,10 @@ export interface Status {
   frame_hash: number;
   /* E1.31 packets per second shown (stream mode) */
   e131_pps: number;
+  /* False while the device shows a mode its mirrors cannot draw (paint): the server then sends its frames */
+  mirrorable: boolean;
+  /* Port of the display's own web page (zilloscope_web), when the YAML has it */
+  web_port?: number;
 }
 
 /* The device's display state and notification text, as its display_state / display_notification sensors */

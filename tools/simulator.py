@@ -37,8 +37,10 @@ def die(message: str):
 def settings(project: str) -> dict:
     """<project>.simulator.json, next to its YAML, over the defaults."""
     file = displays()[project].parent / f"{project}.simulator.json"
-    values = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
-    return {**DEFAULTS, **values}
+    values = {**DEFAULTS, **(json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {})}
+    # The display's own web page (zilloscope_web, when its YAML has it), as web/simulator/server/main.ts
+    values.setdefault("web_port", values["port"] + 10)
+    return values
 
 
 def state_dir(project: str) -> Path:
@@ -63,7 +65,7 @@ def running(project: str) -> str | None:
 
 def ports_free(values: dict):
     """Done once the ports are free (a server may outlive its watcher for a moment)."""
-    return lambda: not process.tcp_listening(values["port"]) and not process.tcp_listening(values["api_port"])
+    return lambda: not any(process.tcp_listening(values[key]) for key in ("port", "api_port", "web_port"))
 
 
 def npx() -> str:
@@ -152,11 +154,11 @@ def run(project: str, options) -> None:
         die(f"{project} already runs ({label}): simulator.py {project} restart")
     instance(project).forget()  # a stopped instance's state, of either kind
     values = settings(project)
-    port, api, e131 = values["port"], values["api_port"], values["e131_port"]
+    port, api, e131, web = values["port"], values["api_port"], values["e131_port"], values["web_port"]
     taken, other = process.udp_taken(e131)
     if taken:
         die(f"E1.31 port {e131} taken{f' by pid {other}' if other else ''}: give each simulator its own e131_port")
-    for p in (port, api):
+    for p in (port, api, web):
         message = port_taken_message(p)
         if message:
             die(message)
@@ -182,7 +184,8 @@ def run(project: str, options) -> None:
         server.start(toolchain.image_command(
             runner, ROOT / "web", environment, detach=True, name=server.name,
             labels=(f"zilloscope.project={project}",), network="host" if host_network else None,
-            ports=() if host_network else (f"{port}:{port}", f"{api}:{api}", f"{e131}:{e131}/udp")), environment)
+            ports=() if host_network else (f"{port}:{port}", f"{api}:{api}", f"{web}:{web}", f"{e131}:{e131}/udp")),
+            environment)
         ready, tries = (lambda: bool(page_status(port, 1.0))), 120
     else:
         server = process.Local(state_dir(project))
@@ -269,12 +272,12 @@ def test(project: str, args) -> None:
 
 
 def list_displays() -> None:
-    row = "{:<12} {:<6} {:<6} {:<6} {:<5} {:<12} {}"
-    print(row.format("display", "page", "api", "e131", "mdns", "built", "running"))
+    row = "{:<12} {:<6} {:<6} {:<6} {:<6} {:<5} {:<12} {}"
+    print(row.format("display", "page", "api", "e131", "web", "mdns", "built", "running"))
     for project in displays():
         values = settings(project)
         module = ROOT / "build" / "wasm" / f"{project}_sim.mjs"
-        print(row.format(project, values["port"], values["api_port"], values["e131_port"],
+        print(row.format(project, values["port"], values["api_port"], values["e131_port"], values["web_port"],
                          str(values["mdns"]).lower(), built(module) if module.is_file() else "no",
                          running(project) or "-"))
 

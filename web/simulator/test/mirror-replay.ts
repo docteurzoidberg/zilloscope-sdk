@@ -30,7 +30,7 @@ function hash(frame: Uint8Array): number {
 
 interface Frame { hash: number; frame: Uint8Array }
 
-async function replay(mode: string, durationMs: number): Promise<{ compared: number; lines: string[] }> {
+async function replay(mode: string, durationMs: number): Promise<{ compared: number; lines: string[]; mirrored: boolean }> {
   let seed = 12345;  // jitter: repeatable runs
   const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
 
@@ -67,6 +67,9 @@ async function replay(mode: string, durationMs: number): Promise<{ compared: num
     t += 30 + Math.round(random() * 10);
     deviceTick();
   }
+
+  // A mode the mirrors cannot draw (paint: its drawing comes from the display's web page): nothing to compare.
+  if (!device.status().mirrorable) return { compared: 0, lines: [], mirrored: false };
 
   // The page connects: a mirror with the device's display state of that moment.
   const mirror = await Mirror.load(pathToFileURL(WEB_MODULE).href, DELAY_MS);
@@ -117,7 +120,7 @@ async function replay(mode: string, durationMs: number): Promise<{ compared: num
     }
     lines.push(`step ${step}: ${n} px differ in x ${x0}-${x1}, y ${y0}-${y1}`);
   }
-  return { compared, lines };
+  return { compared, lines, mirrored: true };
 }
 
 const seconds = Number(process.argv[2] ?? 60);
@@ -125,7 +128,11 @@ const modes = process.argv[3] ? [process.argv[3]] : [...projectConfig().modes, '
 console.log(`${PROJECT}: ${modes.join(', ')}, ${seconds} s each`);
 let failed = false;
 for (const mode of modes) {
-  const { compared, lines } = await replay(mode, seconds * 1000);
+  const { compared, lines, mirrored } = await replay(mode, seconds * 1000);
+  if (!mirrored) {
+    console.log(`${mode}: not mirrored (its frames are the device's alone), skipped`);
+    continue;
+  }
   console.log(`${mode}: ${lines.length} / ${compared} steps differ`);
   for (const line of lines.slice(0, REPORTED)) console.log(`  ${line}`);
   if (lines.length > 0 || compared === 0) failed = true;

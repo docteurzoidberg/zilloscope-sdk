@@ -54,7 +54,14 @@ function showStatus(status: Status): void {
     `${status.state.toUpperCase()} · mode ${status.mode || '-'} · effect ${status.effect} · ` +
     `${status.power_w.toFixed(1)} W est.` + (status.queue ? ` · ${status.queue} queued` : '') +
     ` · HA ${status.api_clients ? 'connected' : 'offline'}${status.api_encrypted ? ' (encrypted)' : ''}`;
-  if (status.mode !== 'stream' && !relayActive() && !offlineTest) pending.set(status.step >>> 0, status.frame_hash >>> 0);
+  if (status.mode !== 'stream' && status.mirrorable !== false && !relayActive() && !offlineTest)
+    pending.set(status.step >>> 0, status.frame_hash >>> 0);
+  // The display's own web page (zilloscope_web), served by the simulator on its own port
+  const webpage = document.getElementById('webpage') as HTMLAnchorElement | null;
+  if (webpage && status.web_port && webpage.hidden) {
+    webpage.href = `http://${location.hostname}:${status.web_port}/`;
+    webpage.hidden = false;
+  }
   checkPending();
   if (status.mode === 'stream') statusLine.textContent += ` · E1.31 ${status.e131_pps} packets/s`;
   if (offlineTest) statusLine.textContent += ' · offline test (mirror)';
