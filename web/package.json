@@ -10,10 +10,11 @@
     "firmware": "tsx simulator/tools/python.ts ../tools/build_wasm.py",
     "dev": "tsx watch --clear-screen=false --include \"../build/wasm/*_sim.wasm\" simulator/server/main.ts",
     "check": "tsc --noEmit",
-    "test": "tsx --test common/*.test.ts",
+    "test": "tsx --test common/*.test.ts embed/src/paint/*.test.ts embed/*.test.ts",
     "test:mirror": "tsx simulator/test/mirror-replay.ts",
     "card": "vite build && tsx simulator/tools/python.ts ../tools/build_card.py",
-    "illustrate": "tsx simulator/tools/illustrate.ts"
+    "illustrate": "tsx simulator/tools/illustrate.ts",
+    "embed": "vite build --config embed/vite.config.ts"
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",
@@ -23,8 +24,12 @@
   "devDependencies": {
     "@types/node": "22.20.5",
     "@types/ws": "8.18.2",
+    "html-minifier-next": "9.1.2",
+    "lit": "3.3.3",
+    "minify-literals": "2.2.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vite": "8.3.6"
+    "vite": "8.3.6",
+    "vite-plugin-singlefile": "2.3.4"
   }
 }

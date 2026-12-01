@@ -158,8 +158,28 @@ void ZilloscopeWebComponent::handleBody(AsyncWebServerRequest *request, uint8_t 
     this->body_.insert(this->body_.end(), data, data + len);
 }
 
+// A JSON string: quotes, backslashes and control characters escaped.
+static std::string json_string(const std::string &text) {
+  std::string out = "\"";
+  for (char c : text) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      char escaped[8];
+      snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+      out += escaped;
+    } else {
+      out += c;
+    }
+  }
+  return out + "\"";
+}
+
 void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
-  std::string json = "{\"protocol\":" + std::to_string(::zilloscope::kWebProtocolVersion) +
+  const std::string name = App.get_friendly_name().empty() ? App.get_name().str() : App.get_friendly_name().str();
+  std::string json = "{\"name\":" + json_string(name) +
+                     ",\"protocol\":" + std::to_string(::zilloscope::kWebProtocolVersion) +
                      ",\"width\":" + std::to_string(this->api_.width()) +
                      ",\"height\":" + std::to_string(this->api_.height()) +
                      ",\"ws_port\":" + std::to_string(this->ws_port_) + ",\"esphome_ui\":" +

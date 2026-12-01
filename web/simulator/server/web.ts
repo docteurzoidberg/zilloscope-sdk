@@ -1,23 +1,29 @@
 /* The display's own web page (zilloscope_web), served as the device serves it: the page at /, /zilloscope/info, the
    HTTP fallback (POST /zilloscope/message) and the web channel's WebSocket at /ws, all on one port (the device uses
    80 and 81). The messages go through the simulated device's web channel (sim.cpp, zs_web), so the page draws on
-   the simulator as on the display. ESPHome's own interface is not simulated (esphome_ui false). */
+   the simulator as on the display. ESPHome's own interface is not simulated (esphome_ui false).
+   The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
+   built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
 import { readFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 
+import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
 const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
+const SOURCES = join(ROOT, 'web/embed');
+const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
 const MAX_MESSAGE = 1024;  // protocol.h, kWebMaxMessage
 const HTTP_CLIENT = -2;  // the fallback's client, as zilloscope_web_esphome.h
 const BROADCAST = -1;
 
 export interface WebOptions {
   port: number;
+  name: string;
   width: number;
   height: number;
   features: string[];
@@ -46,16 +52,26 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     return Uint8Array.from(replies);
   }
 
-  const server = createServer((req, res) => {
+  let vite: ViteDevServer | null = null;
+  async function sendPage(res: ServerResponse): Promise<void> {
+    // Read each time: an edited page shows at the next reload
+    const page = vite ? await vite.transformIndexHtml('/', readFileSync(join(SOURCES, 'page.html'), 'utf8')) : readFileSync(PAGE);
+    res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' });
+    res.end(page);
+  }
+  function notFound(res: ServerResponse): void {
+    res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+  }
+
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/' && req.method === 'GET') {
-      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' });
-      res.end(readFileSync(PAGE));  // read each time: an edited page shows at the next reload
+      sendPage(res).catch((e) => res.writeHead(500, { 'content-type': 'text/plain' }).end(String(e)));
     } else if (path === '/favicon.ico') {
       res.writeHead(204).end();
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ protocol: firmware().webProtocol, width: options.width, height: options.height,
+      res.end(JSON.stringify({ name: options.name, protocol: firmware().webProtocol, width: options.width, height: options.height,
         ws_port: options.port, esphome_ui: false, features: options.features }));
     } else if (path === '/zilloscope/message' && req.method === 'POST') {
       const chunks: Buffer[] = [];
@@ -69,15 +85,25 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
         const replies = deliver(firmware().web(HTTP_CLIENT, new Uint8Array(Buffer.concat(chunks))));
         res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(replies);
       });
+    } else if (vite) {
+      vite.middlewares(req, res, () => notFound(res));  // the page's modules
     } else {
-      res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+      notFound(res);
     }
   });
+  if (FROM_SOURCES) {
+    createViteServer({
+      configFile: join(SOURCES, 'vite.config.ts'),
+      server: { middlewareMode: true, hmr: { server } },
+      appType: 'custom',
+      logLevel: 'warn',
+    }).then((v) => (vite = v), (e) => options.log(`web page: Vite failed, the built page is served (${e})`));
+  }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     if (req.url === '/ws') wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
-    else socket.destroy();
+    else if (!FROM_SOURCES) socket.destroy();  // else Vite's reload channel
   });
   wss.on('connection', (ws) => {
     const id = nextClient++;
@@ -94,6 +120,6 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     ws.on('close', () => clients.delete(id));
   });
 
-  server.listen(options.port, () => options.log(`web page: http://localhost:${options.port}/ (${options.features.join(', ') || 'no feature'})`));
+  server.listen(options.port, () => options.log(`web page: http://localhost:${options.port}/ (${options.features.join(', ') || 'no feature'}; ${FROM_SOURCES ? 'from its sources' : 'built'})`));
   return server;
 }

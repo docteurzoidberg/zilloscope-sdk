@@ -87,7 +87,7 @@ const api = await startApi(
 /* The display's own web page (zilloscope_web), on its own port as on the device */
 const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
 if (config.web)
-  startWeb({ port: WEB_PORT, width: config.width, height: config.height, features: config.web.features,
+  startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: config.web.features,
     log: (line) => console.log(line) }, () => firmware);
 
 const httpServer = createHttpServer();
