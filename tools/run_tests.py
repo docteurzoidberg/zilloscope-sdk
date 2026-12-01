@@ -2,8 +2,10 @@
 """Runs the unit tests of the tools (tests/tools/), then builds and runs the native tests of the shared code in
 build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
 the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
-Zillominee's effects (fire against its original, aquarium stateless); Megazillo's witness
-(projects/megazillo/tests/witness/; --record-witness rewrites it after a deliberate change).
+Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol; the paint
+operations (tests/paint/vectors.txt); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness
+rewrites it after a deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is
+installed: the page's paint operations against the same vectors.
 
     tools/run_tests.py [--record-witness]"""
 import shutil
@@ -27,6 +29,20 @@ def tools_tests() -> None:
         raise SystemExit("tools: tests fail")
     ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
     print(f"tools: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
+
+
+def web_tests() -> None:
+    """npm test in web/: one line when they pass, their whole output when they fail; skipped without node_modules."""
+    if not (ROOT / "web" / "node_modules").is_dir():
+        print("web: skipped (no web/node_modules: npm ci in web/)", flush=True)
+        return
+    result = subprocess.run([toolchain.tool("npm"), "test"], cwd=ROOT / "web", capture_output=True, text=True,
+                            encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        print(result.stdout + result.stderr, file=sys.stderr)
+        raise SystemExit("web: tests fail")
+    passed = next((line for line in result.stdout.splitlines() if line.startswith("# pass ")), "# pass ?")
+    print(f"web: {passed.removeprefix('# pass ')} tests, 0 failure(s)", flush=True)
 
 
 def main(argv) -> None:
@@ -54,11 +70,15 @@ def main(argv) -> None:
     test("zs_controller_test")
     test("zs_stream_mode_test")
     test("zs_zillominee_effects_test")
+    test("zs_web_protocol_test")
+    test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
+    test("zs_paint_mode_test")
     witness = ROOT / "projects" / "megazillo" / "tests" / "witness"
     if argv == ["--record-witness"]:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness", "--record")
     else:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness")
+    web_tests()
 
 
 if __name__ == "__main__":

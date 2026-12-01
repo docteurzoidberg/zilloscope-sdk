@@ -1,0 +1,270 @@
+// Native tests of the paint mode (components/zilloscope_mode_paint) and its feature on the web channel: drawing
+// switches to the mode, the drawing stays between two passes, every client gets the same state (ACK to the sender,
+// DRAWN to the others, CANVAS on request), refused batches change nothing, a mirror knows it cannot show the frame.
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "../components/zilloscope_mode_paint/paint_feature.h"
+#include "../components/zilloscope_mode_paint/paint_mode.h"
+#include "../components/zilloscope_paint/paint.h"
+#include "test_project.h"
+
+using zilloscope::Controller;
+using zilloscope::ControllerConfig;
+using zilloscope::PaintFeature;
+using zilloscope::Registry;
+using zilloscope::Rgb;
+using zilloscope::WebApi;
+using zilloscope::WebClient;
+namespace paint = zilloscope::paint;
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool ok, const std::string &what) {
+  if (!ok) {
+    std::printf("FAIL %s\n", what.c_str());
+    g_failures++;
+  }
+}
+
+using Bytes = std::vector<uint8_t>;
+uint16_t g_width = 35, g_height = 25;
+
+ControllerConfig make_config() {
+  ControllerConfig c;
+  c.width = g_width;
+  c.height = g_height;
+  c.default_mode = "time";
+  c.splash = false;
+  c.waiting_min_ms = 0;
+  return c;
+}
+
+void register_all(Registry &registry) {
+  zilloscope_test::register_all(registry);
+  zilloscope::zilloscope_mode_paint_register(registry);
+}
+
+void configure(Controller &controller) {
+  zilloscope_test::configure(controller);
+  controller.add_mode("drawing", "paint", {});
+}
+
+// A device: controller with the test project and a paint mode named "drawing", its web channel, what it sent.
+struct Device {
+  ControllerConfig config{make_config()};
+  Registry registry;
+  Controller controller{(register_all(registry), config), registry};
+  WebApi api{g_width, g_height};
+  struct Sent {
+    WebClient to, except;
+    Bytes data;
+  };
+  std::vector<Sent> sent;
+  uint32_t step{1000000};
+  bool started{true};
+
+  Device() {
+    configure(controller);
+    controller.setup();
+    controller.set_time(zilloscope_test::noon());
+    api.set_sender([this](WebClient to, WebClient except, const uint8_t *data, size_t length) {
+      sent.push_back({to, except, Bytes(data, data + length)});
+    });
+    PaintFeature::attach(api, [this] { return started ? &controller : nullptr; });
+    tick(3);
+  }
+  void tick(uint32_t steps = 1) {
+    for (uint32_t i = 0; i < steps; i++)
+      controller.tick(++step);
+  }
+  void handle(WebClient client, uint8_t type, const Bytes &payload) {
+    sent.clear();
+    const Bytes message = WebApi::message(type, payload.data(), payload.size());
+    api.handle(client, message.data(), message.size());
+  }
+  // OPS with a sequence number.
+  void draw(WebClient client, uint16_t seq, const paint::Writer &writer) {
+    Bytes payload = {uint8_t(seq), uint8_t(seq >> 8)};
+    payload.insert(payload.end(), writer.bytes().begin(), writer.bytes().end());
+    handle(client, PaintFeature::kOps, payload);
+  }
+  bool frame_equals(const zilloscope::Canvas &canvas) const {
+    return std::memcmp(controller.frame().data(), canvas.data(), size_t(g_width) * g_height * 3) == 0;
+  }
+};
+
+paint::Writer stroke(Rgb color, std::vector<paint::Writer::Point> points, uint8_t size = 2) {
+  paint::Writer writer;
+  writer.stroke(size, color, points);
+  return writer;
+}
+
+void test_draw_and_switch() {
+  Device d;
+  check(d.controller.mode() == "time", "draw: starts in the default mode");
+  const auto writer = stroke(Rgb(255, 0, 0), {{1, 1}, {20, 10}, {g_width - 2, g_height - 2}});
+  d.draw(4, 0x0102, writer);
+  check(d.sent.size() == 2, "draw: two messages sent, " + std::to_string(d.sent.size()));
+  if (d.sent.size() == 2) {
+    check(d.sent[0].to == 4 && d.sent[0].data == WebApi::message(PaintFeature::kAck, Bytes{2, 1}.data(), 2),
+          "draw: ACK with the sequence number, to the sender");
+    check(d.sent[1].to == zilloscope::kBroadcast && d.sent[1].except == 4 &&
+              d.sent[1].data == WebApi::message(PaintFeature::kDrawn, writer.bytes().data(), writer.bytes().size()),
+          "draw: DRAWN with the batch, to the others");
+  }
+  d.tick();
+  check(d.controller.mode() == "drawing", "draw: the display switched to the paint mode");
+  zilloscope::Canvas expected(g_width, g_height);
+  paint::apply(expected, writer.bytes().data(), writer.bytes().size());
+  check(d.frame_equals(expected), "draw: the frame is the drawing");
+}
+
+void test_same_state_everywhere() {
+  Device d;
+  const auto a = stroke(Rgb(0, 255, 0), {{2, 2}, {12, 20}});
+  const auto b = stroke(Rgb(0, 0, 255), {{30, 3}, {5, 15}}, 3);
+  d.draw(1, 1, a);
+  // A second browser draws what the first sent it (DRAWN), then its own batch.
+  zilloscope::Canvas second(g_width, g_height);
+  paint::apply(second, d.sent[1].data.data() + 2, d.sent[1].data.size() - 2);
+  d.draw(2, 1, b);
+  paint::apply(second, b.bytes().data(), b.bytes().size());
+  // The first browser gets b as DRAWN.
+  zilloscope::Canvas first(g_width, g_height);
+  paint::apply(first, a.bytes().data(), a.bytes().size());
+  paint::apply(first, d.sent[1].data.data() + 2, d.sent[1].data.size() - 2);
+  // A third one connects and asks for the canvas.
+  d.handle(3, PaintFeature::kCanvasRequest, {});
+  check(d.sent.size() == 1 && d.sent[0].to == 3, "canvas: answered to the asker only");
+  const Bytes &canvas = d.sent[0].data;
+  const size_t pixels = size_t(g_width) * g_height * 3;
+  check(canvas.size() == 2 + 4 + pixels && canvas[2] == uint8_t(g_width) && canvas[3] == uint8_t(g_width >> 8) &&
+            canvas[4] == uint8_t(g_height) && canvas[5] == uint8_t(g_height >> 8),
+        "canvas: size header");
+  d.tick();
+  check(d.frame_equals(first) && d.frame_equals(second), "same state: both browsers show the display's frame");
+  check(canvas.size() == 6 + pixels && std::memcmp(canvas.data() + 6, d.controller.frame().data(), pixels) == 0,
+        "same state: the third browser's canvas is the display's frame");
+}
+
+void test_kept_between_passes() {
+  Device d;
+  d.draw(1, 1, stroke(Rgb(200, 100, 0), {{3, 3}, {g_width - 4, 3}}));
+  d.tick();
+  const uint32_t drawn = zilloscope_test::frame_hash(d.controller.frame());
+  d.controller.call("mode", {{"name", "time"}});
+  d.tick(2);
+  check(d.controller.mode() == "time" && zilloscope_test::frame_hash(d.controller.frame()) != drawn,
+        "kept: another mode shows something else");
+  d.draw(1, 2, stroke(Rgb(0, 100, 200), {{3, 6}}));  // drawing from another mode comes back to the paint mode
+  d.tick();
+  zilloscope::Canvas expected(g_width, g_height);
+  const auto first = stroke(Rgb(200, 100, 0), {{3, 3}, {g_width - 4, 3}}), second = stroke(Rgb(0, 100, 200), {{3, 6}});
+  paint::apply(expected, first.bytes().data(), first.bytes().size());
+  paint::apply(expected, second.bytes().data(), second.bytes().size());
+  check(d.controller.mode() == "drawing" && d.frame_equals(expected), "kept: the drawing is still there");
+}
+
+void test_cut_batches() {
+  Device whole, cut;
+  const std::vector<paint::Writer::Point> points = {{1, 2}, {9, 20}, {30, 4}, {17, 13}, {2, 22}};
+  whole.draw(1, 1, stroke(Rgb(9, 99, 199), points, 4));
+  for (size_t i = 1; i < points.size(); i++)
+    cut.draw(1, uint16_t(i), stroke(Rgb(9, 99, 199), {points[i - 1], points[i]}, 4));
+  whole.tick();
+  cut.tick();
+  check(zilloscope_test::frame_hash(whole.controller.frame()) == zilloscope_test::frame_hash(cut.controller.frame()),
+        "cut: the same frame whatever the batches");
+}
+
+void test_refused() {
+  Device d;
+  d.draw(1, 1, stroke(Rgb(255, 255, 255), {{5, 5}, {10, 10}}));
+  d.tick();
+  const uint32_t before = zilloscope_test::frame_hash(d.controller.frame());
+  const Bytes refused = {zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR),
+                         uint8_t(zilloscope::ErrorCode::REFUSED), PaintFeature::kOps};
+  d.handle(1, PaintFeature::kOps, {1, 0, 2, 0, 255, 0, 0, 1, 0, 1, 0, 1});  // brush 0
+  check(d.sent.size() == 1 && d.sent[0].data == refused, "refused: invalid batch answered ERROR, no ACK nor DRAWN");
+  d.handle(1, PaintFeature::kOps, {1});
+  check(d.sent.size() == 1 && d.sent[0].data == refused, "refused: no sequence number");
+  d.handle(1, PaintFeature::kAck, {1, 0});
+  check(d.sent.size() == 1 && d.sent[0].data[3] == PaintFeature::kAck, "refused: ACK comes from the device only");
+  d.tick();
+  check(zilloscope_test::frame_hash(d.controller.frame()) == before, "refused: the drawing did not change");
+
+  Device early;
+  early.started = false;
+  early.draw(1, 1, stroke(Rgb(255, 0, 0), {{1, 1}}));
+  check(early.sent.size() == 1 && early.sent[0].data == refused, "refused: before the controller exists");
+
+  // A display without a paint mode refuses the feature's messages.
+  WebApi api{g_width, g_height};
+  Registry registry;
+  zilloscope_test::register_all(registry);
+  ControllerConfig config = make_config();
+  Controller plain(config, registry);
+  zilloscope_test::configure(plain);
+  plain.setup();
+  Bytes answer;
+  api.set_sender([&](WebClient, WebClient, const uint8_t *data, size_t length) { answer.assign(data, data + length); });
+  PaintFeature::attach(api, [&] { return &plain; });
+  const Bytes message = WebApi::message(PaintFeature::kCanvasRequest);
+  api.handle(1, message.data(), message.size());
+  check(answer == Bytes{zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR),
+                        uint8_t(zilloscope::ErrorCode::REFUSED), PaintFeature::kCanvasRequest},
+        "refused: no paint mode");
+}
+
+void test_mirror() {
+  Device d;
+  Registry registry;
+  register_all(registry);
+  ControllerConfig config = make_config();
+  Controller mirror(config, registry);
+  configure(mirror);
+  mirror.setup();
+  mirror.set_mirror_mode();
+  auto follow = [&] {
+    d.tick();
+    mirror.set_time(zilloscope_test::noon());
+    mirror.mirror(d.controller.display_state(), d.controller.notification_text());
+    mirror.tick(d.step);
+  };
+  follow();
+  check(mirror.frame_known(), "mirror: the clock mode is known");
+  d.draw(1, 1, stroke(Rgb(255, 0, 0), {{1, 1}, {20, 20}}));
+  follow();
+  follow();
+  check(d.controller.mode() == "drawing" && mirror.mode() == "drawing" && !mirror.frame_known(),
+        "mirror: the paint mode's frame is not known");
+  check(d.controller.frame_known(), "mirror: the device knows its own frame");
+  d.controller.call("mode", {{"name", "time"}});
+  follow();
+  follow();
+  check(mirror.mode() == "time" && mirror.frame_known(), "mirror: known again after the paint mode");
+}
+
+}  // namespace
+
+int main() {
+  const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
+  for (const auto &size : sizes) {
+    g_width = size[0];
+    g_height = size[1];
+    const int before = g_failures;
+    test_draw_and_switch();
+    test_same_state_everywhere();
+    test_kept_between_passes();
+    test_cut_batches();
+    test_refused();
+    test_mirror();
+    std::printf("paint mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
+  }
+  return g_failures == 0 ? 0 : 1;
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zilloscope</title>
+<!-- The page of PLAN-WEB step W3: it checks the wiring (info, web channel, ESPHome's interface). The real page,
+     with its features, replaces it (step W7). -->
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; }
+  nav { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid #8884; }
+  nav button[aria-selected=true] { font-weight: bold; }
+  section { padding: 12px; }
+  section[hidden] { display: none; }
+  pre { background: #8881; padding: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<nav id="tabs"><button data-tab="display" aria-selected="true">Display</button></nav>
+<section id="display">
+  <pre id="state">connecting...</pre>
+  <button id="ping">Ping</button>
+</section>
+<section id="esphome" hidden><p id="esphome-status">loading ESPHome's interface...</p></section>
+<script type="module">
+const VERSION = 1;
+const TYPE = { HELLO: 1, HELLO_REQUEST: 2, PING: 3, PONG: 4, ERROR: 5 };
+const state = document.getElementById('state');
+const lines = {};
+const show = (key, value) => { lines[key] = value; state.textContent = Object.values(lines).join('\n'); };
+
+const info = await (await fetch('/zilloscope/info', { cache: 'no-store' })).json();
+show('info', `${info.width} x ${info.height}, protocol ${info.protocol}, features: ${info.features.join(', ') || 'none'}`);
+
+// The web channel: a WebSocket on its own port, binary messages (components/zilloscope_web/protocol.h).
+const pings = new Map();
+let socket;
+function connect() {
+  socket = new WebSocket(`ws://${location.hostname}:${info.ws_port}/ws`);
+  socket.binaryType = 'arraybuffer';
+  socket.onopen = () => { show('ws', 'web channel: connected'); socket.send(new Uint8Array([VERSION, TYPE.HELLO_REQUEST])); };
+  socket.onclose = () => { show('ws', 'web channel: closed, reconnecting'); setTimeout(connect, 2000); };
+  socket.onmessage = (event) => {
+    const data = new DataView(event.data);
+    if (data.getUint8(0) !== VERSION) return;
+    const type = data.getUint8(1);
+    if (type === TYPE.HELLO) {
+      show('hello', `hello: ${data.getUint16(2, true)} x ${data.getUint16(4, true)}, ${data.getUint8(6)} feature(s)`);
+    } else if (type === TYPE.PONG) {
+      const token = data.getUint32(2, true);
+      show('ping', `ping: ${(performance.now() - pings.get(token)).toFixed(1)} ms`);
+      pings.delete(token);
+    } else if (type === TYPE.ERROR) {
+      show('error', `error ${data.getUint8(2)} for type ${data.getUint8(3)}`);
+    }
+  };
+}
+connect();
+let token = 0;
+document.getElementById('ping').onclick = () => {
+  const message = new DataView(new ArrayBuffer(6));
+  message.setUint8(0, VERSION);
+  message.setUint8(1, TYPE.PING);
+  message.setUint32(2, ++token, true);
+  pings.set(token, performance.now());
+  socket.send(message.buffer);
+};
+
+// ESPHome's interface: its v3 script, loaded at the tab's first opening, then <esp-app> in the tab, hidden rather
+// than removed with the other tabs (removed, it drops its listeners).
+const tabs = document.getElementById('tabs');
+if (info.esphome_ui) {
+  const button = document.createElement('button');
+  button.dataset.tab = 'esphome';
+  button.textContent = 'ESPHome';
+  tabs.appendChild(button);
+}
+let esphomeLoaded = false;
+async function openEsphome() {
+  if (esphomeLoaded) return;
+  esphomeLoaded = true;
+  await import('/zilloscope/esphome.js');
+  document.getElementById('esphome').appendChild(document.createElement('esp-app'));
+  document.getElementById('esphome-status').remove();
+  setTimeout(() => { document.title = 'Zilloscope'; }, 1000);  // <esp-app> sets the title: ours back
+}
+tabs.onclick = (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  for (const other of tabs.querySelectorAll('button')) other.setAttribute('aria-selected', other === button);
+  for (const section of document.querySelectorAll('section')) section.hidden = section.id !== button.dataset.tab;
+  if (button.dataset.tab === 'esphome') openEsphome().catch((e) => { esphomeLoaded = false; console.error(e); });
+};
+</script>
+</body>
+</html>

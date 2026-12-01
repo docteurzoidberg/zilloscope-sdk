@@ -77,7 +77,13 @@ const STYLE = `
     background-image: linear-gradient(160deg, rgba(255,255,255,0.14), rgba(0,0,0,0) 55%, rgba(0,0,0,0.18));
     box-shadow: inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -3px 0 rgba(0,0,0,0.35); }
   .frame.bare { padding: 0; background: none; box-shadow: none; }
-  .bezel { background: #050505; border-radius: 8px; padding: 1.2%; box-shadow: inset 0 0 0 2px #2b2e20; }
+  .bezel { position: relative; background: #050505; border-radius: 8px; padding: 1.2%;
+    box-shadow: inset 0 0 0 2px #2b2e20; }
+  .blind { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 4px; color: #a9b27a; letter-spacing: 0.2em; text-transform: uppercase;
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 14px; }
+  .blind small { letter-spacing: 0.05em; text-transform: none; font-size: 11px; color: #8d936e; }
+  .blind[hidden] { display: none; }
   .frame.bare .bezel { border-radius: 0; padding: 0; box-shadow: none; }
   canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
   canvas.empty { aspect-ratio: 3 / 1; }
@@ -190,7 +196,8 @@ class ZilloscopeCard extends HTMLElement {
     const config = this.config!;
     const root = this.root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${STYLE}</style><ha-card><div class="frame${config.frame ? '' : ' bare'}">` +
-      `<div class="bezel"><canvas class="empty"></canvas></div></div><div class="message" hidden></div>` +
+      `<div class="bezel"><canvas class="empty"></canvas><div class="blind" hidden>paint` +
+      `<small>drawn from the display's web page</small></div></div></div><div class="message" hidden></div>` +
       `<div class="controls" hidden></div><details class="bench" hidden><summary>Test bench</summary>` +
       `<div class="lab"></div></details></ha-card>`;
     if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
@@ -322,6 +329,10 @@ class ZilloscopeCard extends HTMLElement {
     const mirror = this.mirror;
     if (!mirror || !this.display) return;
     const pixels = mirror.render();
+    // Paint mode: the drawing is on the device only (its web page sends it there), not in the display state.
+    const blind = this.root?.querySelector('.blind') as HTMLElement | null;
+    const known = mirror.frameKnown;
+    if (blind && blind.hidden !== known) blind.hidden = known;
     // Stream mode with a relay: its frames (live) instead of the mirror's placeholder. A notification shown over
     // the stream is the mirror's (the relay only sees the stream).
     if (!this.offline && this.mode === 'stream' && this.displayState === 'main' && this.relayActive &&

@@ -1,0 +1,55 @@
+# Drawing operations of the paint feature (components/zilloscope_paint/paint.h), shared by the C++ and the
+# TypeScript (web/common/paint.ts) tests: each scenario's operations are encoded, checked against the bytes of its
+# `expect` line, then drawn on a black canvas whose CRC-32 (RGB bytes) must match. `zs_paint_test <this file>
+# --record` rewrites the expect lines after a deliberate change.
+#
+#   scenario <name> <width> <height>
+#   clear <rrggbb>
+#   stroke <size> <rrggbb> <x,y> [<x,y>...]
+#   span <x> <y> <rrggbb> [<rrggbb>...]
+#   expect <hex bytes> <crc32>
+
+scenario dot 35 25
+stroke 1 ff0000 3,4
+expect 0201ff00000300040001 ca573070
+
+scenario brushes 35 25
+stroke 1 ff0000 2,2
+stroke 2 00ff00 6,2
+stroke 3 0000ff 11,2
+stroke 4 ffff00 17,3
+stroke 5 00ffff 24,3
+stroke 6 ff00ff 3,12
+stroke 8 ffffff 12,12
+stroke 16 808080 27,18
+expect 0201ff00000200020001020200ff00060002000102030000ff0b000200010204ffff001100030001020500ffff18000300010206ff00ff03000c00010208ffffff0c000c000102108080801b00120001 f4c921e2
+
+scenario lines 35 25
+stroke 1 ffffff 0,0 34,24
+stroke 1 ff0000 34,0 0,24
+stroke 2 00ff00 0,12 34,12
+stroke 3 0000ff 17,0 17,24
+stroke 1 ffff00 5,20 6,10 7,20 30,21
+expect 0201ffffff000000000222180201ff00002200000002de18020200ff0000000c0002220002030000ff110000000200180201ffff00050014000401f6010a1701 7bb0119b
+
+scenario clip 35 25
+stroke 5 ff8000 -2,-2 40,30
+stroke 16 0080ff -100,12 -1,12
+span -3 24 ff0000 00ff00 0000ff 102030 405060
+expect 0205ff8000fefffeff022a2002100080ff9cff0c0002630003fdff180005ff000000ff000000ff102030405060 6f3d2cbb
+
+scenario clear 35 25
+stroke 4 ff0000 1,1 30,20
+clear 101010
+stroke 1 00ff00 4,4 8,4
+expect 0204ff000001000100021d1301101010020100ff0004000400020400 65fbdbcf
+
+scenario span 35 25
+span 0 0 010203 040506 070809 0a0b0c
+span 30 24 ffffff ffffff ffffff ffffff ffffff ffffff
+expect 0300000000040102030405060708090a0b0c031e00180006ffffffffffffffffffffffffffffffffffff 0fa045f7
+
+scenario long 192 64
+stroke 2 c0ffee 0,0 191,63 0,63 191,0
+stroke 1 abcdef -300,30 300,31
+expect 0202c0ffee00000000035f1f60200202c0ffeebf003f0003a100a0000202c0ffee00003f00035fe160e00201abcdefd4fe1e000678007800780078007801 078ca48e

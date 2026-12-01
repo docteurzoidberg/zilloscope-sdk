@@ -129,6 +129,11 @@ class Controller {
   // What the display shows: the controller's canvas, or the offline screen.
   const Canvas &frame() const { return offline_ ? offline_canvas_ : canvas_; }
   const Canvas &canvas() const { return canvas_; }
+  // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode): frame() is
+  // not what the device shows, the card and the simulator page show a placeholder instead.
+  bool frame_known() const;
+  // The first mode of a type, or nullptr (a feature finds its mode: the paint page its paint mode).
+  Mode *find_mode_of_type(const std::string &type) const;
   State state() const { return state_; }
   const std::string &mode() const { return mode_; }
   std::string effect() const;

@@ -3,7 +3,8 @@
 // its view, brought by the project, draws them (one view interface per mode type, e.g. ClockView). The "effects"
 // mode and the "stream" pseudo-mode are handled by the controller itself.
 //
-// Determinism: a mode and its view draw from the step's time and their data only, without state of their own.
+// Determinism: a mode and its view draw from the step's time and their data only, without state of their own; the
+// paint mode keeps a canvas, changed between steps by the platform, and is not mirrored (mirrored()).
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -41,6 +42,9 @@ class Mode {
   virtual const char *type() const = 0;
   virtual void render(Canvas &canvas, const ModeContext &ctx) = 0;
   virtual std::vector<InputSpec> inputs() const { return {}; }
+  // False for a mode drawn from data the mirrors do not receive (the paint mode's canvas, sent by the web page to the
+  // device only): a mirror then cannot know the frame (Controller::frame_known) and shows a placeholder.
+  virtual bool mirrored() const { return true; }
   const std::string &name() const { return name_; }
   void set_name(const std::string &name) { name_ = name; }
 

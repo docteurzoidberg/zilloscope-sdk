@@ -79,6 +79,8 @@ EMSCRIPTEN_KEEPALIVE uint32_t zsm_tick(double epoch_ms) {
 }
 
 EMSCRIPTEN_KEEPALIVE const uint8_t *zsm_frame() { return g_controller->frame().data(); }
+// 0 while the device shows a mode a mirror cannot draw (the paint mode): the card shows a placeholder.
+EMSCRIPTEN_KEEPALIVE int zsm_frame_known() { return g_controller->frame_known() ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE int zsm_width() { return g_controller->canvas().width(); }
 EMSCRIPTEN_KEEPALIVE int zsm_height() { return g_controller->canvas().height(); }
 EMSCRIPTEN_KEEPALIVE int zsm_brightness() { return g_controller->offline() ? 255 : g_controller->brightness(); }

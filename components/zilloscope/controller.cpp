@@ -171,6 +171,20 @@ Mode *Controller::current_mode_() const {
   return index < 0 ? nullptr : modes_[index].mode.get();
 }
 
+bool Controller::frame_known() const {
+  if (!mirror_ || offline_ || state_ != State::MAIN)
+    return true;
+  const Mode *mode = current_mode_();
+  return mode == nullptr || mode->mirrored();
+}
+
+Mode *Controller::find_mode_of_type(const std::string &type) const {
+  for (const auto &entry : modes_)
+    if (type == entry.mode->type())
+      return entry.mode.get();
+  return nullptr;
+}
+
 bool Controller::effects_mode_() const {
   const Mode *mode = current_mode_();
   return mode != nullptr && std::strcmp(mode->type(), "effects") == 0;

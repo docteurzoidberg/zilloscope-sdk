@@ -180,6 +180,12 @@ export class Mirror {
     this.clock = clock;
   }
 
+  /* False while the device shows a mode whose pixels the mirror does not receive (the paint mode, drawn from the
+     device's web page): the frame is then black, to be covered by a placeholder */
+  get frameKnown(): boolean {
+    return (this.m.ccall('zsm_frame_known', 'number', [], []) as number) === 1;
+  }
+
   /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null */
   render(now = Date.now()): Uint8Array | null {
     const epochMs = now - this.delayMs;
@@ -192,7 +198,8 @@ export class Mirror {
     const step = (this.m.ccall('zsm_tick', 'number', ['number'], [epochMs]) as number) >>> 0;
     if (step === this.lastStep) return null;
     this.lastStep = step;
-    this.hashes.set(step, (this.m.ccall('zsm_frame_hash', 'number', [], []) as number) >>> 0);
+    // A frame the mirror cannot know (paint mode) is not compared with the device's
+    if (this.frameKnown) this.hashes.set(step, (this.m.ccall('zsm_frame_hash', 'number', [], []) as number) >>> 0);
     if (this.hashes.size > 256) this.hashes.delete(this.hashes.keys().next().value as number);
     const pointer = this.m.ccall('zsm_frame', 'number', [], []) as number;
     return this.m.HEAPU8.subarray(pointer, pointer + this.width * this.height * 3);

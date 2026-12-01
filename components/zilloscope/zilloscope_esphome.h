@@ -94,6 +94,8 @@ class ZilloscopeComponent : public Component,
 {
  public:
   void setup() override;
+  // The controller, made by setup() (nullptr before): the web channel's features reach it through this.
+  ::zilloscope::Controller *controller() { return this->controller_.get(); }
   void loop() override;
   void dump_config() override;
   void on_shutdown() override;

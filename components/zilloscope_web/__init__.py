@@ -1,0 +1,145 @@
+"""Web page of a display (PLAN-WEB), served by the display itself: our page at /, its web channel (protocol.h) over a
+WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own interface in a tab of the page.
+
+    zilloscope_web:
+      features: []        # the functions of the page (none yet: paint comes with its mode)
+      esphome_ui: true    # ESPHome's interface (entities, logs) in a tab, for a display used without Home Assistant
+      ws_port: 81         # the WebSocket of the web channel
+
+Built on ESPHome's web_server_base, without forking it: our handler is added before web_server's, so / is ours.
+With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs); the script
+of its v3 interface is taken at compile time from the installed ESPHome's embedded page and served by us, so that
+the tab creates <esp-app> in our page. Measured on the Zillominee (PLAN-WEB, W1 and W2): Nagle off on every socket,
+ESPHome's loop woken up for each message.
+"""
+import gzip
+from pathlib import Path
+import re
+
+import esphome.codegen as cg
+from esphome.components import socket, web_server_base
+from esphome.components.esp32 import add_idf_sdkconfig_option
+import esphome.config_validation as cv
+from esphome.const import CONF_ID
+from esphome.core import CORE
+import esphome.final_validate as fv
+
+from .. import zilloscope
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope", "network"]
+
+CONF_WEB_SERVER_BASE_ID = "web_server_base_id"
+CONF_FEATURES = "features"
+CONF_ESPHOME_UI = "esphome_ui"
+CONF_WS_PORT = "ws_port"
+# WebSocket clients at once: a page each (two browsers, a phone), plus one to spare.
+WS_CLIENTS = 4
+# The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
+# the channel (attach(WebApi &, std::function<Controller *()>)).
+FEATURES = {
+    "paint": ("zilloscope_mode_paint", "esphome/components/zilloscope_mode_paint/paint_feature.h",
+              "zilloscope::PaintFeature::attach"),
+}
+
+
+def AUTO_LOAD(config):
+    loads = ["web_server_base", "socket"]
+    if isinstance(config, dict) and config.get(CONF_ESPHOME_UI, True):
+        loads.append("web_server")
+    return loads
+
+
+zilloscope_web_ns = cg.esphome_ns.namespace("zilloscope_web_esphome")
+ZilloscopeWebComponent = zilloscope_web_ns.class_("ZilloscopeWebComponent", cg.Component)
+
+
+def _consume_ws_sockets(config):
+    socket.consume_sockets(1, "zilloscope_web", socket.SocketType.TCP_LISTEN)(config)
+    socket.consume_sockets(2, "zilloscope_web", socket.SocketType.UDP)(config)  # the HTTP server's control
+    socket.consume_sockets(WS_CLIENTS, "zilloscope_web")(config)
+    return config
+
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(ZilloscopeWebComponent),
+            cv.GenerateID(zilloscope.CONF_ZILLOSCOPE_ID): cv.use_id(zilloscope.ZilloscopeComponent),
+            cv.GenerateID(CONF_WEB_SERVER_BASE_ID): cv.use_id(web_server_base.WebServerBase),
+            cv.Optional(CONF_FEATURES, default=[]): cv.ensure_list(cv.one_of(*FEATURES, lower=True)),
+            cv.Optional(CONF_ESPHOME_UI, default=True): cv.boolean,
+            cv.Optional(CONF_WS_PORT, default=81): cv.port,
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+    cv.only_on_esp32,
+    _consume_ws_sockets,
+)
+
+
+def _final_validate(config):
+    full = fv.full_config.get()
+    web_server = full.get("web_server")
+    # Our page's server (web_server_base) listens on web_server's port, 80 without web_server.
+    http_port = web_server.get("port", 80) if web_server is not None else 80
+    if config[CONF_WS_PORT] == http_port:
+        raise cv.Invalid(f"ws_port {config[CONF_WS_PORT]} is the page's HTTP port")
+    if web_server is not None:
+        if web_server.get("local") and config[CONF_ESPHOME_UI]:
+            raise cv.Invalid("web_server local: true embeds ESPHome's page a second time: remove it, "
+                             "zilloscope_web serves the interface (esphome_ui)")
+    platforms = {mode.get("platform") for mode in full.get("zilloscope_mode", [])}
+    for feature in config[CONF_FEATURES]:
+        needed = FEATURES[feature][0]
+        if needed not in platforms:
+            raise cv.Invalid(f"feature {feature} needs a mode of platform {needed} (zilloscope_mode)")
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+def _progmem(name: str, data: bytes) -> None:
+    """A byte array in main.cpp, read by zilloscope_web_esphome.cpp (another translation unit: extern)."""
+    body = ",".join(str(b) for b in data)
+    cg.add_global(cg.RawStatement(f"extern const uint8_t {name}[] = {{{body}}};"))
+    cg.add_global(cg.RawStatement(f"extern const size_t {name}_SIZE = {len(data)};"))
+
+
+def _esphome_v3_script() -> bytes:
+    """The <script type=module> of the installed ESPHome's embedded v3 page (INDEX_GZ of server_index_v3.h)."""
+    import esphome.components.web_server as web_server
+
+    path = Path(web_server.__file__).parent / "server_index_v3.h"
+    match = re.search(r"constexpr uint8_t INDEX_GZ\[\] PROGMEM = \{(.*?)\};", path.read_text(encoding="utf-8"), re.S)
+    if match is None:
+        raise cv.Invalid(f"{path} changed: no INDEX_GZ array (esphome_ui: false to build without the interface)")
+    page = gzip.decompress(bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", match.group(1))))
+    scripts = re.findall(rb"<script type=module[^>]*>(.*?)</script>", page, re.S)
+    if len(scripts) != 1:
+        raise cv.Invalid(f"{path} changed: {len(scripts)} module scripts in its page, 1 expected "
+                         "(esphome_ui: false to build without the interface)")
+    return scripts[0]
+
+
+async def to_code(config):
+    base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
+    var = cg.new_Pvariable(config[CONF_ID], base)
+    await cg.register_component(var, config)
+    parent = await cg.get_variable(config[zilloscope.CONF_ZILLOSCOPE_ID])
+    cg.add(var.set_parent(parent))
+    core = CORE.config["zilloscope"]
+    cg.add(var.set_size(core["width"], core["height"]))
+    cg.add(var.set_ws_port(config[CONF_WS_PORT]))
+    cg.add(var.set_ws_clients(WS_CLIENTS))
+    add_idf_sdkconfig_option("CONFIG_HTTPD_WS_SUPPORT", True)
+    for feature in config[CONF_FEATURES]:
+        _, header, attach = FEATURES[feature]
+        cg.add_global(cg.RawStatement(f'#include "{header}"'))
+        cg.add(cg.RawExpression(f"{attach}({var}->api(), [] {{ return {parent}->controller(); }})"))
+
+    page = (Path(__file__).parent / "page.html").read_bytes()
+    _progmem("ZILLOSCOPE_WEB_PAGE_GZ", gzip.compress(page, 9, mtime=0))
+    if config[CONF_ESPHOME_UI]:
+        cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
+        _progmem("ZILLOSCOPE_WEB_ESPHOME_JS_GZ", gzip.compress(_esphome_v3_script(), 9, mtime=0))

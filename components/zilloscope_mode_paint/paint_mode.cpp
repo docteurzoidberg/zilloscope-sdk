@@ -1,0 +1,32 @@
+#include "paint_mode.h"
+
+#include <cstring>
+
+#include "../zilloscope_paint/paint.h"
+
+namespace zilloscope {
+
+void PaintMode::render(Canvas &canvas, const ModeContext &ctx) {
+  const Canvas *drawing = this->drawing_.get();
+  if (drawing == nullptr || drawing->width() != canvas.width() || drawing->height() != canvas.height()) {
+    canvas.clear();
+    return;
+  }
+  std::memcpy(canvas.data(), drawing->data(), size_t(canvas.width()) * canvas.height() * 3);
+}
+
+bool PaintMode::draw(const uint8_t *ops, size_t length, uint16_t width, uint16_t height) {
+  if (paint::measure(ops, length) < 0)
+    return false;
+  if (!this->drawing_ || this->drawing_->width() != width || this->drawing_->height() != height)
+    this->drawing_.reset(new Canvas(width, height));
+  return paint::apply(*this->drawing_, ops, length);
+}
+
+void zilloscope_mode_paint_register(Registry &registry) {
+  registry.modes().add("paint", [](const Params &params, Registry &registry) -> std::unique_ptr<Mode> {
+    return std::unique_ptr<Mode>(new PaintMode());
+  });
+}
+
+}  // namespace zilloscope

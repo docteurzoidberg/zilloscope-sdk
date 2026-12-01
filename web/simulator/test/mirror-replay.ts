@@ -95,7 +95,7 @@ async function replay(mode: string, durationMs: number): Promise<{ compared: num
       else if (e.key.startsWith('input.')) mirror.input(e.key.slice(6), e.value);
     }
     const frame = mirror.render(t);
-    if (frame) {
+    if (frame && mirror.frameKnown) {  // the paint mode's frames are the device's alone
       const step = Math.floor((t - DELAY_MS) / 33) >>> 0;
       const copy = frame.slice();
       mirrorFrames.set(step, { hash: hash(copy), frame: copy });

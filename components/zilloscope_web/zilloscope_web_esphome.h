@@ -1,0 +1,85 @@
+#pragma once
+// ESPHome binding of the web channel (protocol.h): the only file of the component that knows ESPHome and ESP-IDF.
+//
+// - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
+//   (POST /zilloscope/message), and with esphome_ui the script of ESPHome's v3 interface. Our handler is added
+//   before web_server's (setup priority), so it is asked first for /.
+// - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
+//   with one handler, a WebSocket handler added to it would never be reached (PLAN-WEB, study W1).
+// The HTTP servers run their handlers on their own tasks: messages are queued, ESPHome's loop is woken up and
+// hands them to the WebApi, which answers through the sender (async sends queued back on the WebSocket server).
+// Nagle is off on every socket: ESP-IDF writes a header and its payload in two sends, the second waited for the
+// client's delayed ACK (about 60 ms; PLAN-WEB, W1).
+#include <cstdint>
+#include <mutex>
+#include <vector>
+
+#include <esp_http_server.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
+#include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#include "esphome/components/web_server_base/web_server_base.h"
+
+#include "../zilloscope/zilloscope_esphome.h"
+#include "protocol.h"
+
+namespace esphome::zilloscope_web_esphome {
+
+class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
+ public:
+  explicit ZilloscopeWebComponent(web_server_base::WebServerBase *base) : base_(base) {}
+
+  void setup() override;
+  void loop() override;
+  void dump_config() override;
+  // Before web_server (WIFI - 1): our handler comes first.
+  float get_setup_priority() const override { return setup_priority::WIFI - 0.5f; }
+
+  void set_parent(zilloscope_esphome::ZilloscopeComponent *parent) { this->parent_ = parent; }
+  void set_size(uint16_t width, uint16_t height) { this->api_.set_size(width, height); }
+  void set_ws_port(uint16_t port) { this->ws_port_ = port; }
+  void set_ws_clients(uint8_t clients) { this->ws_clients_ = clients; }
+  // The channel, for the features (they add themselves before setup()).
+  ::zilloscope::WebApi &api() { return this->api_; }
+
+  bool canHandle(AsyncWebServerRequest *request) const override;
+  void handleRequest(AsyncWebServerRequest *request) override;
+  void handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) override;
+  bool isRequestHandlerTrivial() const override { return false; }
+
+ protected:
+  // A client of the HTTP fallback: its answers are gathered for the POST that sent the message.
+  static constexpr ::zilloscope::WebClient kHttpClient = -2;
+
+  struct Queued {
+    ::zilloscope::WebClient client;
+    std::vector<uint8_t> data;
+  };
+
+  void enqueue_(Queued &&item);
+  void send_(::zilloscope::WebClient client, ::zilloscope::WebClient except, const uint8_t *data, size_t length);
+  void send_info_(AsyncWebServerRequest *request);
+  void handle_message_post_(AsyncWebServerRequest *request);
+  bool start_ws_();
+  static esp_err_t ws_handler_(httpd_req_t *req);
+
+  web_server_base::WebServerBase *base_;
+  zilloscope_esphome::ZilloscopeComponent *parent_{nullptr};
+  uint16_t ws_port_{81};
+  uint8_t ws_clients_{4};
+  ::zilloscope::WebApi api_;
+  httpd_handle_t ws_server_{nullptr};
+
+  std::mutex mutex_;
+  std::vector<Queued> queue_;  // guarded by mutex_
+
+  // HTTP fallback: ESPHome's server has one task, so one POST at a time. Its body, then the loop's answers.
+  std::vector<uint8_t> body_;
+  bool body_too_long_{false};
+  std::vector<uint8_t> http_replies_;  // written by the loop while the POST waits on http_done_
+  SemaphoreHandle_t http_done_{nullptr};
+};
+
+}  // namespace esphome::zilloscope_web_esphome
