@@ -27,6 +27,9 @@ pub struct Display {
     pub device_universe: u16,
     /// "host[:port]": where the packets go on (the device, its simulator).
     pub targets: Vec<String>,
+    /// "host[:port]": the device's web server (zilloscope_web), where the relay fetches the paint mode's drawing for
+    /// the cards; by default the first target's host, port 80.
+    pub web: Option<String>,
 }
 
 impl Display {
@@ -40,6 +43,15 @@ impl Display {
         (self.universe as usize + count - 1).min(u16::MAX as usize) as u16
     }
 
+    /// The device's web server, host and port.
+    pub fn web_address(&self) -> Option<(String, u16)> {
+        let web = self.web.clone().or_else(|| self.targets.first().map(|t| split_target(t).0))?;
+        Some(match web.rsplit_once(':') {
+            Some((host, port)) if port.parse::<u16>().is_ok() => (host.to_string(), port.parse().unwrap()),
+            _ => (web, 80),
+        })
+    }
+
     pub fn has_universe(&self, universe: u16) -> bool {
         universe >= self.universe && universe <= self.last_universe()
     }
@@ -47,7 +59,7 @@ impl Display {
 
 impl Default for Display {
     fn default() -> Self {
-        Self { name: "display".into(), width: 192, height: 64, universe: 1, device_universe: 1, targets: Vec::new() }
+        Self { name: "display".into(), width: 192, height: 64, universe: 1, device_universe: 1, targets: Vec::new(), web: None }
     }
 }
 
@@ -191,6 +203,7 @@ fn display(entry: &Value) -> Result<Display, String> {
             "name" => display.name = text(value).trim().to_string(),
             "target" => set_display(&mut display, "targets", value)?,
             "device_universe" => device_universe = Some(number(value)?),
+            "web" => display.web = Some(text(value).trim().to_string()),
             "width" | "height" | "universe" => set_display(&mut display, name, value)?,
             _ => {} // the cast service's own options (fit, fps, priority…)
         }
@@ -285,13 +298,16 @@ mod tests {
         let file = options("several", r#"{"displays": [
             {"name": "Megazillo", "target": "10.0.0.5", "width": 192, "height": 64, "universe": 1, "fit": "fill"},
             {"name": "Zillominee", "target": "zillominee.local, pc:5570", "width": 35, "height": 25,
-             "universe": 101, "device_universe": 1}], "ws_port": 9000}"#);
+             "universe": 101, "device_universe": 1, "web": "pc:8781"}], "ws_port": 9000}"#);
         let config = Config::load(&file, none).unwrap();
         assert_eq!(config.ws_port, 9000);
         let [mega, mini] = &config.displays[..] else { panic!() };
         assert_eq!((mega.slug(), mega.universe, mega.last_universe(), mega.device_universe), ("megazillo".into(), 1, 73, 1));
         assert_eq!((mini.slug(), mini.universe, mini.last_universe(), mini.device_universe), ("zillominee".into(), 101, 106, 1));
         assert_eq!(mini.targets, vec!["zillominee.local", "pc:5570"]);
+        assert_eq!(mega.web_address(), Some(("10.0.0.5".into(), 80)), "the web server: the first target's host");
+        assert_eq!(mini.web_address(), Some(("pc".into(), 8781)));
+        assert_eq!(Display::default().web_address(), None);
         assert_eq!((config.display_of(73), config.display_of(74), config.display_of(106)), (Some(0), None, Some(1)));
     }
 

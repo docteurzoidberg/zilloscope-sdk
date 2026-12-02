@@ -12,7 +12,8 @@
    frame: true                       # the enclosure around the LEDs; frame_color: '#5a6236'
    delay: 500                        # minimum ms shown in the past; raised by itself to the device's lag
    controls: false                   # buttons for the device's services (tests); services: <ESPHome name> if several
-   relay: ws://<relay>:8771/ws       # stream mode (E1.31): frames no mirror can compute
+   relay: ws://<relay>:8771/ws       # stream mode (E1.31): frames no mirror can compute; paint mode: the drawing,
+                                     # which the relay fetches from the device while the card is on screen
    simulator: http://<pc>:8773       # a simulated device's page: its test bench in the card (folded), and the
                                      # definitions tried there (from any page or card) applied to this mirror too;
                                      # several addresses (a list) are tried together, the first to answer is kept
@@ -133,6 +134,14 @@ class ZilloscopeCard extends HTMLElement {
   private relayFrame?: Uint8Array;
   private relayAt = 0;
   private relayRetry = 0;
+  /* Paint mode through the relay: the card asks for the drawing while it shows that mode on screen */
+  private visible = true;
+  private observer?: IntersectionObserver;
+  private watchSent = false;
+  private paintLive = false;
+  private paintFrame?: Uint8Array;
+  private paintDrawn = false;
+  private paintBrightness = -1;
   /* Test bench of a simulated device (option simulator): its page's WebSocket, the definitions it applied */
   private simSocket?: WebSocket;
   private simRetry = 0;
@@ -177,6 +186,12 @@ class ZilloscopeCard extends HTMLElement {
 
   connectedCallback(): void {
     if (!this.frameRequest) this.frameRequest = requestAnimationFrame(this.frame);
+    this.observer ??= new IntersectionObserver((entries) => {
+      this.visible = entries.some((e) => e.isIntersecting);
+      this.updateWatch();
+    });
+    this.observer.observe(this);
+    document.addEventListener('visibilitychange', this.updateWatch);
     this.connectRelay();
     this.connectSimulator();
   }
@@ -184,9 +199,13 @@ class ZilloscopeCard extends HTMLElement {
   disconnectedCallback(): void {
     cancelAnimationFrame(this.frameRequest);
     this.frameRequest = 0;
+    this.observer?.disconnect();
+    document.removeEventListener('visibilitychange', this.updateWatch);
     clearTimeout(this.relayRetry);
     this.relaySocket?.close();
     this.relaySocket = undefined;
+    this.watchSent = false;
+    this.paintLive = false;
     clearTimeout(this.simRetry);
     this.simSocket?.close();
     this.simSocket = undefined;
@@ -299,6 +318,7 @@ class ZilloscopeCard extends HTMLElement {
     }
     // Device unavailable (or not yet known): the offline screen.
     this.offline = !header;
+    this.updateWatch();
     mirror.setOffline(this.offline, this.offline ? offlineSince(entity) : '');
     const text = hass.states[this.notificationId]?.state ?? '';
     if (header && this.changed('state', state + '\n' + text)) {
@@ -308,6 +328,7 @@ class ZilloscopeCard extends HTMLElement {
       this.mode = fields[8] ?? '';
       this.effect = fields[9] ?? '';
       this.highlight();
+      this.updateWatch();
     }
     // The Home Assistant values the device's modes subscribe to.
     for (const source of this.sources) {
@@ -332,7 +353,19 @@ class ZilloscopeCard extends HTMLElement {
     // Paint mode: the drawing is on the device only (its web page sends it there), not in the display state.
     const blind = this.root?.querySelector('.blind') as HTMLElement | null;
     const known = mirror.frameKnown;
-    if (blind && blind.hidden !== known) blind.hidden = known;
+    // The drawing itself when the relay has it (the mirror knows the frame again over a notification)
+    const painted = !known && !this.offline && this.mode === 'paint' && this.paintLive && !!this.paintFrame;
+    if (blind && blind.hidden !== (known || painted)) blind.hidden = known || painted;
+    if (painted) {
+      if (!this.paintDrawn || this.paintBrightness !== mirror.brightness) {
+        this.display.setBrightness(mirror.brightness);
+        this.display.draw(this.paintFrame!);
+        this.paintDrawn = true;
+        this.paintBrightness = mirror.brightness;
+      }
+      return;
+    }
+    this.paintDrawn = false;
     // Stream mode with a relay: its frames (live) instead of the mirror's placeholder. A notification shown over
     // the stream is the mirror's (the relay only sees the stream).
     if (!this.offline && this.mode === 'stream' && this.displayState === 'main' && this.relayActive &&
@@ -356,14 +389,28 @@ class ZilloscopeCard extends HTMLElement {
     if (!url || this.relaySocket || !this.isConnected) return;
     const socket = this.relaySocket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
+    socket.onopen = () => {
+      this.watchSent = false;
+      this.updateWatch();
+    };
     socket.onmessage = (event) => {
       if (!(event.data instanceof ArrayBuffer)) {
         try {
-          const message = JSON.parse(event.data as string) as { t?: string; active?: boolean };
+          const message = JSON.parse(event.data as string) as { t?: string; active?: boolean; live?: boolean };
           if (message.t === 'relay') this.relayActive = !!message.active;
+          if (message.t === 'paint') {
+            this.paintLive = !!message.live;
+            if (!this.paintLive) this.paintFrame = undefined;
+          }
         } catch {
           // not a relay message
         }
+        return;
+      }
+      if (this.watchSent && this.paintLive) {
+        // The paint mode's drawing, from the device
+        this.paintFrame = new Uint8Array(event.data);
+        this.paintDrawn = false;
         return;
       }
       this.relayFrame = new Uint8Array(event.data);
@@ -373,9 +420,26 @@ class ZilloscopeCard extends HTMLElement {
     socket.onclose = () => {
       if (this.relaySocket !== socket) return;
       this.relaySocket = undefined;
+      this.watchSent = false;
+      this.paintLive = false;
+      this.paintFrame = undefined;
       this.relayRetry = window.setTimeout(() => this.connectRelay(), 3000);
     };
   }
+
+  /* The relay connects to the device (one of its few WebSocket places) only while a card shows its paint mode on
+     screen: the card says when it starts and stops. */
+  private readonly updateWatch = (): void => {
+    const socket = this.relaySocket;
+    const wanted = this.mode === 'paint' && !this.offline && this.visible && !document.hidden && this.isConnected;
+    if (!socket || socket.readyState !== WebSocket.OPEN || wanted === this.watchSent) return;
+    socket.send(JSON.stringify({ t: 'watch', paint: wanted }));
+    this.watchSent = wanted;
+    if (!wanted) {
+      this.paintLive = false;
+      this.paintFrame = undefined;
+    }
+  };
 
   /* ---- test bench of a simulated device: its page's WebSocket (web/simulator/server), JSON messages only */
 

@@ -1,0 +1,266 @@
+//! The paint mode's drawing for the cards (PLAN-WEB, study E2, solution F). The drawing is on the device only (its
+//! web page draws there): no mirror can compute it. While at least one card of a display shows its paint mode (the
+//! card is on screen and the device is in that mode: the card says so, `{"t":"watch","paint":true}`), the relay is a
+//! client of the device's web channel (zilloscope_web, the WebSocket its page uses): it asks for the canvas, then
+//! for it again after the strokes other clients draw (DRAWN), at most every 250 ms, and serves it to those cards as
+//! raw RGB frames, after a `{"t":"paint","live":true}`. Once no card watches (2 s later), it leaves: the device has
+//! few WebSocket places.
+//!
+//! The channel (components/zilloscope_web/protocol.h, components/zilloscope_mode_paint/paint_feature.h): binary
+//! messages, version 1, type, payload. HELLO_REQUEST 2 -> HELLO 1 (the features); PING 3 -> PONG 4; CANVAS_REQUEST
+//! 18 -> CANVAS 19 (width u16, height u16, RGB rows from the top); DRAWN 20; ERROR 5 (code, type answered).
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Bytes;
+use futures_util::{SinkExt, StreamExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::time::{Instant, MissedTickBehavior, timeout};
+use tokio_tungstenite::tungstenite::Message;
+
+use crate::logging::log;
+use crate::{Lane, Shared};
+
+const VERSION: u8 = 1;
+const HELLO: u8 = 1;
+const HELLO_REQUEST: u8 = 2;
+const PING: u8 = 3;
+const PONG: u8 = 4;
+const ERROR: u8 = 5;
+const CANVAS_REQUEST: u8 = 18;
+const CANVAS: u8 = 19;
+const DRAWN: u8 = 20;
+
+/// Between two canvas requests, at least.
+const ASK_EVERY: Duration = Duration::from_millis(250);
+/// The device's places are few: kept this long after the last card stops watching (a dashboard redrawn).
+const GRACE: Duration = Duration::from_secs(2);
+const PING_EVERY: Duration = Duration::from_secs(5);
+/// No answer for this long: the connection is dead.
+const SILENT: Duration = Duration::from_secs(15);
+const RETRY: Duration = Duration::from_secs(3);
+
+/// One display: a connection to the device while cards watch.
+pub async fn run(shared: Arc<Shared>, index: usize) {
+    let lane = &shared.lanes[index];
+    let mut watchers = lane.paint_watchers.subscribe();
+    let mut address: Option<SocketAddr> = None; // resolved once: a .local name takes seconds in the add-on
+    loop {
+        while *watchers.borrow_and_update() == 0 {
+            if watchers.changed().await.is_err() {
+                return;
+            }
+        }
+        let result = session(lane, &mut watchers, &mut address).await;
+        lane.paint_live.send_replace(false);
+        match result {
+            Ok(()) => log(&format!("{}: paint: left the device (no card watches)", lane.display.name)),
+            Err(error) => {
+                address = None; // resolved again (the device may have another address)
+                log(&format!("{}: paint: {error}", lane.display.name));
+                tokio::time::sleep(RETRY).await;
+            }
+        }
+    }
+}
+
+async fn session(
+    lane: &Lane,
+    watchers: &mut tokio::sync::watch::Receiver<usize>,
+    address: &mut Option<SocketAddr>,
+) -> Result<(), String> {
+    let (host, port) = lane.display.web_address().ok_or("no web address (the display's web option, or a target)")?;
+    let web = match *address {
+        Some(web) => web,
+        None => {
+            let found = timeout(Duration::from_secs(15), tokio::net::lookup_host((host.as_str(), port)))
+                .await
+                .map_err(|_| format!("{host}: not resolved in 15 s"))?
+                .map_err(|error| format!("{host}: {error}"))?
+                .find(SocketAddr::is_ipv4)
+                .ok_or_else(|| format!("{host}: no IPv4 address"))?;
+            *address = Some(found);
+            found
+        }
+    };
+    let ws_port = ws_port(web, &host).await?;
+    let url = format!("ws://{}:{ws_port}/ws", web.ip());
+    let (socket, _) = timeout(Duration::from_secs(5), tokio_tungstenite::connect_async(url.as_str()))
+        .await
+        .map_err(|_| format!("{url}: no answer"))?
+        .map_err(|error| format!("{url}: {error}"))?;
+    let (mut out, mut incoming) = socket.split();
+    let send = |kind: u8, payload: &[u8]| {
+        let mut message = vec![VERSION, kind];
+        message.extend_from_slice(payload);
+        Message::Binary(message.into())
+    };
+    out.send(send(HELLO_REQUEST, &[])).await.map_err(|e| e.to_string())?;
+    out.send(send(CANVAS_REQUEST, &[])).await.map_err(|e| e.to_string())?;
+    log(&format!("{}: paint: connected to {url}", lane.display.name));
+
+    let mut asking = true; // a canvas request in flight
+    let mut stale = false; // strokes drawn since the last canvas asked
+    let mut asked = Instant::now();
+    let mut heard = Instant::now();
+    let mut alone_since: Option<Instant> = None;
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut tick = tokio::time::interval(ASK_EVERY);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    let mut token: u32 = 0;
+    loop {
+        tokio::select! {
+            changed = watchers.changed() => {
+                if changed.is_err() { return Ok(()); }
+                alone_since = (*watchers.borrow_and_update() == 0).then(Instant::now);
+            }
+            _ = tick.tick() => {
+                if alone_since.is_some_and(|since| since.elapsed() >= GRACE) {
+                    let _ = out.send(Message::Close(None)).await;
+                    return Ok(());
+                }
+                if heard.elapsed() >= SILENT {
+                    return Err(format!("{url}: silent for {} s", SILENT.as_secs()));
+                }
+                // A request lost (the device restarted its paint mode...): asked again after a second.
+                if asking && asked.elapsed() >= Duration::from_secs(1) { stale = true; asking = false; }
+                if stale && !asking && asked.elapsed() >= ASK_EVERY {
+                    out.send(send(CANVAS_REQUEST, &[])).await.map_err(|e| e.to_string())?;
+                    asking = true;
+                    stale = false;
+                    asked = Instant::now();
+                }
+            }
+            _ = ping.tick() => {
+                token = token.wrapping_add(1);
+                out.send(send(PING, &token.to_le_bytes())).await.map_err(|e| e.to_string())?;
+            }
+            message = incoming.next() => {
+                let data = match message {
+                    None | Some(Ok(Message::Close(_))) => return Err(format!("{url}: closed by the device")),
+                    Some(Err(error)) => return Err(format!("{url}: {error}")),
+                    Some(Ok(Message::Binary(data))) => data,
+                    Some(Ok(_)) => continue,
+                };
+                heard = Instant::now();
+                if data.len() < 2 || data[0] != VERSION { continue; }
+                match data[1] {
+                    HELLO if !has_feature(&data[2..], "paint") => {
+                        return Err(format!("{url}: the device has no paint mode"));
+                    }
+                    CANVAS => {
+                        asking = false;
+                        let frame = canvas(&data[2..], lane.display.width, lane.display.height)
+                            .ok_or_else(|| format!("{url}: a canvas of another size than {} x {}",
+                                lane.display.width, lane.display.height))?;
+                        lane.paint_live.send_if_modified(|live| !std::mem::replace(live, true));
+                        lane.paint_frames.send_replace(frame);
+                    }
+                    DRAWN => stale = true,
+                    ERROR if data.get(3) == Some(&CANVAS_REQUEST) => {
+                        // Refused: no paint mode yet (the device starting); asked again by the tick.
+                        asking = false;
+                        stale = true;
+                    }
+                    PONG | HELLO | ERROR => {}
+                    _ => {} // the other features' messages (home state...)
+                }
+            }
+        }
+    }
+}
+
+/// HELLO's payload: width u16, height u16, count u8, then each feature: name (length u8, bytes), first and last type.
+fn has_feature(payload: &[u8], wanted: &str) -> bool {
+    let Some(&count) = payload.get(4) else { return false };
+    let mut at = 5;
+    for _ in 0..count {
+        let Some(&length) = payload.get(at) else { return false };
+        let name = payload.get(at + 1..at + 1 + length as usize);
+        if name == Some(wanted.as_bytes()) {
+            return true;
+        }
+        at += 1 + length as usize + 2;
+    }
+    false
+}
+
+/// CANVAS's payload, if of the display's size: its RGB bytes.
+fn canvas(payload: &[u8], width: u32, height: u32) -> Option<Bytes> {
+    let w = u16::from_le_bytes([*payload.first()?, *payload.get(1)?]) as u32;
+    let h = u16::from_le_bytes([*payload.get(2)?, *payload.get(3)?]) as u32;
+    let pixels = payload.get(4..)?;
+    (w == width && h == height && pixels.len() == (w * h * 3) as usize).then(|| Bytes::copy_from_slice(pixels))
+}
+
+/// The WebSocket port of the device's channel: its /zilloscope/info (a plain HTTP/1.0 request, no client library).
+async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, String> {
+    let port = web.port();
+    let fetch = async {
+        let mut stream = tokio::net::TcpStream::connect(web).await.map_err(|e| e.to_string())?;
+        let request = format!("GET /zilloscope/info HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        stream.write_all(request.as_bytes()).await.map_err(|e| e.to_string())?;
+        // Read up to the body's length: ESP-IDF's server keeps the connection open whatever the request asks.
+        let mut answer = Vec::new();
+        let mut buffer = [0u8; 1024];
+        loop {
+            let read = stream.read(&mut buffer).await.map_err(|e| e.to_string())?;
+            answer.extend_from_slice(&buffer[..read]);
+            if read == 0 || complete(&answer) {
+                break;
+            }
+        }
+        Ok::<_, String>(answer)
+    };
+    let answer = timeout(Duration::from_secs(5), fetch).await.map_err(|_| "no answer".to_string()).and_then(|r| r);
+    let answer = answer.map_err(|error| format!("http://{host}:{port}/zilloscope/info: {error}"))?;
+    let text = String::from_utf8_lossy(&answer);
+    let body = text.split_once("\r\n\r\n").map(|(_, body)| body).unwrap_or_default();
+    let info: serde_json::Value = serde_json::from_str(body)
+        .map_err(|_| format!("http://{host}:{port}/zilloscope/info: not the zilloscope_web info"))?;
+    info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok())
+        .ok_or_else(|| format!("http://{host}:{port}/zilloscope/info: no ws_port"))
+}
+
+/// An HTTP answer holds its headers and as many body bytes as its Content-Length says.
+fn complete(answer: &[u8]) -> bool {
+    let Some(end) = answer.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
+    let headers = String::from_utf8_lossy(&answer[..end]).to_ascii_lowercase();
+    let length = headers.lines().find_map(|line| line.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok());
+    length.is_some_and(|length| answer.len() >= end + 4 + length)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hello_features() {
+        // 35 x 25, two features: home 24..29, paint 16..20
+        let hello = [35, 0, 25, 0, 2, 4, b'h', b'o', b'm', b'e', 24, 29, 5, b'p', b'a', b'i', b'n', b't', 16, 20];
+        assert!(has_feature(&hello, "paint"));
+        assert!(has_feature(&hello, "home"));
+        assert!(!has_feature(&hello, "draw"));
+        assert!(!has_feature(&hello[..8], "paint"), "truncated");
+    }
+
+    #[test]
+    fn answer_complete_by_its_length() {
+        assert!(!complete(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}"));
+        assert!(complete(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}{}"));
+        assert!(!complete(b"HTTP/1.1 200 OK\r\nContent-Len"));
+        assert!(!complete(b"HTTP/1.0 200 OK\r\n\r\n{}"), "no length: read to the end");
+    }
+
+    #[test]
+    fn canvas_of_the_display_size_only() {
+        let mut payload = vec![2, 0, 1, 0];
+        payload.extend_from_slice(&[1, 2, 3, 4, 5, 6]);
+        assert_eq!(canvas(&payload, 2, 1).as_deref(), Some(&[1u8, 2, 3, 4, 5, 6][..]));
+        assert_eq!(canvas(&payload, 3, 1), None);
+        assert_eq!(canvas(&payload[..8], 2, 1), None);
+    }
+}

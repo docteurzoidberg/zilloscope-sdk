@@ -30,9 +30,16 @@ flowchart LR
   a raw RGB frame (width × height × 3 bytes) at each change, at most `max_fps` per second. A JSON message
   `{"t":"relay","width":…,"height":…,"active":…}` arrives on connection and at each start or end of a stream: the
   stream is active while a source is shown, or while a source kept out still sends.
+- **Paint mode in the cards**: a card that shows the paint mode on screen sends `{"t":"watch","paint":true}` (false
+  when it stops: another mode, scrolled away, tab hidden). While at least one card of a display watches, the relay is
+  a client of the device's web channel (`zilloscope_web`, the WebSocket of its page, found through
+  `http://<web>/zilloscope/info`; `web`: the display's option, by default its first target's host, port 80): it asks
+  for the canvas, again after the strokes of the other clients, at most 4 times per second, and sends it to the
+  watching cards as raw RGB frames after `{"t":"paint","live":true}`. 2 s after the last card stops watching, it
+  leaves the device, whose WebSocket places are few (4).
 - **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
   packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates, sources (CID,
-  address, name, priority, `shown`), targets, connected cards.
+  address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `web`).
 - **Pixel placement**: the firmware's rules (`src/e131.rs`, after the core's `components/zilloscope/e131.h`).
 
 ## With or without the relay

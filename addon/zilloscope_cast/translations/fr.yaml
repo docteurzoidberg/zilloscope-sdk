@@ -1,7 +1,7 @@
 configuration:
   displays:
     name: "Afficheurs"
-    description: "Un afficheur par entrée : name, target (l'appareil, hôte[:port]), width, height, universe (premier univers en entrée du relais, une plage par afficheur), et au besoin device_universe, cast, priority, fps, fit."
+    description: "Un afficheur par entrée : name, target (l'appareil, hôte[:port]), width, height, universe (premier univers en entrée du relais, une plage par afficheur), et au besoin device_universe, web (la page web de l'appareil, hôte[:port], pour le mode paint dans les cartes ; par défaut : l'hôte de target, port 80), cast, priority, fps, fit."
   listen_port:
     name: "Port E1.31"
     description: "Port UDP visé par les émetteurs (l'entrée du relais). 5568 est le port standard."

@@ -40,6 +40,7 @@ displays:
 | `width`, `height` | — | size of the display in pixels |
 | `universe` | — | first universe **on the relay's input**; each display has its own range (170 pixels per universe), without overlap |
 | `device_universe` | `universe` | first universe of the forwarded packets: the device's `e131_universe` |
+| `web` | `target`'s host, port 80 | the device's web page (`host[:port]`, `zilloscope_web`): while a card shows the paint mode, the relay fetches the drawing there and shows it in the card |
 | `cast` | yes | a DLNA player for this display |
 | `priority`, `fps`, `fit` | those below | casting settings of this display |
 

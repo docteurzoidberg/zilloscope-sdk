@@ -12,6 +12,8 @@
 //!   Assistant cards (`relay:` option), which cannot receive UDP: a JSON hello `{"t":"relay","width","height",
 //!   "active"}` at connection and at each start or end of a stream, then each frame as raw RGB (width x height x 3
 //!   bytes), at most `max_fps` per second;
+//! - while a card shows a display's paint mode, fetches the drawing from the device's web channel and serves it to
+//!   that card the same way (paint.rs; the card asks with `{"t":"watch","paint":true}`);
 //! - GET /status: what it receives and serves, per display.
 //!
 //! Settings: /data/options.json (Home Assistant add-on; ZS_OPTIONS_FILE for another), then ZS_RELAY_* environment
@@ -21,6 +23,7 @@ mod arbiter;
 mod config;
 mod e131;
 mod logging;
+mod paint;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -100,6 +103,11 @@ struct Lane {
     frames: watch::Sender<Bytes>,
     active: watch::Sender<bool>,
     cards: AtomicUsize,
+    /// Cards showing the paint mode (paint.rs connects to the device while there are some), its drawing and whether
+    /// the relay has it.
+    paint_watchers: watch::Sender<usize>,
+    paint_frames: watch::Sender<Bytes>,
+    paint_live: watch::Sender<bool>,
 }
 
 impl Lane {
@@ -129,6 +137,9 @@ impl Lane {
             frames: watch::channel(Bytes::new()).0,
             active: watch::channel(false).0,
             cards: AtomicUsize::new(0),
+            paint_watchers: watch::channel(0).0,
+            paint_frames: watch::channel(Bytes::new()).0,
+            paint_live: watch::channel(false).0,
             display,
         }
     }
@@ -205,6 +216,7 @@ async fn main() {
     tokio::spawn(receive(shared.clone(), udp, out));
     for index in 0..shared.lanes.len() {
         tokio::spawn(serve_frames(shared.clone(), index));
+        tokio::spawn(paint::run(shared.clone(), index));
     }
     tokio::spawn(measure_rates(shared.clone()));
     tokio::spawn(keep_resolving(shared.clone()));
@@ -471,13 +483,19 @@ async fn display_websocket(
     upgrade.on_upgrade(move |socket| card(socket, shared, index, remote)).into_response()
 }
 
-/// One card: the latest frame only, so that a slow card gets fewer frames instead of a growing queue.
+/// One card: the latest frame only, so that a slow card gets fewer frames instead of a growing queue. A card that
+/// shows the paint mode says so (`{"t":"watch","paint":true}`, false when it no longer does): it then gets the
+/// drawing (paint.rs), after `{"t":"paint","live":true}`.
 async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: SocketAddr) {
     let lane = &shared.lanes[index];
     let connected = lane.cards.fetch_add(1, Ordering::SeqCst) + 1;
     log(&format!("{}: card connected from {} ({connected} connected)", lane.display.name, remote.ip()));
     let mut frames = lane.frames.subscribe();
     let mut active = lane.active.subscribe();
+    let mut paint_frames = lane.paint_frames.subscribe();
+    let mut paint_live = lane.paint_live.subscribe();
+    let mut watching = false;
+    let mut told_live = false; // the last paint state sent: the drawing only after live, as the card expects
     frames.mark_unchanged();
     let hello = lane.hello(*active.borrow_and_update());
     if socket.send(Message::Text(hello.into())).await.is_ok() {
@@ -493,15 +511,59 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
                     let hello = lane.hello(*active.borrow_and_update());
                     if socket.send(Message::Text(hello.into())).await.is_err() { break; }
                 }
+                changed = paint_live.changed(), if watching => {
+                    if changed.is_err() { break; }
+                    let live = *paint_live.borrow_and_update();
+                    if live == told_live { continue; }
+                    told_live = live;
+                    if socket.send(Message::Text(paint_hello(live).into())).await.is_err() { break; }
+                }
+                changed = paint_frames.changed(), if watching => {
+                    if changed.is_err() { break; }
+                    let frame = paint_frames.borrow_and_update().clone();
+                    if frame.is_empty() || !*lane.paint_live.borrow() { continue; }
+                    if !told_live {
+                        told_live = true;
+                        if socket.send(Message::Text(paint_hello(true).into())).await.is_err() { break; }
+                    }
+                    if socket.send(Message::Binary(frame)).await.is_err() { break; }
+                }
                 message = socket.recv() => match message {
                     None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                    Some(Ok(Message::Text(text))) => {
+                        let Some(wanted) = watch_request(&text) else { continue };
+                        if wanted == watching { continue; }
+                        watching = wanted;
+                        lane.paint_watchers.send_modify(|count| if wanted { *count += 1 } else { *count -= 1 });
+                        if wanted {
+                            // What the relay already has, at once
+                            let live = *paint_live.borrow_and_update();
+                            let frame = paint_frames.borrow_and_update().clone();
+                            told_live = live;
+                            if socket.send(Message::Text(paint_hello(live).into())).await.is_err() { break; }
+                            if live && !frame.is_empty() && socket.send(Message::Binary(frame)).await.is_err() { break; }
+                        }
+                    }
                     Some(Ok(_)) => {}
                 },
             }
         }
     }
+    if watching {
+        lane.paint_watchers.send_modify(|count| *count -= 1);
+    }
     let connected = lane.cards.fetch_sub(1, Ordering::SeqCst) - 1;
     log(&format!("{}: card left ({connected} connected)", lane.display.name));
+}
+
+/// `{"t":"watch","paint":<bool>}` from a card.
+fn watch_request(text: &str) -> Option<bool> {
+    let message: serde_json::Value = serde_json::from_str(text).ok()?;
+    (message["t"] == "watch").then(|| message["paint"].as_bool()).flatten()
+}
+
+fn paint_hello(live: bool) -> String {
+    json!({"t": "paint", "live": live}).to_string()
 }
 
 /* ---- status */
@@ -550,6 +612,8 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "height": display.height,
         "universes": [display.universe, lane.last_universe],
         "device_universe": display.device_universe,
+        "paint": json!({"watchers": *lane.paint_watchers.borrow(), "live": *lane.paint_live.borrow(),
+            "web": display.web_address().map(|(host, port)| format!("{host}:{port}"))}),
         "packets_per_second": inner.rate.pps,
         "frames_per_second": inner.rate.fps,
         "packets": inner.stats.packets,
