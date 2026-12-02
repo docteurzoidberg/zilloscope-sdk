@@ -1,11 +1,13 @@
 // Native tests of the web channel's protocol (components/zilloscope_web/protocol.h): HELLO, PING, errors, request
-// numbers, the dispatch to the features, the byte reader and writer, the HTTP fallback's framing, /zilloscope/info.
+// numbers, the dispatch to the features, the byte reader and writer, the HTTP fallback's framing, /zilloscope/info;
+// the messages it shares with the page and the relay, against tests/web-channel/vectors.txt (its argument).
 #include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "../components/zilloscope_web/protocol.h"
+#include "web_vectors.h"
 
 using zilloscope::ErrorCode;
 using zilloscope::kWebProtocolVersion;
@@ -208,9 +210,33 @@ void test_info() {
         "info: gallery and entities: " + full);
 }
 
+// The display's side of the shared messages: what it writes is the file's bytes, what it reads from the file it
+// answers as it should.
+void test_vectors(const zilloscope_test::WebVectors &v) {
+  namespace protocol = zilloscope::web_protocol;
+  Bench b;
+  b.api.add_feature("home", protocol::home::kFirst, protocol::home::kLast, accept_all());
+  b.api.add_feature("paint", protocol::paint::kFirst, protocol::paint::kLast, accept_all());
+  b.api.greet(1);
+  check(b.sent.size() == 1 && b.sent[0].second == v["hello"], "vectors: hello");
+  b.handle(1, v["hello_request"]);
+  check(b.sent.size() == 1 && b.sent[0].second == v["hello"], "vectors: hello_request answered by hello");
+  b.handle(1, v["ping"]);
+  check(b.sent.size() == 1 && b.sent[0].second == v["pong"], "vectors: ping answered by pong");
+  Bytes old_ping = v["ping"];
+  old_ping[0] = 1;  // the same PING in version 1
+  b.handle(1, old_ping);
+  check(b.sent.size() == 1 && b.sent[0].second == v["error_version"], "vectors: error_version");
+  Bytes http;
+  zilloscope::web_http_frame(http, v["pong"].data(), v["pong"].size());
+  zilloscope::web_http_frame(http, v["hello"].data(), v["hello"].size());
+  check(http == v["http_pong_hello"], "vectors: http_pong_hello");
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const zilloscope_test::WebVectors vectors(argc, argv);
   test_hello();
   test_ping();
   test_errors();
@@ -220,6 +246,7 @@ int main() {
   test_http_frame();
   test_json_string();
   test_info();
+  test_vectors(vectors);
   std::printf("web protocol: %d failure(s)\n", g_failures);
   return g_failures == 0 ? 0 : 1;
 }

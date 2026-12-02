@@ -277,6 +277,38 @@ fn complete(answer: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// A message of tests/web-channel/vectors.txt, shared with the display's and the page's tests.
+    fn vector(name: &str) -> Vec<u8> {
+        let text = include_str!("../../../tests/web-channel/vectors.txt");
+        let line = text
+            .lines()
+            .find(|line| !line.starts_with('#') && line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("no {name} in tests/web-channel/vectors.txt"));
+        let hex: String = line.split_whitespace().skip(1).collect();
+        (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
+    }
+
+    #[test]
+    fn shared_messages() {
+        // What the relay writes
+        assert_eq!(frame(HELLO_REQUEST, 0, &[]), vector("hello_request"));
+        assert_eq!(frame(PING, 0, &0x0403_0201u32.to_le_bytes()), vector("ping"));
+        assert_eq!(frame(CANVAS_REQUEST, 7, &[]), vector("canvas_request"));
+        // What it reads
+        let hello = vector("hello");
+        let (kind, id, payload) = parse(&hello).unwrap();
+        assert_eq!((kind, id), (HELLO, 0));
+        assert_eq!(feature(payload, "paint"), paint_range());
+        assert_eq!(feature(payload, "home"), Some((24, 29)));
+        let error = vector("error_version");
+        assert_eq!(parse(&error), Some((ERROR, 0, &[2u8, PING][..])), "ERROR VERSION of a PING");
+        let message = vector("canvas");
+        let (kind, id, payload) = parse(&message).unwrap();
+        assert_eq!((kind, id), (CANVAS, 7));
+        assert_eq!(canvas(payload, 2, 1).as_deref(), Some(&[0u8; 6][..]));
+        assert_eq!(canvas(payload, 2, 2), None, "another size");
+    }
+
     #[test]
     fn header_of_version_2() {
         assert_eq!(frame(PING, 7, &[1, 0, 0, 0]), [2, PING, 7, 1, 0, 0, 0]);

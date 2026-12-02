@@ -1,0 +1,36 @@
+# Messages of the web channel (components/zilloscope_web/protocol.h), as they pass between the display, the page
+# (web/embed) and the relay (addon/relay): the header (version, type, request number), then the payload, numbers
+# little endian. One line each: a name, then the message in hexadecimal (spaces only for reading). Each language
+# produces the ones it writes and reads the ones it receives, against these bytes: a change of the format in one of
+# them fails here, not on a display (the drift of the protocol's version 2 went through each language's own tests).
+#
+#   tests/web_protocol_test.cpp      the display: hello, pong, error_version, http_pong_hello (writes); hello_request,
+#                                    ping (reads)
+#   tests/paint_mode_test.cpp        the display: canvas (writes); canvas_request (reads)
+#   tests/home_feature_test.cpp      the display: call_notify (reads)
+#   tests/storage_feature_test.cpp   the display: save (reads)
+#   web/embed/src/vectors.test.ts    the page: hello_request, ping, canvas_request, call_notify, save (writes); hello,
+#                                    pong, error_version, canvas, http_pong_hello (reads)
+#   addon/relay/src/paint.rs         the relay: hello_request, ping, canvas_request (writes); hello, error_version,
+#                                    canvas (reads)
+
+# HELLO_REQUEST: no payload
+hello_request    02 02 00
+# HELLO of a 35 x 25 display: width u16, height u16, the features' count, then each one's name (length u8), first and
+# last type; home registered before paint
+hello            02 01 00  2300 1900 02  04 686f6d65 18 1d  05 7061696e74 10 14
+# PING with its token u32 (0x04030201), and the PONG that gives it back
+ping             02 03 00  01020304
+pong             02 04 00  01020304
+# The display's answer to a PING of version 1 (01 03 ...): ERROR, code VERSION (2), the type it refuses (3)
+error_version    02 05 00  02 03
+# CANVAS_REQUEST number 7, and the answer of a 2 x 1 display: width u16, height u16, then its RGB bytes (black)
+canvas_request   02 12 07
+canvas           02 13 07  0200 0100  000000 000000
+# CALL number 5: notify, type 1 (a text, length u16), content "Hello": the service (length u8), the argument count,
+# then each argument's name (length u8) and value (length u16)
+call_notify      02 1b 05  06 6e6f74696679 02  04 74797065 0100 31  07 636f6e74656e74 0500 48656c6c6f
+# SAVE number 9: saved at 300 s (u32), the name "left" (length u8)
+save             02 22 09  2c010000 04 6c656674
+# The HTTP fallback's answer holding pong then hello: each message after its length u16
+http_pong_hello  0700 02040001020304  1700 0201002300190002 04686f6d65181d 057061696e741014

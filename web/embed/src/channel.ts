@@ -91,6 +91,17 @@ export function frame(type: number, payload: Uint8Array, request = 0): Uint8Arra
   return message;
 }
 
+/* The messages of an answer of the fallback: each one after its length u16 */
+export function unframe(bytes: Uint8Array): Uint8Array[] {
+  const messages = [];
+  for (let at = 0; at + 2 <= bytes.length;) {
+    const length = bytes[at] | (bytes[at + 1] << 8);
+    messages.push(bytes.subarray(at + 2, at + 2 + length));
+    at += 2 + length;
+  }
+  return messages;
+}
+
 export async function loadInfo(): Promise<Info> {
   const response = await fetch('/zilloscope/info', { cache: 'no-store' });
   if (!response.ok) throw new Error(`/zilloscope/info: ${response.status}`);
@@ -260,11 +271,7 @@ export class Channel {
         if (!response.ok) throw new Error(String(response.status));
         const bytes = new Uint8Array(await response.arrayBuffer());
         this.answered();
-        for (let at = 0; at + 2 <= bytes.length;) {
-          const length = bytes[at] | (bytes[at + 1] << 8);
-          this.dispatch(bytes.subarray(at + 2, at + 2 + length));
-          at += 2 + length;
-        }
+        for (const answer of unframe(bytes)) this.dispatch(answer);
         if (this.state === 'connecting' || this.state === 'offline') this.setState('http');
       } catch {
         if (this.state === 'http' || this.state === 'connecting') this.setState('offline');

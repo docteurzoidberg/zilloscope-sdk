@@ -141,6 +141,13 @@ function text(value: string): Uint8Array {
   return new Uint8Array([bytes.length, ...bytes]);
 }
 
+/* SAVE's payload: when it is saved (seconds, u32), then its name (length u8, cut to MAX_NAME bytes) */
+export function encodeSave(saved: number, name: string): Uint8Array {
+  const head = new Uint8Array(4);
+  new DataView(head.buffer).setUint32(0, saved, true);
+  return new Uint8Array([...head, ...text(imageName(name))]);
+}
+
 /* The display's own storage: one request at a time (an upload's pieces follow each other), each answer known by its
    request number; a thumbnail drawn from the pixels of each image, read once (an image never changes under its id) */
 export class DeviceStore implements ImageStore {
@@ -166,9 +173,8 @@ export class DeviceStore implements ImageStore {
 
   save(name: string, pixels: Uint8Array): Promise<void> {
     return this.exclusive(async () => {
-      const head = new Uint8Array(4);
-      new DataView(head.buffer).setUint32(0, Math.floor(Date.now() / 1000), true);
-      let next = this.offset(await this.ask(StorageType.SAVE, new Uint8Array([...head, ...text(imageName(name))]), StorageType.NEXT));
+      const save = encodeSave(Math.floor(Date.now() / 1000), name);
+      let next = this.offset(await this.ask(StorageType.SAVE, save, StorageType.NEXT));
       while (next < pixels.length) {
         const piece = new Uint8Array(4 + Math.min(CHUNK, pixels.length - next));
         new DataView(piece.buffer).setUint32(0, next, true);

@@ -3,12 +3,13 @@
 Python), then builds and runs the native tests of the shared code in
 build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
 the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
-Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol; the paint
+Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol and its features,
+with the messages they share with the page and the relay (tests/web-channel/vectors.txt); the paint
 operations (tests/paint/vectors.txt); the drawing kit (text decoding, alignment and clipping, colours, sine,
-generator, gradient); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness rewrites it after a
-deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel client, the same
-arbitration scenarios; the cast), and in web/ the TypeScript tests (npm test: the page's paint operations against
-the same vectors) and the type check (npm run check: the card, the page, the simulator).
+generator, gradient); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
+witnesses after a deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel
+client against the same shared messages, the same arbitration scenarios; the cast), and in web/ the TypeScript tests
+(npm test: the page's paint operations and its web channel messages against the same vectors) and the type check (npm run check: the card, the page, the simulator).
 
 A suite that cannot run here (no cargo, no web/node_modules) is skipped and listed at the end; with --strict, or the
 CI variable set, a skipped suite fails the run.
@@ -146,11 +147,12 @@ def main(argv) -> None:
     test("zs_controller_test")
     test("zs_stream_mode_test")
     test("zs_zillominee_effects_test")
-    test("zs_web_protocol_test")
-    test("zs_home_feature_test")
-    test("zs_storage_feature_test")
+    vectors = ROOT / "tests" / "web-channel" / "vectors.txt"  # the web channel's shared messages
+    test("zs_web_protocol_test", vectors)
+    test("zs_home_feature_test", vectors)
+    test("zs_storage_feature_test", vectors)
     test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
-    test("zs_paint_mode_test")
+    test("zs_paint_mode_test", vectors)
     test("zs_gfx_test")
     for name, diverging in JOINS:
         test(f"zs_{name}_join_test", *(["--diverging", ",".join(diverging)] if diverging else []))

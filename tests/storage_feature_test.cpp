@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../components/zilloscope_web/storage_feature.h"
+#include "web_vectors.h"
 
 using zilloscope::MemoryImageStore;
 using zilloscope::StorageFeature;
@@ -228,15 +229,28 @@ void test_other_size() {
   check(d.last()->type == StorageFeature::kItems && d.store.list().size() == 1, "other size: deleted");
 }
 
+// SAVE as tests/web-channel/vectors.txt has it, the bytes the page writes: saved at 300 s, "left"; the display
+// answers NEXT 0 (the first piece), to that request.
+void test_vectors(const zilloscope_test::WebVectors &v) {
+  Device d;
+  d.api.handle(3, v["save"].data(), v["save"].size());
+  const auto *answer = d.last();
+  check(answer != nullptr && answer->to == 3 && answer->type == StorageFeature::kNext && answer->request == 9 &&
+            answer->payload == u32(0),
+        "vectors: save answered by NEXT 0");
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const zilloscope_test::WebVectors vectors(argc, argv);
   test_save_list_get_delete();
   test_refused();
   test_uploader_leaves();
   test_request_numbers();
   test_busy();
   test_other_size();
+  test_vectors(vectors);
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");
   return g_failures ? 1 : 0;
 }

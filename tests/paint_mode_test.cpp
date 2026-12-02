@@ -10,6 +10,7 @@
 #include "../components/zilloscope_mode_paint/paint_mode.h"
 #include "../components/zilloscope_paint/paint.h"
 #include "test_project.h"
+#include "web_vectors.h"
 
 using zilloscope::Controller;
 using zilloscope::ControllerConfig;
@@ -265,9 +266,22 @@ void test_mirror() {
   check(mirror.mode() == "time" && mirror.frame_known(), "mirror: known again after the paint mode");
 }
 
+// CANVAS as tests/web-channel/vectors.txt has it, the page and the relay reading the same bytes: the answer of a
+// 2 x 1 channel to its CANVAS_REQUEST (the drawing, of the controller's size, does not fit it: black).
+void test_vectors(const zilloscope_test::WebVectors &v) {
+  Device d;
+  WebApi small{2, 1};
+  Bytes answer;
+  small.set_sender([&](WebClient, WebClient, Bytes &&message) { answer = std::move(message); });
+  PaintFeature::attach(small, [&] { return &d.controller; });
+  small.handle(1, v["canvas_request"].data(), v["canvas_request"].size());
+  check(answer == v["canvas"], "vectors: canvas_request answered by canvas");
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const zilloscope_test::WebVectors vectors(argc, argv);
   const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
   for (const auto &size : sizes) {
     g_width = size[0];
@@ -278,9 +292,12 @@ int main() {
     test_kept_between_passes();
     test_cut_batches();
     test_canvas_before_drawing();
-  test_refused();
+    test_refused();
     test_mirror();
     std::printf("paint mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
+  const int before = g_failures;
+  test_vectors(vectors);
+  std::printf("paint mode, shared messages: %d failure(s)\n", g_failures - before);
   return g_failures == 0 ? 0 : 1;
 }

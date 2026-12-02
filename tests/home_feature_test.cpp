@@ -7,6 +7,7 @@
 
 #include "../components/zilloscope_web/home_feature.h"
 #include "test_project.h"
+#include "web_vectors.h"
 
 using zilloscope::Controller;
 using zilloscope::ControllerConfig;
@@ -244,14 +245,26 @@ void test_no_controller() {
   check(d.refused(), "STATE from a client: refused");
 }
 
+// CALL as tests/web-channel/vectors.txt has it, the bytes the page writes: notify, type 1, "Hello".
+void test_vectors(const zilloscope_test::WebVectors &v) {
+  Device d;
+  d.sent.clear();
+  d.api.handle(1, v["call_notify"].data(), v["call_notify"].size());
+  check(!d.refused(), "vectors: call_notify taken");
+  d.tick(2);
+  check(d.controller.notification_text() == "Hello", "vectors: call_notify shows its text");
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  const zilloscope_test::WebVectors vectors(argc, argv);
   test_request();
   test_call();
   test_power_and_brightness();
   test_update();
   test_no_controller();
+  test_vectors(vectors);
   if (g_failures != 0) {
     std::printf("home feature: %d failure(s)\n", g_failures);
     return 1;
