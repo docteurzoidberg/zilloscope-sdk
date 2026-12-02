@@ -145,7 +145,9 @@ only when the user asked for it explicitly.
 - **Player**: `media_player.<display>` (e.g. `media_player.zillominee`) at `idle` in Home Assistant; casting a media
   to it switches the display to mode `stream`, and `/status` shows the cast source at its priority (150).
 <!-- end -->
-- **Card**: `relay: ws://{{ha.host}}:8771/ws/<name in lower case>`; it shows the relayed frames during a stream.
+- **Card**: `relay: ws://{{ha.host}}:8771/ws/<name in lower case>`; it shows the relayed frames during a stream,
+  and the paint mode's drawing, which the relay fetches from the device's web page while a card shows that mode
+  (`/status`: `paint.watchers`, `paint.live`).
 
 ## 5. Add or set a display
 
@@ -188,7 +190,10 @@ Input universe range: `ceil(width × height / 170)` universes from `universe`, w
 universes). A new display without a DLNA player in Home Assistant: add it through the DLNA integration (it is
 offered in the list); for it to take an entity name already taken, first remove the old DLNA entry. A `.local` target
 that does not resolve delays the relay's start by a few seconds (harmless). `device_universe` = the `e131_universe`
-of the device's YAML. An empty `target`: the relay sends nothing on (a display not in service yet). Changing the
+of the device's YAML. An empty `target`: the relay sends nothing on (a display not in service yet). `web`: the
+device's web page (`host[:port]`, default the target's host, port 80; for a simulator, its `web_port`), where the
+relay fetches the paint mode's drawing. `gallery: true`: the add-on keeps images for the device's page
+(`/gallery/<name>`, in the add-on's data), given to the device by `zilloscope_web: gallery:`. Changing the
 options is visible in Home Assistant: only at the user's request.
 <!-- if mcp.browser -->
 

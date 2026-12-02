@@ -20,6 +20,8 @@ export interface ImageStore {
   save(name: string, pixels: Uint8Array): Promise<void>;
   remove(image: StoredImage): Promise<void>;
   pixels(image: StoredImage): Promise<Uint8Array>;
+  /* The room used and in all, when the store knows it (the display's, after a list) */
+  readonly room?: { used: number; total: number };
 }
 
 export class BrowserStore implements ImageStore {

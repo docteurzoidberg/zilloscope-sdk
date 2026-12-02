@@ -46,6 +46,11 @@ A container has no mDNS here (Docker Desktop has no host network): its ports are
   `preset` `panel` or `diffuser`, and any parameter of `LedLook` in `web/common/display.ts`). The page's "LED look"
   card tries a look live and shows the `"led"` line to copy into the JSON (restart the instance afterwards). The
   variables `ZS_PORT`, `ZS_API_PORT`, `ZS_MDNS` come first.
+- The display's own web page (`zilloscope_web` in the YAML): served on `web_port` of the `simulator.json` (default:
+  the page's port + 10), with its home, paint and, if the YAML says so, storage features (`storage:`: the images in
+  memory, lost when the instance restarts). From the sources by default (`ZS_WEB_PAGE=built`: the built
+  `page.html`, as on the device). `ZS_GALLERY_URL` gives the page an add-on gallery (empty: none), `ZS_WEB_STORAGE`
+  another storage size in bytes.
 - Ports and mDNS of every display: `{{python}} tools/simulator.py list`. A new display gets free ports in its
   `simulator.json` (`tools/new_display.py` picks them). `run` refuses a port already taken.
 

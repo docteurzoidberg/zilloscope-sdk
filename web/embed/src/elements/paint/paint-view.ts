@@ -10,7 +10,7 @@ import { type Channel, ErrorCode } from '../../channel';
 import { theme } from '../../style';
 import { imageOps, pixelOps, runOps, strokeOps } from '../../paint/encode';
 import { download, toPixels, toPng } from '../../paint/gallery';
-import { imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
+import { StorageType, imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
 import { History } from '../../paint/history';
 import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
@@ -103,7 +103,7 @@ export class PaintView extends LitElement {
       this.stores = imageStores(width, height, this.channel.info, this.channel);
       const kept = localStorage.getItem(STORE_KEY);
       this.store = this.stores.some((s) => s.id === kept) ? kept! : this.stores[this.stores.length - 1].id;
-      void this.refresh();
+      if (this.channel.state === 'live' || this.channel.state === 'http') void this.refresh();
     }
     this.session.onchange = () => this.showDrawing();
     for (const type of [Type.ACK, Type.CANVAS, Type.DRAWN])
@@ -113,7 +113,18 @@ export class PaintView extends LitElement {
       this.status = code === ErrorCode.REFUSED ? 'the display refused the drawing: is its paint mode there?' : `error ${code}`;
       this.session.refused();
     }));
-    this.unlisten.push(this.channel.onConnect(() => this.session.connected()));
+    this.unlisten.push(this.channel.onConnect(() => {
+      this.session.connected();
+      void this.refresh();  // the display's list is asked through the channel: once it is there
+    }));
+    // The display's images changed (another browser saved or deleted one): the list again, if it is shown
+    let itemsTimer = 0;
+    this.unlisten.push(this.channel.on(StorageType.ITEMS, () => {
+      if (this.store !== 'device' || !this.filesOpen) return;
+      clearTimeout(itemsTimer);
+      itemsTimer = window.setTimeout(() => void this.refresh(), 300);
+    }));
+    this.unlisten.push(() => clearTimeout(itemsTimer));
     const timer = setInterval(() => {
       this.session.tick();
       // Without the WebSocket, the other browsers' drawing comes only when asked for
@@ -135,6 +146,8 @@ export class PaintView extends LitElement {
   }
 
   updated(changed: Map<string, unknown>): void {
+    // The stores shared with other browsers may have changed since: the list again at each opening
+    if (changed.has('filesOpen') && this.filesOpen && changed.get('filesOpen') !== undefined) void this.refresh();
     if (['tool', 'size', 'filled', 'primary', 'secondary', 'grid'].some((key) => changed.has(key))) {
       const { tool, size, filled, primary, secondary, grid } = this;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tool, size, filled, primary, secondary, grid }));
@@ -275,15 +288,18 @@ export class PaintView extends LitElement {
     return this.stores.find((s) => s.id === this.store) ?? this.stores[0];
   }
 
+  private storeError = '';
+
   private async refresh(): Promise<void> {
     const store = this.current;
     this.loading = true;
     try {
       const images = await store.list();
       if (store === this.current) this.images = images;
+      if (this.status === this.storeError) this.status = '';
     } catch (e) {
       if (store === this.current) this.images = [];
-      this.status = (e as Error).message;
+      this.status = this.storeError = (e as Error).message;
     } finally {
       this.loading = false;
     }
@@ -405,6 +421,7 @@ export class PaintView extends LitElement {
     </div>
     <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images} .store=${this.store}
       .stores=${this.stores.map(({ id, label, title }) => ({ id, label, title }))} ?loading=${this.loading}
+      .room=${this.current?.room}
       @store-select=${(e: CustomEvent<string>) => this.selectStore(e.detail)}
       @image-save=${this.save} @image-export=${this.exportPng}
       @image-import=${(e: CustomEvent<File>) => this.importFile(e.detail)}

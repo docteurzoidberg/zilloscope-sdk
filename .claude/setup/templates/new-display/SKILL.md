@@ -78,6 +78,13 @@ of id `matrix` (the size of the block `zilloscope:`), the time `ha_time`, Wi-Fi,
 `projects/zillominee/esphome/devices/zillominee-esp32.yaml` (WS2812, `pixel_mapper`, relay, light). Secrets, the same
 names for every display, in a `secrets.yaml` next to the file (out of git): `wifi_ssid`, `wifi_password` and
 `<name>_api_key` (`openssl rand -base64 32`, one key per device, taken up by the OTA).
+The display's web page (`zilloscope_web`, docstring of `components/zilloscope_web/__init__.py`): `power_save_mode:
+none` in the hardware's `wifi:` block (the page's latency); in a `zilloscope_web:` block of the hardware YAML, if
+wanted: `brightness_light` (the display's brightness is its light's), `mirror: true` (the display live in the home
+tab; built with Emscripten at compile time), `gallery` (the add-on's gallery of the display, with the add-on's
+`gallery` option), `storage: 512KB` (images on the display: a LittleFS partition taken from the app partitions, so a
+new partition table that comes only with a USB flash of `firmware.factory.bin`; sent by OTA, the firmware runs
+without it).
 `{{python}} tools/toolchain.py run esphome config <yaml>` only;
 **no compile nor flash without an explicit request**, never a `secrets.yaml` read or created next to the real
 project (a throwaway copy in the scratchpad to try).

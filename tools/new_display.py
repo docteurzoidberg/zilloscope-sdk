@@ -312,7 +312,8 @@ zilloscope_mode:
     name: paint  # drawn from the display's web page
 
 # The display's own web page (http://<display>/), with its paint feature; ESPHome's interface in a tab. On the device,
-# set power_save_mode: none in the hardware's wifi: block (the page's latency).
+# set power_save_mode: none in the hardware's wifi: block (the page's latency); the hardware YAML may add
+# brightness_light, mirror, gallery and storage (components/zilloscope_web/__init__.py).
 zilloscope_web:
   features: [paint]
 
