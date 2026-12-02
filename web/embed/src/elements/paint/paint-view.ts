@@ -362,8 +362,7 @@ export class PaintView extends LitElement {
   }
 
   static styles = [theme, css`
-    /* Dark whatever the theme ESPHome's tab sets on the page (the native controls follow color-scheme) */
-    :host { display: block; position: relative; height: 100%; min-height: 0; color-scheme: dark; }
+    :host { display: block; position: relative; height: 100%; min-height: 0; }
 
     /* A grid: the toolbox in the left column; options, display, status line and colours stacked in the right one */
     .work { height: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr);

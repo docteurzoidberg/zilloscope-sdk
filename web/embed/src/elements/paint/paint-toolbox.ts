@@ -61,7 +61,7 @@ export class PaintToolbox extends LitElement {
     .box, .group { display: flex; flex-direction: column; }
     .box { gap: 10px; }
     .group { gap: 4px; }
-    .group + .group { border-top: 3px dashed #50567a; padding-top: 10px; }
+    .group + .group { border-top: 3px dashed var(--dash); padding-top: 10px; }
     .btn { position: relative; padding: 8px; }
     .btn svg { width: 22px; height: 22px; }
     kbd { position: absolute; right: 3px; bottom: 2px; font: inherit; font-size: 8px; color: var(--accent); }
@@ -70,7 +70,7 @@ export class PaintToolbox extends LitElement {
       .panel { padding: 14px 6px 6px; }
       .box, .group { flex-direction: row; }
       .box { overflow-x: auto; scrollbar-width: none; }
-      .group + .group { border-top: 0; padding-top: 0; border-left: 3px dashed #50567a; padding-left: 8px; }
+      .group + .group { border-top: 0; padding-top: 0; border-left: 3px dashed var(--dash); padding-left: 8px; }
       .btn { padding: 7px; }
     }
   `];

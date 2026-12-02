@@ -1,22 +1,10 @@
-/* The page's look, "retro studio" (mockup E of PLAN-WEB): 8-bit console panels with a thick light border, a hard
-   shadow and their title cut into the border; chunky bevelled buttons; monospace capitals. Shared by the elements. */
+/* The page's look, "retro studio" (mockup E of PLAN-WEB): 8-bit console panels with a thick border, a hard shadow
+   and their title cut into the border; chunky bevelled buttons; monospace capitals. Shared by the elements; the
+   colours are variables of page.html, dark or light (theme.ts). */
 import { css } from 'lit';
 
 export const theme = css`
   :host {
-    --bg: #20232f;
-    --panel: #2c3042;
-    --ink: #f4f1e8;
-    --dim: #9aa0b8;
-    --accent: #f8b800;
-    --dark: #0b0c12;
-    --button: #3a3f56;
-    --button-hover: #4a5070;
-    --on: #209cee;
-    --ok: #3ddc84;
-    --warn: #f85898;
-    --bevel: inset -3px -3px 0 #23263a, inset 3px 3px 0 #50567a;
-    --bevel-on: inset -3px -3px 0 #006bb3, inset 3px 3px 0 #6ec6ff;
     color: var(--ink);
     font: 700 13px/1.3 ui-monospace, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace;
     letter-spacing: 0.04em;
@@ -24,7 +12,7 @@ export const theme = css`
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   svg { shape-rendering: crispEdges; flex: none; }
-  button, input, label { font: inherit; color: inherit; letter-spacing: inherit; }
+  button, input, select, label { font: inherit; color: inherit; letter-spacing: inherit; }
 
   .panel {
     position: relative;

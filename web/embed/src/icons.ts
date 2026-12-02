@@ -22,6 +22,10 @@ export const icons = {
   export: icon(svg`<path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 16.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2"/>`),
   trash: icon(svg`<path d="M5 7h14"/><path d="M7 7l.8 12h8.4L17 7"/>`),
   close: icon(svg`<path d="M6 6l12 12M18 6L6 18"/>`),
+  sun: icon(svg`<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>`),
+  moon: icon(svg`<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>`),
+  pause: icon(svg`<path d="M8 5v14M16 5v14"/>`),
+  play: icon(svg`<path d="M7 4.5v15l12-7.5z"/>`),
 };
 
 export type IconName = keyof typeof icons;

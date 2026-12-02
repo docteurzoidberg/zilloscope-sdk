@@ -63,7 +63,7 @@ export class PaintFiles extends LitElement {
     .empty { color: var(--dim); font-weight: 400; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
     li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 5px; cursor: pointer;
-      background: #1b1d27; border: 3px solid transparent; }
+      background: var(--field); border: 3px solid transparent; }
     li:hover { border-color: var(--on); }
     img { grid-column: 1 / -1; width: 100%; image-rendering: pixelated; background: #000; display: block; }
     li span { font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

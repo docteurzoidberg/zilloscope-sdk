@@ -2,6 +2,9 @@
    payload, over a WebSocket on its own port; over HTTP POST (/zilloscope/message) when the WebSocket cannot connect
    (a proxy, a browser that refuses it). The features listen to their types. */
 
+/* The display when the page is served by Vite in development against a real one (vite.config.ts); '' otherwise */
+declare const __ZS_DEVICE__: string;
+
 export const VERSION = 1;
 export const Type = { HELLO: 1, HELLO_REQUEST: 2, PING: 3, PONG: 4, ERROR: 5 } as const;
 export const ErrorCode = { TRUNCATED: 1, VERSION: 2, UNKNOWN_TYPE: 3, TOO_LONG: 4, REFUSED: 5 } as const;
@@ -27,6 +30,7 @@ type ErrorListener = (code: number, type: number) => void;
 const WS_TRIES = 3;  // failed WebSocket connections before the fallback
 const WS_RETRY_MS = 2000;
 const WS_RETRY_FROM_HTTP_MS = 15000;  // on the fallback, the WebSocket is tried again now and then
+const PING_MS = 5000;
 
 export async function loadInfo(): Promise<Info> {
   const response = await fetch('/zilloscope/info', { cache: 'no-store' });
@@ -36,8 +40,9 @@ export async function loadInfo(): Promise<Info> {
 
 export class Channel {
   state: ChannelState = 'connecting';
-  /* Round trip of the last ping, ms */
+  /* Round trip of the last ping, ms; pongs: how many came back (the header's heart beats at each) */
   ping: number | null = null;
+  pongs = 0;
 
   private socket: WebSocket | null = null;
   private failures = 0;
@@ -53,7 +58,7 @@ export class Channel {
 
   start(): void {
     this.open();
-    setInterval(() => this.sendPing(), 10000);
+    setInterval(() => this.sendPing(), PING_MS);
   }
 
   /* A feature's types: its listener gets each payload; returns the way to stop listening */
@@ -95,7 +100,7 @@ export class Channel {
   }
 
   private open(): void {
-    const socket = new WebSocket(`ws://${location.hostname}:${this.info.ws_port}/ws`);
+    const socket = new WebSocket(`ws://${__ZS_DEVICE__ || location.hostname}:${this.info.ws_port}/ws`);
     socket.binaryType = 'arraybuffer';
     let opened = false;
     socket.onopen = () => {
@@ -166,6 +171,7 @@ export class Channel {
       this.pings.delete(token);
       if (sent !== undefined) {
         this.ping = performance.now() - sent;
+        this.pongs++;
         for (const listener of this.stateListeners) listener();
       }
     } else if (type === Type.ERROR && payload.length >= 2) {

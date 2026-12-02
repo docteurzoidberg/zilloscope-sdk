@@ -2,7 +2,10 @@
    stack of ESPHome's own web_server page: Lit, the HTML and CSS of its templates minified (minify-literals), the
    scripts and styles inlined (vite-plugin-singlefile), the page minified (html-minifier-next). The file is committed:
    building a firmware does not need Node.js; __init__.py gzips it into the firmware. A test checks it is the build of
-   the sources (embed.test.ts). In development the simulator serves the sources through Vite (web/simulator/server). */
+   the sources (embed.test.ts). In development the simulator serves the sources through Vite (web/simulator/server);
+   against a real display, `ZS_DEVICE=<address> npx vite --config embed/vite.config.ts` serves them and passes the
+   display's routes to it (its info, the HTTP fallback, ESPHome's interface, events and REST API), the WebSocket going
+   straight to the display (__ZS_DEVICE__ in channel.ts). */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +16,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const device = process.env.ZS_DEVICE ?? '';
 
 /* The HTML and CSS inside the html`` and css`` templates, before TypeScript is stripped */
 function minifyTemplates(): Plugin {
@@ -51,12 +55,37 @@ function minifyPage(): Plugin {
   };
 }
 
+/* In development, the page at / as on the display: ESPHome's script takes its routes from the page's path */
+function pageAtRoot(): Plugin {
+  return {
+    name: 'zilloscope-page-at-root',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, _response, next) => {
+        if (request.url === '/' || request.url?.startsWith('/?')) request.url = `/page.html${request.url.slice(1)}`;
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: here('.'),
   base: './',
   logLevel: 'warn',
-  plugins: [minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
-  server: { fs: { allow: [here('..')] } },
+  plugins: [pageAtRoot(), minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
+  define: { __ZS_DEVICE__: JSON.stringify(device) },
+  server: {
+    fs: { allow: [here('..')] },
+    // Everything but the page's sources: the display's. Without the page's origin: the display refuses (403) a
+    // request from another one, as a module script or a POST sends.
+    proxy: device ? {
+      '^/(zilloscope|events|light|switch|select|text|button|sensor|text_sensor|binary_sensor|number)(/|$)': {
+        target: `http://${device}`,
+        configure: (proxy) => proxy.on('proxyReq', (request) => request.removeHeader('origin')),
+      },
+    } : undefined,
+  },
   build: {
     outDir: here('../../components/zilloscope_web'),
     emptyOutDir: false,
