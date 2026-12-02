@@ -6,7 +6,8 @@ WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own i
       esphome_ui: true    # ESPHome's interface (entities, logs) in a tab, for a display used without Home Assistant
       ws_port: 81         # the WebSocket of the web channel
       brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
-      mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten)
+      mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten);
+                          # in the device's YAML only (the simulator serves its own), never in the shared one
       gallery:            # the add-on's gallery of this display (http://<ha>:8771/gallery/<display>), for the page
       storage:            # images kept on the display: a LittleFS partition of that size (512KB...), taken from
                           # the two app partitions; a new partition table, flashed over USB once
@@ -19,6 +20,7 @@ ESPHome's loop woken up for each message.
 """
 import gzip
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -166,13 +168,26 @@ def _esphome_v3_script() -> bytes:
     return scripts[0]
 
 
+# Set while a mirror module builds: a validation under it must not build one again
+_BUILDING_MIRROR = "ZS_BUILDING_MIRROR"
+_SHARED_MIRROR = "mirror: true belongs in the device's YAML, not in the YAML shared with the simulator"
+
+
 def _mirror_module(project: str) -> bytes:
     """The project's mirror module (build/wasm/<project>_web.mjs), built now from the project's shared YAML, as the
-    Home Assistant card's: the same pixels as the device, its fingerprint the device's."""
+    Home Assistant card's: the same pixels as the device, its fingerprint the device's. Building it validates the
+    shared YAML: with mirror: true there, each build would start another one, without end (the marker stops it)."""
+    if os.environ.get(_BUILDING_MIRROR):
+        raise cv.Invalid(f"{_SHARED_MIRROR}: building the mirror module of {project} validates that file, which would "
+                         "build it again")
     build = [sys.executable, str(ROOT / "tools" / "build_wasm.py"), project, "web"]
-    result = subprocess.run(build, cwd=ROOT, capture_output=True, text=True, check=False)
+    result = subprocess.run(build, cwd=ROOT, capture_output=True, text=True, check=False,
+                            env={**os.environ, _BUILDING_MIRROR: project})
     module = ROOT / "build" / "wasm" / f"{project}_web.mjs"
     if result.returncode != 0 or not module.is_file():
+        if _SHARED_MIRROR in result.stdout + result.stderr:
+            raise cv.Invalid(f"{_SHARED_MIRROR}: building the mirror module of {project} validates that file, which "
+                             "would build it again")
         tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-8:])
         raise cv.Invalid(f"mirror: the mirror module of {project} was not built ({' '.join(build[1:])}), it needs "
                          f"Emscripten (mirror: false to build without it):\n{tail}")
