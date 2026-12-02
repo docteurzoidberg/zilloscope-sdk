@@ -222,6 +222,9 @@ async def to_code(config):
         cg.add_define("USE_ZILLOSCOPE_WEB_STORAGE")
         add_partition(STORAGE_PARTITION, "data", "littlefs", config[CONF_STORAGE])
         add_idf_component(name="joltwallet/littlefs", ref="1.23.3")
+        # The store lists its images at the mount (opendir, readdir): off by default in ESPHome's sdkconfig, where
+        # they link to stubs that always fail.
+        add_idf_sdkconfig_option("CONFIG_VFS_SUPPORT_DIR", True)
     if CONF_BRIGHTNESS_LIGHT in config:
         cg.add_define("USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT")
         cg.add(var.set_brightness_light(await cg.get_variable(config[CONF_BRIGHTNESS_LIGHT])))

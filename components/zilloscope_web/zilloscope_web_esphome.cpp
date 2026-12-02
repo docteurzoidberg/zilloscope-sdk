@@ -103,8 +103,9 @@ void ZilloscopeWebComponent::dump_config() {
 #endif
                 ,
                 this->mirror_ ? "yes" : "no");
-  if (!this->gallery_.empty())
+  if (!this->gallery_.empty()) {  // braces: ESP_LOGCONFIG is empty below the CONFIG log level
     ESP_LOGCONFIG(TAG, "  Gallery: %s", this->gallery_.c_str());
+  }
   for (const auto &feature : this->api_.features())
     ESP_LOGCONFIG(TAG, "  Feature: %s", feature.c_str());
 }
