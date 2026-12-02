@@ -12,13 +12,13 @@ import { join } from 'node:path';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { MAX_MESSAGE } from '../../common/protocol.js';
 import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
 const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
 const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
-const MAX_MESSAGE = 1024;  // protocol.h, kWebMaxMessage
 const HTTP_CLIENT = -2;  // the fallback's client, protocol.h kWebHttpClient
 const BROADCAST = -1;
 

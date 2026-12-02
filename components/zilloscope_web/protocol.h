@@ -29,31 +29,34 @@
 #include <string>
 #include <vector>
 
+#include "protocol_types.h"
+
 namespace zilloscope {
 
-// 2: the request byte in the header (1: version and type only).
-constexpr uint8_t kWebProtocolVersion = 2;
-constexpr size_t kWebHeader = 3;
+// The numbers come from protocol.json (protocol_types.h, written by tools/gen_protocol.py), as the page's and the
+// relay's do. 2: the request byte in the header (1: version and type only).
+constexpr uint8_t kWebProtocolVersion = web_protocol::kVersion;
+constexpr size_t kWebHeader = web_protocol::kHeader;
 // A message read from a client is at most this long (a WebSocket frame, a POST body); longer ones are refused.
-constexpr size_t kWebMaxMessage = 1024;
+constexpr size_t kWebMaxMessage = web_protocol::kMaxMessage;
 
 enum class MessageType : uint8_t {
-  HELLO = 1,
-  HELLO_REQUEST = 2,
-  PING = 3,
-  PONG = 4,
-  ERROR = 5,
+  HELLO = web_protocol::kHello,
+  HELLO_REQUEST = web_protocol::kHelloRequest,
+  PING = web_protocol::kPing,
+  PONG = web_protocol::kPong,
+  ERROR = web_protocol::kError,
 };
-constexpr uint8_t kFirstFeatureType = 16;
+constexpr uint8_t kFirstFeatureType = web_protocol::kFirstFeatureType;
 
 enum class ErrorCode : uint8_t {
-  NONE = 0,          // not an error: what a feature's handler returns for a message it took
-  TRUNCATED = 1,     // shorter than a header, or than its type's payload
-  VERSION = 2,       // another protocol version
-  UNKNOWN_TYPE = 3,  // no built-in type nor feature owns it
-  TOO_LONG = 4,      // over kWebMaxMessage
-  REFUSED = 5,       // a feature refused it (invalid payload, wrong mode, no room...)
-  BUSY = 6,          // another client's work holds what it asks for (an upload): to try again later
+  NONE = web_protocol::kErrorNone,                 // not an error: what a feature's handler returns for a message it took
+  TRUNCATED = web_protocol::kErrorTruncated,       // shorter than a header, or than its type's payload
+  VERSION = web_protocol::kErrorVersion,           // another protocol version
+  UNKNOWN_TYPE = web_protocol::kErrorUnknownType,  // no built-in type nor feature owns it
+  TOO_LONG = web_protocol::kErrorTooLong,          // over kWebMaxMessage
+  REFUSED = web_protocol::kErrorRefused,           // a feature refused it (invalid payload, wrong mode, no room...)
+  BUSY = web_protocol::kErrorBusy,  // another client's work holds what it asks for (an upload): to try again later
 };
 
 // Who a message comes from or goes to. The platform numbers its clients as it likes (the socket of a WebSocket

@@ -29,8 +29,11 @@ namespace zilloscope {
 
 class StorageFeature {
  public:
-  static constexpr uint8_t kList = 32, kItems = 33, kSave = 34, kData = 35, kNext = 36, kGet = 37, kImage = 38,
-                           kDelete = 39;
+  static constexpr uint8_t kList = web_protocol::storage::kList, kItems = web_protocol::storage::kItems,
+                           kSave = web_protocol::storage::kSave, kData = web_protocol::storage::kData,
+                           kNext = web_protocol::storage::kNext, kGet = web_protocol::storage::kGet,
+                           kImage = web_protocol::storage::kImage,
+                           kDelete = web_protocol::storage::kDelete;  // protocol.json
   static constexpr size_t kMaxName = 64;
   static constexpr uint32_t kStaleMs = 10000;
 

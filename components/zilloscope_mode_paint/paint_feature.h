@@ -25,7 +25,9 @@ namespace zilloscope {
 
 class PaintFeature {
  public:
-  static constexpr uint8_t kOps = 16, kAck = 17, kCanvasRequest = 18, kCanvas = 19, kDrawn = 20;
+  static constexpr uint8_t kOps = web_protocol::paint::kOps, kAck = web_protocol::paint::kAck,
+                           kCanvasRequest = web_protocol::paint::kCanvasRequest, kCanvas = web_protocol::paint::kCanvas,
+                           kDrawn = web_protocol::paint::kDrawn;  // protocol.json
 
   // Adds the feature to the channel. The controller may come later (the device makes it after the web server
   // starts): until then, and without a paint mode, the feature's messages are refused.

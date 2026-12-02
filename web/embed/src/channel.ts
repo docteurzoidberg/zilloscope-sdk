@@ -7,13 +7,10 @@
 /* The display when the page is served by Vite in development against a real one (vite.config.ts); '' otherwise */
 declare const __ZS_DEVICE__: string;
 
-export const VERSION = 2;
-/* version, type, request number */
-export const HEADER = 3;
-/* The longest message the display reads (kWebMaxMessage): over it, it answers TOO_LONG and closes the WebSocket */
-export const MAX_MESSAGE = 1024;
-export const Type = { HELLO: 1, HELLO_REQUEST: 2, PING: 3, PONG: 4, ERROR: 5 } as const;
-export const ErrorCode = { TRUNCATED: 1, VERSION: 2, UNKNOWN_TYPE: 3, TOO_LONG: 4, REFUSED: 5, BUSY: 6 } as const;
+/* The protocol's numbers: generated from components/zilloscope_web/protocol.json, as the display's and the relay's */
+import { ErrorCode, FEATURES, HEADER, MAX_MESSAGE, Type, VERSION } from '../../common/protocol';
+
+export { ErrorCode, HEADER, MAX_MESSAGE, Type, VERSION };
 
 /* What /zilloscope/info says of the display */
 export interface Info {
@@ -36,6 +33,21 @@ export type ChannelState = 'connecting' | 'live' | 'http' | 'offline';
 /* request: the number of the request it answers, 0 when the display sends it on its own */
 type Listener = (payload: Uint8Array, request: number) => void;
 type ErrorListener = (code: number, type: number, request: number) => void;
+
+/* HELLO's features: after width u16, height u16, their count u8, each one's name (length u8, bytes), first and last
+   type; a truncated list ends where it is cut */
+export function helloFeatures(payload: Uint8Array): { name: string; first: number; last: number }[] {
+  const features = [];
+  let at = 5;
+  for (let i = 0; i < (payload[4] ?? 0); i++) {
+    const length = payload[at];
+    if (length === undefined || at + 1 + length + 2 > payload.length) break;
+    const name = new TextDecoder().decode(payload.subarray(at + 1, at + 1 + length));
+    features.push({ name, first: payload[at + 1 + length], last: payload[at + 2 + length] });
+    at += 3 + length;
+  }
+  return features;
+}
 
 /* What is wrong with this page and the display, to show: another protocol version, or another display */
 export function versionProblem(display: number): string {
@@ -294,12 +306,21 @@ export class Channel {
     for (const listener of this.stateListeners) listener();
   }
 
-  /* HELLO: the display's size, as /zilloscope/info gave it; else it changed since the page was loaded */
+  /* HELLO: the display's size, as /zilloscope/info gave it, else it changed since the page was loaded; each
+     feature's types, as this page numbers them (protocol.json), else they would go to another feature */
   private hello(payload: Uint8Array): void {
     if (payload.length < 4) return;
     const width = payload[0] | (payload[1] << 8), height = payload[2] | (payload[3] << 8);
-    if (width !== this.info.width || height !== this.info.height)
+    if (width !== this.info.width || height !== this.info.height) {
       this.setProblem(`The display is now ${width} × ${height}: reload the page.`);
+      return;
+    }
+    const moved = helloFeatures(payload).find(({ name, first, last }) =>
+      FEATURES[name] !== undefined && (FEATURES[name][0] !== first || FEATURES[name][1] !== last));
+    if (moved)
+      this.setProblem(`The display numbers the messages of "${moved.name}" otherwise than this page ` +
+                      `(${moved.first} to ${moved.last}, here ${FEATURES[moved.name][0]} to ` +
+                      `${FEATURES[moved.name][1]}): update its firmware, or the page.`);
   }
 
   private dispatch(message: Uint8Array): void {

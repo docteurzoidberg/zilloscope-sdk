@@ -29,7 +29,10 @@ namespace zilloscope {
 
 class HomeFeature {
  public:
-  static constexpr uint8_t kRequest = 24, kInfo = 25, kState = 26, kCall = 27, kPower = 28, kBrightness = 29;
+  static constexpr uint8_t kRequest = web_protocol::home::kRequest, kInfo = web_protocol::home::kInfo,
+                           kState = web_protocol::home::kState, kCall = web_protocol::home::kCall,
+                           kPower = web_protocol::home::kPower,
+                           kBrightness = web_protocol::home::kBrightness;  // protocol.json
 
   // What the platform does for the page: the display switch, the brightness (the controller's, or a light's on a
   // device whose brightness is its light's), and the brightness shown.

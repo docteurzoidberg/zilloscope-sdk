@@ -169,3 +169,27 @@ test('a WebSocket that goes silent is dropped after SILENCE_MS and opened again'
     mock.timers.reset();
   }
 });
+
+/* HELLO for a 2 x 2 display with these features: name, first and last type */
+function hello(...features: [string, number, number][]): ArrayBuffer {
+  const bytes = [VERSION, Type.HELLO, 0, 2, 0, 2, 0, features.length];
+  for (const [name, first, last] of features) bytes.push(name.length, ...new TextEncoder().encode(name), first, last);
+  return new Uint8Array(bytes).buffer;
+}
+
+test('HELLO: a feature numbered otherwise than the page is told, the others are not', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    const display = new Display();
+    const { channel } = start(display);
+    await display.advance(1500);
+    assert.equal(channel.state, 'live');
+    const socket = display.sockets[0];
+    socket.onmessage?.({ data: hello(['paint', 16, 20], ['home', 24, 29], ['lights', 48, 50]) });
+    assert.equal(channel.problem, null, 'the ranges of protocol.json; a feature the page does not know is left alone');
+    socket.onmessage?.({ data: hello(['paint', 16, 20], ['storage', 33, 40]) });
+    assert.match(channel.problem ?? '', /"storage" otherwise than this page \(33 to 40, here 32 to 39\)/);
+  } finally {
+    mock.timers.reset();
+  }
+});

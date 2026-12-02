@@ -1,0 +1,50 @@
+{
+  "comment": "The numbers of the web channel (protocol.h), the one source of them: tools/gen_protocol.py writes protocol_types.h (the device), web/common/protocol.ts (the page, the simulator) and addon/relay/src/protocol.rs (the relay) from it; tests/tools/test_protocol.py checks that they are up to date. A feature owns the types from its lowest to its highest, the range its HELLO entry gives.",
+  "version": 2,
+  "header": 3,
+  "max_message": 1024,
+  "first_feature_type": 16,
+  "types": {
+    "HELLO": 1,
+    "HELLO_REQUEST": 2,
+    "PING": 3,
+    "PONG": 4,
+    "ERROR": 5
+  },
+  "errors": {
+    "NONE": 0,
+    "TRUNCATED": 1,
+    "VERSION": 2,
+    "UNKNOWN_TYPE": 3,
+    "TOO_LONG": 4,
+    "REFUSED": 5,
+    "BUSY": 6
+  },
+  "features": {
+    "paint": {
+      "OPS": 16,
+      "ACK": 17,
+      "CANVAS_REQUEST": 18,
+      "CANVAS": 19,
+      "DRAWN": 20
+    },
+    "home": {
+      "REQUEST": 24,
+      "INFO": 25,
+      "STATE": 26,
+      "CALL": 27,
+      "POWER": 28,
+      "BRIGHTNESS": 29
+    },
+    "storage": {
+      "LIST": 32,
+      "ITEMS": 33,
+      "SAVE": 34,
+      "DATA": 35,
+      "NEXT": 36,
+      "GET": 37,
+      "IMAGE": 38,
+      "DELETE": 39
+    }
+  }
+}

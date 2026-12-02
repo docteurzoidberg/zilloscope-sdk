@@ -24,7 +24,7 @@ bool HomeFeature::attach(WebApi &api, std::function<Controller *()> controller, 
   this->api_ = &api;
   this->controller_ = std::move(controller);
   this->hooks_ = std::move(hooks);
-  return api.add_feature("home", kRequest, kBrightness,
+  return api.add_feature("home", web_protocol::home::kFirst, web_protocol::home::kLast,
                          [this](const WebRequest &request, const uint8_t *payload, size_t length) {
                            return this->handle_(request, payload, length);
                          });

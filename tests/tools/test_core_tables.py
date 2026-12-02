@@ -4,6 +4,7 @@ files are read as text):
     python3 -m unittest discover -s tests/tools
 """
 import ast
+import json
 import re
 import sys
 import unittest
@@ -73,7 +74,8 @@ class Tables(unittest.TestCase):
 
 
 class WebChannel(unittest.TestCase):
-    """components/zilloscope_web: the bound of an image message in __init__.py, from protocol.h and storage_feature.cpp."""
+    """components/zilloscope_web: the bound of an image message in __init__.py, from protocol.json and
+    storage_feature.cpp."""
 
     WEB = ROOT / "components" / "zilloscope_web"
 
@@ -81,11 +83,11 @@ class WebChannel(unittest.TestCase):
         tree = ast.parse((self.WEB / "__init__.py").read_text(encoding="utf-8"))
         value = next(node.value for node in tree.body if isinstance(node, ast.Assign)
                      and any(getattr(t, "id", None) == "MAX_IMAGE_HEADER" for t in node.targets))
-        python = eval(compile(ast.Expression(value), "MAX_IMAGE_HEADER", "eval"), {})  # a sum of literals
-        header = re.search(r"kWebHeader = (\d+);", (self.WEB / "protocol.h").read_text(encoding="utf-8"))
+        protocol = json.loads((self.WEB / "protocol.json").read_text(encoding="utf-8"))
+        python = eval(compile(ast.Expression(value), "MAX_IMAGE_HEADER", "eval"), {"PROTOCOL": protocol})
         longest_id = re.search(r"id\.size\(\) > (\d+)", (self.WEB / "storage_feature.cpp").read_text(encoding="utf-8"))
         # header, then IMAGE's id: its length u8 and its bytes (CANVAS's size, 4 bytes, is shorter)
-        self.assertEqual(python, int(header.group(1)) + 1 + int(longest_id.group(1)))
+        self.assertEqual(python, protocol["header"] + 1 + int(longest_id.group(1)))
 
     def test_image_name(self):
         """The longest image name: the device's, the page's and the add-on gallery's."""

@@ -5,9 +5,10 @@
    another browser did (the two may have crossed: the display's order wins). Without a DOM: the view gives it a link
    and the time. */
 import { Canvas, apply } from '../../../common/paint';
+import { PaintType as Type } from '../../../common/protocol';
 import { batches, concat } from './encode';
 
-export const Type = { OPS: 16, ACK: 17, CANVAS_REQUEST: 18, CANVAS: 19, DRAWN: 20 } as const;
+export { Type };
 
 /* A batch not acknowledged, or a drawing asked for and not come, after this long is taken as lost (a fallback request
    gone wrong, a closing connection, an answer the display could not send) */

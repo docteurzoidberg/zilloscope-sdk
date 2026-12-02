@@ -22,7 +22,7 @@ bool StorageFeature::attach(WebApi &api, ImageStore *store, std::function<uint32
   this->store_ = store;
   this->clock_ = std::move(clock);
   return api.add_feature(
-      "storage", kList, kDelete,
+      "storage", web_protocol::storage::kFirst, web_protocol::storage::kLast,
       [this](const WebRequest &request, const uint8_t *payload, size_t length) {
         return this->handle_(request, payload, length);
       },

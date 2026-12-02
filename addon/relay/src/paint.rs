@@ -25,17 +25,11 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::logging::log;
 use crate::{Lane, Shared};
 
-const VERSION: u8 = 2;
-/// Version, type, request id.
-const HEADER: usize = 3;
-const HELLO: u8 = 1;
-const HELLO_REQUEST: u8 = 2;
-const PING: u8 = 3;
-const PONG: u8 = 4;
-const ERROR: u8 = 5;
-const CANVAS_REQUEST: u8 = 18;
-const CANVAS: u8 = 19;
-const DRAWN: u8 = 20;
+// The channel's numbers, generated from components/zilloscope_web/protocol.json (tools/gen_protocol.py).
+use crate::protocol::{
+    ERROR, FEATURES, HEADER, HELLO, HELLO_REQUEST, PAINT_CANVAS as CANVAS, PAINT_CANVAS_REQUEST as CANVAS_REQUEST,
+    PAINT_DRAWN as DRAWN, PING, PONG, VERSION,
+};
 
 /// Between two canvas requests, at least.
 const ASK_EVERY: Duration = Duration::from_millis(250);
@@ -154,9 +148,15 @@ async fn session(
                 }
                 let Some((kind, id, payload)) = parse(&data) else { continue };
                 match kind {
-                    HELLO if !has_feature(payload, "paint") => {
-                        return Err(format!("{url}: the device has no paint mode"));
-                    }
+                    HELLO => match feature(payload, "paint") {
+                        None => return Err(format!("{url}: the device has no paint mode")),
+                        Some(range) if Some(range) != paint_range() => {
+                            return Err(format!("{url}: the device numbers the paint messages {} to {}, the relay \
+                                {} to {}: update the device or the add-on", range.0, range.1,
+                                paint_range().map_or(0, |r| r.0), paint_range().map_or(0, |r| r.1)));
+                        }
+                        Some(_) => {}
+                    },
                     CANVAS => {
                         asking = false;
                         let frame = canvas(payload, lane.display.width, lane.display.height)
@@ -171,7 +171,7 @@ async fn session(
                         asking = false;
                         stale = true;
                     }
-                    PONG | HELLO | ERROR => {}
+                    PONG | ERROR => {}
                     _ => {} // the other features' messages (home state...)
                 }
             }
@@ -204,18 +204,25 @@ impl Requests {
 }
 
 /// HELLO's payload: width u16, height u16, count u8, then each feature: name (length u8, bytes), first and last type.
-fn has_feature(payload: &[u8], wanted: &str) -> bool {
-    let Some(&count) = payload.get(4) else { return false };
+/// The range of the wanted feature, if the device has it.
+fn feature(payload: &[u8], wanted: &str) -> Option<(u8, u8)> {
+    let count = *payload.get(4)?;
     let mut at = 5;
     for _ in 0..count {
-        let Some(&length) = payload.get(at) else { return false };
-        let name = payload.get(at + 1..at + 1 + length as usize);
-        if name == Some(wanted.as_bytes()) {
-            return true;
+        let length = *payload.get(at)? as usize;
+        let name = payload.get(at + 1..at + 1 + length)?;
+        let range = (*payload.get(at + 1 + length)?, *payload.get(at + 2 + length)?);
+        if name == wanted.as_bytes() {
+            return Some(range);
         }
-        at += 1 + length as usize + 2;
+        at += 1 + length + 2;
     }
-    false
+    None
+}
+
+/// The paint feature's range as the relay numbers it (protocol.json).
+fn paint_range() -> Option<(u8, u8)> {
+    FEATURES.iter().find(|(name, _, _)| *name == "paint").map(|&(_, first, last)| (first, last))
 }
 
 /// CANVAS's payload, if of the display's size: its RGB bytes.
@@ -293,10 +300,11 @@ mod tests {
     fn hello_features() {
         // 35 x 25, two features: home 24..29, paint 16..20
         let hello = [35, 0, 25, 0, 2, 4, b'h', b'o', b'm', b'e', 24, 29, 5, b'p', b'a', b'i', b'n', b't', 16, 20];
-        assert!(has_feature(&hello, "paint"));
-        assert!(has_feature(&hello, "home"));
-        assert!(!has_feature(&hello, "draw"));
-        assert!(!has_feature(&hello[..8], "paint"), "truncated");
+        assert_eq!(feature(&hello, "paint"), Some((16, 20)));
+        assert_eq!(feature(&hello, "paint"), paint_range());
+        assert_eq!(feature(&hello, "home"), Some((24, 29)));
+        assert_eq!(feature(&hello, "draw"), None);
+        assert_eq!(feature(&hello[..8], "paint"), None, "truncated");
     }
 
     #[test]

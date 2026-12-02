@@ -32,6 +32,7 @@ mod gallery;
 mod http;
 mod logging;
 mod paint;
+mod protocol;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

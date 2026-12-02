@@ -8,7 +8,7 @@ namespace zilloscope {
 bool PaintFeature::attach(WebApi &api, std::function<Controller *()> controller) {
   WebApi *channel = &api;
   return api.add_feature(
-      "paint", kOps, kDrawn,
+      "paint", web_protocol::paint::kFirst, web_protocol::paint::kLast,
       [channel, controller](const WebRequest &request, const uint8_t *payload, size_t length) -> ErrorCode {
         Controller *c = controller ? controller() : nullptr;
         Mode *mode = c != nullptr ? c->find_mode_of_type("paint") : nullptr;

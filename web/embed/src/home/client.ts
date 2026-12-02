@@ -1,9 +1,10 @@
 /* The home feature of the web channel (components/zilloscope_web/home_feature.h): what the display is (INFO), what it
    shows (STATE, sent at each change), and the commands of the home tab: the services Home Assistant calls, power,
    brightness. Over the HTTP fallback, the device sends nothing by itself: the state is asked for every 2 s. */
+import { HomeType } from '../../../common/protocol';
 import type { Channel } from '../channel';
 
-export const HomeType = { REQUEST: 24, INFO: 25, STATE: 26, CALL: 27, POWER: 28, BRIGHTNESS: 29 } as const;
+export { HomeType };
 
 export interface HomeMode {
   name: string;

@@ -2,6 +2,7 @@
    partition (zilloscope_web storage:, the channel's storage feature); the add-on's gallery of the display when the
    display names it (zilloscope_web gallery, told by /zilloscope/info). The last two are shared by every browser.
    The same calls for all: list, save the pixels, delete, read the pixels back. */
+import { ErrorCode, StorageType } from '../../../common/protocol';
 import type { Channel } from '../channel';
 import { Gallery, toPixels, toPng } from './gallery';
 
@@ -116,7 +117,7 @@ export function imageName(name: string): string {
 }
 
 /* The channel's storage feature (components/zilloscope_web/storage_feature.h) */
-export const StorageType = { LIST: 32, ITEMS: 33, SAVE: 34, DATA: 35, NEXT: 36, GET: 37, IMAGE: 38, DELETE: 39 } as const;
+export { StorageType };
 const CHUNK = 1000;  // DATA: offset u32 and these bytes, within the device's 1024 bytes per message
 const TIMEOUT_MS = 8000;
 
@@ -129,7 +130,6 @@ export interface StorageChannel {
   onError(listener: (code: number, type: number, request: number) => void): () => void;
 }
 
-const BUSY = 6;  // channel.ts, ErrorCode.BUSY
 
 export interface DeviceRoom {
   used: number;
@@ -235,7 +235,7 @@ export class DeviceStore implements ImageStore {
       stops.push(this.channel.onError((code, _type, number) => {
         if (number !== request) return;
         done();
-        if (code === BUSY) reject(new Error('the display is saving an image from another browser: try again in a moment'));
+        if (code === ErrorCode.BUSY) reject(new Error('the display is saving an image from another browser: try again in a moment'));
         else if (type === StorageType.SAVE || type === StorageType.DATA) reject(new Error('the display refused the image: no room left?'));
         else reject(new Error('the display refused: no such image?'));
       }));
