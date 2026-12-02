@@ -104,6 +104,8 @@ zilloscope:
 zilloscope_web:
   brightness_light: matrix_leds
   mirror: true
+  # The add-on's gallery of the display (its gallery option), for the paint tab: images shared by every browser.
+  gallery: http://homeassistant.local:8771/gallery/zillominee
 
 # Diagnostics.
 binary_sensor:

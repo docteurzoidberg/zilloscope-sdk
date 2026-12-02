@@ -7,6 +7,7 @@ WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own i
       ws_port: 81         # the WebSocket of the web channel
       brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
       mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten)
+      gallery:            # the add-on's gallery of this display (http://<ha>:8771/gallery/<display>), for the page
 
 Built on ESPHome's web_server_base, without forking it: our handler is added before web_server's, so / is ours.
 With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs); the script
@@ -39,6 +40,7 @@ CONF_ESPHOME_UI = "esphome_ui"
 CONF_WS_PORT = "ws_port"
 CONF_BRIGHTNESS_LIGHT = "brightness_light"
 CONF_MIRROR = "mirror"
+CONF_GALLERY = "gallery"
 ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zilloscope_web/__init__.py
 # WebSocket clients at once: a page each (two browsers, a phone), plus one to spare.
 WS_CLIENTS = 4
@@ -79,6 +81,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_WS_PORT, default=81): cv.port,
             cv.Optional(CONF_BRIGHTNESS_LIGHT): cv.use_id(light.LightState),
             cv.Optional(CONF_MIRROR, default=False): cv.boolean,
+            cv.Optional(CONF_GALLERY): cv.url,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
@@ -155,6 +158,8 @@ async def to_code(config):
     cg.add(var.set_ws_port(config[CONF_WS_PORT]))
     cg.add(var.set_ws_clients(WS_CLIENTS))
     cg.add(var.set_project(core["project"]))
+    if CONF_GALLERY in config:
+        cg.add(var.set_gallery(config[CONF_GALLERY].rstrip("/")))
     if CONF_BRIGHTNESS_LIGHT in config:
         cg.add_define("USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT")
         cg.add(var.set_brightness_light(await cg.get_variable(config[CONF_BRIGHTNESS_LIGHT])))

@@ -17,6 +17,7 @@ export interface Info {
   height: number;
   ws_port: number;
   esphome_ui: boolean;
+  gallery?: string;  // the add-on's gallery of the display (zilloscope_web gallery)
   features: string[];
 }
 

@@ -14,6 +14,7 @@
 //!   bytes), at most `max_fps` per second;
 //! - while a card shows a display's paint mode, fetches the drawing from the device's web channel and serves it to
 //!   that card the same way (paint.rs; the card asks with `{"t":"watch","paint":true}`);
+//! - keeps images for the displays' web pages, for the displays with the `gallery` option (gallery.rs);
 //! - GET /status: what it receives and serves, per display.
 //!
 //! Settings: /data/options.json (Home Assistant add-on; ZS_OPTIONS_FILE for another), then ZS_RELAY_* environment
@@ -22,6 +23,7 @@
 mod arbiter;
 mod config;
 mod e131;
+mod gallery;
 mod logging;
 mod paint;
 
@@ -38,7 +40,8 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::extract::DefaultBodyLimit;
+use axum::routing::{any, get};
 use serde_json::json;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
@@ -225,6 +228,8 @@ async fn main() {
         .route("/status", get(status))
         .route("/ws", get(websocket))
         .route("/ws/{display}", get(display_websocket))
+        .route("/gallery/{display}", any(gallery::images).layer(DefaultBodyLimit::max(gallery::MAX_PNG + 1024)))
+        .route("/gallery/{display}/{id}", any(gallery::image))
         .fallback(|| async { "Zilloscope relay: E1.31 proxy. WebSocket /ws/<display> (frames), GET /status.\n" })
         .with_state(shared);
     let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>());
@@ -612,6 +617,7 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "height": display.height,
         "universes": [display.universe, lane.last_universe],
         "device_universe": display.device_universe,
+        "gallery": display.gallery,
         "paint": json!({"watchers": *lane.paint_watchers.borrow(), "live": *lane.paint_live.borrow(),
             "web": display.web_address().map(|(host, port)| format!("{host}:{port}"))}),
         "packets_per_second": inner.rate.pps,

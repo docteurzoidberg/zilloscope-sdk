@@ -30,6 +30,8 @@ export interface WebOptions {
   features: string[];
   /* The display's mirror module, served at /zilloscope/mirror.js for the home tab (the device's mirror: true) */
   mirror: string;
+  /* The add-on's gallery of the display (zilloscope_web gallery), told to the page; empty: none */
+  gallery: string;
   log: (line: string) => void;
 }
 
@@ -75,7 +77,8 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify({ name: options.name, protocol: firmware().webProtocol, width: options.width, height: options.height,
-        ws_port: options.port, esphome_ui: false, features: ['home', ...options.features] }));
+        ws_port: options.port, esphome_ui: false, ...(options.gallery ? { gallery: options.gallery } : {}),
+        features: ['home', ...options.features] }));
     } else if (path === '/zilloscope/mirror.js') {
       try {
         const module = readFileSync(options.mirror);

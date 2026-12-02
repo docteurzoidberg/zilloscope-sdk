@@ -88,6 +88,8 @@ const api = await startApi(
 const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
 if (config.web)
   startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: config.web.features,
+    // The add-on's gallery: the YAML's, or another (ZS_GALLERY_URL, empty for none)
+    gallery: process.env.ZS_GALLERY_URL ?? config.web.gallery ?? '',
     mirror: WEB_MODULE, log: (line) => console.log(line) }, () => firmware);
 
 const httpServer = createHttpServer();

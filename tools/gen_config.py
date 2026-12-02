@@ -191,7 +191,9 @@ def generate(shared, out_root, check_device=False):
         "catalog": registry.catalog(config, identity),
         # The display's own web page (zilloscope_web), served by the simulator on its web_port.
         **({"web": {"features": list(config["zilloscope_web"]["features"]),
-                    "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"])}}
+                    "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"]),
+                    **({"gallery": config["zilloscope_web"]["gallery"].rstrip("/")}
+                       if "gallery" in config["zilloscope_web"] else {})}}
            if "zilloscope_web" in config else {}),
         "entities": {
             key: value

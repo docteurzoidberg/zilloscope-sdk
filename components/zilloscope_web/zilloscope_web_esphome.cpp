@@ -97,6 +97,8 @@ void ZilloscopeWebComponent::dump_config() {
 #endif
                 ,
                 this->mirror_ ? "yes" : "no");
+  if (!this->gallery_.empty())
+    ESP_LOGCONFIG(TAG, "  Gallery: %s", this->gallery_.c_str());
   for (const auto &feature : this->api_.features())
     ESP_LOGCONFIG(TAG, "  Feature: %s", feature.c_str());
 }
@@ -212,7 +214,7 @@ void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
 #else
                      "false"
 #endif
-                     + ",\"features\":[";
+                     + (this->gallery_.empty() ? "" : ",\"gallery\":" + json_string(this->gallery_)) + ",\"features\":[";
   bool first = true;
   for (const auto &feature : this->api_.features()) {  // fixed after setup: safe from the server's task
     json += (first ? "\"" : ",\"") + feature + "\"";

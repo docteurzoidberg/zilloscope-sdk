@@ -30,7 +30,7 @@ export interface ProjectConfig {
   effects: string[];
   catalog?: import('../shared/messages.js').Catalog;
   /* The display's own web page (zilloscope_web): its features; ESPHome's interface is not simulated */
-  web?: { features: string[]; esphome_ui: boolean };
+  web?: { features: string[]; esphome_ui: boolean; gallery?: string };
   entities: Partial<Record<
     'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
     'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;

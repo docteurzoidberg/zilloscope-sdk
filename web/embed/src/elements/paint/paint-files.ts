@@ -1,24 +1,39 @@
-/* The drawer of the images kept in this browser: save the drawing, import a picture, export the drawing as PNG; the
-   list (click: shown on the display).
-   Events: image-save, image-import (detail: the File), image-export, image-show and image-delete (detail: the
-   SavedImage), files-closed. */
+/* The drawer of the kept images: where (this browser, the add-on's gallery: a tab each when there are several), save
+   the drawing, import a picture, export the drawing as PNG; the list (click: shown on the display).
+   Events: store-select (detail: the store's id), image-save, image-import (detail: the File), image-export,
+   image-show and image-delete (detail: the StoredImage), files-closed. */
 import { LitElement, css, html, nothing } from 'lit';
 
 import { emit } from '../../events';
 import { icons } from '../../icons';
 import { theme } from '../../style';
-import type { SavedImage } from '../../paint/gallery';
+import type { StoredImage } from '../../paint/stores';
+
+export interface StoreTab {
+  id: string;
+  label: string;
+  title: string;
+}
 
 export class PaintFiles extends LitElement {
   static properties = {
     images: { attribute: false },
+    stores: { attribute: false },
+    store: {},
+    loading: { type: Boolean },
   };
 
-  declare images: SavedImage[];
+  declare images: StoredImage[];
+  declare stores: StoreTab[];
+  declare store: string;
+  declare loading: boolean;
 
   constructor() {
     super();
     this.images = [];
+    this.stores = [];
+    this.store = 'browser';
+    this.loading = false;
   }
 
   private picked(event: Event): void {
@@ -28,24 +43,29 @@ export class PaintFiles extends LitElement {
     if (file) emit(this, 'image-import', file);
   }
 
-  private deleteClicked(image: SavedImage, event: Event): void {
+  private deleteClicked(image: StoredImage, event: Event): void {
     event.stopPropagation();
     emit(this, 'image-delete', image);
   }
 
   render() {
-    return html`<aside class="panel"><span class="title">Images in this browser</span>
+    const current = this.stores.find((s) => s.id === this.store);
+    return html`<aside class="panel"><span class="title">${current?.title ?? 'Images'}</span>
       <button class="close" title="Close" aria-label="Close" @click=${() => emit(this, 'files-closed')}>${icons.close}</button>
       <div class="scroll">
+        ${this.stores.length > 1 ? html`<div class="stores" role="tablist">${this.stores.map((s) => html`<button role="tab"
+          class=${s.id === this.store ? 'btn on' : 'btn'} aria-selected=${s.id === this.store}
+          @click=${() => emit(this, 'store-select', s.id)}>${s.label}</button>`)}</div>` : nothing}
         <div class="actions">
-          <button class="btn" title="Keep the drawing in this browser" @click=${() => emit(this, 'image-save')}>${icons.save}Save</button>
+          <button class="btn" title="Keep the drawing here" @click=${() => emit(this, 'image-save')}>${icons.save}Save</button>
           <label class="btn" title="Show a picture on the display, and keep it">${icons.import}Import
             <input type="file" accept="image/*" hidden @change=${this.picked}></label>
           <button class="btn" title="Download the drawing as PNG" @click=${() => emit(this, 'image-export')}>${icons.export}Export</button>
         </div>
-        ${this.images.length ? nothing : html`<p class="empty">No image yet: save the drawing, or import a picture.</p>`}
+        ${this.loading ? html`<p class="empty">loading...</p>`
+          : this.images.length ? nothing : html`<p class="empty">No image yet: save the drawing, or import a picture.</p>`}
         <ul>${this.images.map((image) => html`<li title="Show it on the display" @click=${() => emit(this, 'image-show', image)}>
-          <img alt="" src=${image.png}><span>${image.name}</span>
+          <img alt="" loading="lazy" src=${image.png}><span>${image.name}</span>
           <button class="del" title="Delete" aria-label="Delete" @click=${(e: Event) => this.deleteClicked(image, e)}>${icons.trash}</button>
         </li>`)}</ul>
       </div>
@@ -58,6 +78,8 @@ export class PaintFiles extends LitElement {
     .close { position: absolute; top: 4px; right: 4px; background: none; border: 0; cursor: pointer; padding: 2px; color: var(--dim); }
     .close svg { width: 16px; height: 16px; }
     .scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 12px; }
+    .stores { display: flex; gap: 4px; margin-bottom: 10px; }
+    .stores .btn { flex: 1; font-size: 11px; padding: 3px 6px; }
     .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .actions .btn { font-size: 11px; padding: 4px 8px; }
     .empty { color: var(--dim); font-weight: 400; }

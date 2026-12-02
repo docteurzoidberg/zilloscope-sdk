@@ -37,6 +37,12 @@ flowchart LR
   for the canvas, again after the strokes of the other clients, at most 4 times per second, and sends it to the
   watching cards as raw RGB frames after `{"t":"paint","live":true}`. 2 s after the last card stops watching, it
   leaves the device, whose WebSocket places are few (4).
+- **Gallery** (`gallery` option of a display): images kept for the device's web page, every browser alike.
+  `GET /gallery/<display>` lists them (`{"width","height","images":[{"id","name","saved"}]}`, newest first),
+  `POST /gallery/<display>?name=<name>` adds a PNG (512 KB at most, 500 images), `GET` and `DELETE
+  /gallery/<display>/<id>` read and remove one. CORS headers for the page (another origin), private network access
+  included. Stored in `/data/gallery/<display>/` (`ZS_GALLERY_DIR` for another folder): PNG files and an
+  `index.json`.
 - **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
   packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates, sources (CID,
   address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `web`).

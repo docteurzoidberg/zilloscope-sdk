@@ -1,7 +1,7 @@
 configuration:
   displays:
     name: "Displays"
-    description: "One display per entry: name, target (the device, host[:port]), width, height, universe (first universe on the relay's input, one range per display), and if needed device_universe, web (the device's web page, host[:port], for the paint mode in the cards; default: the target's host, port 80), cast, priority, fps, fit."
+    description: "One display per entry: name, target (the device, host[:port]), width, height, universe (first universe on the relay's input, one range per display), and if needed device_universe, web (the device's web page, host[:port], for the paint mode in the cards; default: the target's host, port 80), gallery (keep images for the device's web page), cast, priority, fps, fit."
   listen_port:
     name: "E1.31 port"
     description: "UDP port the senders aim at (the relay's input). 5568 is the standard port."

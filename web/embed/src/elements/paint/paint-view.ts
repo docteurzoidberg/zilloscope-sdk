@@ -1,7 +1,7 @@
 /* The paint feature of the page: draw on the display from the browser (PLAN-WEB, step W7, mockup E). This element
    lays out its parts and ties them together: the display (paint-screen) in the middle, the toolbox (paint-toolbox) on
    the left, at the bottom on a phone; the tool's options (paint-options) above, the colours (paint-colors) below; the
-   images kept in this browser in a drawer (paint-files). It turns the gestures into operations (encode.ts, shapes.ts)
+   images kept in this browser or the add-on's gallery in a drawer (paint-files, paint/stores.ts). It turns the gestures into operations (encode.ts, shapes.ts)
    drawn by the session, which keeps every browser on the display's drawing (session.ts). */
 import { LitElement, css, html } from 'lit';
 
@@ -9,7 +9,8 @@ import { Canvas, Writer, apply, type Point, type Rgb } from '../../../../common/
 import { type Channel, ErrorCode } from '../../channel';
 import { theme } from '../../style';
 import { imageOps, pixelOps, runOps, strokeOps } from '../../paint/encode';
-import { Gallery, download, toPixels, toPng, type SavedImage } from '../../paint/gallery';
+import { download, toPixels, toPng } from '../../paint/gallery';
+import { imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
 import { History } from '../../paint/history';
 import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
@@ -23,6 +24,7 @@ import './paint-screen';
 import './paint-toolbox';
 
 const SETTINGS_KEY = 'zilloscope-paint-settings';
+const STORE_KEY = 'zilloscope-paint-store';  // the drawer's store, kept in the browser (default: the add-on's)
 
 /* A gesture under way: a stroke (its points not drawn yet), or a shape being dragged */
 interface Gesture {
@@ -47,6 +49,8 @@ export class PaintView extends LitElement {
     hover: { state: true },
     status: { state: true },
     images: { state: true },
+    store: { state: true },
+    loading: { state: true },
   };
 
   declare channel: Channel;
@@ -59,10 +63,12 @@ export class PaintView extends LitElement {
   declare grid: boolean;
   declare hover: Point | null;
   declare status: string;
-  declare images: SavedImage[];
+  declare images: StoredImage[];
+  declare store: string;  // the id of the store shown in the drawer
+  declare loading: boolean;
 
   private session!: PaintSession;
-  private gallery!: Gallery;
+  private stores: ImageStore[] = [];
   private history = new History();
   private gesture: Gesture | null = null;
   private preview: Uint8Array | null = null;
@@ -72,6 +78,8 @@ export class PaintView extends LitElement {
   constructor() {
     super();
     this.filesOpen = false;
+    this.store = 'browser';
+    this.loading = false;
     this.tool = 'pencil';
     this.size = 2;
     this.filled = false;
@@ -91,8 +99,12 @@ export class PaintView extends LitElement {
     const { width, height } = this.channel.info;
     this.session ??= new PaintSession(width, height, { send: (type, payload) => this.channel.send(type, payload) },
       () => performance.now());
-    this.gallery ??= new Gallery(width, height);
-    this.images = this.gallery.list();
+    if (!this.stores.length) {
+      this.stores = imageStores(width, height, this.channel.info.gallery);
+      const kept = localStorage.getItem(STORE_KEY);
+      this.store = this.stores.some((s) => s.id === kept) ? kept! : this.stores[this.stores.length - 1].id;
+      void this.refresh();
+    }
     this.session.onchange = () => this.showDrawing();
     for (const type of [Type.ACK, Type.CANVAS, Type.DRAWN])
       this.unlisten.push(this.channel.on(type, (payload) => this.session.receive(type, payload)));
@@ -257,30 +269,61 @@ export class PaintView extends LitElement {
     this.status = `"${name}" on the display`;
   }
 
-  // ---- images kept in this browser
+  // ---- kept images: this browser, the add-on's gallery
 
-  private save(): void {
-    const name = `Drawing ${new Date().toLocaleString()}`;
+  private get current(): ImageStore {
+    return this.stores.find((s) => s.id === this.store) ?? this.stores[0];
+  }
+
+  private async refresh(): Promise<void> {
+    const store = this.current;
+    this.loading = true;
     try {
-      this.gallery.add(name, this.session.canvas.data);
-      this.images = this.gallery.list();
-      this.status = `saved as "${name}"`;
-    } catch {
-      this.status = 'the browser\'s storage is full: delete some images';
+      const images = await store.list();
+      if (store === this.current) this.images = images;
+    } catch (e) {
+      if (store === this.current) this.images = [];
+      this.status = (e as Error).message;
+    } finally {
+      this.loading = false;
     }
+  }
+
+  private selectStore(id: string): void {
+    this.store = id;
+    localStorage.setItem(STORE_KEY, id);
+    this.images = [];
+    void this.refresh();
+  }
+
+  private async keep(name: string, pixels: Uint8Array): Promise<boolean> {
+    try {
+      await this.current.save(name, pixels);
+      await this.refresh();
+      return true;
+    } catch (e) {
+      this.status = (e as Error).message;
+      return false;
+    }
+  }
+
+  private async save(): Promise<void> {
+    const name = `Drawing ${new Date().toLocaleString()}`;
+    if (await this.keep(name, this.session.canvas.data.slice())) this.status = `saved as "${name}"`;
   }
 
   private async importFile(file: File): Promise<void> {
     const { width, height } = this.channel.info;
+    let pixels: Uint8Array;
     try {
-      const pixels = await toPixels(file, width, height);
-      const name = file.name.replace(/\.[^.]+$/, '');
-      this.show(pixels, name);
-      this.gallery.add(name, pixels);
-      this.images = this.gallery.list();
+      pixels = await toPixels(file, width, height);
     } catch {
       this.status = `"${file.name}" cannot be read as a picture`;
+      return;
     }
+    const name = file.name.replace(/\.[^.]+$/, '');
+    this.show(pixels, name);
+    await this.keep(name, pixels);
   }
 
   private exportPng(): void {
@@ -288,14 +331,21 @@ export class PaintView extends LitElement {
     download(`${name} ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`, toPng(width, height, this.session.canvas.data));
   }
 
-  private async showImage(image: SavedImage): Promise<void> {
-    const { width, height } = this.channel.info;
-    this.show(await toPixels(image.png, width, height), image.name);
+  private async showImage(image: StoredImage): Promise<void> {
+    try {
+      this.show(await this.current.pixels(image), image.name);
+    } catch (e) {
+      this.status = (e as Error).message;
+    }
   }
 
-  private deleteImage(image: SavedImage): void {
-    this.gallery.remove(image.id);
-    this.images = this.gallery.list();
+  private async deleteImage(image: StoredImage): Promise<void> {
+    try {
+      await this.current.remove(image);
+    } catch (e) {
+      this.status = (e as Error).message;
+    }
+    await this.refresh();
   }
 
   /* The drawer is opened from the page's top bar: closed here, the page is told */
@@ -353,11 +403,13 @@ export class PaintView extends LitElement {
         @undo=${this.undo} @redo=${this.redo} @clear=${this.clear}
         @grid-toggle=${() => (this.grid = !this.grid)}></zs-paint-toolbox>
     </div>
-    <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images}
+    <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images} .store=${this.store}
+      .stores=${this.stores.map(({ id, label, title }) => ({ id, label, title }))} ?loading=${this.loading}
+      @store-select=${(e: CustomEvent<string>) => this.selectStore(e.detail)}
       @image-save=${this.save} @image-export=${this.exportPng}
       @image-import=${(e: CustomEvent<File>) => this.importFile(e.detail)}
-      @image-show=${(e: CustomEvent<SavedImage>) => this.showImage(e.detail)}
-      @image-delete=${(e: CustomEvent<SavedImage>) => this.deleteImage(e.detail)}
+      @image-show=${(e: CustomEvent<StoredImage>) => this.showImage(e.detail)}
+      @image-delete=${(e: CustomEvent<StoredImage>) => this.deleteImage(e.detail)}
       @files-closed=${(e: Event) => { e.stopPropagation(); this.closeFiles(); }}></zs-paint-files>`;
   }
 

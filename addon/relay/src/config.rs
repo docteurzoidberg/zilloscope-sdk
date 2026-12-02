@@ -30,6 +30,8 @@ pub struct Display {
     /// "host[:port]": the device's web server (zilloscope_web), where the relay fetches the paint mode's drawing for
     /// the cards; by default the first target's host, port 80.
     pub web: Option<String>,
+    /// The add-on keeps images for the display's web page (gallery.rs).
+    pub gallery: bool,
 }
 
 impl Display {
@@ -59,7 +61,7 @@ impl Display {
 
 impl Default for Display {
     fn default() -> Self {
-        Self { name: "display".into(), width: 192, height: 64, universe: 1, device_universe: 1, targets: Vec::new(), web: None }
+        Self { name: "display".into(), width: 192, height: 64, universe: 1, device_universe: 1, targets: Vec::new(), web: None, gallery: false }
     }
 }
 
@@ -204,6 +206,7 @@ fn display(entry: &Value) -> Result<Display, String> {
             "target" => set_display(&mut display, "targets", value)?,
             "device_universe" => device_universe = Some(number(value)?),
             "web" => display.web = Some(text(value).trim().to_string()),
+            "gallery" => display.gallery = flag(value),
             "width" | "height" | "universe" => set_display(&mut display, name, value)?,
             _ => {} // the cast service's own options (fit, fps, priority…)
         }
@@ -298,7 +301,7 @@ mod tests {
         let file = options("several", r#"{"displays": [
             {"name": "Megazillo", "target": "10.0.0.5", "width": 192, "height": 64, "universe": 1, "fit": "fill"},
             {"name": "Zillominee", "target": "zillominee.local, pc:5570", "width": 35, "height": 25,
-             "universe": 101, "device_universe": 1, "web": "pc:8781"}], "ws_port": 9000}"#);
+             "universe": 101, "device_universe": 1, "web": "pc:8781", "gallery": true}], "ws_port": 9000}"#);
         let config = Config::load(&file, none).unwrap();
         assert_eq!(config.ws_port, 9000);
         let [mega, mini] = &config.displays[..] else { panic!() };
@@ -308,6 +311,7 @@ mod tests {
         assert_eq!(mega.web_address(), Some(("10.0.0.5".into(), 80)), "the web server: the first target's host");
         assert_eq!(mini.web_address(), Some(("pc".into(), 8781)));
         assert_eq!(Display::default().web_address(), None);
+        assert_eq!((mega.gallery, mini.gallery), (false, true));
         assert_eq!((config.display_of(73), config.display_of(74), config.display_of(106)), (Some(0), None, Some(1)));
     }
 
