@@ -7,8 +7,10 @@
 //! few WebSocket places.
 //!
 //! The channel (components/zilloscope_web/protocol.h, components/zilloscope_mode_paint/paint_feature.h): binary
-//! messages, version 1, type, payload. HELLO_REQUEST 2 -> HELLO 1 (the features); PING 3 -> PONG 4; CANVAS_REQUEST
-//! 18 -> CANVAS 19 (width u16, height u16, RGB rows from the top); DRAWN 20; ERROR 5 (code, type answered).
+//! messages, a header (version 2, type, request id: 1 to 255 from the client, echoed by the answer, 0 for the device's
+//! own messages), then the payload. HELLO_REQUEST 2 -> HELLO 1 (the features); PING 3 -> PONG 4; CANVAS_REQUEST 18 ->
+//! CANVAS 19 (width u16, height u16, RGB rows from the top); DRAWN 20; ERROR 5 (code, type answered). A device of
+//! another version (its /zilloscope/info "protocol", or the first byte of its messages) is refused: retried later.
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -23,7 +25,9 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::logging::log;
 use crate::{Lane, Shared};
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// Version, type, request id.
+const HEADER: usize = 3;
 const HELLO: u8 = 1;
 const HELLO_REQUEST: u8 = 2;
 const PING: u8 = 3;
@@ -92,13 +96,11 @@ async fn session(
         .map_err(|_| format!("{url}: no answer"))?
         .map_err(|error| format!("{url}: {error}"))?;
     let (mut out, mut incoming) = socket.split();
-    let send = |kind: u8, payload: &[u8]| {
-        let mut message = vec![VERSION, kind];
-        message.extend_from_slice(payload);
-        Message::Binary(message.into())
-    };
-    out.send(send(HELLO_REQUEST, &[])).await.map_err(|e| e.to_string())?;
-    out.send(send(CANVAS_REQUEST, &[])).await.map_err(|e| e.to_string())?;
+    let mut requests = Requests::default();
+    let send = |kind: u8, id: u8, payload: &[u8]| Message::Binary(frame(kind, id, payload).into());
+    out.send(send(HELLO_REQUEST, requests.next(), &[])).await.map_err(|e| e.to_string())?;
+    let mut canvas_id = requests.next(); // the canvas request in flight
+    out.send(send(CANVAS_REQUEST, canvas_id, &[])).await.map_err(|e| e.to_string())?;
     log(&format!("{}: paint: connected to {url}", lane.display.name));
 
     let mut asking = true; // a canvas request in flight
@@ -128,7 +130,8 @@ async fn session(
                 // A request lost (the device restarted its paint mode...): asked again after a second.
                 if asking && asked.elapsed() >= Duration::from_secs(1) { stale = true; asking = false; }
                 if stale && !asking && asked.elapsed() >= ASK_EVERY {
-                    out.send(send(CANVAS_REQUEST, &[])).await.map_err(|e| e.to_string())?;
+                    canvas_id = requests.next();
+                    out.send(send(CANVAS_REQUEST, canvas_id, &[])).await.map_err(|e| e.to_string())?;
                     asking = true;
                     stale = false;
                     asked = Instant::now();
@@ -136,7 +139,7 @@ async fn session(
             }
             _ = ping.tick() => {
                 token = token.wrapping_add(1);
-                out.send(send(PING, &token.to_le_bytes())).await.map_err(|e| e.to_string())?;
+                out.send(send(PING, requests.next(), &token.to_le_bytes())).await.map_err(|e| e.to_string())?;
             }
             message = incoming.next() => {
                 let data = match message {
@@ -146,21 +149,24 @@ async fn session(
                     Some(Ok(_)) => continue,
                 };
                 heard = Instant::now();
-                if data.len() < 2 || data[0] != VERSION { continue; }
-                match data[1] {
-                    HELLO if !has_feature(&data[2..], "paint") => {
+                if data.first().is_some_and(|&version| version != VERSION) {
+                    return Err(format!("{url}: protocol version {} on the device, {VERSION} here", data[0]));
+                }
+                let Some((kind, id, payload)) = parse(&data) else { continue };
+                match kind {
+                    HELLO if !has_feature(payload, "paint") => {
                         return Err(format!("{url}: the device has no paint mode"));
                     }
                     CANVAS => {
                         asking = false;
-                        let frame = canvas(&data[2..], lane.display.width, lane.display.height)
+                        let frame = canvas(payload, lane.display.width, lane.display.height)
                             .ok_or_else(|| format!("{url}: a canvas of another size than {} x {}",
                                 lane.display.width, lane.display.height))?;
                         lane.paint_live.send_if_modified(|live| !std::mem::replace(live, true));
                         lane.paint_frames.send_replace(frame);
                     }
                     DRAWN => stale = true,
-                    ERROR if data.get(3) == Some(&CANVAS_REQUEST) => {
+                    ERROR if id == canvas_id && payload.get(1) == Some(&CANVAS_REQUEST) => {
                         // Refused: no paint mode yet (the device starting); asked again by the tick.
                         asking = false;
                         stale = true;
@@ -170,6 +176,30 @@ async fn session(
                 }
             }
         }
+    }
+}
+
+/// A message: the header, then the payload.
+fn frame(kind: u8, id: u8, payload: &[u8]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(HEADER + payload.len());
+    message.extend_from_slice(&[VERSION, kind, id]);
+    message.extend_from_slice(payload);
+    message
+}
+
+/// A message of this version: its type, request id and payload.
+fn parse(data: &[u8]) -> Option<(u8, u8, &[u8])> {
+    (data.len() >= HEADER && data[0] == VERSION).then(|| (data[1], data[2], &data[HEADER..]))
+}
+
+/// The request ids of a connection: 1 to 255, then 1 again (0 is the device's own messages).
+#[derive(Default)]
+struct Requests(u8);
+
+impl Requests {
+    fn next(&mut self) -> u8 {
+        self.0 = if self.0 == u8::MAX { 1 } else { self.0 + 1 };
+        self.0
     }
 }
 
@@ -221,6 +251,9 @@ async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, String> {
     let body = text.split_once("\r\n\r\n").map(|(_, body)| body).unwrap_or_default();
     let info: serde_json::Value = serde_json::from_str(body)
         .map_err(|_| format!("http://{host}:{port}/zilloscope/info: not the zilloscope_web info"))?;
+    if let Some(protocol) = info["protocol"].as_u64().filter(|&p| p != VERSION as u64) {
+        return Err(format!("http://{host}:{port}/zilloscope/info: protocol version {protocol}, {VERSION} here"));
+    }
     info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok())
         .ok_or_else(|| format!("http://{host}:{port}/zilloscope/info: no ws_port"))
 }
@@ -236,6 +269,25 @@ fn complete(answer: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_of_version_2() {
+        assert_eq!(frame(PING, 7, &[1, 0, 0, 0]), [2, PING, 7, 1, 0, 0, 0]);
+        assert_eq!(parse(&[2, CANVAS, 9, 35, 0]), Some((CANVAS, 9, &[35u8, 0][..])));
+        assert_eq!(parse(&[2, DRAWN, 0]), Some((DRAWN, 0, &[][..])), "the device's own message, no payload");
+        assert_eq!(parse(&[2, CANVAS]), None, "shorter than the header");
+        assert_eq!(parse(&[1, ERROR, 2, CANVAS_REQUEST]), None, "version 1");
+    }
+
+    #[test]
+    fn request_ids_skip_zero() {
+        let mut requests = Requests::default();
+        assert_eq!(requests.next(), 1);
+        for _ in 2..=255 {
+            requests.next();
+        }
+        assert_eq!(requests.next(), 1, "after 255");
+    }
 
     #[test]
     fn hello_features() {
