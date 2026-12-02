@@ -302,7 +302,13 @@ export class PaintView extends LitElement {
 
   private storeError = '';
 
+  /* A thumbnail the drawer shows, from the drawer's store (one function: the drawer is not drawn again for it) */
+  private readonly thumbnailOf = (image: StoredImage): Promise<string> =>
+    this.current.thumbnail?.(image) ?? Promise.resolve(image.png);
+
+  /* The list of the drawer's store: only while the drawer is open (it is asked again at each opening) */
   private async refresh(): Promise<void> {
+    if (!this.filesOpen) return;
     const store = this.current;
     this.loading = true;
     try {
@@ -467,6 +473,7 @@ export class PaintView extends LitElement {
         @grid-toggle=${() => (this.grid = !this.grid)}></zs-paint-toolbox>
     </div>
     <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images} .store=${this.store}
+      .thumbnail=${this.thumbnailOf}
       .stores=${this.stores.map(({ id, label, title }) => ({ id, label, title }))} ?loading=${this.loading}
       .room=${this.current?.room}
       @store-select=${(e: CustomEvent<string>) => this.selectStore(e.detail)}

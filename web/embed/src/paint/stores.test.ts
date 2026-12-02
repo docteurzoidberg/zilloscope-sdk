@@ -95,12 +95,9 @@ function fakeDisplay(size: number, room = 10) {
 }
 const text = (s: string) => new Uint8Array([s.length, ...new TextEncoder().encode(s)]);
 
-/* The store without its thumbnails: toPng needs a document (checked in the browser), here the list as parsed */
+/* The store with thumbnails drawn as text (toPng needs a document: checked in the browser) */
 function bareStore(channel: StorageChannel, width: number, height: number): DeviceStore {
-  const store = new DeviceStore(channel, width, height);
-  (store as unknown as { images: (b: Uint8Array) => Promise<unknown> }).images = async (b) =>
-    JSON.parse(new TextDecoder().decode(b)).images;
-  return store;
+  return new DeviceStore(channel, width, height, (_w, _h, pixels) => `png:${pixels[0]}`);
 }
 
 test('the display store saves in pieces, reads back, deletes, and tells a full display', async () => {
@@ -162,4 +159,22 @@ test('image names are cut to the display\'s 64 bytes, between two characters', (
   assert.ok(new TextEncoder().encode(cut).length <= MAX_NAME && long.startsWith(cut), cut);
   assert.equal(new TextEncoder().encode(imageName('€'.repeat(30))).length, 63, 'a character of 3 bytes is not cut');
   assert.equal(imageName('😀'.repeat(20)), '😀'.repeat(16));
+});
+
+test('the display store: the list reads no image; a thumbnail read when asked, once; an unreadable one fails alone', async () => {
+  const { channel, images, sent } = fakeDisplay(3);
+  const store = bareStore(channel, 1, 1);
+  images.set('a', { name: 'one', saved: 1, pixels: Uint8Array.of(7, 0, 0) });
+  images.set('b', { name: 'two', saved: 2, pixels: Uint8Array.of(9, 0, 0) });
+  const [one, two] = await store.list();
+  assert.deepEqual([...sent], [StorageType.LIST], 'names only');
+  assert.deepEqual([one.lazy, one.png, two.lazy], [true, '', true]);
+  const both = [store.thumbnail(one), store.thumbnail(one)];
+  assert.deepEqual(await Promise.all(both), ['png:7', 'png:7']);
+  assert.equal(await store.thumbnail(one), 'png:7');
+  assert.equal(sent.filter((type) => type === StorageType.GET).length, 1, 'read once, asked twice at once');
+  images.delete('b');
+  await assert.rejects(store.thumbnail(two), /no such image/);
+  const listed = await store.list();
+  assert.deepEqual(listed.map((i) => [i.id, i.png, i.lazy]), [['a', 'png:7', undefined]], 'known: shown at once');
 });

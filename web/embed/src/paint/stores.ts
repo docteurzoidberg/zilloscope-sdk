@@ -11,6 +11,8 @@ export interface StoredImage {
   name: string;
   png: string;  // what an <img> shows: a data: URL, or the add-on's address of the PNG; '' for none
   saved: number;
+  /* The png is read when shown, by the store's thumbnail() (the display's images: their pixels, one by one) */
+  lazy?: boolean;
   /* Saved on the display for another size of it (its YAML changed since): listed, to delete, not to show */
   otherSize?: boolean;
 }
@@ -23,6 +25,8 @@ export interface ImageStore {
   save(name: string, pixels: Uint8Array): Promise<void>;
   remove(image: StoredImage): Promise<void>;
   pixels(image: StoredImage): Promise<Uint8Array>;
+  /* The png of a lazy image, read when the drawer shows it */
+  thumbnail?(image: StoredImage): Promise<string>;
   /* The room used and in all, when the store knows it (the display's, after a list) */
   readonly room?: { used: number; total: number };
 }
@@ -149,7 +153,9 @@ export function encodeSave(saved: number, name: string): Uint8Array {
 }
 
 /* The display's own storage: one request at a time (an upload's pieces follow each other), each answer known by its
-   request number; a thumbnail drawn from the pixels of each image, read once (an image never changes under its id) */
+   request number. The list says the names only; a thumbnail is drawn from an image's pixels when the drawer shows it,
+   read once (an image never changes under its id): opening the page reads nothing, and an unreadable image fails
+   alone. */
 export class DeviceStore implements ImageStore {
   readonly id = 'device';
   readonly label = 'Display';
@@ -158,9 +164,11 @@ export class DeviceStore implements ImageStore {
   private queue = Promise.resolve();
   /* A LIST waiting for its turn: the next callers get the same one, not another behind it */
   private listing: Promise<StoredImage[]> | null = null;
-  private readonly thumbnails = new Map<string, string>();
+  private readonly thumbnails = new Map<string, Promise<string>>();  // read or being read
+  private readonly drawn = new Map<string, string>();
 
-  constructor(private readonly channel: StorageChannel, private readonly width: number, private readonly height: number) {}
+  constructor(private readonly channel: StorageChannel, private readonly width: number, private readonly height: number,
+              private readonly draw: (width: number, height: number, pixels: Uint8Array) => string = toPng) {}
 
   list(): Promise<StoredImage[]> {
     this.listing ??= this.exclusive(async () => {
@@ -188,6 +196,7 @@ export class DeviceStore implements ImageStore {
     return this.exclusive(async () => {
       await this.ask(StorageType.DELETE, text(image.id), StorageType.ITEMS);
       this.thumbnails.delete(image.id);
+      this.drawn.delete(image.id);
     });
   }
 
@@ -196,24 +205,30 @@ export class DeviceStore implements ImageStore {
     return this.exclusive(() => this.read(image.id));
   }
 
-  private async images(items: Uint8Array): Promise<StoredImage[]> {
+  thumbnail(image: StoredImage): Promise<string> {
+    let png = this.thumbnails.get(image.id);
+    if (!png) {
+      png = this.pixels(image).then((pixels) => {
+        const drawn = this.draw(this.width, this.height, pixels);
+        this.drawn.set(image.id, drawn);
+        return drawn;
+      });
+      this.thumbnails.set(image.id, png);
+      png.catch(() => this.thumbnails.delete(image.id));  // asked again next time
+    }
+    return png;
+  }
+
+  private images(items: Uint8Array): StoredImage[] {
     const parsed = JSON.parse(new TextDecoder().decode(items)) as
       { images: { id: string; name: string; saved: number; other_size?: boolean }[]; used: number; total: number };
     this.room = { used: parsed.used, total: parsed.total };
-    const out: StoredImage[] = [];
-    for (const image of parsed.images) {
-      if (image.other_size) {
-        out.push({ id: image.id, name: image.name, saved: image.saved * 1000, png: '', otherSize: true });
-        continue;
-      }
-      let png = this.thumbnails.get(image.id);
-      if (!png) {
-        png = toPng(this.width, this.height, await this.read(image.id));
-        this.thumbnails.set(image.id, png);
-      }
-      out.push({ id: image.id, name: image.name, saved: image.saved * 1000, png });
-    }
-    return out;
+    return parsed.images.map((image) => {
+      const saved = image.saved * 1000;
+      if (image.other_size) return { id: image.id, name: image.name, saved, png: '', otherSize: true };
+      const png = this.drawn.get(image.id);
+      return png ? { id: image.id, name: image.name, saved, png } : { id: image.id, name: image.name, saved, png: '', lazy: true };
+    });
   }
 
   private async read(id: string): Promise<Uint8Array> {

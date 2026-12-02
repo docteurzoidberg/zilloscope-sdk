@@ -1,7 +1,8 @@
 /* The drawer of the kept images: where (this browser, the add-on's gallery: a tab each when there are several), save
    the drawing, import a picture, export the drawing as PNG; the list (click: shown on the display).
    Events: store-select (detail: the store's id), image-save, image-import (detail: the File), image-export,
-   image-show and image-delete (detail: the StoredImage), files-closed. */
+   image-show and image-delete (detail: the StoredImage), files-closed. The thumbnails of the display's images are
+   read when they come into view (thumbnail), one by one by the store. */
 import { LitElement, css, html, nothing } from 'lit';
 
 import { emit } from '../../events';
@@ -24,6 +25,7 @@ export class PaintFiles extends LitElement {
     store: {},
     loading: { type: Boolean },
     room: { attribute: false },
+    thumbnail: { attribute: false },
   };
 
   declare images: StoredImage[];
@@ -31,6 +33,12 @@ export class PaintFiles extends LitElement {
   declare store: string;
   declare loading: boolean;
   declare room: { used: number; total: number } | undefined;
+  /* The png of a lazy image (its store's thumbnail()) */
+  declare thumbnail: ((image: StoredImage) => Promise<string>) | undefined;
+  private readonly drawn = new WeakMap<StoredImage, string>();
+  private readonly unreadable = new WeakMap<StoredImage, string>();
+  private readonly asked = new WeakSet<StoredImage>();
+  private observer?: IntersectionObserver;
 
   constructor() {
     super();
@@ -50,6 +58,43 @@ export class PaintFiles extends LitElement {
   private deleteClicked(image: StoredImage, event: Event): void {
     event.stopPropagation();
     emit(this, 'image-delete', image);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.observer?.disconnect();
+    this.observer = undefined;
+  }
+
+  /* Each thumbnail not read yet, watched until it comes into view (none while the drawer is hidden) */
+  updated(): void {
+    const scroll = this.renderRoot.querySelector('.scroll');
+    if (!scroll || typeof IntersectionObserver === 'undefined') return;
+    this.observer ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        this.observer!.unobserve(entry.target);
+        this.read((entry.target as HTMLElement & { image: StoredImage }).image);
+      }
+    }, { root: scroll, rootMargin: '200px 0px' });
+    for (const placeholder of this.renderRoot.querySelectorAll<HTMLElement & { image: StoredImage }>('.thumb'))
+      if (!this.asked.has(placeholder.image)) this.observer.observe(placeholder);
+  }
+
+  private read(image: StoredImage): void {
+    if (!this.thumbnail || this.asked.has(image)) return;
+    this.asked.add(image);
+    this.thumbnail(image).then((png) => this.drawn.set(image, png), (e: Error) => this.unreadable.set(image, e.message))
+      .finally(() => this.requestUpdate());
+  }
+
+  private picture(image: StoredImage) {
+    if (image.otherSize) return html`<span class="size">another size</span>`;
+    const png = image.png || this.drawn.get(image);
+    if (png) return html`<img alt="" loading="lazy" src=${png}>`;
+    const problem = this.unreadable.get(image);
+    if (problem !== undefined) return html`<span class="size" title=${problem}>unreadable</span>`;
+    return html`<span class="thumb" .image=${image}></span>`;
   }
 
   render() {
@@ -80,7 +125,7 @@ export class PaintFiles extends LitElement {
             e.preventDefault();
             emit(this, 'image-show', image);
           }}>
-          ${image.otherSize ? html`<span class="size">another size</span>` : html`<img alt="" loading="lazy" src=${image.png}>`}
+          ${this.picture(image)}
           <span>${image.name}</span>
           <button class="del" title="Delete" aria-label="Delete" @click=${(e: Event) => this.deleteClicked(image, e)}>${icons.trash}</button>
         </li>`)}</ul>
@@ -110,6 +155,7 @@ export class PaintFiles extends LitElement {
     li.other:hover { border-color: transparent; }
     .size { grid-column: 1 / -1; padding: 12px 0; text-align: center; color: var(--dim); background: #000; }
     img { grid-column: 1 / -1; width: 100%; image-rendering: pixelated; background: #000; display: block; }
+    .thumb { grid-column: 1 / -1; height: 48px; background: #000; display: block; }
     li span { font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .del { background: none; border: 0; cursor: pointer; color: var(--dim); padding: 2px; }
     .del svg { width: 15px; height: 15px; }
