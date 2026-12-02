@@ -1,7 +1,7 @@
 /* The paint feature of the page: draw on the display from the browser (PLAN-WEB, step W7, mockup E). This element
    lays out its parts and ties them together: the display (paint-screen) in the middle, the toolbox (paint-toolbox) on
    the left, at the bottom on a phone; the tool's options (paint-options) above, the colours (paint-colors) below; the
-   images kept in this browser or the add-on's gallery in a drawer (paint-files, paint/stores.ts). It turns the gestures into operations (encode.ts, shapes.ts)
+   images kept in this browser, on the display or in the add-on's gallery in a drawer (paint-files, paint/stores.ts). It turns the gestures into operations (encode.ts, shapes.ts)
    drawn by the session, which keeps every browser on the display's drawing (session.ts). */
 import { LitElement, css, html } from 'lit';
 
@@ -68,7 +68,8 @@ export class PaintView extends LitElement {
   declare loading: boolean;
 
   private session!: PaintSession;
-  private stores: ImageStore[] = [];
+  private stores: ImageStore[] = [];  // the drawer's tabs: the add-on's only once its gallery answered
+  private addon?: ImageStore;
   private history = new History();
   private gesture: Gesture | null = null;
   private preview: Uint8Array | null = null;
@@ -100,10 +101,13 @@ export class PaintView extends LitElement {
     this.session ??= new PaintSession(width, height, { send: (type, payload) => this.channel.send(type, payload) },
       () => performance.now());
     if (!this.stores.length) {
-      this.stores = imageStores(width, height, this.channel.info, this.channel);
+      const all = imageStores(width, height, this.channel.info, this.channel);
+      this.addon = all.find((s) => s.id === 'addon');
+      this.stores = all.filter((s) => s !== this.addon);
       const kept = localStorage.getItem(STORE_KEY);
       this.store = this.stores.some((s) => s.id === kept) ? kept! : this.stores[this.stores.length - 1].id;
       if (this.channel.state === 'live' || this.channel.state === 'http') void this.refresh();
+      void this.probeAddon();
     }
     this.session.onchange = () => this.showDrawing();
     for (const type of [Type.ACK, Type.CANVAS, Type.DRAWN])
@@ -147,7 +151,10 @@ export class PaintView extends LitElement {
 
   updated(changed: Map<string, unknown>): void {
     // The stores shared with other browsers may have changed since: the list again at each opening
-    if (changed.has('filesOpen') && this.filesOpen && changed.get('filesOpen') !== undefined) void this.refresh();
+    if (changed.has('filesOpen') && this.filesOpen && changed.get('filesOpen') !== undefined) {
+      void this.refresh();
+      void this.probeAddon();
+    }
     if (['tool', 'size', 'filled', 'primary', 'secondary', 'grid'].some((key) => changed.has(key))) {
       const { tool, size, filled, primary, secondary, grid } = this;
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ tool, size, filled, primary, secondary, grid }));
@@ -298,11 +305,46 @@ export class PaintView extends LitElement {
       if (store === this.current) this.images = images;
       if (this.status === this.storeError) this.status = '';
     } catch (e) {
+      if (store === this.addon) {
+        // The add-on's gallery no longer answers: its tab goes until it answers again
+        this.hideAddon();
+        return;
+      }
       if (store === this.current) this.images = [];
       this.status = this.storeError = (e as Error).message;
     } finally {
       this.loading = false;
     }
+  }
+
+  /* The add-on's tab only when its gallery answers for this display (the add-on running, its gallery option on):
+     asked at load and at each opening of the drawer while it is not shown */
+  private async probeAddon(): Promise<void> {
+    const addon = this.addon;
+    if (!addon || this.stores.includes(addon)) return;
+    try {
+      await addon.list();
+    } catch {
+      return;
+    }
+    if (this.stores.includes(addon)) return;
+    this.stores = [...this.stores, addon];
+    this.requestUpdate();
+    if (localStorage.getItem(STORE_KEY) === addon.id && this.store !== addon.id) {
+      this.store = addon.id;
+      this.images = [];
+      void this.refresh();
+    }
+  }
+
+  private hideAddon(): void {
+    this.stores = this.stores.filter((s) => s !== this.addon);
+    if (this.store === this.addon?.id) {
+      this.store = this.stores[this.stores.length - 1].id;  // the choice stays kept: back when the add-on answers
+      this.images = [];
+      void this.refresh();
+    }
+    this.requestUpdate();
   }
 
   private selectStore(id: string): void {
