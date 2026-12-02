@@ -35,7 +35,7 @@ HOME_VOLUME = "zilloscope-home"
 # to this machine's Python.
 NOT_PASSED = frozenset({"ZS_PYTHON", "ESPHOME_PYTHON", "EMSDK_DIR", "ZS_TOOLCHAIN", "ZS_TOOLS_PYTHON", INSIDE,
                         IMAGE_KEY})
-PASSED = ("SOURCE_DATE_EPOCH",)
+PASSED = ("SOURCE_DATE_EPOCH", "CI")  # CI: run_tests.py --strict
 # What the image is built from, besides its Dockerfile: the versions (toolchain.versions), the venv
 # (requirements.txt), Rust (the add-on's rust-toolchain.toml).
 IMAGE_FILES = ("tools/toolchain.versions", "tools/requirements.txt", "addon/rust-toolchain.toml")

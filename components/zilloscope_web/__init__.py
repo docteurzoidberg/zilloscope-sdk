@@ -62,9 +62,9 @@ ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zillosc
 # WebSocket clients at once: a page each (two browsers, a phone), plus one to spare (8 at most:
 # ZilloscopeWebComponent::kMaxWsClients).
 WS_CLIENTS = 4
-# The bytes of an image message besides its pixels: header, then IMAGE's id (a text of 16 bytes at most) or CANVAS's
-# size (storage_feature.h, paint_feature.h).
-MAX_IMAGE_HEADER = 2 + 1 + 16
+# The bytes of an image message besides its pixels: header (kWebHeader, protocol.h), then IMAGE's id (a text: its
+# length u8, 16 bytes at most) or CANVAS's size (storage_feature.h, paint_feature.h).
+MAX_IMAGE_HEADER = 3 + 1 + 16
 # The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
 # the channel (attach(WebApi &, std::function<Controller *()>)).
 FEATURES = {

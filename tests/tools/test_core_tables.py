@@ -72,6 +72,22 @@ class Tables(unittest.TestCase):
         self.assertEqual(python.group(1), cpp.group(1))
 
 
+class WebChannel(unittest.TestCase):
+    """components/zilloscope_web: the bound of an image message in __init__.py, from protocol.h and storage_feature.cpp."""
+
+    WEB = ROOT / "components" / "zilloscope_web"
+
+    def test_image_header(self):
+        tree = ast.parse((self.WEB / "__init__.py").read_text(encoding="utf-8"))
+        value = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                     and any(getattr(t, "id", None) == "MAX_IMAGE_HEADER" for t in node.targets))
+        python = eval(compile(ast.Expression(value), "MAX_IMAGE_HEADER", "eval"), {})  # a sum of literals
+        header = re.search(r"kWebHeader = (\d+);", (self.WEB / "protocol.h").read_text(encoding="utf-8"))
+        longest_id = re.search(r"id\.size\(\) > (\d+)", (self.WEB / "storage_feature.cpp").read_text(encoding="utf-8"))
+        # header, then IMAGE's id: its length u8 and its bytes (CANVAS's size, 4 bytes, is shorter)
+        self.assertEqual(python, int(header.group(1)) + 1 + int(longest_id.group(1)))
+
+
 class Settings(unittest.TestCase):
     """gen_config --check: the settings the device's main.cpp sets, against the simulator's."""
 

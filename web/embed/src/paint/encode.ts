@@ -2,10 +2,10 @@
    (common/paint.ts) that the display accepts: each operation alone within the limits of a batch (work, and the size
    of a message of the web channel), so that the session can group them into batches freely. */
 import { Canvas, MAX_WORK, Writer, measure, type Point, type Rgb } from '../../../common/paint';
+import { HEADER, MAX_MESSAGE } from '../channel';
 
-/* A message of the channel is at most 1024 bytes (protocol.h); an OPS message spends 4 of them on its header
-   (version, type, seq u16) */
-export const MAX_BATCH = 1024 - 4;
+/* The operations of one OPS message: what the channel's header and the batch's seq (u16) leave of a message */
+export const MAX_BATCH = MAX_MESSAGE - HEADER - 2;
 
 const bytesOf = (write: (w: Writer) => void): Uint8Array => {
   const w = new Writer();

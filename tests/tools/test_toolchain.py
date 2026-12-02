@@ -57,12 +57,13 @@ class DockerArgs(unittest.TestCase):
     def test_settings_pass_by_name_only(self):
         root = repository()
         environ = {"ZS_HA_TOKEN": "secret", "ZS_PROJECT": "testbed", "ZS_PYTHON": "/venv/bin/python",
-                   "ZS_TOOLCHAIN": "docker", "SOURCE_DATE_EPOCH": "1", "HOME": "/home/me"}
+                   "ZS_TOOLCHAIN": "docker", "SOURCE_DATE_EPOCH": "1", "CI": "true", "HOME": "/home/me"}
         args = self.args(root, environ)
         passed = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
         self.assertIn("ZS_HA_TOKEN", passed)
         self.assertIn("ZS_PROJECT", passed)
         self.assertIn("SOURCE_DATE_EPOCH", passed)
+        self.assertIn("CI", passed)
         self.assertNotIn("ZS_PYTHON", passed)
         self.assertNotIn("ZS_TOOLCHAIN", passed)
         self.assertFalse(any("secret" in arg for arg in args))

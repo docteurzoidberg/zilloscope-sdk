@@ -6,10 +6,15 @@ the controller and its stream mode with the test project (tests/test_project.h),
 Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol; the paint
 operations (tests/paint/vectors.txt); the drawing kit (text decoding, alignment and clipping, colours, sine,
 generator, gradient); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness rewrites it after a
-deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is installed: the page's
-paint operations against the same vectors.
+deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel client, the same
+arbitration scenarios; the cast), and in web/ the TypeScript tests (npm test: the page's paint operations against
+the same vectors) and the type check (npm run check: the card, the page, the simulator).
 
-    tools/run_tests.py [--record-witness]"""
+A suite that cannot run here (no cargo, no web/node_modules) is skipped and listed at the end; with --strict, or the
+CI variable set, a skipped suite fails the run.
+
+    tools/run_tests.py [--record-witness] [--strict]"""
+import os
 import shutil
 import subprocess
 import sys
@@ -19,7 +24,26 @@ from zstool import ROOT, toolchain
 from zstool.locate import WINDOWS, esphome_python
 from zstool.run import run
 
-USAGE = "usage: run_tests.py [--record-witness]"
+USAGE = "usage: run_tests.py [--record-witness] [--strict]"
+
+# The suites that could not run, with why: listed at the end of the run
+skipped: list[str] = []
+
+
+def skip(suite: str, why: str) -> None:
+    skipped.append(suite)
+    print(f"{suite}: skipped ({why})", flush=True)
+
+
+def finish(strict: bool) -> None:
+    """The run's last line: the skipped suites, which fail it when strict."""
+    if not skipped:
+        print("all suites ran", flush=True)
+        return
+    line = f"skipped: {', '.join(skipped)}"
+    if strict:
+        raise SystemExit(line + " (--strict or CI: a suite that did not run fails the run)")
+    print(line, flush=True)
 
 
 def tools_tests() -> None:
@@ -44,24 +68,44 @@ def registry_tests(python) -> None:
     print(f"registry: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
 
 
-def web_tests() -> None:
-    """npm test in web/: one line when they pass, their whole output when they fail; skipped without node_modules."""
-    if not (ROOT / "web" / "node_modules").is_dir():
-        print("web: skipped (no web/node_modules: npm ci in web/)", flush=True)
-        return
-    result = subprocess.run([toolchain.tool("npm"), "test"], cwd=ROOT / "web", capture_output=True, text=True,
-                            encoding="utf-8", errors="replace")
+def quiet(suite: str, args, cwd) -> subprocess.CompletedProcess:
+    """Runs a suite's command: its whole output when it fails."""
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         print(result.stdout + result.stderr, file=sys.stderr)
-        raise SystemExit("web: tests fail")
+        raise SystemExit(f"{suite}: tests fail")
+    return result
+
+
+def rust_tests() -> None:
+    """cargo test in addon/ (the relay and the cast): one line when they pass; skipped without cargo."""
+    if shutil.which("cargo") is None:
+        skip("rust", "no cargo: the Rust of addon/rust-toolchain.toml, or the toolchain's image")
+        return
+    result = quiet("rust", ["cargo", "test", "--locked"], ROOT / "addon")
+    counts = [line.split()[3] for line in result.stdout.splitlines() if line.startswith("test result: ok.")]
+    print(f"rust: {sum(int(count) for count in counts)} tests, 0 failure(s)", flush=True)
+
+
+def web_tests() -> None:
+    """npm test then npm run check in web/: one line when they pass; skipped without node_modules."""
+    if not (ROOT / "web" / "node_modules").is_dir():
+        skip("web", "no web/node_modules: npm ci in web/")
+        return
+    npm = toolchain.tool("npm")
+    result = quiet("web", [npm, "test"], ROOT / "web")
     passed = next((line for line in result.stdout.splitlines() if line.startswith("# pass ")), "# pass ?")
     print(f"web: {passed.removeprefix('# pass ')} tests, 0 failure(s)", flush=True)
+    quiet("web types", [npm, "run", "check"], ROOT / "web")
+    print("web types: tsc, 0 error(s)", flush=True)
 
 
 def main(argv) -> None:
     zstool.start(sys.argv)
-    if argv not in ([], ["--record-witness"]):
+    if any(arg not in ("--record-witness", "--strict") for arg in argv):
         raise SystemExit(USAGE)
+    strict = "--strict" in argv or bool(os.environ.get("CI"))
+    toolchain.prepare()  # in the toolchain's image: web/node_modules as package-lock.json says
     tools_tests()
     python = esphome_python()
     if python is None:
@@ -91,11 +135,13 @@ def main(argv) -> None:
     test("zs_paint_mode_test")
     test("zs_gfx_test")
     witness = ROOT / "projects" / "megazillo" / "tests" / "witness"
-    if argv == ["--record-witness"]:
+    if "--record-witness" in argv:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness", "--record")
     else:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness")
+    rust_tests()
     web_tests()
+    finish(strict)
 
 
 if __name__ == "__main__":

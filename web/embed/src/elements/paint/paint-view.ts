@@ -113,8 +113,12 @@ export class PaintView extends LitElement {
     for (const type of [Type.ACK, Type.CANVAS, Type.DRAWN])
       this.unlisten.push(this.channel.on(type, (payload) => this.session.receive(type, payload)));
     this.unlisten.push(this.channel.onError((code, type) => {
-      if (type < Type.OPS || type > Type.DRAWN) return;
-      this.status = code === ErrorCode.REFUSED ? 'the display refused the drawing: is its paint mode there?' : `error ${code}`;
+      // TOO_LONG comes with type 0 (the display does not read such a message): taken as the batch in flight
+      // refused, not sent again on the next connection
+      const tooLong = code === ErrorCode.TOO_LONG && type === 0;
+      if (!tooLong && (type < Type.OPS || type > Type.DRAWN)) return;
+      this.status = code === ErrorCode.REFUSED ? 'the display refused the drawing: is its paint mode there?'
+        : tooLong ? 'the display refused a message too long: the drawing is asked again' : `error ${code}`;
       this.session.refused();
     }));
     this.unlisten.push(this.channel.onConnect(() => {

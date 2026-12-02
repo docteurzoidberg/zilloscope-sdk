@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { Canvas, Op, apply, line, measure, stamp, type Point, type Rgb } from '../../../common/paint';
+import { MAX_MESSAGE, frame } from '../channel';
 import { MAX_BATCH, batches, concat, imageOps, pixelOps, runOps, strokeOps } from './encode';
+import { Type } from './session';
 import { ellipsePoints, ellipseRuns, floodRuns, rectPoints, rectRuns } from './shapes';
 
 const W = 192, H = 64;
@@ -19,6 +21,9 @@ function valid(ops: Uint8Array[]): void {
     const bytes = concat(batch);
     assert.ok(bytes.length <= MAX_BATCH);
     assert.ok(measure(bytes) >= 0, 'batch refused');
+    // The message the session sends: the channel's header, the batch's seq, the operations
+    const message = frame(Type.OPS, new Uint8Array(2 + bytes.length), 255);
+    assert.ok(message.length <= MAX_MESSAGE, `a message of ${message.length} bytes`);
   }
 }
 
@@ -135,4 +140,33 @@ test('the fill takes the area of one colour, up to its edges', () => {
   assert.deepEqual(filled.get(50, 32), RED, 'the ring untouched');
   assert.deepEqual(floodRuns(filled, 100, 30).length > 0, true);
   assert.equal(floodRuns(filled, 300, 30).length, 0);
+});
+
+test('imported images of every kind fit the messages of the channel', () => {
+  // Photos, drawings of few colours, sparse pixels: batches of every length, up to the full one
+  for (const [width, height] of [[35, 25], [64, 32]]) {
+    for (let k = 0; k < 200; k++) {
+      const image = new Uint8Array(width * height * 3);
+      const colours = 2 + random(6);
+      const palette = Array.from({ length: colours }, () => [random(256), random(256), random(256)]);
+      for (let i = 0; i < width * height; i++) {
+        const rgb = k % 3 === 0 ? [random(256), random(256), random(256)]
+          : k % 3 === 1 ? palette[random(colours)] : random(1 + (k % 7)) === 0 ? palette[0] : [0, 0, 0];
+        image.set(rgb, i * 3);
+      }
+      const canvas = new Canvas(width, height);
+      const ops = imageOps(canvas, image);
+      for (const batch of batches(ops)) {
+        const message = frame(Type.OPS, new Uint8Array(2 + concat(batch).length), 1);
+        assert.ok(message.length <= MAX_MESSAGE, `${width} x ${height}, image ${k}: a message of ${message.length} bytes`);
+      }
+      for (const op of ops) apply(canvas, op);
+      assert.deepEqual(canvas.data, image);
+    }
+  }
+});
+
+test('the channel refuses to frame a message longer than the display reads', () => {
+  assert.equal(frame(Type.OPS, new Uint8Array(MAX_MESSAGE - 3)).length, MAX_MESSAGE);
+  assert.throws(() => frame(Type.OPS, new Uint8Array(MAX_MESSAGE - 2)), RangeError);
 });

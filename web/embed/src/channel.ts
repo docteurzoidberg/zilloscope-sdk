@@ -8,7 +8,10 @@
 declare const __ZS_DEVICE__: string;
 
 export const VERSION = 2;
-const HEADER = 3;
+/* version, type, request number */
+export const HEADER = 3;
+/* The longest message the display reads (kWebMaxMessage): over it, it answers TOO_LONG and closes the WebSocket */
+export const MAX_MESSAGE = 1024;
 export const Type = { HELLO: 1, HELLO_REQUEST: 2, PING: 3, PONG: 4, ERROR: 5 } as const;
 export const ErrorCode = { TRUNCATED: 1, VERSION: 2, UNKNOWN_TYPE: 3, TOO_LONG: 4, REFUSED: 5, BUSY: 6 } as const;
 
@@ -43,6 +46,18 @@ const WS_TRIES = 3;  // failed WebSocket connections before the fallback
 const WS_RETRY_MS = 2000;
 const WS_RETRY_FROM_HTTP_MS = 15000;  // on the fallback, the WebSocket is tried again now and then
 const PING_MS = 5000;
+
+/* A message of the channel: header, then payload; throws a RangeError over MAX_MESSAGE */
+export function frame(type: number, payload: Uint8Array, request = 0): Uint8Array<ArrayBuffer> {
+  if (HEADER + payload.length > MAX_MESSAGE)
+    throw new RangeError(`a message of ${HEADER + payload.length} bytes (type ${type}): ${MAX_MESSAGE} at most`);
+  const message = new Uint8Array(HEADER + payload.length);
+  message[0] = VERSION;
+  message[1] = type;
+  message[2] = request;
+  message.set(payload, HEADER);
+  return message;
+}
 
 export async function loadInfo(): Promise<Info> {
   const response = await fetch('/zilloscope/info', { cache: 'no-store' });
@@ -106,12 +121,9 @@ export class Channel {
     return this.request;
   }
 
+  /* A message over MAX_MESSAGE is a fault of the page: thrown, never sent (the display would close the channel) */
   send(type: number, payload: Uint8Array = new Uint8Array(), request = 0): void {
-    const message = new Uint8Array(HEADER + payload.length);
-    message[0] = VERSION;
-    message[1] = type;
-    message[2] = request;
-    message.set(payload, HEADER);
+    const message = frame(type, payload, request);
     if (this.state === 'live' && this.socket?.readyState === WebSocket.OPEN) this.socket.send(message);
     else if (this.state === 'http') this.post(message);
   }
