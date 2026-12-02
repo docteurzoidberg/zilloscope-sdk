@@ -2,11 +2,18 @@
 
     python3 -m unittest discover -s tests/tools
 """
+import http.server
 import json
+import shutil
 import socket
+import ssl
 import struct
+import subprocess
 import sys
+import tempfile
+import threading
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -89,6 +96,86 @@ class Token(unittest.TestCase):
             with self.assertRaises(ha_api.NoToken) as raised:
                 ha_api.token()
         self.assertIn("by hand", str(raised.exception))
+
+
+def settings(values):
+    """A stand-in for zstool.env.get that knows only values."""
+    return lambda key, default=None, **_: values.get(key) or default
+
+
+class Address(unittest.TestCase):
+    def test_default_and_url(self):
+        with mock.patch.object(ha_api.env, "get", settings({"ZS_HA_HOST": "ha.lan"})), \
+                mock.patch.object(ha_api.env, "require", lambda key, **_: "ha.lan"):
+            self.assertEqual(ha_api.base_url(), "http://ha.lan:8123")
+            self.assertIsNone(ha_api.tls(ha_api.base_url()))
+        with mock.patch.object(ha_api.env, "get", settings({"ZS_HA_URL": "https://ha.example.org/"})):
+            self.assertEqual(ha_api.base_url(), "https://ha.example.org")
+            self.assertEqual(ha_api.origin_parts(ha_api.base_url()), ("ha.example.org", 443))
+            self.assertIsNotNone(ha_api.tls(ha_api.base_url()))
+        for wrong in ("ftp://ha", "https://ha/api", "ha.lan:8123"):
+            with mock.patch.object(ha_api.env, "get", settings({"ZS_HA_URL": wrong})), self.assertRaises(SystemExit):
+                ha_api.base_url()
+
+
+@unittest.skipUnless(shutil.which("openssl"), "openssl makes the test certificate")
+class OverTls(unittest.TestCase):
+    """A Home Assistant behind TLS, with a certificate of its own authority (ZS_HA_CA): REST and WebSocket."""
+
+    def setUp(self):
+        folder = Path(tempfile.mkdtemp())
+        self.cert, key = folder / "cert.pem", folder / "key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
+                        "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", str(key), "-out",
+                        str(self.cert)], check=True, capture_output=True)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(self.cert, key)
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # as Home Assistant answers
+
+            def do_GET(self):
+                if self.headers.get("Upgrade") == "websocket":
+                    self.send_response(101)
+                    self.send_header("Upgrade", "websocket")
+                    self.send_header("Connection", "Upgrade")
+                    self.end_headers()
+                    self.wfile.write(frame(0x1, json.dumps({"type": "auth_required"}).encode()))
+                    self.wfile.flush()
+                    return
+                body = json.dumps({"auth": self.headers.get("Authorization")}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"https://localhost:{self.server.server_address[1]}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def values(self, **extra):
+        return settings({"ZS_HA_URL": self.url, "ZS_HA_TOKEN": "t0ken", **extra})
+
+    def test_rest_and_websocket_with_the_authority(self):
+        with mock.patch.object(ha_api.env, "get", self.values(ZS_HA_CA=str(self.cert))):
+            self.assertEqual(json.loads(ha_api.rest("/api/")), {"auth": "Bearer t0ken"})
+            url = ha_api.base_url()
+            ws = ha_api.WebSocket(url.replace("http", "ws", 1) + "/api/websocket", 5, ha_api.tls(url))
+            self.assertEqual(ws.receive(), {"type": "auth_required"})
+            ws.sock.close()
+
+    def test_unknown_authority_refused(self):
+        with mock.patch.object(ha_api.env, "get", self.values()):
+            with self.assertRaises(urllib.error.URLError):
+                ha_api.rest("/api/")
 
 
 if __name__ == "__main__":

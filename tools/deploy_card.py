@@ -89,6 +89,8 @@ def main(argv) -> None:
     if dry:
         print("dry run: nothing copied")
         return
+    # The modules first: the new card expects them; a copy cut halfway leaves the old card with the old modules.
+    changed.sort(key=lambda f: f == CARD)
     method.put(FOLDER, out, changed)
     print(f"copied to {method.where(FOLDER)}: {' '.join(changed)}")
     if CARD in changed:

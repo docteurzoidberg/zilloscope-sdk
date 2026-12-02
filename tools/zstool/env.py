@@ -7,9 +7,14 @@ source is read. The last line of a file wins when a key appears twice. Backslash
 (ZS_HA_SAMBA=\\\\homeassistant.local).
 """
 import os
+import re
 from pathlib import Path
 
 from . import ROOT
+
+# The keys whose value gives access to Home Assistant: never shown, never written by a tool, never passed to the
+# toolchain's containers (zstool.toolchain), which need none of them.
+SECRETS = ("ZS_HA_TOKEN", "ZS_HA_SMB_PASSWORD")
 
 
 def read_file(path: Path) -> dict:
@@ -65,3 +70,18 @@ def origin(key: str, root: Path = ROOT, environ=None) -> str | None:
         if read_file(root / name).get(key):
             return name
     return None
+
+
+def exposed(root: Path = ROOT) -> bool:
+    """True when .env holds a secret and other accounts of this machine may read it (group or others; not checked on
+    Windows, where the file's rights are those of the user's folder)."""
+    path = root / ".env"
+    if os.name == "nt" or not path.is_file():
+        return False
+    return bool(path.stat().st_mode & 0o077) and any(read_file(path).get(key) for key in SECRETS)
+
+
+def without_secrets(text: str) -> str:
+    """The lines of a .env without those that set a secret."""
+    secret = re.compile(r"^\s*(" + "|".join(SECRETS) + r")\s*=")
+    return "".join(line for line in text.splitlines(keepends=True) if not secret.match(line))

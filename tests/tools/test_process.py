@@ -50,6 +50,21 @@ class Instance(unittest.TestCase):
         self.assertIsNone(process.running(pid_file))
         self.assertIn("up", log.read_text(encoding="utf-8"))
 
+    def test_pid_taken_by_another_process(self):
+        # A pid file left by a restart: the pid now names another process (here this test), which started at
+        # another time: not the instance, nothing to stop
+        pid_file = Path(tempfile.mkdtemp()) / "server.pid"
+        pid_file.write_text(f"{os.getpid()} 0:1\n", encoding="utf-8")
+        self.assertIsNone(process.running(pid_file))
+        pid_file.write_text(f"{os.getpid()} {process.identity(os.getpid())}\n", encoding="utf-8")
+        self.assertEqual(process.running(pid_file), os.getpid())
+        pid_file.write_text(f"{os.getpid()}\n", encoding="utf-8")  # a file of before: the pid alone
+        self.assertEqual(process.running(pid_file), os.getpid())
+
+    def test_identity_stays(self):
+        self.assertIsNotNone(process.identity(os.getpid()))
+        self.assertEqual(process.identity(os.getpid()), process.identity(os.getpid()))
+
     def test_missing_pid_file(self):
         self.assertIsNone(process.running(Path(tempfile.mkdtemp()) / "none.pid"))
 

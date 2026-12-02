@@ -206,7 +206,7 @@ def context(profile: dict) -> dict:
         "ha.kind.label": {"supervised": "HA OS or Supervised", "core": "Container or Core", "none": "none"}[kind],
         "ha.supervisor": kind == "supervised",
         "ha.host": host,
-        "ha.url": f"http://{host}:{doctor['ha']['port']}" if has_ha else None,
+        "ha.url": (doctor["ha"].get("url") or f"http://{host}:{doctor['ha']['port']}") if has_ha else None,
         "ha.copy": doctor["ha"]["copy"] if has_ha else None,
         "ha.token": has_ha and survey["ha"]["token"],
         "ha.changes": _choice(ha_answers.get("changes", "request"), ("request", "tasks"), "answers.ha.changes")

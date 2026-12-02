@@ -60,7 +60,7 @@ class DockerArgs(unittest.TestCase):
                    "ZS_TOOLCHAIN": "docker", "SOURCE_DATE_EPOCH": "1", "CI": "true", "HOME": "/home/me"}
         args = self.args(root, environ)
         passed = [args[i + 1] for i, arg in enumerate(args) if arg == "-e"]
-        self.assertIn("ZS_HA_TOKEN", passed)
+        self.assertNotIn("ZS_HA_TOKEN", passed)  # a secret: no tool of the image needs it
         self.assertIn("ZS_PROJECT", passed)
         self.assertIn("SOURCE_DATE_EPOCH", passed)
         self.assertIn("CI", passed)
@@ -82,7 +82,21 @@ class DockerArgs(unittest.TestCase):
         root, other = repository(), Path(tempfile.mkdtemp())
         (other / ".env").write_text("ZS_HA_HOST=x\n", encoding="utf-8")
         (root / ".env").symlink_to(other / ".env")
-        self.assertIn(f"{(other / '.env').resolve()}:{root}/.env:ro", self.args(root, {}))
+        public = root / "build" / "toolchain" / "env"
+        self.assertIn(f"{public}:{root}/.env:ro", self.args(root, {}))
+        self.assertEqual(public.read_text(encoding="utf-8"), "ZS_HA_HOST=x\n")
+
+    def test_env_without_secrets(self):
+        root = repository()
+        (root / ".env").write_text("ZS_HA_HOST=x\nZS_HA_TOKEN=abc\n ZS_HA_SMB_PASSWORD = pw\nZS_HA_SMB_USER=u\n",
+                                   encoding="utf-8")
+        args = self.args(root, {})
+        public = root / "build" / "toolchain" / "env"
+        self.assertIn(f"{public}:{root}/.env:ro", args)
+        self.assertEqual(public.read_text(encoding="utf-8"), "ZS_HA_HOST=x\nZS_HA_SMB_USER=u\n")
+
+    def test_no_env_nothing_mounted(self):
+        self.assertFalse(any(arg.endswith("/.env:ro") for arg in self.args(repository(), {})))
 
     def test_linked_node_modules_refused(self):
         root, other = repository(), Path(tempfile.mkdtemp())

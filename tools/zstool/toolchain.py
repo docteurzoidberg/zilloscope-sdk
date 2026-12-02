@@ -151,6 +151,21 @@ def node_volume(root: Path = ROOT) -> str:
     return f"zilloscope-node-modules-{hashlib.sha256(str(root).encode()).hexdigest()[:8]}"
 
 
+def public_settings(root: Path = ROOT) -> Path | None:
+    """The .env the containers see, in place of the repository's: its lines without the secrets (env.SECRETS, which
+    no tool of the image needs), read only; written to build/toolchain/env when .env changed. It also covers a
+    worktree's .env linked to another copy, which the container would not see. None without .env."""
+    settings = root / ".env"
+    if not settings.is_file():
+        return None
+    public = root / "build" / "toolchain" / "env"
+    text = env.without_secrets(settings.read_text(encoding="utf-8"))
+    if not public.is_file() or public.read_text(encoding="utf-8") != text:
+        public.parent.mkdir(parents=True, exist_ok=True)
+        public.write_text(text, encoding="utf-8", newline="\n")
+    return public
+
+
 def time_zone_args(environ, platform: str = sys.platform, localtime: Path = Path("/etc/localtime")) -> list:
     """This machine's time zone in the container (firmware build times, logs). Linux mounts its /etc/localtime.
     Elsewhere the zone passes by name, as TZ: Docker Desktop mounts only the folders it shares, and on macOS
@@ -172,8 +187,8 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
                 ports=(), network: str | None = None, labels=(), tty: bool | None = None,
                 executable: str | None = None) -> list:
     """The common docker run line, without the image and its command (process.py adds its own for the simulator).
-    Settings pass by name (-e KEY), their values by the environment of docker itself: a token never shows in a
-    process list."""
+    Settings pass by name (-e KEY), their values by the environment of docker itself: none shows in a process list.
+    The secrets (env.SECRETS) do not pass at all, and the container's .env is a copy without them (public_settings)."""
     environ = os.environ if environ is None else environ
     if (root / "web" / "node_modules").is_symlink():
         raise SystemExit("web/node_modules is a link: Docker cannot mount the image's web/node_modules over it "
@@ -202,15 +217,15 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
     args += ["-e", f"HOME={HOME}", "-v", f"{root}:{repo}", "-w", workdir,
              "-v", f"{HOME_VOLUME}:{HOME}", "-v", f"{node_volume(root)}:{repo}/web/node_modules"]
     args += time_zone_args(environ)
-    settings = root / ".env"
-    if settings.is_symlink():  # a worktree's .env links to another copy, which the container does not see
-        args += ["-v", f"{settings.resolve()}:{repo}/.env:ro"]
+    public = public_settings(root)
+    if public is not None:
+        args += ["-v", f"{public}:{repo}/.env:ro"]
     docs = env.get("ZS_DOCS", root=root, environ=environ)
     if docs and (root / docs).is_dir():
         docs_path = (root / docs).resolve()
         args += ["-v", f"{docs_path}:{container_path(docs_path)}"]
     for key in sorted(environ):
-        if (key.startswith("ZS_") and key not in NOT_PASSED) or key in PASSED:
+        if (key.startswith("ZS_") and key not in NOT_PASSED and key not in env.SECRETS) or key in PASSED:
             args += ["-e", key]
     for port in ports:
         args += ["-p", str(port)]

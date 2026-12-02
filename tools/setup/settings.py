@@ -10,6 +10,7 @@ value is refused unless --replace (the user agreed to the change); the rest of .
 (ZS_HA_TOKEN, ZS_HA_SMB_PASSWORD) is never written with a value: KEY= adds its empty line, for the user to paste
 the value into .env themselves.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -18,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import zstool  # noqa: E402
 from zstool import ROOT, env  # noqa: E402
 
-SECRETS = ("ZS_HA_TOKEN", "ZS_HA_SMB_PASSWORD")
+SECRETS = env.SECRETS
 USAGE = __doc__.split("\n\n")[1]
 
 
@@ -84,6 +85,8 @@ def update(pairs, replace: bool = False, root: Path = ROOT) -> list:
     if not text:
         lines = ["# This installation's settings (keys described in .env.example); written by /setup, yours to edit.",
                  ""] + lines
+    if not path.exists() and os.name != "nt":  # created readable by this account only: a secret goes in it
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return report
 

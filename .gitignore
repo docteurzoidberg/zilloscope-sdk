@@ -12,6 +12,8 @@ projects/*/reference/
 __pycache__/
 # Addresses of the installation (.env.example describes the keys)
 /.env
+# Claude Code's settings of this machine (permissions given here)
+/.claude/settings.local.json
 # Kept on the PC, out of git: plans, studies, survey of the home's Home Assistant, upstream drafts
 /CLAUDE.local.md
 /plans/

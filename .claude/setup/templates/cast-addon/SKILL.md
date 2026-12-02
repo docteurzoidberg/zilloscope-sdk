@@ -42,7 +42,7 @@ cd {{paths.root}}
 ## 2. Copy to Home Assistant
 
 ```bash
-{{python}} tools/deploy_addon.py                 # checks that everything is there, copies zilloscope_cast/ alone, lists it
+{{python}} tools/deploy_addon.py                 # checks that everything is there, copies the files that changed (binaries first, config.yaml last), lists the folder
 ```
 
 <!-- if ha.copy == "smb" -->
@@ -57,7 +57,8 @@ Copy method `ssh` (`ZS_HA_COPY`): the SSH add-on (`ZS_HA_SSH`), with the user's 
 Copy method `mount` (`ZS_HA_COPY`): the folder `addons/` next to `config/` in `ZS_HA_MOUNT`.
 <!-- else -->
 Copy method `manual` (`ZS_HA_COPY`): the script copies nothing and lists which files go where. Give that list to the
-user, who copies `addon/zilloscope_cast/` into the share `addons` as the documentation says (Home Assistant: The
+user, who copies `build/addon/zilloscope_cast/` (gathered by `tools/build_addon.py`, with the binaries in `bin/`;
+`addon/zilloscope_cast/` has none) into the share `addons` as the documentation says (Home Assistant: The
 Cast add-on, `user/home-assistant/cast-addon`), and wait until they say it is done.
 <!-- end -->
 

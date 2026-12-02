@@ -5,6 +5,7 @@ installation gets, every template rendered for every combination, the refusal to
 """
 import copy
 import itertools
+import os
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,7 @@ import profile as setup_profile  # noqa: E402
 import render  # noqa: E402
 import settings  # noqa: E402
 from render import TemplateError, evaluate  # noqa: E402
+from zstool import env  # noqa: E402
 
 TOOLS = ("node", "npm", "cmake", "ninja", "git", "cargo", "ffmpeg", "ssh", "pixel-cast", "esphome", "emsdk",
          "rust_musl", "docker", "smbprotocol")
@@ -228,6 +230,16 @@ class Settings(unittest.TestCase):
         report = settings.update([("ZS_HA_HOST", "ha.lan")], root=self.root)
         self.assertEqual(report, ["ZS_HA_HOST           added = ha.lan"])
         self.assertIn("# Home Assistant's host\n# second line\nZS_HA_HOST=ha.lan\n", self.env())
+
+    @unittest.skipIf(os.name == "nt", "Windows: the rights of the user's folder")
+    def test_env_created_for_this_account_only(self):
+        settings.update([("ZS_HA_TOKEN", "")], root=self.root)
+        self.assertEqual((self.root / ".env").stat().st_mode & 0o777, 0o600)
+        self.assertFalse(env.exposed(self.root))  # no secret set yet
+        (self.root / ".env").write_text("ZS_HA_TOKEN=pasted\n")
+        self.assertFalse(env.exposed(self.root))
+        (self.root / ".env").chmod(0o644)
+        self.assertTrue(env.exposed(self.root))  # doctor.py warns
 
     def test_refuses_another_value_without_replace(self):
         (self.root / ".env").write_text("# mine\nZS_HA_HOST=old\nOTHER=1\n")

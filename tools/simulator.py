@@ -66,9 +66,12 @@ def running(project: str) -> str | None:
 def page_origins() -> str:
     """The origins whose pages may drive a simulator through its WebSocket /ws, besides its own page (ZS_SIM_ORIGINS
     of the server, web/simulator/server/access.ts): Home Assistant's (ZS_HA_HOST, port 8123), where the card has its
-    test bench, and those of ZS_SIM_ORIGINS in .env."""
+    test bench (and ZS_HA_URL's), and those of ZS_SIM_ORIGINS in .env."""
     host = env.get("ZS_HA_HOST")
     listed = [f"{scheme}://{host}:8123" for scheme in ("http", "https")] if host else []
+    url = env.get("ZS_HA_URL")
+    if url and url.rstrip("/") not in listed:
+        listed.append(url.rstrip("/"))
     listed += [origin.strip() for origin in (env.get("ZS_SIM_ORIGINS") or "").split(",") if origin.strip()]
     return ",".join(listed)
 

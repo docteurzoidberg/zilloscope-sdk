@@ -10,8 +10,10 @@ The JSON form (tools/doctor.py --json) is read by /setup; its shape:
                 smbprotocol for the copy method smb
      "toolchain": {"mode", "docker": {"found", "running", "version", "desktop", "host_network"},
                    "image": {"expected", "present"}},
-     "ha": {"host", "port", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives
-     "env": {"file", "from_example", "unset"}}     unset: keys left empty, the tools use their default
+     "ha": {"host", "port", "url", "reachable", "copy_methods", "copy"},   copy: the method ZS_HA_COPY gives;
+                                                       url: ZS_HA_URL, or http on port 8123 of ZS_HA_HOST
+     "env": {"file", "exposed", "from_example", "unset"}}     unset: keys left empty, the tools use their default;
+                                                     exposed: a secret in a .env other accounts may read
 """
 import importlib.metadata
 import json
@@ -24,7 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT, env, ha, locate, toolchain
+from . import ROOT, env, ha, ha_api, locate, toolchain
 
 HA_PORT = 8123
 
@@ -199,17 +201,22 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
     expected = expected_versions(root)
     copy = ha.chosen()
     found = tools(expected, docker=toolchain.elsewhere(), copy=copy)
-    host = env.get("ZS_HA_HOST", root=root)
+    url = ha_api.base_url(required=False) if root == ROOT else None
+    if url:
+        host, port = ha_api.origin_parts(url)
+    else:
+        host, port = env.get("ZS_HA_HOST", root=root), HA_PORT
+        url = f"http://{host}:{port}" if host else None
     example = env.read_file(root / ".env.example")
     return {
         "platform": {"os": {"nt": "windows", "posix": "macos" if sys.platform == "darwin" else "linux"}[os.name],
                      "wsl": is_wsl(), "arch": platform.machine(), "python": platform.python_version()},
         "tools": found,
         "toolchain": toolchain.doctor(),
-        "ha": {"host": host, "port": HA_PORT,
-               "reachable": None if offline or not host else reachable(host, HA_PORT),
+        "ha": {"host": host, "port": port, "url": url,
+               "reachable": None if offline or not host else reachable(host, port),
                "copy_methods": ha.available(), "copy": copy},
-        "env": {"file": (root / ".env").is_file(),
+        "env": {"file": (root / ".env").is_file(), "exposed": env.exposed(root),
                 "from_example": sorted(key for key in example if env.origin(key, root=root) == ".env.example"),
                 "unset": sorted(key for key in example if env.get(key, root=root) is None)},
     }
@@ -246,4 +253,6 @@ def human(data: dict) -> str:
     lines.append(f".env        {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
                  + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
+    if settings.get("exposed"):
+        lines.append("            WARNING: .env holds a secret and other accounts may read it: chmod 600 .env")
     return "\n".join(lines)

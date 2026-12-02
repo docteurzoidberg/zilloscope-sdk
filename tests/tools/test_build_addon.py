@@ -68,3 +68,12 @@ class Assemble(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeployOrder(unittest.TestCase):
+    def test_binaries_first_config_last(self):
+        from deploy_addon import ordered
+        names = ordered(build_addon.FILES)
+        self.assertEqual(names[-1], "config.yaml")
+        self.assertEqual(set(names[:2]), {"bin/zilloscope-relay", "bin/zilloscope-cast"})
+        self.assertEqual(sorted(names), sorted(build_addon.FILES))

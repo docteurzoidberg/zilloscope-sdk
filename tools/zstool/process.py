@@ -1,7 +1,9 @@
 """Detached instances (the simulators): start one that outlives the session, tell whether it runs and for how long,
 stop it with its children, and who holds a port. Two kinds, each with its state file in the instance's folder:
-- Local: a process of this machine (Linux, macOS, Windows), server.pid (the pid of the process group's leader)
-  next to its log server.log;
+- Local: a process of this machine (Linux, macOS, Windows), server.pid (the pid of the process group's leader, and
+  when it started: identity) next to its log server.log. A pid file left by a restart of the machine may name
+  another process that took the same pid: its start differs, and the file counts as stale, so that nothing is
+  stopped by mistake;
 - Container: a detached container of the toolchain's image (ZS_TOOLCHAIN=docker), server.container (its name);
   its log is Docker's.
 psutil, when installed, names the process that holds a port; without it, the tools only say the port is taken."""
@@ -37,7 +39,7 @@ def start(argv, cwd: Path, environment: dict, log: Path, pid_file: Path) -> int:
     with log.open("wb") as out:
         process = subprocess.Popen([str(arg) for arg in argv], cwd=cwd, env=environment, stdin=subprocess.DEVNULL,
                                    stdout=out, stderr=subprocess.STDOUT, **options)
-    pid_file.write_text(f"{process.pid}\n", encoding="utf-8")
+    pid_file.write_text(f"{process.pid} {identity(process.pid) or '-'}\n", encoding="utf-8")
     _started[process.pid] = process
     return process.pid
 
@@ -59,13 +61,42 @@ def alive(pid: int) -> bool:
     return True
 
 
-def running(pid_file: Path) -> int | None:
-    """The pid of the instance of pid_file when it still runs."""
+def identity(pid: int) -> str | None:
+    """When the process started, in a form that does not change while it runs, and differs for another process
+    given the same pid later; None when it cannot be told. psutil's start time; else Linux's /proc (the boot's id
+    and the start in clock ticks since the boot); else ps (macOS)."""
     try:
-        pid = int(pid_file.read_text(encoding="utf-8").split()[0])
+        if psutil is not None:
+            return f"{psutil.Process(pid).create_time():.2f}"
+        stat = Path(f"/proc/{pid}/stat")
+        if stat.is_file():
+            fields = stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()  # after the command's name
+            boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+            return f"{boot}:{fields[19]}"  # field 22 of stat: the start time
+        if not WINDOWS and shutil.which("ps"):
+            result = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True)
+            return "-".join(result.stdout.split()) or None
+    except Exception:  # the process ended meanwhile, or the system says nothing: unknown
+        return None
+    return None
+
+
+def running(pid_file: Path) -> int | None:
+    """The pid of the instance of pid_file when it still runs: alive, and the same process as the one started
+    (its identity, when the file has one)."""
+    try:
+        words = pid_file.read_text(encoding="utf-8").split()
+        pid = int(words[0])
     except (OSError, ValueError, IndexError):
         return None
-    return pid if alive(pid) else None
+    if not alive(pid):
+        return None
+    noted = words[1] if len(words) > 1 and words[1] != "-" else None
+    if noted is not None:
+        now = identity(pid)
+        if now is not None and now != noted:
+            return None  # another process took the pid (the machine restarted)
+    return pid
 
 
 def group_alive(pid: int) -> bool:

@@ -11,9 +11,15 @@ the add-on into /addons/zilloscope_cast/ (share "addons"). The method is ZS_HA_C
     auto        (or empty) the first that applies, in this order
 
 Every method answers the same calls: where (the folder as the user names it), hashes (SHA-256 of files there),
-put (copies files, creating folders), listing (files and sizes). manual answers none of them but where."""
+put (copies files, creating folders), listing (files and sizes). manual answers none of them but where.
+
+put writes each file under a temporary name (TEMPORARY appended), then renames it over the old one: a copy cut
+halfway leaves the old file whole, never a truncated one that Home Assistant would serve or build. The files go in
+the order given: a caller puts first what the others depend on (the modules before the card, the binaries before
+config.yaml)."""
 import hashlib
 import importlib.util
+import os
 import shlex
 import shutil
 import subprocess
@@ -23,6 +29,7 @@ from . import env
 from .locate import WINDOWS
 
 METHODS = ("unc", "mount", "smb", "ssh", "manual")
+TEMPORARY = ".zs-partial"
 DOC_CARD = "the documentation, Home Assistant: The card (user/home-assistant/card)"
 DOC_ADDON = "the documentation, Home Assistant: The Cast add-on (user/home-assistant/cast-addon)"
 
@@ -72,7 +79,8 @@ def chosen() -> str:
             raise SystemExit(f"ZS_HA_COPY={setting}: expected auto or one of {', '.join(METHODS)}")
         return setting
     mount = env.get("ZS_HA_MOUNT")
-    if WINDOWS and samba_host():
+    # .env.example's ZS_HA_SAMBA is an example, not a share that this machine reaches: unc only if set here
+    if WINDOWS and samba_host() and env.origin("ZS_HA_SAMBA") != ".env.example":
         return "unc"
     if mount and Path(mount).expanduser().is_dir():
         return "mount"
@@ -120,7 +128,8 @@ class _Files:
         for name in names:
             target = self.path(folder, name)
             self.makedirs(self.parent(target))
-            self.write(target, (source / name).read_bytes())
+            self.write(target + TEMPORARY, (source / name).read_bytes())
+            self.replace(target + TEMPORARY, target)
 
     def listing(self, folder: Folder) -> list:
         return sorted(self.walk(self.path(folder)))
@@ -144,6 +153,9 @@ class _Local(_Files):
 
     def write(self, path, data):
         Path(path).write_bytes(data)
+
+    def replace(self, path, target):
+        os.replace(path, target)
 
     def parent(self, path):
         return str(Path(path).parent)
@@ -205,6 +217,9 @@ class Smb(_Files):
         with self.client.open_file(path, mode="wb") as file:
             file.write(data)
 
+    def replace(self, path, target):
+        self.client.replace(path, target)
+
     def parent(self, path):
         return path.rsplit("\\", 1)[0]
 
@@ -259,7 +274,10 @@ class Ssh:
     def put(self, folder: Folder, source: Path, names) -> None:
         for name in names:
             target = self.path(folder, name)
-            self.run(f"mkdir -p {shlex.quote(str(PurePosixPath(target).parent))} && cat > {shlex.quote(target)}",
+            partial = shlex.quote(target + TEMPORARY)
+            self.run(f"mkdir -p {shlex.quote(str(PurePosixPath(target).parent))} && cat > {partial} && "
+                     f"chmod {oct((source / name).stat().st_mode & 0o777)[2:]} {partial} && "
+                     f"mv -f {partial} {shlex.quote(target)}",
                      data=(source / name).read_bytes())
 
     def listing(self, folder: Folder) -> list:

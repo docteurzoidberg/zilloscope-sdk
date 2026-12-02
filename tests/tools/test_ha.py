@@ -19,9 +19,15 @@ def settings(values):
     return lambda key, default=None, **_: values.get(key) or default
 
 
+def origins(values, example=()):
+    """A stand-in for zstool.env.origin: the keys of example come from .env.example, the others from .env."""
+    return lambda key, **_: (".env.example" if key in example else ".env") if values.get(key) else None
+
+
 class Chosen(unittest.TestCase):
-    def chosen(self, values, windows=False, smbprotocol=True):
+    def chosen(self, values, windows=False, smbprotocol=True, example=()):
         with mock.patch.object(ha.env, "get", settings(values)), mock.patch.object(ha, "WINDOWS", windows), \
+                mock.patch.object(ha.env, "origin", origins(values, example)), \
                 mock.patch.object(ha.importlib.util, "find_spec", lambda name: object() if smbprotocol else None):
             return ha.chosen()
 
@@ -39,6 +45,10 @@ class Chosen(unittest.TestCase):
         self.assertEqual(self.chosen(smb, smbprotocol=False), "manual")
         self.assertEqual(self.chosen({"ZS_HA_SSH": "root@ha"}), "ssh")
         self.assertEqual(self.chosen({"ZS_HA_SAMBA": "\\\\ha"}), "manual")  # no password, not Windows
+        # Windows with .env.example's share only: not unc, the next method set up
+        example = {"ZS_HA_SAMBA": "\\\\homeassistant.local"}
+        self.assertEqual(self.chosen(example, windows=True, example={"ZS_HA_SAMBA"}), "manual")
+        self.assertEqual(self.chosen({**example, "ZS_HA_SSH": "root@ha"}, windows=True, example={"ZS_HA_SAMBA"}), "ssh")
 
     def test_samba_host(self):
         for value in ("\\\\homeassistant.local", "//homeassistant.local/", "homeassistant.local"):
@@ -61,6 +71,24 @@ class MountRoundTrip(unittest.TestCase):
                              {"a.txt": ha.sha256(b"one"), "bin/b": ha.sha256(b"two!")})
             self.assertEqual(method.listing(folder), [("a.txt", 3), ("bin/b", 4)])
             self.assertEqual(Path(method.where(folder)), mount / "addons" / "zilloscope_cast")
+
+    def test_put_is_whole_or_nothing(self):
+        mount, source = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        (source / "a.js").write_bytes(b"new")
+        folder = ha.Folder("config", "www/zilloscope")
+        with mock.patch.object(ha.env, "get", settings({"ZS_HA_MOUNT": str(mount)})):
+            method = ha.copier("mount")
+            target = Path(method.path(folder, "a.js"))
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"old")
+            # The copy stops while it writes: the old file is still whole, nothing half written in its place
+            with mock.patch.object(ha.Path, "write_bytes", side_effect=OSError("connection lost")):
+                with self.assertRaises(OSError):
+                    method.put(folder, source, ["a.js"])
+            self.assertEqual(target.read_bytes(), b"old")
+            method.put(folder, source, ["a.js"])
+            self.assertEqual(target.read_bytes(), b"new")
+            self.assertEqual(method.listing(folder), [("a.js", 3)])  # no temporary file left
 
     def test_manual(self):
         method = ha.copier("manual")

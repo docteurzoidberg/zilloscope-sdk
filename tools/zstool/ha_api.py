@@ -5,6 +5,8 @@ Without a token, the tools say what to do by hand in Home Assistant (see the doc
 
 Every call that changes something in Home Assistant is visible there: the tools make one only when asked to."""
 import json
+import ssl
+import urllib.parse
 import urllib.request
 
 from . import env
@@ -19,8 +21,32 @@ class NoToken(SystemExit):
     pass
 
 
-def base_url() -> str:
-    return f"http://{env.require('ZS_HA_HOST')}:{PORT}"
+def base_url(required: bool = True) -> str | None:
+    """Home Assistant's address: ZS_HA_URL (scheme, host and port; https for a Home Assistant behind TLS, where the
+    token does not pass in clear), else http on port 8123 of ZS_HA_HOST. None when neither is set and not required."""
+    url = env.get("ZS_HA_URL")
+    if url:
+        url = url.rstrip("/")
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.path:
+            raise SystemExit(f"ZS_HA_URL={url}: expected http://host:port or https://host[:port] (see .env.example)")
+        return url
+    host = env.require("ZS_HA_HOST") if required else env.get("ZS_HA_HOST")
+    return f"http://{host}:{PORT}" if host else None
+
+
+def origin_parts(url: str) -> tuple:
+    """(host, port) of an address of base_url, the scheme's port when it names none."""
+    parts = urllib.parse.urlsplit(url)
+    return parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+
+
+def tls(url: str) -> ssl.SSLContext | None:
+    """For https: the certificate checked against the system's authorities, or those of ZS_HA_CA (a file, for a
+    local authority). None for http."""
+    if not url.startswith("https:"):
+        return None
+    return ssl.create_default_context(cafile=env.get("ZS_HA_CA") or None)
 
 
 def token() -> str:
@@ -34,10 +60,11 @@ def token() -> str:
 def rest(path: str, method: str = "GET", data=None, timeout: float = 30) -> bytes:
     """A call of the REST API; its body."""
     body = json.dumps(data).encode() if data is not None else None
-    request = urllib.request.Request(base_url() + path, data=body, method=method,
+    url = base_url()
+    request = urllib.request.Request(url + path, data=body, method=method,
                                      headers={"Authorization": f"Bearer {token()}",
                                               "Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=timeout, context=tls(url)) as response:
         return response.read()
 
 
@@ -45,7 +72,8 @@ class Session:
     """Home Assistant's WebSocket API, authenticated with the token."""
 
     def __init__(self, timeout: float = 30):
-        self.ws = WebSocket(base_url().replace("http", "ws", 1) + "/api/websocket", timeout)
+        url = base_url()
+        self.ws = WebSocket(url.replace("http", "ws", 1) + "/api/websocket", timeout, tls(url))
         self.ws.receive()  # auth_required
         self.ws.send({"type": "auth", "access_token": token()})
         answer = self.ws.receive()
