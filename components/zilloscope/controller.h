@@ -17,6 +17,7 @@
 
 #include "../zilloscope_gfx/canvas.h"
 #include "../zilloscope_gfx/rng.h"
+#include "display_state.h"
 #include "e131_arbiter.h"
 #include "effect.h"
 #include "inputs.h"
@@ -112,14 +113,10 @@ class Controller {
   // Runs a service of services(); false if unknown or invalid (and in mirror mode).
   bool call(const std::string &service, const ServiceArgs &args);
 
-  // Encoded display state: everything a mirror needs, apart from the notification text. Under 255 characters
-  // (a Home Assistant state):
-  //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-  //    seed;live;clock;shift"  (clock: whether the device has the time, shown by the waiting screen; shift: the
-  //    steps the time jumps have skipped, see seed_shift_)
-  // `at` being the step from which it applies. The first four fields name the display and its configuration; the
-  // mirror reads the rest, and still reads the older "1;at;…" (without them). Every change applies from the start of a step: lifecycle changes
-  // at the step they are decided in, before drawing; services and settings at the next step.
+  // Encoded display state (display_state.h): everything a mirror needs, apart from the notification text. Every
+  // change applies from the start of a step: lifecycle changes at the step they are decided in, before drawing;
+  // services and settings at the next step. Mode and effect names are valid_item_name(): the state stays under
+  // kMaxDisplayState characters.
   std::string display_state() const;
   const std::string &notification_text() const { return current_.text; }
   // Mirror mode: follow a device's display state instead of running the lifecycle. A state is applied when the
@@ -282,8 +279,7 @@ class Controller {
   bool replay_screen_{false}, replay_effect_{false};
   // Display states received ahead of their step (the mirror shows the past), applied when it is reached.
   struct PendingState {
-    uint32_t at;
-    std::vector<std::string> fields;
+    DisplayState state;
     std::string text;
   };
   std::deque<PendingState> pending_;

@@ -4,6 +4,7 @@
    /local/zilloscope/<project>.js (Home Assistant). */
 
 import type { LedSettings } from './display.js';
+import { displayFields, Field } from './display-state.js';
 import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
 
 type ModuleFactory = () => Promise<unknown>;
@@ -84,9 +85,10 @@ export class Mirror {
 
   /* Project, size and fingerprint of a "2;" display state; undefined for an older or malformed one */
   static header(state: string | undefined): DisplayHeader | undefined {
-    const f = state?.split(';');
-    if (!f || f.length < 17 || f[0] !== '2') return undefined;
-    return { project: f[1], width: Number(f[2]), height: Number(f[3]), fingerprint: f[4] };
+    const f = displayFields(state);
+    if (!f) return undefined;
+    return { project: f[Field.PROJECT], width: Number(f[Field.WIDTH]), height: Number(f[Field.HEIGHT]),
+             fingerprint: f[Field.FINGERPRINT] };
   }
 
   /* The device's display_state and display_notification; unchanged values are ignored.
@@ -105,8 +107,7 @@ export class Mirror {
   }
 
   private followClock(state: string, receivedAt: number): void {
-    const f = state.split(';');
-    const at = Number(f[0] === '2' ? f[5] : f[1]);
+    const at = Number(displayFields(state)?.[Field.AT]);
     if (!Number.isFinite(at)) return;
     const here = Math.floor(receivedAt / this.stepMs) >>> 0;
     const lag = ((here - at) | 0) * this.stepMs;  // signed: the step counters wrap at 2^32

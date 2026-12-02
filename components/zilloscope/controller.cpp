@@ -23,17 +23,6 @@ uint32_t fnv1a(uint32_t hash, const void *data, size_t length) {
   return hash;
 }
 
-std::vector<std::string> split(const std::string &text, char separator) {
-  std::vector<std::string> parts;
-  size_t start = 0;
-  for (;;) {
-    const size_t end = text.find(separator, start);
-    parts.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
-    if (end == std::string::npos)
-      return parts;
-    start = end + 1;
-  }
-}
 }  // namespace
 
 const char *state_name(State state) {
@@ -77,7 +66,7 @@ bool Controller::set_screen(const std::string &slot_name_text, const std::string
 }
 
 bool Controller::add_mode(const std::string &name, const std::string &type, const Params &params) {
-  if (name.empty() || name == "stream" || name == "none" || mode_index_(name) >= 0)
+  if (!valid_item_name(name) || mode_index_(name) >= 0)
     return false;
   std::unique_ptr<Mode> mode = registry_.modes().make(type, params, registry_);
   if (!mode)
@@ -88,7 +77,7 @@ bool Controller::add_mode(const std::string &name, const std::string &type, cons
 }
 
 bool Controller::add_effect(const std::string &name, const std::string &type, const Params &params) {
-  if (name.empty() || name == "none" || !registry_.effects().has(type))
+  if (!valid_item_name(name) || !registry_.effects().has(type))
     return false;
   for (const auto &effect : effects_)
     if (effect.name == name)
@@ -98,7 +87,7 @@ bool Controller::add_effect(const std::string &name, const std::string &type, co
 }
 
 bool Controller::redefine_effect(const std::string &name, const std::string &type, const Params &params) {
-  if (name.empty() || name == "none" || !registry_.effects().has(type))
+  if (!valid_item_name(name) || !registry_.effects().has(type))
     return false;
   for (size_t i = 0; i < effects_.size(); i++) {
     if (effects_[i].name != name)
@@ -194,7 +183,7 @@ Mode *Controller::find_mode_of_type(const std::string &type) const {
 
 bool Controller::effects_mode_() const {
   const Mode *mode = current_mode_();
-  return mode != nullptr && std::strcmp(mode->type(), "effects") == 0;
+  return mode != nullptr && std::strcmp(mode->type(), kEffectsModeType) == 0;
 }
 
 std::string Controller::default_mode_() const {
@@ -247,7 +236,7 @@ void Controller::publish_(const char *key, const std::string &value) {
 }
 
 std::string Controller::effect() const {
-  return effect_ && effect_index_ >= 0 ? effects_[effect_index_].name : std::string("none");
+  return effect_ && effect_index_ >= 0 ? effects_[effect_index_].name : std::string(kNoEffect);
 }
 
 // ---- lifecycle
@@ -364,14 +353,14 @@ void Controller::advance_stream_() {
   const bool live = arbiter_.live(now_ms_());
   if (stream_muted_ && !live)
     stream_muted_ = false;  // the ignored stream has ended
-  const bool in_stream = mode_ == "stream" || pending_mode_ == "stream";
+  const bool in_stream = mode_ == kStreamMode || pending_mode_ == kStreamMode;
   if (live && !stream_muted_ && !in_stream) {
     mode_before_stream_ = mode_.empty() ? pending_mode_ : mode_;
-    enter_mode_("stream");
+    enter_mode_(kStreamMode);
   } else if (!live && !stream_held_ && in_stream) {
     leave_stream_();
   }
-  if (mode_ == "stream" && live != stream_live_) {
+  if (mode_ == kStreamMode && live != stream_live_) {
     stream_live_ = live;
     changed_();
   }
@@ -380,8 +369,8 @@ void Controller::advance_stream_() {
 void Controller::leave_stream_() {
   stream_held_ = false;
   const std::string mode =
-      mode_before_stream_.empty() || mode_before_stream_ == "stream" ? default_mode_() : mode_before_stream_;
-  if (pending_mode_ == "stream")
+      mode_before_stream_.empty() || mode_before_stream_ == kStreamMode ? default_mode_() : mode_before_stream_;
+  if (pending_mode_ == kStreamMode)
     pending_mode_ = mode;  // still starting: the mode asked before the stream
   else
     enter_mode_(mode);
@@ -490,7 +479,7 @@ std::string Controller::start_mode_() {
 
 void Controller::render_mode_() {
   const uint32_t now_ms = step_ * kStepMs;
-  if (mode_ == "stream") {
+  if (mode_ == kStreamMode) {
     if (!stream_live_)
       render_slot_(Slot::STREAM_WAITING, canvas_, now_ms, "");
     else if (mirror_)
@@ -511,7 +500,10 @@ void Controller::render_mode_() {
     canvas_.clear();
     return;
   }
-  const ModeContext ctx{now_ms, kStepMs, clock_, inputs_};
+  // From black at every step, whatever the mode drew before: a mirror that joins late draws the same.
+  canvas_.clear();
+  Rng rng = scene_rng_(mode->name().c_str(), step_);
+  const ModeContext ctx{now_ms, kStepMs, clock_, inputs_, rng};
   mode->render(canvas_, ctx);
 }
 
@@ -533,10 +525,10 @@ void Controller::measure_power_() {
 }
 
 void Controller::enter_mode_(const std::string &name) {
-  if (name != "stream" && mode_index_(name) < 0)
+  if (name != kStreamMode && mode_index_(name) < 0)
     return;
   // Another mode during a stream: the stream mode is left, and the stream ignored until it ends.
-  if (name != "stream" && (mode_ == "stream" || pending_mode_ == "stream")) {
+  if (name != kStreamMode && (mode_ == kStreamMode || pending_mode_ == kStreamMode)) {
     stream_held_ = false;
     stream_muted_ = arbiter_.live(now_ms_());
   }
@@ -602,15 +594,26 @@ void Controller::show_next_notification_() {
 
 std::string Controller::display_state() const {
   const bool notify = state_ == State::NOTIFY;
-  char text[250];
-  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d;%d;%u",
-                config_.project.c_str(), unsigned(config_.width), unsigned(config_.height),
-                config_.fingerprint.c_str(), unsigned(changed_at_), state_name(state_), unsigned(state_since_),
-                mode_.c_str(), effect().c_str(), unsigned(effect_since_), notify ? current_.type : -1,
-                unsigned(notify ? current_.since_step : 0), unsigned(notify ? current_.timeout_ms : 0),
-                unsigned(brightness_), unsigned(config_.seed), stream_live_ ? 1 : 0, clock_published_ ? 1 : 0,
-                unsigned(seed_shift_));
-  return text;
+  DisplayState s;
+  s.project = config_.project;
+  s.width = config_.width;
+  s.height = config_.height;
+  s.fingerprint = config_.fingerprint;
+  s.at = changed_at_;
+  s.state = state_name(state_);
+  s.since = state_since_;
+  s.mode = mode_;
+  s.effect = effect();
+  s.effect_since = effect_since_;
+  s.notification_type = notify ? current_.type : -1;
+  s.notification_since = notify ? current_.since_step : 0;
+  s.notification_timeout_ms = notify ? current_.timeout_ms : 0;
+  s.brightness = brightness_;
+  s.seed = config_.seed;
+  s.live = stream_live_;
+  s.clock = clock_published_;
+  s.shift = seed_shift_;
+  return encode_display_state(s);
 }
 
 void Controller::publish_display_() {
@@ -628,18 +631,14 @@ void Controller::publish_display_() {
 }
 
 bool Controller::mirror(const std::string &display_state, const std::string &notification_text) {
-  std::vector<std::string> f = split(display_state, ';');
-  if (f.size() >= 17 && f[0] == "2") {
-    f.erase(f.begin() + 1, f.begin() + 5);  // project, size, fingerprint: the mirror module's business
-    f[0] = "1";
-  }
-  if (f.size() < 12 || f[0] != "1")
+  PendingState pending;
+  if (!decode_display_state(display_state, pending.state))  // project, size, fingerprint: the mirror module's
     return false;
   mirror_ = true;
-  const uint32_t at = uint32_t(std::strtoul(f[1].c_str(), nullptr, 10));
+  pending.text = notification_text;
   if (pending_.size() >= kMaxQueue)
     pending_.pop_front();
-  pending_.push_back({at, std::move(f), notification_text});
+  pending_.push_back(std::move(pending));
   return true;
 }
 
@@ -660,7 +659,7 @@ void Controller::mirror_tick_(uint32_t step) {
     // the same clock (a snapshot taken before the device's first step says step 0): applied at once rather than
     // holding the queue forever.
     while (!pending_.empty() &&
-           (s - pending_.front().at < 0x80000000u || pending_.front().at - s > kMaxAheadSteps)) {
+           (s - pending_.front().state.at < 0x80000000u || pending_.front().state.at - s > kMaxAheadSteps)) {
       apply_mirror_(pending_.front());
       pending_.pop_front();
     }
@@ -672,19 +671,19 @@ void Controller::mirror_tick_(uint32_t step) {
 }
 
 void Controller::apply_mirror_(const PendingState &p) {
-  const std::vector<std::string> &f = p.fields;
-  changed_at_ = p.at;
-  seed_shift_ = f.size() > 14 ? uint32_t(std::strtoul(f[14].c_str(), nullptr, 10)) : 0;  // a device before it: 0
-  config_.seed = uint32_t(std::strtoul(f[11].c_str(), nullptr, 16));
-  brightness_ = uint8_t(std::atoi(f[10].c_str()));
-  stream_live_ = f.size() < 13 || f[12] == "1";  // a device before the waiting screen: always live
-  clock_published_ = f.size() < 14 || f[13] == "1";  // a device before this field: its time taken as set
+  const DisplayState &d = p.state;
+  changed_at_ = d.at;
+  seed_shift_ = d.shift;
+  config_.seed = d.seed;
+  brightness_ = d.brightness;
+  stream_live_ = d.live;
+  clock_published_ = d.clock;
 
   State state = state_;
   for (State s : kStates)
-    if (f[2] == state_name(s))
+    if (d.state == state_name(s))
       state = s;
-  const uint32_t state_since = uint32_t(std::strtoul(f[3].c_str(), nullptr, 10));
+  const uint32_t state_since = d.since;
   if (state != state_ || state_since != state_since_) {
     state_ = state;
     state_since_ = state_since;
@@ -694,23 +693,23 @@ void Controller::apply_mirror_(const PendingState &p) {
       start_screen_();
   }
 
-  mode_ = f[4];
-  const uint32_t effect_since = uint32_t(std::strtoul(f[6].c_str(), nullptr, 10));
-  if (f[5] == "none") {
+  mode_ = d.mode;
+  const uint32_t effect_since = d.effect_since;
+  if (d.effect == kNoEffect) {
     effect_.reset();
     effect_index_ = -1;
-  } else if (f[5] != effect() || effect_since != effect_since_) {
+  } else if (d.effect != effect() || effect_since != effect_since_) {
     for (size_t i = 0; i < effects_.size(); i++)
-      if (effects_[i].name == f[5]) {
+      if (effects_[i].name == d.effect) {
         effect_index_ = int(i);
         effect_since_ = effect_since;
         replay_effect_ = true;
       }
   }
 
-  current_.type = std::atoi(f[7].c_str());
-  current_.since_step = uint32_t(std::strtoul(f[8].c_str(), nullptr, 10));
-  current_.timeout_ms = uint32_t(std::strtoul(f[9].c_str(), nullptr, 10));
+  current_.type = d.notification_type;
+  current_.since_step = d.notification_since;
+  current_.timeout_ms = d.notification_timeout_ms;
   current_.text = p.text;
 }
 
@@ -766,7 +765,7 @@ bool Controller::call(const std::string &service, const ServiceArgs &args) {
   }
   if (service == "start_effect") {
     const std::string name = arg("name");
-    const Mode *effects_mode = find_mode_of_type("effects");  // the first one, as everywhere else
+    const Mode *effects_mode = find_mode_of_type(kEffectsModeType);  // the first one, as everywhere else
     if (effects_mode == nullptr)
       return false;
     for (size_t i = 0; i < effects_.size(); i++)
@@ -780,14 +779,14 @@ bool Controller::call(const std::string &service, const ServiceArgs &args) {
   if (service == "start_stream") {
     stream_held_ = true;
     stream_muted_ = false;
-    if (mode_ != "stream" && pending_mode_ != "stream") {
+    if (mode_ != kStreamMode && pending_mode_ != kStreamMode) {
       mode_before_stream_ = mode_.empty() ? pending_mode_ : mode_;
-      enter_mode_("stream");
+      enter_mode_(kStreamMode);
     }
     return true;
   }
   if (service == "stop_stream") {
-    if (mode_ == "stream" || pending_mode_ == "stream") {
+    if (mode_ == kStreamMode || pending_mode_ == kStreamMode) {
       const bool live = arbiter_.live(now_ms_());
       leave_stream_();
       stream_muted_ = live;

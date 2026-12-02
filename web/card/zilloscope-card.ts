@@ -24,6 +24,7 @@
    unavailable: the offline screen, in pixels like the device, since when. */
 import { LedDisplay, type LedSettings } from '../common/display.js';
 import { buildLab, type LabNode } from '../common/lab.js';
+import { displayFields, Field } from '../common/display-state.js';
 import { Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Catalog, type ClockShift, type LabDefinition, type PageMessage,
   type ServerMessage } from '../simulator/shared/messages.js';
@@ -323,10 +324,10 @@ class ZilloscopeCard extends HTMLElement {
     const text = hass.states[this.notificationId]?.state ?? '';
     if (header && this.changed('state', state + '\n' + text)) {
       mirror.setState(state!, text);
-      const fields = state!.split(';');
-      this.displayState = fields[6] ?? '';
-      this.mode = fields[8] ?? '';
-      this.effect = fields[9] ?? '';
+      const fields = displayFields(state) ?? [];
+      this.displayState = fields[Field.STATE] ?? '';
+      this.mode = fields[Field.MODE] ?? '';
+      this.effect = fields[Field.EFFECT] ?? '';
       this.highlight();
       this.updateWatch();
     }

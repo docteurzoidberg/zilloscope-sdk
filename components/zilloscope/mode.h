@@ -10,16 +10,19 @@
 #include <vector>
 
 #include "../zilloscope_gfx/canvas.h"
+#include "../zilloscope_gfx/rng.h"
 #include "inputs.h"
 #include "types.h"
 
 namespace zilloscope {
 
+// A mode draws on a cleared canvas, at each step, from these alone.
 struct ModeContext {
   uint32_t now_ms;  // the step's time (step x kStepMs)
   uint32_t dt_ms;   // kStepMs
   const WallClock &clock;
   const Inputs &inputs;  // a mode reads its own under its name: "<name>.<field>"
+  Rng &rng;              // seeded from (seed, mode name, step): the same draws at the same step everywhere
 };
 
 // What a view receives besides its mode's data. A view keeps no state from one step to the next.

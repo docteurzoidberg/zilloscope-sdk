@@ -318,6 +318,73 @@ void test_mirror() {
   check(&mirror.frame() == &mirror.canvas(), "offline: back to the display");
 }
 
+// The display state's codec (display_state.h): every field back, the longest state under its limit, an older device
+// without the last fields, another version refused; and the names the controller accepts.
+void test_display_state() {
+  DisplayState s;
+  s.project = "megazillo";
+  s.width = 192;
+  s.height = 64;
+  s.fingerprint = "31b36a37";
+  s.at = 4294967295u;
+  s.state = "notify";
+  s.since = 123;
+  s.mode = "effects";
+  s.effect = "sparks";
+  s.effect_since = 456;
+  s.notification_type = 3;
+  s.notification_since = 789;
+  s.notification_timeout_ms = 15000;
+  s.brightness = 200;
+  s.seed = 0x4D5A4C4F;
+  s.live = false;
+  s.clock = false;
+  s.shift = 100000;
+  DisplayState d;
+  const std::string text = encode_display_state(s);
+  check(decode_display_state(text, d) && d.project == s.project && d.width == 192 && d.height == 64 &&
+            d.fingerprint == s.fingerprint && d.at == s.at && d.state == "notify" && d.since == 123 &&
+            d.mode == "effects" && d.effect == "sparks" && d.effect_since == 456 && d.notification_type == 3 &&
+            d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
+            d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000,
+        "display state: every field back (" + text + ")");
+  s.notification_type = -1;
+  check(decode_display_state(encode_display_state(s), d) && d.notification_type == -1,
+        "display state: no notification");
+
+  // The longest: names at their longest, numbers at their widest.
+  const std::string longest(kMaxItemName, 'x');
+  DisplayState big = s;
+  big.project = longest;
+  big.fingerprint = "ffffffff";
+  big.state = "shutdown";
+  big.mode = longest;
+  big.effect = longest;
+  big.since = big.effect_since = big.notification_since = big.notification_timeout_ms = big.shift = 4294967295u;
+  big.notification_type = -1;
+  big.width = big.height = 65535;
+  const size_t length = encode_display_state(big).size();
+  check(length <= kMaxDisplayState, "display state: the longest is " + std::to_string(length) + " characters, under " +
+                                        std::to_string(kMaxDisplayState));
+
+  // A device before the stream, clock and shift fields: live, with the time, no shift.
+  const std::string old = text.substr(0, text.find(";0;0;100000"));
+  check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0, "display state: an older device's");
+  check(!decode_display_state("1;5;main;0;time;none;0;-1;0;0;255;4d5a4c4f", d), "display state: version 1 refused");
+  check(!decode_display_state("2;megazillo;192", d), "display state: a truncated one refused");
+
+  check(valid_item_name("time") && valid_item_name(longest), "names: lowercase, up to the longest");
+  check(!valid_item_name("") && !valid_item_name(longest + "x") && !valid_item_name("a;b") &&
+            !valid_item_name("Time") && !valid_item_name("stream") && !valid_item_name("none"),
+        "names: empty, too long, a separator, capitals and the reserved ones refused");
+  Registry registry;
+  register_all(registry);
+  Controller c(make_config(), registry);
+  check(!c.add_mode("a;b", "clock", {{"view", "test_clock"}}) && !c.add_effect("a;b", "fill", {}) &&
+            !c.redefine_effect("a;b", "fill", {}) && !c.redefine_mode("a;b", "clock", {{"view", "test_clock"}}),
+        "names: a separator refused by add and redefine");
+}
+
 }  // namespace
 
 int main() {
@@ -329,6 +396,7 @@ int main() {
     test_configuration();
     test_lifecycle();
     test_mirror();
+    test_display_state();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

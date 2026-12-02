@@ -3,6 +3,7 @@
    feature of the channel (home/client.ts): the same on every display, with or without ESPHome's interface. */
 import { LitElement, css, html, nothing } from 'lit';
 
+import { displayFields, Field } from '../../../../common/display-state.js';
 import type { Channel } from '../../channel';
 import { HomeClient } from '../../home/client';
 import { icons, type IconName } from '../../icons';
@@ -143,7 +144,7 @@ export class HomeView extends LitElement {
         <dt>name</dt><dd>${this.channel.info.name}</dd>
         <dt>project</dt><dd>${info.project}</dd>
         <dt>size</dt><dd>${this.channel.info.width} × ${this.channel.info.height}</dd>
-        <dt>fingerprint</dt><dd>${state.display.split(';')[4] ?? '?'}</dd>
+        <dt>fingerprint</dt><dd>${displayFields(state.display)?.[Field.FINGERPRINT] ?? '?'}</dd>
         <dt>link</dt><dd>${this.channel.state}${this.channel.ping !== null ? `, ${this.channel.ping.toFixed(0)} ms` : ''}</dd>
         <dt>live view</dt><dd>${info.mirror ? 'yes (mirror)' : 'no (zilloscope_web mirror: true)'}</dd>
       </dl>`)}
