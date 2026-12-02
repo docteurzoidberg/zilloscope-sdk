@@ -12,7 +12,6 @@ namespace {
 constexpr uint32_t kMaxQueue = 16;
 constexpr uint32_t kMaxStepsPerTick = 30;  // a device late by more than ~1 s shifts its scenes instead
 
-const State kStates[] = {State::SPLASH, State::WAITING, State::MAIN, State::NOTIFY, State::OTA, State::SHUTDOWN};
 
 uint32_t fnv1a(uint32_t hash, const void *data, size_t length) {
   const uint8_t *p = static_cast<const uint8_t *>(data);
@@ -72,7 +71,7 @@ bool Controller::add_mode(const std::string &name, const std::string &type, cons
   if (!mode)
     return false;
   mode->set_name(name);
-  modes_.push_back({name, std::move(mode)});
+  modes_.push_back(std::move(mode));
   return true;
 }
 
@@ -110,13 +109,13 @@ bool Controller::redefine_mode(const std::string &name, const std::string &type,
   if (!mode)
     return false;
   mode->set_name(name);
-  modes_[size_t(index)].mode = std::move(mode);
+  modes_[size_t(index)] = std::move(mode);
   changed_();
   return true;
 }
 
 bool Controller::ready() const {
-  if (modes_.empty() || !notification_screen_)
+  if (config_.width == 0 || config_.height == 0 || modes_.empty() || !notification_screen_)
     return false;
   for (size_t i = 0; i < size_t(Slot::COUNT); i++) {
     const bool stateful = Slot(i) == Slot::SPLASH || Slot(i) == Slot::WAITING;
@@ -128,22 +127,22 @@ bool Controller::ready() const {
 
 std::vector<InputSpec> Controller::inputs() const {
   std::vector<InputSpec> all;
-  for (const auto &entry : modes_)
-    for (auto &spec : entry.mode->inputs())
+  for (const auto &mode : modes_)
+    for (auto &spec : mode->inputs())
       all.push_back(spec);
   return all;
 }
 
 std::vector<std::string> Controller::modes() const {
   std::vector<std::string> names;
-  for (const auto &entry : modes_)
-    names.push_back(entry.name);
+  for (const auto &mode : modes_)
+    names.push_back(mode->name());
   return names;
 }
 
 const char *Controller::mode_type(const std::string &name) const {
   const int index = mode_index_(name);
-  return index < 0 ? "" : modes_[index].mode->type();
+  return index < 0 ? "" : modes_[index]->type();
 }
 
 std::vector<std::string> Controller::effects() const {
@@ -155,14 +154,14 @@ std::vector<std::string> Controller::effects() const {
 
 int Controller::mode_index_(const std::string &name) const {
   for (size_t i = 0; i < modes_.size(); i++)
-    if (modes_[i].name == name)
+    if (modes_[i]->name() == name)
       return int(i);
   return -1;
 }
 
 Mode *Controller::current_mode_() const {
   const int index = mode_index_(mode_);
-  return index < 0 ? nullptr : modes_[index].mode.get();
+  return index < 0 ? nullptr : modes_[index].get();
 }
 
 bool Controller::frame_known() const { return !mirror_ || mirrorable(); }
@@ -175,9 +174,9 @@ bool Controller::mirrorable() const {
 }
 
 Mode *Controller::find_mode_of_type(const std::string &type) const {
-  for (const auto &entry : modes_)
-    if (type == entry.mode->type())
-      return entry.mode.get();
+  for (const auto &mode : modes_)
+    if (type == mode->type())
+      return mode.get();
   return nullptr;
 }
 
@@ -189,7 +188,7 @@ bool Controller::effects_mode_() const {
 std::string Controller::default_mode_() const {
   if (!config_.default_mode.empty() && mode_index_(config_.default_mode) >= 0)
     return config_.default_mode;
-  return modes_.empty() ? std::string() : modes_[0].name;
+  return modes_.empty() ? std::string() : modes_[0]->name();
 }
 
 void Controller::set_offline(bool offline, const std::string &since) {
@@ -360,8 +359,8 @@ void Controller::advance_stream_() {
   } else if (!live && !stream_held_ && in_stream) {
     leave_stream_();
   }
-  if (mode_ == kStreamMode && live != stream_live_) {
-    stream_live_ = live;
+  if (mode_ == kStreamMode && live != published_live_) {
+    published_live_ = live;
     changed_();
   }
 }
@@ -480,7 +479,7 @@ std::string Controller::start_mode_() {
 void Controller::render_mode_() {
   const uint32_t now_ms = step_ * kStepMs;
   if (mode_ == kStreamMode) {
-    if (!stream_live_)
+    if (!published_live_)
       render_slot_(Slot::STREAM_WAITING, canvas_, now_ms, "");
     else if (mirror_)
       render_slot_(Slot::STREAM_REMOTE, canvas_, now_ms, "");  // the frames come from outside: the relay brings them
@@ -610,7 +609,7 @@ std::string Controller::display_state() const {
   s.notification_timeout_ms = notify ? current_.timeout_ms : 0;
   s.brightness = brightness_;
   s.seed = config_.seed;
-  s.live = stream_live_;
+  s.live = published_live_;
   s.clock = clock_published_;
   s.shift = seed_shift_;
   return encode_display_state(s);
@@ -676,13 +675,13 @@ void Controller::apply_mirror_(const PendingState &p) {
   seed_shift_ = d.shift;
   config_.seed = d.seed;
   brightness_ = d.brightness;
-  stream_live_ = d.live;
+  published_live_ = d.live;
   clock_published_ = d.clock;
 
   State state = state_;
-  for (State s : kStates)
-    if (d.state == state_name(s))
-      state = s;
+  for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)
+    if (d.state == state_name(State(s)))
+      state = State(s);
   const uint32_t state_since = d.since;
   if (state != state_ || state_since != state_since_) {
     state_ = state;
@@ -739,83 +738,137 @@ void Controller::replay_(uint32_t step) {
     run_step_(step_ + 1);
 }
 
+namespace {
+std::string service_arg(const ServiceArgs &args, const char *name) {
+  auto it = args.find(name);
+  return it == args.end() ? std::string() : it->second;
+}
+}  // namespace
+
+// One handler per service of services() (services.cpp), by the same name: tests/controller_test.cpp checks both
+// lists match.
+const Controller::ServiceHandler Controller::kServiceHandlers[] = {
+    {"mode", &Controller::service_mode_},
+    {"mode_next", &Controller::service_mode_next_},
+    {"mode_prev", &Controller::service_mode_prev_},
+    {"start_effect", &Controller::service_start_effect_},
+    {"stop_effect", &Controller::service_stop_effect_},
+    {"next_effect", &Controller::service_next_effect_},
+    {"previous_effect", &Controller::service_previous_effect_},
+    {"notify", &Controller::service_notify_},
+    {"notify_timed", &Controller::service_notify_timed_},
+    {"start_stream", &Controller::service_start_stream_},
+    {"stop_stream", &Controller::service_stop_stream_},
+};
+
+bool Controller::handles(const std::string &service) {
+  for (const ServiceHandler &handler : kServiceHandlers)
+    if (service == handler.name)
+      return true;
+  return false;
+}
+
 bool Controller::call(const std::string &service, const ServiceArgs &args) {
   if (mirror_)
     return false;
-  auto arg = [&args](const char *name) {
-    auto it = args.find(name);
-    return it == args.end() ? std::string() : it->second;
-  };
-  const int mode_count = int(modes_.size());
-
-  if (service == "mode") {
-    const std::string name = arg("name");
-    if (mode_index_(name) < 0)
-      return false;
-    enter_mode_(name);
-    return true;
-  }
-  if (service == "mode_next" || service == "mode_prev") {
-    if (mode_count == 0)
-      return false;
-    const int step = service == "mode_next" ? 1 : -1;
-    const int current = std::max(0, mode_index_(mode_));
-    enter_mode_(modes_[(current + step + mode_count) % mode_count].name);
-    return true;
-  }
-  if (service == "start_effect") {
-    const std::string name = arg("name");
-    const Mode *effects_mode = find_mode_of_type(kEffectsModeType);  // the first one, as everywhere else
-    if (effects_mode == nullptr)
-      return false;
-    for (size_t i = 0; i < effects_.size(); i++)
-      if (effects_[i].name == name) {
-        start_effect_(int(i));
-        enter_mode_(effects_mode->name());
-        return true;
-      }
-    return false;
-  }
-  if (service == "start_stream") {
-    stream_held_ = true;
-    stream_muted_ = false;
-    if (mode_ != kStreamMode && pending_mode_ != kStreamMode) {
-      mode_before_stream_ = mode_.empty() ? pending_mode_ : mode_;
-      enter_mode_(kStreamMode);
-    }
-    return true;
-  }
-  if (service == "stop_stream") {
-    if (mode_ == kStreamMode || pending_mode_ == kStreamMode) {
-      const bool live = arbiter_.live(now_ms_());
-      leave_stream_();
-      stream_muted_ = live;
-    } else if (arbiter_.live(now_ms_())) {
-      stream_muted_ = true;
-    }
-    return true;
-  }
-  if (service == "stop_effect") {
-    stop_effect_();
-    return true;
-  }
-  if (service == "next_effect" || service == "previous_effect") {
-    if (!effects_mode_())
-      return false;
-    const int current = effect_index_ >= 0 ? effect_index_ : last_effect_index_;
-    start_effect_(current + (service == "next_effect" ? 1 : -1));
-    return true;
-  }
-  if (service == "notify" || service == "notify_timed") {
-    const std::string content = arg("content");
-    if (content.empty())
-      return false;
-    const int type = std::atoi(arg("type").c_str());
-    const long timeout_s = service == "notify_timed" ? std::atol(arg("timeout").c_str()) : 0;
-    push_notification_(type, content, timeout_s > 0 ? uint32_t(timeout_s) * 1000 : 0);
-    return true;
-  }
+  for (const ServiceHandler &handler : kServiceHandlers)
+    if (service == handler.name)
+      return (this->*handler.handle)(args);
   return false;
+}
+
+bool Controller::service_mode_(const ServiceArgs &args) {
+  const std::string name = service_arg(args, "name");
+  if (mode_index_(name) < 0)
+    return false;
+  enter_mode_(name);
+  return true;
+}
+
+bool Controller::step_mode_(int step) {
+  const int count = int(modes_.size());
+  if (count == 0)
+    return false;
+  const int current = std::max(0, mode_index_(mode_));
+  enter_mode_(modes_[(current + step + count) % count]->name());
+  return true;
+}
+
+bool Controller::service_mode_next_(const ServiceArgs &) { return step_mode_(1); }
+bool Controller::service_mode_prev_(const ServiceArgs &) { return step_mode_(-1); }
+
+bool Controller::service_start_effect_(const ServiceArgs &args) {
+  const std::string name = service_arg(args, "name");
+  const Mode *effects_mode = find_mode_of_type(kEffectsModeType);  // the first one, as everywhere else
+  if (effects_mode == nullptr)
+    return false;
+  for (size_t i = 0; i < effects_.size(); i++)
+    if (effects_[i].name == name) {
+      start_effect_(int(i));
+      enter_mode_(effects_mode->name());
+      return true;
+    }
+  return false;
+}
+
+bool Controller::service_stop_effect_(const ServiceArgs &) {
+  stop_effect_();
+  return true;
+}
+
+bool Controller::step_effect_(int step) {
+  if (!effects_mode_())
+    return false;
+  const int current = effect_index_ >= 0 ? effect_index_ : last_effect_index_;
+  start_effect_(current + step);
+  return true;
+}
+
+bool Controller::service_next_effect_(const ServiceArgs &) { return step_effect_(1); }
+bool Controller::service_previous_effect_(const ServiceArgs &) { return step_effect_(-1); }
+
+bool Controller::notify_(const ServiceArgs &args, uint32_t timeout_s) {
+  const std::string content = service_arg(args, "content");
+  if (content.empty())
+    return false;
+  // A type Home Assistant does not list is shown as info (the screens draw only those).
+  int type = std::atoi(service_arg(args, "type").c_str());
+  bool known = false;
+  for (int value : kNotificationTypeValues)
+    known = known || type == value;
+  if (!known)
+    type = kNotificationTypeValues[0];
+  push_notification_(type, content, timeout_s * 1000);
+  return true;
+}
+
+bool Controller::service_notify_(const ServiceArgs &args) { return notify_(args, 0); }
+
+bool Controller::service_notify_timed_(const ServiceArgs &args) {
+  // At most 49 days, the longest a timeout in milliseconds holds (it wrapped to a short one before).
+  const long timeout_s = std::atol(service_arg(args, "timeout").c_str());
+  return notify_(args, timeout_s > 0 ? uint32_t(std::min<long>(timeout_s, long(UINT32_MAX / 1000))) : 0);
+}
+
+bool Controller::service_start_stream_(const ServiceArgs &) {
+  stream_held_ = true;
+  stream_muted_ = false;
+  if (mode_ != kStreamMode && pending_mode_ != kStreamMode) {
+    mode_before_stream_ = mode_.empty() ? pending_mode_ : mode_;
+    enter_mode_(kStreamMode);
+  }
+  return true;
+}
+
+bool Controller::service_stop_stream_(const ServiceArgs &) {
+  if (mode_ == kStreamMode || pending_mode_ == kStreamMode) {
+    const bool live = arbiter_.live(now_ms_());
+    leave_stream_();
+    stream_muted_ = live;
+  } else if (arbiter_.live(now_ms_())) {
+    stream_muted_ = true;
+  }
+  return true;
 }
 
 }  // namespace zilloscope

@@ -85,9 +85,9 @@ void digit(Frame &f, int d, int x, int y, const Color &c) {
 
 WarpEffect::WarpEffect(const Params &params)
     : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))),
-      hud_(param_text(params, "hud", "true") == "true"),
-      tunnel_(param_text(params, "tunnel", "false") == "true"),
-      colors_(param_text(params, "colors", "false") == "true") {}
+      hud_(param_bool(params, "hud", true)),
+      tunnel_(param_bool(params, "tunnel", false)),
+      colors_(param_bool(params, "colors", false)) {}
 
 void WarpEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;

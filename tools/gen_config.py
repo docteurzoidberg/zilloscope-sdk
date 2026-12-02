@@ -17,7 +17,8 @@ The fingerprint identifies the configuration and the version of the code that dr
 mirror built from another YAML or from other sources than the device's can tell.
 
 With --check, ESPHome also generates the device's main.cpp in memory (nothing written): its set_screen, add_mode and
-add_effect calls must be the generated header's, else the simulator would not run what the device runs.
+add_effect calls must be the generated header's, and its settings (set_size, set_seed...) those of controller_config(),
+else the simulator would not run what the device runs.
 """
 import argparse
 import json
@@ -128,9 +129,49 @@ def esphome_calls():
     return calls
 
 
-def check(calls, project, fingerprint):
-    """Exits with the differences if the device's calls are not the generated ones (order included), or if it
-    would publish another project or fingerprint."""
+# The device's setters of the controller's settings, and the settings each one gives (registry.configuration).
+SETTERS = {
+    "set_size": ("width", "height"),
+    "set_default_mode": ("default_mode",),
+    "set_splash": ("splash",),
+    "set_waiting_min_ms": ("waiting_min_ms",),
+    "set_seed": ("seed",),
+    "set_e131_universe": ("e131_universe",),
+    "set_full_white_watts": ("full_white_watts",),
+    "set_max_brightness": ("max_brightness",),
+}
+
+
+def cpp_value(text):
+    """A literal of main.cpp as Python: "time", true, 3000, 158.0f."""
+    text = text.strip()
+    if text.startswith('"'):
+        return json.loads(text)
+    if text in ("true", "false"):
+        return text == "true"
+    return float(text.rstrip("fF")) if any(c in text for c in ".eE") else int(text, 0)
+
+
+def settings_differences(main, settings):
+    """The settings the device's main.cpp sets otherwise than the simulator's, as lines."""
+    differences = []
+    for setter, keys in SETTERS.items():
+        match = re.search(rf"->{setter}\((.*)\);", main)
+        if not match:
+            differences.append(f"{setter}: not called by the device")
+            continue
+        values = [cpp_value(v) for v in re.split(r",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", match.group(1))]
+        for key, value in zip(keys, values):
+            ours = settings[key]
+            same = abs(value - ours) < 1e-6 if isinstance(ours, float) else value == ours
+            if not same:
+                differences.append(f"{key}: device {value!r}, simulator {ours!r}")
+    return differences
+
+
+def check(calls, project, fingerprint, settings):
+    """Exits with the differences if the device's calls are not the generated ones (order included), if it sets
+    other settings, or if it would publish another project or fingerprint."""
     ours = [CALL.search(call.removeprefix("controller.")) for call in calls]
     ours = [f"{m.group(1)}({m.group(2)});" for m in ours]
     device = esphome_calls()
@@ -140,8 +181,12 @@ def check(calls, project, fingerprint):
     if not identity or identity.groups() != (project, fingerprint):
         sys.exit(f"check: the device publishes {identity.groups() if identity else 'no identity'}, "
                  f"not ({project!r}, {fingerprint!r})")
+    differences = settings_differences(CORE.cpp_main_section, settings)
+    if differences:
+        sys.exit("check: the device's settings differ: " + "; ".join(differences))
     if device == ours:
-        print(f"check: the device and the simulator make the same {len(ours)} calls, fingerprint {fingerprint}")
+        print(f"check: the device and the simulator make the same {len(ours)} calls and settings, "
+              f"fingerprint {fingerprint}")
         return
     import difflib
 
@@ -215,7 +260,7 @@ def generate(shared, out_root, check_device=False):
     }
     (out / "config.json").write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8", newline="\n")
     if check_device:
-        check(calls, project, fingerprint)
+        check(calls, project, fingerprint, settings)
     return out, fingerprint
 
 

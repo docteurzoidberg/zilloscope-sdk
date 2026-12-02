@@ -6,6 +6,7 @@
 
 namespace zilloscope {
 
+// In order: the controller reads them back by name from SPLASH to SHUTDOWN (a mirror).
 enum class State : uint8_t { SPLASH, WAITING, MAIN, NOTIFY, OTA, SHUTDOWN };
 const char *state_name(State state);
 
@@ -21,8 +22,8 @@ struct WallClock {
   int8_t second{0};
 };
 
-enum class NotificationType : uint8_t { INFO = 0, WARNING = 1, ALERT = 2, TEXT = 4 };
 // The notification types as Home Assistant lists them (notification type select), and their numbers for notify.
+// NOTIFICATION_TYPES in __init__.py: the same names (tests/tools/test_core_tables.py).
 inline constexpr const char *kNotificationTypeNames[] = {"info", "warning", "alert", "text"};
 inline constexpr int kNotificationTypeValues[] = {0, 1, 2, 4};
 inline constexpr size_t kNotificationTypeCount = 4;
@@ -50,8 +51,8 @@ struct ControllerConfig {
   // published in the display state: a mirror loads the project's module and checks it was built from the same YAML.
   std::string project;
   std::string fingerprint;
-  uint16_t width{192};
-  uint16_t height{64};
+  uint16_t width{0};  // set by the project (none in the core): ready() refuses 0
+  uint16_t height{0};
   std::string default_mode;  // empty: the first mode added
   bool splash{true};         // at power-on, played whole, if a splash screen is set
   uint32_t waiting_min_ms{3000};  // without a splash: the waiting screen's shortest time, to avoid a flash

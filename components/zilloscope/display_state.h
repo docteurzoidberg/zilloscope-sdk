@@ -17,7 +17,8 @@
 namespace zilloscope {
 
 constexpr size_t kMaxDisplayState = 255;
-// The longest name of a mode or an effect (item_name in __init__.py): keeps the display state within its limit.
+// The longest name of a mode or an effect (_NAME in __init__.py; tests/tools/test_core_tables.py): keeps the
+// display state within its limit.
 constexpr size_t kMaxItemName = 24;
 // The names the controller keeps for itself: the stream pseudo-mode, no effect; and the type of the effects mode.
 constexpr char kStreamMode[] = "stream";

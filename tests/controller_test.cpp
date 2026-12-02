@@ -385,6 +385,39 @@ void test_display_state() {
         "names: a separator refused by add and redefine");
 }
 
+// Options as text (params.h): decimal unless 0x, booleans in their usual spellings.
+void test_params() {
+  const Params p{{"ten", "010"}, {"hex", "0x1F"}, {"neg", "-12"}, {"bad", "08x"}, {"on", "yes"}, {"off", "0"},
+                 {"odd", "maybe"}, {"hash", "#ff8000"}, {"color", "0x00ff00"}, {"decimal", "255"}};
+  check(param_int(p, "ten", 0) == 10 && param_int(p, "hex", 0) == 31 && param_int(p, "neg", 0) == -12 &&
+            param_int(p, "bad", 7) == 7 && param_int(p, "missing", 5) == 5,
+        "params: integers in base 10, 0x in hexadecimal");
+  check(param_bool(p, "on", false) && !param_bool(p, "off", true) && param_bool(p, "odd", true) &&
+            !param_bool(p, "missing", false),
+        "params: booleans");
+  check(param_color(p, "hash", 0) == 0xff8000 && param_color(p, "color", 0) == 0x00ff00 &&
+            param_color(p, "decimal", 0) == 255 && param_color(p, "ten", 0) == 10,
+        "params: colours");
+}
+
+// Every service announced (services.cpp) has its handler in the controller; notify's arguments kept in range.
+void test_services() {
+  for (const ServiceInfo &service : services())
+    check(Controller::handles(service.name), std::string("services: ") + service.name + " handled");
+  check(!Controller::handles("reboot"), "services: an unknown one");
+
+  Device device;
+  device.tick(200);  // past the splash
+  Controller &c = device.controller;
+  DisplayState d;
+  check(c.call("notify_timed", {{"type", "3"}, {"content", "x"}, {"timeout", "999999999"}}),
+        "services: notify_timed with an unknown type and a timeout past 49 days");
+  device.tick(2);
+  check(decode_display_state(c.display_state(), d) && d.state == "notify" && d.notification_type == 0 &&
+            d.notification_timeout_ms == 4294967000u,
+        "services: shown as info, for 49 days (" + c.display_state() + ")");
+}
+
 }  // namespace
 
 int main() {
@@ -397,6 +430,8 @@ int main() {
     test_lifecycle();
     test_mirror();
     test_display_state();
+    test_params();
+    test_services();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

@@ -112,6 +112,8 @@ class Controller {
 
   // Runs a service of services(); false if unknown or invalid (and in mirror mode).
   bool call(const std::string &service, const ServiceArgs &args);
+  // Whether call() knows this service (every one of services() must be: tests/controller_test.cpp).
+  static bool handles(const std::string &service);
 
   // Encoded display state (display_state.h): everything a mirror needs, apart from the notification text. Every
   // change applies from the start of a step: lifecycle changes at the step they are decided in, before drawing;
@@ -190,6 +192,27 @@ class Controller {
   Mode *current_mode_() const;
   bool effects_mode_() const;
   void render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const char *status);
+  // Services (call()), one handler each.
+  struct ServiceHandler {
+    const char *name;
+    bool (Controller::*handle)(const ServiceArgs &args);
+  };
+  static const ServiceHandler kServiceHandlers[];
+  bool service_mode_(const ServiceArgs &args);
+  bool service_mode_next_(const ServiceArgs &args);
+  bool service_mode_prev_(const ServiceArgs &args);
+  bool service_start_effect_(const ServiceArgs &args);
+  bool service_stop_effect_(const ServiceArgs &args);
+  bool service_next_effect_(const ServiceArgs &args);
+  bool service_previous_effect_(const ServiceArgs &args);
+  bool service_notify_(const ServiceArgs &args);
+  bool service_notify_timed_(const ServiceArgs &args);
+  bool service_start_stream_(const ServiceArgs &args);
+  bool service_stop_stream_(const ServiceArgs &args);
+  bool step_mode_(int step);
+  bool step_effect_(int step);
+  bool notify_(const ServiceArgs &args, uint32_t timeout_s);
+
   void start_effect_(int index);
   void start_effect_at_(int index, uint32_t since_step);
   void stop_effect_();
@@ -206,10 +229,6 @@ class Controller {
     std::string name, type;
     Params params;
   };
-  struct ModeEntry {
-    std::string name;
-    std::unique_ptr<Mode> mode;
-  };
 
   ControllerConfig config_;
   Registry &registry_;
@@ -217,7 +236,7 @@ class Controller {
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];
   std::unique_ptr<NotificationScreen> notification_screen_;
-  std::vector<ModeEntry> modes_;
+  std::vector<std::unique_ptr<Mode>> modes_;  // each named (Mode::name())
   std::vector<Configured> effects_;
   Canvas canvas_;
   // The effect draws in its own canvas: its state depends on nothing but (seed, effect, start step), whatever
@@ -265,8 +284,9 @@ class Controller {
   uint32_t e131_packets_{0};
   bool stream_held_{false};   // start_stream: the stream mode stays without a source
   bool stream_muted_{false};  // stop_stream or another mode: the current stream is ignored until it ends
-  // Stream mode: frames are coming (else the waiting screen). Decided by the device, published to the mirrors.
-  bool stream_live_{false};
+  // Stream mode: frames are coming (else the waiting screen). Decided by the device at a step, published to the
+  // mirrors; stream_live() is the arbiter's view right now.
+  bool published_live_{false};
   // Whether the device has the time (published: the waiting screen shows it, a mirror's own clock is always set).
   bool clock_published_{false};
   std::string mode_before_stream_;

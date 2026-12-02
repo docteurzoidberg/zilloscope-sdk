@@ -54,7 +54,7 @@ void hand(Canvas &canvas, float turn, float length, Rgb color) {
 
 ClockView::ClockView(const Params &params)
     : analog_style_(param_text(params, "style", "digital") == "analog"),
-      scroller_(param_text(params, "scroller", "true") == "true"),
+      scroller_(param_bool(params, "scroller", true)),
       hour_(color_of(param_color(params, "hour_color", 0xffb030))),
       minute_(color_of(param_color(params, "min_color", 0xffffff))),
       date_(color_of(param_color(params, "date_color", 0x9fbf6f))),

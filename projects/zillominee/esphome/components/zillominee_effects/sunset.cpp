@@ -73,7 +73,7 @@ Color sea_at(float px, float py, float shimmer, float sway, uint64_t flicker, fl
 
 SunsetEffect::SunsetEffect(const Params &params)
     : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))),
-      cycle_(param_text(params, "cycle", "false") == "true"),
+      cycle_(param_bool(params, "cycle", false)),
       city_(param_text(params, "background", "mountains") == "city"),
       sea_(param_text(params, "foreground", "grid") == "sea") {}
 

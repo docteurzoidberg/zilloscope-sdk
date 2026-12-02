@@ -46,7 +46,7 @@ NotificationScreen::NotificationScreen(const Params &params)
     : style_(param_text(params, "style", "banner") == "icon"  ? Style::ICON
              : param_text(params, "style", "banner") == "big" ? Style::BIG
                                                                : Style::BANNER),
-      scroller_(param_text(params, "scroller", "true") == "true") {}
+      scroller_(param_bool(params, "scroller", true)) {}
 
 bool NotificationScreen::render(Canvas &canvas, const Notification &n, const ScreenContext &ctx) {
   canvas.clear();

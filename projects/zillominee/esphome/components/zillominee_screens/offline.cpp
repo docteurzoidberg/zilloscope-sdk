@@ -94,7 +94,7 @@ OfflineScreen::OfflineScreen(const Params &params)
     : style_(param_text(params, "style", "mast") == "unplugged"   ? Style::UNPLUGGED
              : param_text(params, "style", "mast") == "no_signal" ? Style::NO_SIGNAL
                                                                   : Style::MAST),
-      scroller_(param_text(params, "scroller", "true") == "true") {}
+      scroller_(param_bool(params, "scroller", true)) {}
 
 void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   canvas.clear();

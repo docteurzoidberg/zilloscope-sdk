@@ -59,10 +59,10 @@ SERVICE_BUTTONS = {
     "next_effect_button": ("next_effect", "mdi:skip-forward"),
     "previous_effect_button": ("previous_effect", "mdi:skip-backward"),
 }
-# Same names and order as kNotificationTypeNames (types.h).
+# Same names and order as kNotificationTypeNames (types.h; tests/tools/test_core_tables.py).
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
 
-# Same names and order as Slot (screen.h), and the notification slot.
+# Same names and order as Slot (screen.h, kSlotNames), and the notification slot (tests/tools/test_core_tables.py).
 SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"]
 NOTIFICATION_SLOT = "notification"
 
@@ -226,10 +226,19 @@ async def to_code(config):
     cg.add_cxx_build_flag("-ffp-contract=off")
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
-    cg.add(var.set_size(config[CONF_WIDTH], config[CONF_HEIGHT]))
-    if CONF_DEFAULT_MODE in config:
-        cg.add(var.set_default_mode(config[CONF_DEFAULT_MODE]))
-    cg.add(var.set_splash(config[CONF_SPLASH]))
+    # The settings as the simulator and the mirrors get them (registry.configuration, tools/gen_config.py): one
+    # source for the device and them.
+    identity = registry.configuration(CORE.config)
+    settings = identity.settings
+    cg.add(var.set_size(settings["width"], settings["height"]))
+    cg.add(var.set_default_mode(settings["default_mode"]))
+    cg.add(var.set_splash(settings["splash"]))
+    cg.add(var.set_waiting_min_ms(settings["waiting_min_ms"]))
+    cg.add(var.set_seed(settings["seed"]))
+    cg.add(var.set_e131_universe(settings["e131_universe"]))
+    cg.add(var.set_full_white_watts(settings["full_white_watts"]))
+    cg.add(var.set_max_brightness(settings["max_brightness"]))
+    cg.add(var.set_identity(identity.project, identity.fingerprint))
     if "ota" in CORE.loaded_integrations:
         from esphome.components import ota
 
@@ -241,14 +250,6 @@ async def to_code(config):
             from esphome.components.esp32 import add_idf_sdkconfig_option
 
             add_idf_sdkconfig_option("CONFIG_RMT_TX_ISR_CACHE_SAFE", True)
-    cg.add(var.set_waiting_min_ms(config[CONF_WAITING_MIN_MS]))
-    cg.add(var.set_seed(config[CONF_SEED]))
-    cg.add(var.set_e131_universe(config[CONF_E131_UNIVERSE]))
-    cg.add(var.set_full_white_watts(config[CONF_FULL_WHITE_WATTS]))
-    cg.add(var.set_max_brightness(max(1, round(config[CONF_MAX_BRIGHTNESS] * 255))))
-
-    identity = registry.configuration(CORE.config)
-    cg.add(var.set_identity(identity.project, identity.fingerprint))
     registry.emit_register_function(var, "zilloscope::zilloscope_register")
     for slot, ref in config[CONF_SCREENS].items():
         registry.emit_register(var, ref["kind"], ref["type"])
