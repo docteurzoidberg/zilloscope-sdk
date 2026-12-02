@@ -1,8 +1,10 @@
 /* The display's logs in a tab of their own: the `log` events of ESPHome's web_server (/events, an EventSource), as
    its own interface shows them, in the page's look. Each line comes as "<colour>[L][tag:line]: message<reset>", the
    colour of its level (logs.ts); a message of several lines keeps them. The source is open only while the tab is shown (each
-   one takes a connection of the display); the lines stay, a marker tells where some may be missing. */
+   one takes a connection of the display); the lines stay, a marker tells where some may be missing. Lines arriving
+   fast (a verbose level, a loop logging) are added once a frame, the list drawn by key: only the new lines are. */
 import { LitElement, css, html, nothing } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 
 import { icons } from '../icons';
 import { parseLog, type LogLine } from '../logs';
@@ -10,6 +12,7 @@ import { theme } from '../style';
 
 interface Line extends LogLine {
   when: string;  // when the page received it (the display's own log lines carry no time)
+  id?: number;  // its key in the list
 }
 
 const LEVELS = [
@@ -38,6 +41,12 @@ export class LogsView extends LitElement {
   private source?: EventSource;
   private held: Line[] = [];  // the lines received while paused
   private follow = true;  // the list stays at its end while the user does not scroll up
+  private incoming: Line[] = [];  // received since the last frame
+  private flushing = 0;
+  private nextId = 0;
+  /* The lines shown, computed again only when the lines, the levels or the filter changed */
+  private shownFor?: { lines: Line[]; muted: Set<string>; filter: string; version: number; shown: Line[] };
+  private version = 0;  // the lines changed in place
 
   constructor() {
     super();
@@ -63,6 +72,8 @@ export class LogsView extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.close();
+    cancelAnimationFrame(this.flushing);
+    this.flushing = 0;
   }
 
   private open(): void {
@@ -84,13 +95,28 @@ export class LogsView extends LitElement {
     this.connected = false;
   }
 
+  /* Lines received: added at the next frame, with the others of the frame */
   private add(lines: Line[]): void {
+    for (const line of lines) line.id = this.nextId++;
     if (this.paused) {
       this.held.push(...lines);
       if (this.held.length > MAX_LINES) this.held.splice(0, this.held.length - MAX_LINES);
       return;
     }
-    this.lines = [...this.lines, ...lines].slice(-MAX_LINES);
+    this.incoming.push(...lines);
+    if (this.incoming.length > MAX_LINES) this.incoming.splice(0, this.incoming.length - MAX_LINES);
+    this.flushing ||= requestAnimationFrame(() => this.flush());
+  }
+
+  private flush(): void {
+    this.flushing = 0;
+    if (!this.incoming.length) return;
+    const lines = this.lines;
+    lines.push(...this.incoming);
+    this.incoming = [];
+    if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+    this.version++;
+    this.requestUpdate('lines');
   }
 
   private togglePause(): void {
@@ -109,9 +135,15 @@ export class LogsView extends LitElement {
   }
 
   private get shown(): Line[] {
-    const filter = this.filter.toLowerCase();
-    return this.lines.filter((l) => (!l.level || !this.muted.has(l.level))
-      && (!filter || `${l.tag} ${l.text}`.toLowerCase().includes(filter)));
+    const { lines, muted, filter, version } = this;
+    const last = this.shownFor;
+    if (last && last.lines === lines && last.muted === muted && last.filter === filter && last.version === version)
+      return last.shown;
+    const text = filter.toLowerCase();
+    const shown = !text && !muted.size ? lines
+      : lines.filter((l) => (!l.level || !muted.has(l.level)) && (!text || `${l.tag} ${l.text}`.toLowerCase().includes(text)));
+    this.shownFor = { lines, muted, filter, version, shown };
+    return shown;
   }
 
   /* The lines shown, as a text file: no clipboard on a page served over plain HTTP */
@@ -141,10 +173,10 @@ export class LogsView extends LitElement {
         <button class=${this.paused ? 'btn on' : 'btn'} title=${this.paused ? 'Resume' : 'Pause'} @click=${this.togglePause}>
           ${this.paused ? icons.play : icons.pause}${this.paused && this.held.length ? html`<span>${this.held.length}</span>` : nothing}</button>
         <button class="btn" title="Save the lines shown" @click=${this.save}>${icons.save}</button>
-        <button class="btn" title="Clear" @click=${() => { this.lines = []; this.held = []; }}>${icons.trash}</button>
+        <button class="btn" title="Clear" @click=${() => { this.lines = []; this.held = []; this.incoming = []; }}>${icons.trash}</button>
       </div>
       <div class="list" @scroll=${this.scrolled}>
-        ${shown.map((l) => l.level
+        ${repeat(shown, (l) => l.id, (l) => l.level
           ? html`<div class=${`line ${l.level}`}><span class="when">${l.when}</span><span class="tag">${l.tag}</span><span class="text">${l.text}</span></div>`
           : html`<div class="line marker"><span class="when">${l.when}</span><span class="text">${l.text}</span></div>`)}
         ${shown.length === 0 ? html`<p class="empty">${this.connected ? 'waiting for the display\'s logs...' : 'connecting to the display\'s logs...'}</p>` : nothing}
