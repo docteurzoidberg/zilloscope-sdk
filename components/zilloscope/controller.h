@@ -124,6 +124,10 @@ class Controller {
   // Mirror mode: follow a device's display state instead of running the lifecycle. A state is applied when the
   // mirror reaches its step (states received ahead wait in a queue). False if malformed.
   void set_mirror_mode() { mirror_ = true; }
+  // Mirror only: at most `steps` steps run by one tick (0: no bound), the rest by the next ticks; step() tells how far
+  // it got. A page coming back after a pause catches up over several frames instead of freezing in one: the steps in
+  // between are not shown, the one reached is the device's.
+  void set_step_budget(uint32_t steps) { step_budget_ = steps; }
   bool mirror(const std::string &display_state, const std::string &notification_text);
 
   // Mirror only: the device publishes nothing (unavailable in Home Assistant). frame() is then the offline screen,
@@ -178,7 +182,7 @@ class Controller {
   uint32_t now_ms_() const { return step_ * kStepMs; }  // wraps around: E131Arbiter takes differences
   // Leaves the stream mode for the mode before it.
   void leave_stream_();
-  void replay_(uint32_t step);
+  void rewind_(uint32_t step);
   void mirror_tick_(uint32_t step);
   void set_state_(State state);
   void start_screen_();
@@ -246,6 +250,7 @@ class Controller {
   WallClock clock_;
   StateListener listener_;
   bool mirror_{false};
+  uint32_t step_budget_{0};  // mirror: steps run by one tick at most (0: no bound)
   bool started_{false};
   uint32_t step_{0};
   bool in_step_{false};

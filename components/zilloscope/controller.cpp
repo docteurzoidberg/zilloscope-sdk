@@ -642,7 +642,8 @@ bool Controller::mirror(const std::string &display_state, const std::string &not
   return true;
 }
 
-// Mirror: runs the steps up to `step`, applying each received display state at its own step.
+// Mirror: runs the steps up to `step`, applying each received display state at its own step; at most step_budget_
+// of them, the next tick going on from there.
 void Controller::mirror_tick_(uint32_t step) {
   uint32_t gap = step - step_;
   if (gap == 0 || gap > 0x80000000u)
@@ -651,9 +652,9 @@ void Controller::mirror_tick_(uint32_t step) {
     replay_screen_ = state_ == State::SPLASH || state_ == State::WAITING;
     replay_effect_ = effect_index_ >= 0;
     step_ = step - 1;
-    gap = 1;
   }
-  for (uint32_t i = 0; i < gap; i++) {
+  uint32_t budget = step_budget_ != 0 ? step_budget_ : UINT32_MAX;
+  while (step_ != step && budget > 0) {
     const uint32_t s = step_ + 1;
     // Reached (or already late); a state announced for more than kMaxAheadSteps later cannot come from a device on
     // the same clock (a snapshot taken before the device's first step says step 0): applied at once rather than
@@ -663,10 +664,12 @@ void Controller::mirror_tick_(uint32_t step) {
       apply_mirror_(pending_.front());
       pending_.pop_front();
     }
-    if (replay_screen_ || replay_effect_)
-      replay_(s);
-    else
-      run_step_(s);
+    if (replay_screen_ || replay_effect_) {
+      rewind_(s);  // the steps from the scenes' start up to s, run by this loop
+      continue;
+    }
+    run_step_(s);
+    budget--;
   }
 }
 
@@ -713,9 +716,10 @@ void Controller::apply_mirror_(const PendingState &p) {
   current_.text = p.text;
 }
 
-// Restarts what the last display state changed at the device's start step, then runs the steps up to `step`
-// (at most kMaxCatchUpSteps: a mirror joining long after the start shows the same scene from a later point).
-void Controller::replay_(uint32_t step) {
+// Restarts what the last display state changed at the device's start step, and goes back there: the steps from it
+// up to `step` are run next (at most kMaxCatchUpSteps: a mirror joining long after the start shows the same scene from
+// a later point).
+void Controller::rewind_(uint32_t step) {
   uint32_t origin = step;
   auto older = [&](uint32_t since) {
     if (step - since < 0x80000000u && step - since > step - origin)
@@ -734,9 +738,7 @@ void Controller::replay_(uint32_t step) {
   uint32_t back = step - origin;
   if (back > kMaxCatchUpSteps)
     back = kMaxCatchUpSteps;
-  step_ = step - back - 1;
-  for (uint32_t i = 0; i <= back; i++)  // from the start step itself, drawn with 0 ms elapsed
-    run_step_(step_ + 1);
+  step_ = step - back - 1;  // from the start step itself, drawn with 0 ms elapsed
 }
 
 namespace {

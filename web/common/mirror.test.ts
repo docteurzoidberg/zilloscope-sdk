@@ -6,17 +6,27 @@ import { test } from 'node:test';
 
 import { MIRROR_ABI, Mirror } from './mirror';
 
-/* A module answering the calls the mirror makes at its creation; `abi`: its zsm_abi, none for an older module */
+/* A module answering the calls the mirror makes; `abi`: its zsm_abi, none for an older module. Its tick goes to
+   `step`, or runs `budget` steps from `reached` when `reached` is set (catching up). */
 let step = 0;
+let reached: number | undefined;
+const budgets: number[] = [];
 
 function module(abi?: number) {
   const calls: string[] = [];
   const m: Record<string, unknown> = {
     HEAPU8: new Uint8Array(0),
-    ccall: (name: string) => {
+    ccall: (name: string, _ret: unknown, _types: unknown, args: unknown[] = []) => {
       calls.push(name);
+      if (name === 'zsm_tick_budget') {
+        const budget = args[1] as number;
+        budgets.push(budget);
+        if (reached === undefined) return step;
+        reached = Math.min(step, reached + budget);
+        return reached;
+      }
       return ({ zsm_abi: abi, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_frame_known: 1,
-                zsm_frame_hash: 0, zsm_frame: 0, zsm_tick: step } as Record<string, unknown>)[name];
+                zsm_frame_hash: 0, zsm_frame: 0 } as Record<string, unknown>)[name];
     },
   };
   if (abi !== undefined) m._zsm_abi = () => abi;
@@ -30,13 +40,14 @@ test('the version of the calls: the module\'s is this code\'s', () => {
 
 test('a module of another version: refused before any other call, with what to do', async () => {
   const other = module(MIRROR_ABI + 1);
-  await assert.rejects(Mirror.create(other.factory), /a mirror module of version 2, this code calls version 1: copy the modules/);
+  await assert.rejects(Mirror.create(other.factory),
+                       new RegExp(`a mirror module of version ${MIRROR_ABI + 1}, this code calls version ${MIRROR_ABI}: copy the modules`));
   assert.deepEqual(other.calls, ['zsm_abi']);
   const same = module(MIRROR_ABI);
   assert.equal((await Mirror.create(same.factory)).width, 35);
   const older = module(undefined);
-  assert.equal((await Mirror.create(older.factory)).height, 25, 'older than zsm_abi: version 1');
-  assert.ok(!older.calls.includes('zsm_abi'));
+  await assert.rejects(Mirror.create(older.factory), /a mirror module of version 1,/, 'older than zsm_abi: version 1');
+  assert.deepEqual(older.calls, [], 'nothing called');
 });
 
 test('the display header of a display state', () => {
@@ -60,4 +71,19 @@ test('a frame of the same step: no call to the module', async () => {
   assert.equal(calls.length, first, 'the same step: nothing called');
   step++;
   assert.notEqual(mirror.render(at + 40), null, 'the next step: drawn');
+});
+
+test('far behind: a part of the steps at each frame, nothing drawn until the step is reached', async () => {
+  const { factory } = module(MIRROR_ABI);
+  const mirror = await Mirror.create(factory, 0);
+  const at = Math.floor(1_764_700_000_000 / 33) * 33;
+  step = Math.floor(at / 33) >>> 0;
+  reached = step - 1000;  // a tab shown again after 33 s
+  budgets.length = 0;
+  let frames = 0;
+  while (mirror.render(at) === null && frames < 200) frames++;
+  assert.equal(reached, step, 'caught up');
+  assert.ok(frames >= 1 && frames < 1000 / 30, `over a few frames (${frames})`);
+  assert.ok(budgets.every((b) => b >= 30 && b <= 1820), 'bounded');
+  reached = undefined;
 });

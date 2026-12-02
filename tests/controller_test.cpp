@@ -175,6 +175,63 @@ void test_lifecycle() {
   check(d.background() == slot_red(Slot::OTA), "ota: its screen");
 }
 
+// A mirror bounded to a few steps a tick (a page catching up after a pause, MirrorView): behind for some ticks, then
+// the device's frames again, after a short pause (every step run) and after a long one (the scenes replayed).
+void test_mirror_budget() {
+  constexpr uint32_t kBudget = 7;
+  Device device;
+  Registry registry;
+  register_all(registry);
+  ControllerConfig config = make_config();
+  Controller mirror(config, registry);
+  configure(mirror);
+  mirror.setup();
+  mirror.set_mirror_mode();
+  mirror.set_step_budget(kBudget);
+  int differences = 0, behind = 0;
+  auto feed = [&]() {
+    device.tick();
+    mirror.set_time(noon());
+    mirror.mirror(device.controller.display_state(), device.controller.notification_text());
+  };
+  // The page shown: a tick for each step of the device; frames compared once caught up
+  auto shown = [&](uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++) {
+      feed();
+      mirror.tick(device.step);
+      if (mirror.step() != device.step)
+        behind++;
+      else if (frame_hash(mirror.frame()) != frame_hash(device.controller.frame()))
+        differences++;
+    }
+  };
+  // The page hidden: the states still arrive, no tick
+  auto hidden = [&](uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++)
+      feed();
+  };
+  shown(kStartSteps + 40);
+  device.controller.call("start_effect", {{"name", "sparks"}});
+  shown(60);
+  hidden(100);
+  shown(40);
+  const int short_pause = behind;
+  check(short_pause > 0 && short_pause <= int(100 / (kBudget - 1)) + 1,
+        "mirror budget: a short pause caught up over several ticks (" + std::to_string(short_pause) + ")");
+  device.controller.call("notify", {{"type", "1"}, {"content", "AWAY"}});
+  hidden(200);
+  device.controller.call("mode", {{"name", "meteo"}});
+  hidden(1000);
+  device.controller.call("mode", {{"name", "effects"}});
+  device.controller.call("start_effect", {{"name", "sparks"}});
+  hidden(1500);
+  shown(400);
+  check(behind > short_pause && mirror.step() == device.step,
+        "mirror budget: a long pause caught up (" + std::to_string(behind - short_pause) + " ticks behind)");
+  check(differences == 0, "mirror budget: the device's frames once caught up (" + std::to_string(differences) +
+                              " different)");
+}
+
 void test_mirror() {
   Device device;
   Registry registry;
@@ -489,6 +546,7 @@ int main() {
     test_configuration();
     test_lifecycle();
     test_mirror();
+    test_mirror_budget();
     test_display_state();
     test_params();
     test_services();

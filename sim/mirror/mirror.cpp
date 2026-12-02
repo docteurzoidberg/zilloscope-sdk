@@ -30,7 +30,7 @@ extern "C" {
 // The version of these calls, as web/common/mirror.ts makes them (its MIRROR_ABI): raised when a call is added,
 // removed or changed, so that a card copied without the new modules refuses them with a message instead of failing
 // at each frame. A module older than this export is of version 1.
-EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 1; }
+EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 2; }  // 2: zsm_tick_budget
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
@@ -79,6 +79,15 @@ EMSCRIPTEN_KEEPALIVE void zsm_set_time(int year, int month, int day, int weekday
 
 // Renders the step of epoch_ms (the viewer's clock). Returns the step index.
 EMSCRIPTEN_KEEPALIVE uint32_t zsm_tick(double epoch_ms) {
+  g_controller->set_step_budget(0);
+  g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
+  return g_controller->step();
+}
+
+// The same, running at most `steps` steps (a page catching up after a pause, over several frames): the step reached,
+// short of epoch_ms's while catching up.
+EMSCRIPTEN_KEEPALIVE uint32_t zsm_tick_budget(double epoch_ms, uint32_t steps) {
+  g_controller->set_step_budget(steps);
   g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
   return g_controller->step();
 }

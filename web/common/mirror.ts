@@ -12,7 +12,7 @@ type ModuleFactory = () => Promise<unknown>;
 /* The version of the calls this code makes to a mirror module (sim/mirror/mirror.cpp, zsm_abi): raised with them. A
    module older than zsm_abi is of version 1. The card puts it in the module's address too: a card of another version
    reads its own module, not the browser's copy of another one. */
-export const MIRROR_ABI = 1;
+export const MIRROR_ABI = 2;  // 2: zsm_tick_budget
 
 /* The display named by a "2;" display state: the module to load and the configuration it must be built from */
 export interface DisplayHeader {
@@ -33,6 +33,11 @@ export interface InputSource {
 const MARGIN_MS = 80;
 const MAX_LAG_MS = 3000;  // later than this: a state sent again (reconnection), not one that just changed
 const LAG_SAMPLES = 12;
+/* Catching up after a pause (a hidden tab, a card off screen): the steps run in one frame, adjusted to take about
+   CATCH_UP_MS, the rest at the next frames (the page stays responsive; only the last step is shown) */
+const CATCH_UP_MS = 8;
+const MIN_BUDGET = 30;
+const MAX_BUDGET = 1820;  // the controller's kMaxCatchUpSteps
 
 interface MirrorModule {
   HEAPU8: Uint8Array;
@@ -56,6 +61,8 @@ export class Mirror {
   private delayMs: number;
   /* Time shown shifted (a simulator's test bench), as the simulated device shifts it */
   private clock: ClockShift = NO_CLOCK_SHIFT;
+  /* Steps run by one frame while catching up */
+  private budget = 120;
 
   /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
      step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
@@ -207,17 +214,25 @@ export class Mirror {
 
   /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null. The step is the
      device's (types.h, step_of_epoch_ms: 32 bits): an unchanged one costs no call to the module (60 or 120 frames a
-     second for 30 steps). */
+     second for 30 steps). Far behind (after a pause), a frame runs a part of the steps and returns null: the next
+     frames go on, and the step reached is drawn. */
   render(now = Date.now()): Uint8Array | null {
     const epochMs = now - this.delayMs;
-    if (Math.floor(epochMs / this.stepMs) >>> 0 === this.lastStep) return null;
+    const target = Math.floor(epochMs / this.stepMs) >>> 0;
+    if (target === this.lastStep) return null;
     // The time at the start of the step, as the device shows it for the same step (types.h, step_start_ms)
     const start = epochMs - (epochMs % this.stepMs);
     const d = new Date(start + clockShiftAt(this.clock, start));
     this.m.ccall('zsm_set_time', null, Array(7).fill('number'), [
       d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(),
     ]);
-    const step = (this.m.ccall('zsm_tick', 'number', ['number'], [epochMs]) as number) >>> 0;
+    const started = performance.now();
+    const step = (this.m.ccall('zsm_tick_budget', 'number', ['number', 'number'], [epochMs, this.budget]) as number) >>> 0;
+    if (step !== target) {
+      const spent = performance.now() - started;
+      this.budget = Math.round(Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, this.budget * CATCH_UP_MS / Math.max(spent, 0.5))));
+      return null;
+    }
     if (step === this.lastStep) return null;
     this.lastStep = step;
     // A frame the mirror cannot know (paint mode) is not compared with the device's
