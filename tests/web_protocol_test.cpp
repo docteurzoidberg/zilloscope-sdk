@@ -178,6 +178,15 @@ void test_http_frame() {
         "http: 65535 kept");
 }
 
+void test_json_string() {
+  using zilloscope::web_json_string;
+  check(web_json_string("") == "\"\"", "json: empty");
+  check(web_json_string("a\"b\\c") == "\"a\\\"b\\\\c\"", "json: quote and backslash escaped");
+  check(web_json_string(std::string("t\tn\n\x01", 5)) == "\"t\\u0009n\\u000a\\u0001\"", "json: control characters");
+  check(web_json_string("Caf\xc3\xa9 \xe2\x80\x94 \x7f") == "\"Caf\xc3\xa9 \xe2\x80\x94 \x7f\"",
+        "json: UTF-8 and DEL as they are");
+}
+
 void test_info() {
   Bench b;
   b.api.add_feature("home", 24, 29, accept_all());
@@ -209,6 +218,7 @@ int main() {
   test_broadcast_and_reply();
   test_bytes();
   test_http_frame();
+  test_json_string();
   test_info();
   std::printf("web protocol: %d failure(s)\n", g_failures);
   return g_failures == 0 ? 0 : 1;

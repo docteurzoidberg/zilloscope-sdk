@@ -1,5 +1,7 @@
 // Native tests of the drawing kit: the text's UTF-8 decoding (Latin-1 letters, French typography, other or truncated
-// sequences), a font without '?', the generator's bounds, and the gradient with fewer than two stops.
+// sequences), its alignments and its clipping at the edges, a font without '?', the generator's reference sequence and
+// bounds, the colour helpers, the interpolated sine, the shapes' clipping, and the gradient with fewer than two stops.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -64,6 +66,15 @@ void test_font_without_question_mark() {
 }
 
 void test_rng() {
+  // The sequence itself: the device, the simulator and every mirror draw from it, so it must never change
+  Rng reference(12345);
+  const uint32_t expected[] = {3336926330u, 1697253807u, 2816511904u, 1955480042u, 718842323u};
+  bool sequence = true;
+  for (uint32_t value : expected)
+    sequence = sequence && reference.next() == value;
+  check(sequence, "rng: the reference sequence of xorshift32");
+  Rng zero(0), one(1);
+  check(zero.next() == one.next(), "rng: a zero seed is taken as 1");
   Rng rng(12345);
   bool inside = true;
   for (int i = 0; i < 10000; i++) {
@@ -82,6 +93,103 @@ void test_rng() {
   check(below, "rangef: below its high bound");
 }
 
+// Pixels lit (not black) in a canvas.
+int lit(const Canvas &canvas) {
+  int count = 0;
+  for (size_t i = 0; i < size_t(canvas.width()) * canvas.height(); i++) {
+    const uint8_t *p = canvas.data() + i * 3;
+    count += (p[0] | p[1] | p[2]) != 0;
+  }
+  return count;
+}
+
+std::string pixels(const Canvas &canvas) {
+  return std::string(reinterpret_cast<const char *>(canvas.data()), size_t(canvas.width()) * canvas.height() * 3);
+}
+
+// CENTER and RIGHT shift the text by half its width and by its width; each returns the width.
+void test_alignment() {
+  const char *text = "Zillo 21";
+  const int width = text_width(HUD_5, text);
+  Canvas left(80, 8), center(80, 8), right(80, 8);
+  const int a = left.text(10, 1, HUD_5, text, Rgb(255, 255, 255));
+  const int b = center.text(10 + width / 2, 1, HUD_5, text, Rgb(255, 255, 255), 1, Align::CENTER);
+  const int c = right.text(10 + width, 1, HUD_5, text, Rgb(255, 255, 255), 1, Align::RIGHT);
+  check(a == width && b == width && c == width, "align: each returns the width");
+  check(lit(left) > 0 && pixels(left) == pixels(center) && pixels(left) == pixels(right),
+        "align: the same pixels, moved by half the width and by the width");
+  Canvas big(80, 16);
+  check(big.text(0, 0, HUD_5, text, Rgb(9, 9, 9), 2) == text_width(HUD_5, text, 2) &&
+            text_width(HUD_5, text, 2) == 2 * width,
+        "align: a scale doubles the width");
+}
+
+// Text and shapes cut at the edges: what falls inside is what a larger canvas would show there.
+void test_clipping() {
+  const char *text = "AB8";
+  Canvas cut(12, 7), whole(16, 7);
+  cut.text(-4, 1, HUD_5, text, Rgb(200, 100, 50));
+  whole.text(0, 1, HUD_5, text, Rgb(200, 100, 50));
+  bool same_columns = true;
+  for (int y = 0; y < 7; y++)
+    for (int x = 0; x < 12; x++)
+      same_columns = same_columns && cut.get(x, y) == whole.get(x + 4, y);
+  check(lit(cut) > 0 && same_columns, "clip: a text cut on the left");
+  Canvas below(12, 3);
+  below.text(0, 0, HUD_5, text, Rgb(255, 0, 0));  // the glyphs start below y: 3 rows show part of them
+  check(lit(below) > 0 && lit(below) < lit(whole), "clip: a text cut at the bottom");
+
+  Canvas c(10, 6);
+  c.fill_rect(-5, -5, 8, 7, Rgb(1, 2, 3));
+  check(lit(c) == 3 * 2 && c.get(2, 1) == Rgb(1, 2, 3) && c.get(3, 0) == Rgb(), "clip: a rectangle over the corner");
+  c.clear();
+  c.fill_rect(10, 0, 5, 5, Rgb(255, 255, 255));
+  c.fill_rect(0, -9, 5, 5, Rgb(255, 255, 255));
+  c.set(-1, 0, Rgb(255, 255, 255));
+  c.set(0, 6, Rgb(255, 255, 255));
+  check(lit(c) == 0, "clip: outside, nothing drawn");
+  c.line(-20, 3, 30, 3, Rgb(0, 255, 0));
+  check(lit(c) == 10, "clip: a line across, its 10 pixels inside");
+  c.clear();
+  c.fill_circle(0, 0, 3, Rgb(0, 0, 255));
+  check(lit(c) > 0 && c.get(0, 0) == Rgb(0, 0, 255) && c.get(5, 5) == Rgb(), "clip: a disc on the corner");
+  c.clear(Rgb(7, 8, 9));
+  check(c.get(9, 5) == Rgb(7, 8, 9) && c.get(0, 0) == Rgb(7, 8, 9), "clear: a colour everywhere");
+}
+
+void test_colors() {
+  check(hsv(0, 255, 255) == Rgb(255, 0, 0), "hsv: red");
+  check(hsv(123, 0, 77) == Rgb(77, 77, 77), "hsv: no saturation, grey");
+  check(hsv(200, 255, 0) == Rgb(0, 0, 0), "hsv: no value, black");
+  const Rgb green = hsv(85, 255, 255), blue = hsv(171, 255, 255);
+  check(green.g == 255 && green.r < 8 && green.b == 0, "hsv: a third of the way, green");
+  check(blue.b == 255 && blue.g < 8 && blue.r == 0, "hsv: two thirds, blue");
+  check(scale(Rgb(200, 100, 255), 255) == Rgb(200, 100, 255) && scale(Rgb(200, 100, 255), 0) == Rgb() &&
+            scale(Rgb(200, 100, 255), 128) == Rgb(100, 50, 128),
+        "scale: whole, none, half");
+  const Rgb a(0, 100, 255), b(255, 200, 0);
+  check(mix(a, b, 0) == a && mix(a, b, 255) == b && mix(a, b, 128) == Rgb(128, 150, 127), "mix: ends and middle");
+}
+
+// The interpolated sine: its quarters, its wrapping, close to std::sin, and a long time phase stays exact.
+void test_sin_phase() {
+  const uint32_t period = 9425;
+  check(fx::sin_phase(0, period) == 0.0f && fx::cos_phase(0, period) == 1.0f, "sin_phase: at 0");
+  check(std::fabs(fx::sin_phase(period / 4, period) - 1.0f) < 1e-3f &&
+            std::fabs(fx::sin_phase(3 * period / 4, period) + 1.0f) < 1e-3f,
+        "sin_phase: a quarter and three quarters");
+  check(fx::sin_phase(period + 1234, period) == fx::sin_phase(1234, period), "sin_phase: modulo the period");
+  float worst = 0;
+  for (uint32_t phase = 0; phase < period; phase += 7) {
+    const double angle = 2 * 3.14159265358979 * phase / period;
+    worst = std::fmax(worst, std::fabs(fx::sin_phase(phase, period) - float(std::sin(angle))));
+    worst = std::fmax(worst, std::fabs(fx::cos_phase(phase, period) - float(std::cos(angle))));
+  }
+  check(worst < 1e-4f, "sin_phase: within 1e-4 of std::sin, " + std::to_string(worst));
+  const uint32_t late = 4000000000u - 4000000000u % period;  // 46 days of milliseconds, a whole number of periods
+  check(fx::sin_phase(late + 2000, period) == fx::sin_phase(2000, period), "sin_phase: exact after 46 days");
+}
+
 void test_gradient() {
   const std::vector<uint8_t> one = fx::gradient({{0.0f, 10, 20, 30}}, 4);
   check(one.size() == 12 && one[9] == 10 && one[10] == 20 && one[11] == 30, "gradient: one stop, its colour");
@@ -97,6 +205,10 @@ int main() {
   test_text();
   test_font_without_question_mark();
   test_rng();
+  test_alignment();
+  test_clipping();
+  test_colors();
+  test_sin_phase();
   test_gradient();
   std::printf("gfx: %d failure(s)\n", g_failures);
   return g_failures == 0 ? 0 : 1;

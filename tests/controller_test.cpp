@@ -422,6 +422,62 @@ void test_services() {
         "services: shown as info, for 49 days (" + c.display_state() + ")");
 }
 
+// mode_next and mode_prev, next_effect and previous_effect go round: past the last back to the first, and before the
+// first to the last.
+void test_stepping() {
+  Device device;
+  device.tick(kSplashSteps + 2);
+  Controller &c = device.controller;
+  check(c.mode() == "time", "stepping: the first mode");
+  check(c.call("mode_prev", {}) && c.mode() == "effects", "stepping: mode_prev from the first, the last");
+  check(c.call("mode_next", {}) && c.mode() == "time", "stepping: mode_next from the last, the first");
+  c.call("mode_next", {});
+  check(c.mode() == "meteo", "stepping: mode_next, the second");
+
+  check(!c.call("next_effect", {}), "stepping: next_effect refused outside the effects mode");
+  c.call("start_effect", {{"name", "sparks"}});
+  check(c.call("previous_effect", {}) && c.effect() == "fill", "stepping: previous_effect from the first, the last");
+  check(c.call("next_effect", {}) && c.effect() == "sparks", "stepping: next_effect from the last, the first");
+  c.call("stop_effect", {});
+  check(c.effect().empty() || c.effect() == kNoEffect, "stepping: stopped");
+  check(c.call("next_effect", {}) && c.effect() == "fill", "stepping: after a stop, from the last effect shown");
+}
+
+// redefine_effect and redefine_mode (the test bench): another type or other options under the same name, a new name
+// added, an unknown type refused and nothing changed.
+void test_redefine() {
+  Device device;
+  device.tick(kSplashSteps + 2);
+  Controller &c = device.controller;
+  c.call("start_effect", {{"name", "fill"}});
+  device.tick(2);
+  check(device.pixel(3, 3) == Rgb(0x40, 0x50, 0x60), "redefine: the effect as configured");
+  check(c.redefine_effect("fill", "fill", {{"color", "0x102030"}}), "redefine: an effect's options");
+  device.tick(2);
+  check(c.effect() == "fill" && device.pixel(3, 3) == Rgb(0x10, 0x20, 0x30),
+        "redefine: the shown effect restarts with them");
+  check(!c.redefine_effect("fill", "nowhere", {}), "redefine: an unknown effect type refused");
+  device.tick(2);
+  check(device.pixel(3, 3) == Rgb(0x10, 0x20, 0x30), "redefine: and the effect left as it was");
+  check(c.redefine_effect("lab", "fill", {{"color", "0x010203"}}) &&
+            c.effects() == std::vector<std::string>{"sparks", "fill", "lab"},
+        "redefine: a new name added at the end");
+
+  c.call("mode", {{"name", "time"}});
+  device.tick();
+  check(device.pixel(0, 0) == Rgb(12, 34, 56), "redefine: the clock mode as configured");
+  check(!c.redefine_mode("time", "nowhere", {}), "redefine: an unknown mode type refused");
+  device.tick();
+  check(device.pixel(0, 0) == Rgb(12, 34, 56), "redefine: and the mode left as it was");
+  check(c.redefine_mode("time", "weather", {{"view", "test_weather"}, {"entity", "weather.home"}}),
+        "redefine: the shown mode, another type");
+  device.tick();
+  check(c.mode() == "time" && device.pixel(0, 0) == Rgb(0, 0, 0), "redefine: drawn by its new type at once");
+  check(c.redefine_mode("extra", "clock", {{"view", "test_clock"}}) &&
+            c.modes() == std::vector<std::string>{"time", "meteo", "effects", "extra"},
+        "redefine: a new mode added at the end");
+}
+
 }  // namespace
 
 int main() {
@@ -436,6 +492,8 @@ int main() {
     test_display_state();
     test_params();
     test_services();
+    test_stepping();
+    test_redefine();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

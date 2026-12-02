@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Runs the unit tests of the tools (tests/tools/), then builds and runs the native tests of the shared code in
+"""Runs the unit tests of the tools (tests/tools/) and of the core's type registry (tests/registry/, with ESPHome's
+Python), then builds and runs the native tests of the shared code in
 build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
 the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
 Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol; the paint
-operations (tests/paint/vectors.txt); the drawing kit (text decoding, generator, gradient); Megazillo's witness
-(projects/megazillo/tests/witness/; --record-witness rewrites it after a deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is
-installed: the page's paint operations against the same vectors.
+operations (tests/paint/vectors.txt); the drawing kit (text decoding, alignment and clipping, colours, sine,
+generator, gradient); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness rewrites it after a
+deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is installed: the page's
+paint operations against the same vectors.
 
     tools/run_tests.py [--record-witness]"""
 import shutil
@@ -31,6 +33,17 @@ def tools_tests() -> None:
     print(f"tools: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
 
 
+def registry_tests(python) -> None:
+    """tests/registry/, the core's type registry (registry.py), with ESPHome's Python: one line when they pass."""
+    result = subprocess.run([python, "-m", "unittest", "discover", "-q", "-s", ROOT / "tests" / "registry"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        print(result.stdout + result.stderr, file=sys.stderr)
+        raise SystemExit("registry: tests fail")
+    ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
+    print(f"registry: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
+
+
 def web_tests() -> None:
     """npm test in web/: one line when they pass, their whole output when they fail; skipped without node_modules."""
     if not (ROOT / "web" / "node_modules").is_dir():
@@ -54,6 +67,7 @@ def main(argv) -> None:
     if python is None:
         raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
                          "then set ZS_PYTHON in .env (see .env.example)")
+    registry_tests(python)
     build = toolchain.build_dir(ROOT / "build" / "native")
 
     # The configuration the witness replays on (build/generated/megazillo/).

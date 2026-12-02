@@ -183,6 +183,20 @@ void test_cut_batches() {
         "cut: the same frame whatever the batches");
 }
 
+// A page that connects before anything was drawn: a black canvas of the display's size, built whole.
+void test_canvas_before_drawing() {
+  Device d;
+  d.handle(2, PaintFeature::kCanvasRequest, {});
+  const size_t pixels = size_t(g_width) * g_height * 3;
+  check(d.sent.size() == 1 && d.sent[0].to == 2 && d.sent[0].data.size() == zilloscope::kWebHeader + 4 + pixels &&
+            d.sent[0].data[1] == PaintFeature::kCanvas,
+        "canvas before drawing: the whole size");
+  bool black = !d.sent.empty();
+  for (size_t i = zilloscope::kWebHeader + 4; black && i < d.sent[0].data.size(); i++)
+    black = d.sent[0].data[i] == 0;
+  check(black, "canvas before drawing: black");
+}
+
 void test_refused() {
   Device d;
   d.draw(1, 1, stroke(Rgb(255, 255, 255), {{5, 5}, {10, 10}}));
@@ -263,7 +277,8 @@ int main() {
     test_same_state_everywhere();
     test_kept_between_passes();
     test_cut_batches();
-    test_refused();
+    test_canvas_before_drawing();
+  test_refused();
     test_mirror();
     std::printf("paint mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }

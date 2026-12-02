@@ -149,6 +149,14 @@ void test_call() {
   truncated.pop_back();
   d.handle(1, HomeFeature::kCall, truncated);
   check(d.refused(), "call: a truncated payload is refused");
+  Bytes more = call("mode", {{"name", "time"}});
+  more[1 + 4] = 3;  // three arguments announced, one there
+  d.handle(1, HomeFeature::kCall, more);
+  check(d.refused() && d.controller.mode() != "time", "call: more arguments announced than sent, refused");
+  Bytes extra = call("mode", {{"name", "time"}});
+  extra.push_back(0);
+  d.handle(1, HomeFeature::kCall, extra);
+  check(d.refused(), "call: bytes past the last argument, refused");
 }
 
 void test_power_and_brightness() {
