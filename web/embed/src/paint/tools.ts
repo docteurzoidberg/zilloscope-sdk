@@ -24,7 +24,8 @@ export const TOOLS: Tool[] = [
   { id: 'ellipse', name: 'Ellipse', key: 'O', sized: true, shape: true, fillable: true, help: 'Drag across the box that holds it.' },
 ];
 
-export const tool = (id: ToolId): Tool => TOOLS.find((t) => t.id === id)!;
+/* A tool by its id; an id unknown (kept in the browser by another version): the first tool */
+export const tool = (id: ToolId): Tool => TOOLS.find((t) => t.id === id) ?? TOOLS[0];
 
 /* Whether the tool draws with the brush, as set (a filled shape takes no size) */
 export const usesSize = (t: Tool, filled: boolean) => !!t.sized && !(t.fillable && filled);
@@ -42,3 +43,26 @@ export const PALETTE = ['000000', '7c7c7c', 'bcbcbc', 'f8f8f8', 'fcfcfc', 'a8002
 export const rgbOf = (hex: string): Rgb =>
   [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
 export const hexOf = ([r, g, b]: Rgb) => [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+
+/* The settings of the paint tab that the browser keeps */
+export interface PaintSettings {
+  tool: ToolId;
+  size: number;
+  filled: boolean;
+  primary: string;
+  secondary: string;
+  grid: boolean;
+}
+
+/* The settings read back from the browser: only those known and valid (another version, an entry edited by hand) */
+export function keptSettings(value: unknown): Partial<PaintSettings> {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const kept: Partial<PaintSettings> = {};
+  if (TOOLS.some((t) => t.id === v.tool)) kept.tool = v.tool as ToolId;
+  if (Number.isInteger(v.size) && (v.size as number) >= 1 && (v.size as number) <= MAX_SIZE) kept.size = v.size as number;
+  for (const key of ['filled', 'grid'] as const) if (typeof v[key] === 'boolean') kept[key] = v[key] as boolean;
+  for (const key of ['primary', 'secondary'] as const) {
+    if (typeof v[key] === 'string' && /^[0-9a-f]{6}$/i.test(v[key] as string)) kept[key] = v[key] as string;
+  }
+  return kept;
+}

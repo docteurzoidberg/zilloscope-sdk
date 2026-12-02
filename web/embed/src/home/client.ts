@@ -30,6 +30,35 @@ export interface HomeState {
 }
 
 const POLL_MS = 2000;
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
+function json(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/* INFO as the page uses it, or undefined: a field missing or of another type (another version of the device) */
+export function parseInfo(text: string): HomeInfo | undefined {
+  const v = json(text);
+  if (!isObject(v) || typeof v.project !== 'string' || !isStrings(v.effects) || typeof v.mirror !== 'boolean') return undefined;
+  if (!Array.isArray(v.modes) || !v.modes.every((m) => isObject(m) && typeof m.name === 'string')) return undefined;
+  if (!Array.isArray(v.notification_types) || !v.notification_types.every((n) => isObject(n) &&
+      typeof n.name === 'string' && typeof n.value === 'number')) return undefined;
+  return v as unknown as HomeInfo;
+}
+
+/* STATE as the page uses it, or undefined */
+export function parseState(text: string): HomeState | undefined {
+  const v = json(text);
+  if (!isObject(v) || typeof v.display !== 'string' || typeof v.text !== 'string' || typeof v.on !== 'boolean' ||
+      typeof v.brightness !== 'number' || typeof v.mode !== 'string' || typeof v.effect !== 'string' ||
+      !isObject(v.inputs) || !Object.values(v.inputs).every((s) => typeof s === 'string')) return undefined;
+  return v as unknown as HomeState;
+}
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -62,11 +91,15 @@ export class HomeClient {
 
   constructor(private readonly channel: Channel) {
     channel.on(HomeType.INFO, (payload) => {
-      this.info = JSON.parse(decoder.decode(payload)) as HomeInfo;
+      const info = parseInfo(decoder.decode(payload));
+      if (!info) return console.warn('zilloscope: an INFO this page cannot read');
+      this.info = info;
       this.changed();
     });
     channel.on(HomeType.STATE, (payload) => {
-      this.state = JSON.parse(decoder.decode(payload)) as HomeState;
+      const state = parseState(decoder.decode(payload));
+      if (!state) return console.warn('zilloscope: a STATE this page cannot read');
+      this.state = state;
       this.receivedAt = Date.now();
       this.changed();
     });

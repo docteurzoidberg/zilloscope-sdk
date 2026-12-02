@@ -7,13 +7,16 @@ import { test } from 'node:test';
 import { MIRROR_ABI, Mirror } from './mirror';
 
 /* A module answering the calls the mirror makes at its creation; `abi`: its zsm_abi, none for an older module */
+let step = 0;
+
 function module(abi?: number) {
   const calls: string[] = [];
   const m: Record<string, unknown> = {
     HEAPU8: new Uint8Array(0),
     ccall: (name: string) => {
       calls.push(name);
-      return ({ zsm_abi: abi, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33 } as Record<string, unknown>)[name];
+      return ({ zsm_abi: abi, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_frame_known: 1,
+                zsm_frame_hash: 0, zsm_frame: 0, zsm_tick: step } as Record<string, unknown>)[name];
     },
   };
   if (abi !== undefined) m._zsm_abi = () => abi;
@@ -42,4 +45,19 @@ test('the display header of a display state', () => {
   assert.equal(Mirror.header('1;main;clock'), undefined, 'an older display state');
   assert.equal(Mirror.header('2;zillominee;35'), undefined, 'cut');
   assert.equal(Mirror.header(undefined), undefined);
+});
+
+test('a frame of the same step: no call to the module', async () => {
+  const { factory, calls } = module(MIRROR_ABI);
+  const mirror = await Mirror.create(factory, 0);
+  const at = Math.floor(1_764_700_000_000 / 33) * 33;  // a step's start: 33 ms of the same step after it
+  step = Math.floor(at / 33) >>> 0;
+  calls.length = 0;
+  assert.notEqual(mirror.render(at), null);
+  const first = calls.length;
+  assert.ok(first > 0);
+  assert.equal(mirror.render(at + 10), null);
+  assert.equal(calls.length, first, 'the same step: nothing called');
+  step++;
+  assert.notEqual(mirror.render(at + 40), null, 'the next step: drawn');
 });

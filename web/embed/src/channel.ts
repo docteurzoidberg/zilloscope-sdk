@@ -91,6 +91,16 @@ export function frame(type: number, payload: Uint8Array, request = 0): Uint8Arra
   return message;
 }
 
+/* A listener that throws (a message it cannot read: a later version, a byte too many) is said in the console; the
+   other listeners of the message still get it */
+function safely(call: () => void): void {
+  try {
+    call();
+  } catch (error) {
+    console.error('zilloscope: a listener of the web channel failed', error);
+  }
+}
+
 /* The messages of an answer of the fallback: each one after its length u16 */
 export function unframe(bytes: Uint8Array): Uint8Array[] {
   const messages = [];
@@ -352,9 +362,9 @@ export class Channel {
         for (const listener of this.stateListeners) listener();
       }
     } else if (type === Type.ERROR && payload.length >= 2) {
-      for (const listener of this.errorListeners) listener(payload[0], payload[1], request);
+      for (const listener of this.errorListeners) safely(() => listener(payload[0], payload[1], request));
     } else {
-      for (const listener of this.listeners.get(type) ?? []) listener(payload, request);
+      for (const listener of this.listeners.get(type) ?? []) safely(() => listener(payload, request));
     }
   }
 }

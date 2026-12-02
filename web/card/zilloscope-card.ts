@@ -71,6 +71,8 @@ class ZilloscopeCard extends HTMLElement {
   private controls?: Controls;
   private paintDrawn = false;
   private paintBrightness = -1;
+  private blind?: HTMLElement;
+  private screen?: HTMLCanvasElement;
 
   setConfig(config: CardConfig): void {
     if (!config?.device && !config?.entity) throw new Error('device (or entity, its display_state sensor) is required');
@@ -120,6 +122,11 @@ class ZilloscopeCard extends HTMLElement {
     return this.config?.controls ? 7 : 3;
   }
 
+  /* Sections view: the whole width of a section (half at least), as tall as the display needs */
+  getGridOptions(): { columns: number; min_columns: number } {
+    return { columns: 12, min_columns: 6 };
+  }
+
   static getStubConfig(hass: Hass): Partial<CardConfig> {
     return stubConfig(hass);
   }
@@ -162,6 +169,10 @@ class ZilloscopeCard extends HTMLElement {
       `<div class="controls" hidden></div><details class="bench" hidden><summary>Test bench</summary>` +
       `<div class="lab"></div></details></ha-card>`;
     if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
+    this.blind = root.querySelector('.blind') as HTMLElement;
+    this.screen = root.querySelector('canvas')!;
+    this.screen.setAttribute('role', 'img');
+    this.describe();
     if (config.controls) {
       this.controls = new Controls(root.querySelector('.controls') as HTMLElement, () => this.config, () => this.hassState,
         (on) => { if (this.display) this.display.raw = on; });
@@ -208,7 +219,7 @@ class ZilloscopeCard extends HTMLElement {
       this.failed = undefined;
       this.mirror = mirror;
       this.sources = mirror.inputs();
-      const canvas = this.root!.querySelector('canvas')!;
+      const canvas = this.screen!;
       canvas.classList.remove('empty');
       this.display = new LedDisplay(canvas, mirror.width, mirror.height, { ...mirror.led, ...this.config!.led });
       this.seen.clear();
@@ -288,7 +299,10 @@ class ZilloscopeCard extends HTMLElement {
       this.setMessage(entity === undefined ? `${entityId}: not found` : '');
     }
     // Device unavailable (or not yet known): the offline screen.
-    this.offline = !header;
+    if (this.offline !== !header) {
+      this.offline = !header;
+      this.describe();
+    }
     this.updateWatch();
     mirror.setOffline(this.offline, this.offline ? offlineSince(entity) : '');
     const text = hass.states[this.notificationId!]?.state ?? '';
@@ -300,6 +314,7 @@ class ZilloscopeCard extends HTMLElement {
       this.modeType = mirror.modeType(this.mode);
       this.effect = fields[Field.EFFECT] ?? '';
       this.controls?.highlight(this.mode, this.modeType, this.effect);
+      this.describe();
       this.updateWatch();
     }
     // The Home Assistant values the device's modes subscribe to.
@@ -311,6 +326,14 @@ class ZilloscopeCard extends HTMLElement {
     }
   }
 
+  /* What a screen reader says of the display: its name, its mode (and effect) */
+  private describe(): void {
+    const name = this.header?.project ?? this.config?.device ?? this.config?.entity ?? 'display';
+    const what = this.offline ? 'offline' : this.mode ? `mode ${this.mode}${this.modeType === 'effects' && this.effect &&
+      this.effect !== 'none' ? `, effect ${this.effect}` : ''}` : 'waiting for its state';
+    this.screen?.setAttribute('aria-label', `${name}: ${what}`);
+  }
+
   private changed(key: string, value: string): boolean {
     if (this.seen.get(key) === value) return false;
     this.seen.set(key, value);
@@ -320,10 +343,11 @@ class ZilloscopeCard extends HTMLElement {
   private readonly frame = (): void => {
     this.frameRequest = requestAnimationFrame(this.frame);
     const mirror = this.mirror;
-    if (!mirror || !this.display) return;
+    // Off screen (scrolled away, a tab or a kiosk's screen hidden): nothing computed nor drawn
+    if (!mirror || !this.display || !this.visible || document.hidden) return;
     const pixels = mirror.render();
     // Paint mode: the drawing is on the device only (its web page sends it there), not in the display state.
-    const blind = this.root?.querySelector('.blind') as HTMLElement | null;
+    const blind = this.blind;
     const known = mirror.frameKnown;
     // The drawing itself when the relay has it (the mirror knows the frame again over a notification)
     const relay = this.relay;

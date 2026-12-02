@@ -193,3 +193,24 @@ test('HELLO: a feature numbered otherwise than the page is told, the others are 
     mock.timers.reset();
   }
 });
+
+test('a listener that throws: said in the console, the others of the message still get it', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const error = console.error;
+  const said: unknown[] = [];
+  console.error = (...args: unknown[]) => said.push(args[0]);
+  try {
+    const display = new Display();
+    const { channel } = start(display);
+    await display.advance(1500);
+    const got: number[] = [];
+    channel.on(40, () => { throw new Error('cannot read it'); });
+    channel.on(40, (payload) => got.push(payload[0]));
+    display.sockets[0].onmessage?.({ data: new Uint8Array([VERSION, 40, 0, 9]).buffer });
+    assert.deepEqual(got, [9]);
+    assert.deepEqual(said, ['zilloscope: a listener of the web channel failed']);
+  } finally {
+    console.error = error;
+    mock.timers.reset();
+  }
+});

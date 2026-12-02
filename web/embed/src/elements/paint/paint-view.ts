@@ -16,7 +16,7 @@ import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
 import { PaintSession, Type } from '../../paint/session';
 import { ellipsePoints, ellipseRuns, floodRuns, rectPoints, rectRuns } from '../../paint/shapes';
-import { MAX_SIZE, TOOLS, hexOf, rgbOf, tool, usesSize, type ToolId } from '../../paint/tools';
+import { MAX_SIZE, TOOLS, hexOf, keptSettings, rgbOf, tool, usesSize, type ToolId } from '../../paint/tools';
 import './paint-colors';
 import './paint-files';
 import './paint-options';
@@ -91,7 +91,7 @@ export class PaintView extends LitElement {
     this.status = '';
     this.images = [];
     try {
-      Object.assign(this, JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}'));
+      Object.assign(this, keptSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}')));
     } catch { /* first visit */ }
   }
 

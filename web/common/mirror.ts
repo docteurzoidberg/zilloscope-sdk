@@ -205,9 +205,12 @@ export class Mirror {
     return (this.m.ccall('zsm_frame_known', 'number', [], []) as number) === 1;
   }
 
-  /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null */
+  /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null. The step is the
+     device's (types.h, step_of_epoch_ms: 32 bits): an unchanged one costs no call to the module (60 or 120 frames a
+     second for 30 steps). */
   render(now = Date.now()): Uint8Array | null {
     const epochMs = now - this.delayMs;
+    if (Math.floor(epochMs / this.stepMs) >>> 0 === this.lastStep) return null;
     // The time at the start of the step, as the device shows it for the same step (types.h, step_start_ms)
     const start = epochMs - (epochMs % this.stepMs);
     const d = new Date(start + clockShiftAt(this.clock, start));
