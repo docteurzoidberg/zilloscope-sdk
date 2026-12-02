@@ -51,6 +51,9 @@ class E131Arbiter {
   // that still sends and takes over at its next packet (a still frame is resent only every second or so): the
   // stream goes on across a handoff.
   bool live(uint32_t now_ms) const;
+  // Forgets the sources silent for the timeout. To call often (each step): a source gone without its end packet
+  // would otherwise come back when the millisecond clock wraps around, 49.7 days later.
+  void expire(uint32_t now_ms);
   // The CID of a universe's source at `now_ms`, or nullptr.
   const uint8_t *source(uint16_t universe, uint32_t now_ms) const;
   // Since configure(): kept across reset() and across sources.

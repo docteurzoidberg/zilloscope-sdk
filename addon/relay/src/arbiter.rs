@@ -154,9 +154,20 @@ impl Arbiter {
     /// out that still sends and takes over at its next packet (a still frame is resent only every second or so):
     /// the stream goes on across a handoff.
     pub fn live(&self, now_ms: u32) -> bool {
-        self.universes.iter().any(|u| {
-            u.current(now_ms) || u.runner_up_current(now_ms)
-        })
+        self.universes.iter().any(|u| u.current(now_ms) || u.runner_up_current(now_ms))
+    }
+
+    /// Forgets the sources silent for the timeout. To call often (each frame): a source gone without its end packet
+    /// would otherwise come back when the millisecond clock wraps around, 49.7 days later.
+    pub fn expire(&mut self, now_ms: u32) {
+        for u in &mut self.universes {
+            if u.active && !u.current(now_ms) {
+                u.active = false;
+            }
+            if u.has_runner_up && !u.runner_up_current(now_ms) {
+                u.has_runner_up = false;
+            }
+        }
     }
 
     /// The CID of a universe's source at `now_ms`.
@@ -247,6 +258,7 @@ mod tests {
                     }
                 }
                 "live" => {
+                    arbiter.expire(int(1)); // as each frame does
                     let actual = if arbiter.live(int(1)) { "yes" } else { "no" };
                     if actual != words[2] {
                         failures.push(format!("{at}: live {actual}, expected {}", words[2]));

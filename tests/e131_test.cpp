@@ -223,6 +223,7 @@ void run_scenario(const std::filesystem::path &path) {
       uint32_t t = 0;
       std::string expected;
       words >> t >> expected;
+      arbiter.expire(t);  // as each step does
       const std::string actual = arbiter.live(t) ? "yes" : "no";
       check(actual == expected, where + ": live " + actual + ", expected " + expected);
     } else {

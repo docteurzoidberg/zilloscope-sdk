@@ -17,6 +17,11 @@
 //! - keeps images for the displays' web pages, for the displays with the `gallery` option (gallery.rs);
 //! - GET /status: what it receives and serves, per display.
 //!
+//! Bounded for a network it does not choose: 64 sources remembered per display (forgotten after 60 s of silence),
+//! new ones logged once a second at most; 16 cards per display, pinged every 15 s and dropped after 45 s of silence;
+//! the HTTP server's limits (http.rs); targets resolved after the ports are open, again every 5 s while one has no
+//! address.
+//!
 //! Settings: /data/options.json (Home Assistant add-on; ZS_OPTIONS_FILE for another), then ZS_RELAY_* environment
 //! variables (config.rs).
 
@@ -24,6 +29,7 @@ mod arbiter;
 mod config;
 mod e131;
 mod gallery;
+mod http;
 mod logging;
 mod paint;
 
@@ -56,15 +62,32 @@ struct Target {
     host: String,
     port: u16,
     address: Option<SocketAddr>,
+    /// The last resolution failed with this error (logged once, until it resolves again).
+    failing: Option<String>,
 }
 
 /// A source kept out is forwarded at most this often per universe.
 const KEPT_OUT_FORWARD_MS: u32 = 1000;
+/// Sources remembered per display (the oldest heard is forgotten), and forgotten after this silence.
+const MAX_SOURCES: usize = 64;
+const SOURCE_FORGOTTEN: Duration = Duration::from_secs(60);
+/// A new source is logged at most this often (the others counted in the next line).
+const NEW_SOURCE_LOG_EVERY: Duration = Duration::from_secs(1);
+/// Cards per display at once; their pings, the silence that drops one, the time a frame may take to go out.
+const MAX_CARDS: usize = 16;
+const CARD_PING: Duration = Duration::from_secs(15);
+const CARD_SILENCE: Duration = Duration::from_secs(45);
+const CARD_SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// A card's messages are `{"t":"watch",…}`: a few bytes.
+const CARD_MESSAGE_MAX: usize = 4096;
+/// A name resolution gives up after this long; targets are resolved again every RESOLVE_EVERY, every RESOLVE_RETRY
+/// while one has no address.
+const RESOLVE_TIMEOUT: Duration = Duration::from_secs(5);
+const RESOLVE_RETRY: Duration = Duration::from_secs(5);
+const RESOLVE_EVERY: Duration = Duration::from_secs(60);
 
 struct Source {
     cid: [u8; e131::CID_SIZE],
-    /// Per universe, when a packet of this source kept out was last forwarded.
-    kept_out_forwarded: Vec<Option<u32>>,
     address: IpAddr,
     name: String,
     priority: u8,
@@ -93,7 +116,12 @@ struct Inner {
     stats: Stats,
     rate: Rate,
     arbiter: Arbiter,
-    sources: BTreeMap<String, Source>, // by CID
+    sources: BTreeMap<[u8; e131::CID_SIZE], Source>, // by CID
+    /// Per universe, when a packet of a source kept out was last forwarded.
+    kept_out_forwarded: Vec<Option<u32>>,
+    /// When a new source was last logged, and the new ones not logged since.
+    new_source_logged: Option<Instant>,
+    new_sources_untold: u32,
     shown_cid: Option<[u8; e131::CID_SIZE]>, // last source logged as taking over
     targets: Vec<Target>,
 }
@@ -122,7 +150,7 @@ impl Lane {
             .iter()
             .map(|t| {
                 let (host, port) = split_target(t);
-                Target { host, port, address: None }
+                Target { host, port, address: None, failing: None }
             })
             .collect();
         Self {
@@ -134,6 +162,9 @@ impl Lane {
                 rate: Rate::default(),
                 arbiter: Arbiter::new(display.universe, universes),
                 sources: BTreeMap::new(),
+                kept_out_forwarded: vec![None; universes],
+                new_source_logged: None,
+                new_sources_untold: 0,
                 shown_cid: None,
                 targets,
             }),
@@ -197,7 +228,6 @@ async fn main() {
         config,
     });
 
-    resolve_targets(&shared).await;
     let udp = match bind_udp(&shared) {
         Ok(udp) => udp,
         Err(error) => {
@@ -222,6 +252,7 @@ async fn main() {
         tokio::spawn(paint::run(shared.clone(), index));
     }
     tokio::spawn(measure_rates(shared.clone()));
+    // After the ports are open: a display that does not answer (.local, switched off) delays nothing
     tokio::spawn(keep_resolving(shared.clone()));
 
     let app = Router::new()
@@ -232,9 +263,8 @@ async fn main() {
         .route("/gallery/{display}/{id}", any(gallery::image))
         .fallback(|| async { "Zilloscope relay: E1.31 proxy. WebSocket /ws/<display> (frames), GET /status.\n" })
         .with_state(shared);
-    let server = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>());
     tokio::select! {
-        result = server => if let Err(error) = result { log(&format!("http: {error}")); },
+        _ = http::serve(listener, app) => log("http: the server stopped"),
         _ = shutdown_signal() => log("stopping"),
     }
 }
@@ -247,42 +277,53 @@ async fn shutdown_signal() {
     }
 }
 
-/* ---- targets: resolved once a minute, not for every packet */
+/* ---- targets: resolved in the background, not for every packet */
 
-async fn resolve_targets(shared: &Shared) {
-    for lane in &shared.lanes {
-        resolve_lane(lane).await;
-    }
+/// Resolves every target at once, each within RESOLVE_TIMEOUT; true when all have an address.
+async fn resolve_targets(shared: &Shared) -> bool {
+    let all = shared.lanes.iter().map(resolve_lane);
+    futures_util::future::join_all(all).await.into_iter().all(|resolved| resolved)
 }
 
-async fn resolve_lane(lane: &Lane) {
+async fn resolve_lane(lane: &Lane) -> bool {
     let wanted: Vec<(String, u16)> =
         lane.inner.lock().unwrap().targets.iter().map(|t| (t.host.clone(), t.port)).collect();
-    for (index, (host, port)) in wanted.into_iter().enumerate() {
-        let found = match tokio::net::lookup_host((host.as_str(), port)).await {
-            Ok(addresses) => addresses.into_iter().find(SocketAddr::is_ipv4).ok_or("no IPv4 address".to_string()),
-            Err(error) => Err(error.to_string()),
-        };
-        let mut inner = lane.inner.lock().unwrap();
-        let target = &mut inner.targets[index];
+    let lookups = wanted.iter().map(|(host, port)| async move {
+        match tokio::time::timeout(RESOLVE_TIMEOUT, tokio::net::lookup_host((host.as_str(), *port))).await {
+            Ok(Ok(addresses)) => addresses.into_iter().find(SocketAddr::is_ipv4).ok_or("no IPv4 address".to_string()),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err(format!("no answer within {} s", RESOLVE_TIMEOUT.as_secs())),
+        }
+    });
+    let found = futures_util::future::join_all(lookups).await;
+    let mut inner = lane.inner.lock().unwrap();
+    let mut resolved = true;
+    for (target, found) in inner.targets.iter_mut().zip(found) {
         match found {
             Ok(address) => {
-                if target.address != Some(address) {
-                    log(&format!("target {host}:{port} -> {}", address.ip()));
+                if target.address != Some(address) || target.failing.is_some() {
+                    log(&format!("target {}:{} -> {}", target.host, target.port, address.ip()));
                 }
                 target.address = Some(address);
+                target.failing = None;
             }
-            Err(error) => log(&format!("target {host}: {error}")),
+            Err(error) => {
+                // Logged when it starts failing, not at every try; the last address found is kept
+                if target.failing.as_ref() != Some(&error) {
+                    log(&format!("target {}: {error} (tried again every {} s)", target.host, RESOLVE_RETRY.as_secs()));
+                }
+                target.failing = Some(error);
+                resolved = resolved && target.address.is_some();
+            }
         }
     }
+    resolved
 }
 
 async fn keep_resolving(shared: Arc<Shared>) {
-    let mut every = tokio::time::interval(Duration::from_secs(60));
-    every.tick().await;
     loop {
-        every.tick().await;
-        resolve_targets(&shared).await;
+        let resolved = resolve_targets(&shared).await;
+        tokio::time::sleep(if resolved { RESOLVE_EVERY } else { RESOLVE_RETRY }).await;
     }
 }
 
@@ -295,13 +336,15 @@ fn bind_udp(shared: &Shared) -> std::io::Result<UdpSocket> {
     socket.bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, config.listen_port)).into())?;
     socket.set_nonblocking(true)?;
     let udp = UdpSocket::from_std(socket.into())?;
-    let mut joined = 0;
+    let (mut joined, mut wanted, mut refused) = (0, 0, None);
     if config.multicast {
         for lane in &shared.lanes {
             for u in lane.display.universe..=lane.last_universe {
                 let group = Ipv4Addr::new(239, 255, (u >> 8) as u8, (u & 255) as u8);
-                if udp.join_multicast_v4(group, Ipv4Addr::UNSPECIFIED).is_ok() {
-                    joined += 1; // else no multicast route: unicast still works
+                wanted += 1;
+                match udp.join_multicast_v4(group, Ipv4Addr::UNSPECIFIED) {
+                    Ok(()) => joined += 1,
+                    Err(error) => refused = refused.or(Some(error)), // unicast still works
                 }
             }
         }
@@ -309,8 +352,17 @@ fn bind_udp(shared: &Shared) -> std::io::Result<UdpSocket> {
     log(&format!(
         "E1.31 on UDP {}{}",
         config.listen_port,
-        if config.multicast { format!(", multicast groups joined: {joined}") } else { String::new() },
+        if config.multicast { format!(", multicast groups joined: {joined} of {wanted}") } else { String::new() },
     ));
+    if let Some(error) = refused {
+        // Linux allows 20 groups per socket by default (net.ipv4.igmp_max_memberships); without a multicast route,
+        // none: the universes left out receive nothing from a multicast sender
+        log(&format!(
+            "warning: {} multicast group(s) not joined ({error}): their universes get only unicast \
+             (net.ipv4.igmp_max_memberships, or a multicast route)",
+            wanted - joined
+        ));
+    }
     for lane in &shared.lanes {
         let display = &lane.display;
         let targets: Vec<String> =
@@ -360,24 +412,30 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
             let mut guard = lane.inner.lock().unwrap();
             let inner = &mut *guard;
             let now = Instant::now();
-            let key = hex(&data.cid);
-            let source = inner.sources.entry(key.clone()).or_insert_with(|| {
-                let shown = if data.source.is_empty() { "no name" } else { data.source.as_str() };
-                log(&format!(
-                    "{}: stream from {} ({shown}, priority {}, CID {key})",
-                    display.name,
-                    remote.ip(),
-                    data.priority
-                ));
-                Source {
-                    cid: data.cid,
-                    kept_out_forwarded: vec![None; (lane.last_universe - display.universe + 1) as usize],
-                    address: remote.ip(),
-                    name: String::new(),
-                    priority: 0,
-                    last_at: now,
+            if !inner.sources.contains_key(&data.cid) {
+                if inner.sources.len() >= MAX_SOURCES {
+                    let oldest = inner.sources.iter().min_by_key(|(_, s)| s.last_at).map(|(cid, _)| *cid);
+                    inner.sources.remove(&oldest.expect("a source"));
                 }
-            });
+                if inner.new_source_logged.is_none_or(|at| now - at >= NEW_SOURCE_LOG_EVERY) {
+                    let shown = if data.source.is_empty() { "no name" } else { data.source.as_str() };
+                    let untold = std::mem::take(&mut inner.new_sources_untold);
+                    log(&format!(
+                        "{}: stream from {} ({shown}, priority {}, CID {}){}",
+                        display.name,
+                        remote.ip(),
+                        data.priority,
+                        hex(&data.cid),
+                        if untold > 0 { format!("; {untold} other new source(s) not logged") } else { String::new() }
+                    ));
+                    inner.new_source_logged = Some(now);
+                } else {
+                    inner.new_sources_untold += 1;
+                }
+                let source = Source { cid: data.cid, address: remote.ip(), name: String::new(), priority: 0, last_at: now };
+                inner.sources.insert(data.cid, source);
+            }
+            let source = inner.sources.get_mut(&data.cid).expect("just inserted");
             source.address = remote.ip();
             source.name.clone_from(&data.source);
             source.priority = data.priority;
@@ -388,8 +446,9 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                     continue;
                 }
                 Decision::KeptOut => {
+                    // At most one per second and universe, whatever the sources (each could have its own CID)
                     inner.stats.kept_out += 1;
-                    let last = &mut source.kept_out_forwarded[(data.universe - display.universe) as usize];
+                    let last = &mut inner.kept_out_forwarded[(data.universe - display.universe) as usize];
                     if last.is_some_and(|at| now_ms.wrapping_sub(at) < KEPT_OUT_FORWARD_MS) {
                         continue;
                     }
@@ -450,6 +509,7 @@ async fn serve_frames(shared: Arc<Shared>, index: usize) {
     loop {
         every.tick().await;
         let mut inner = lane.inner.lock().unwrap();
+        inner.arbiter.expire(shared.now_ms()); // each frame: a source gone without its end packet stays gone
         let active = shared.active(&inner);
         if active != was_active {
             was_active = active;
@@ -471,7 +531,7 @@ async fn websocket(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
 ) -> axum::response::Response {
-    upgrade.on_upgrade(move |socket| card(socket, shared, 0, remote)).into_response()
+    accept_card(upgrade, shared, 0, remote)
 }
 
 /// /ws/<display>: that display's frames.
@@ -485,12 +545,32 @@ async fn display_websocket(
     else {
         return (axum::http::StatusCode::NOT_FOUND, format!("no display named {name}\n")).into_response();
     };
-    upgrade.on_upgrade(move |socket| card(socket, shared, index, remote)).into_response()
+    accept_card(upgrade, shared, index, remote)
+}
+
+/// A card's WebSocket: MAX_CARDS per display, small messages.
+fn accept_card(upgrade: WebSocketUpgrade, shared: Arc<Shared>, index: usize, remote: SocketAddr) -> axum::response::Response {
+    if shared.lanes[index].cards.load(Ordering::SeqCst) >= MAX_CARDS {
+        let message = format!("{MAX_CARDS} cards already watch this display\n");
+        return (axum::http::StatusCode::SERVICE_UNAVAILABLE, message).into_response();
+    }
+    upgrade
+        .max_message_size(CARD_MESSAGE_MAX)
+        .max_frame_size(CARD_MESSAGE_MAX)
+        .on_upgrade(move |socket| card(socket, shared, index, remote))
+        .into_response()
+}
+
+/// Sends to a card within CARD_SEND_TIMEOUT: false when it failed or took too long (the card is dropped).
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(tokio::time::timeout(CARD_SEND_TIMEOUT, socket.send(message)).await, Ok(Ok(())))
 }
 
 /// One card: the latest frame only, so that a slow card gets fewer frames instead of a growing queue. A card that
 /// shows the paint mode says so (`{"t":"watch","paint":true}`, false when it no longer does): it then gets the
-/// drawing (paint.rs), after `{"t":"paint","live":true}`.
+/// drawing (paint.rs), after `{"t":"paint","live":true}`. Pinged every CARD_PING: a card that has said nothing (nor
+/// answered a ping) for CARD_SILENCE is gone (a tablet off the Wi-Fi does not close its connection), and so is one
+/// that takes more than CARD_SEND_TIMEOUT to take a message.
 async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: SocketAddr) {
     let lane = &shared.lanes[index];
     let connected = lane.cards.fetch_add(1, Ordering::SeqCst) + 1;
@@ -501,27 +581,31 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
     let mut paint_live = lane.paint_live.subscribe();
     let mut watching = false;
     let mut told_live = false; // the last paint state sent: the drawing only after live, as the card expects
+    let mut ping = tokio::time::interval(CARD_PING);
+    ping.tick().await;
+    let mut heard = Instant::now();
+    let mut why = "left";
     frames.mark_unchanged();
     let hello = lane.hello(*active.borrow_and_update());
-    if socket.send(Message::Text(hello.into())).await.is_ok() {
+    if send(&mut socket, Message::Text(hello.into())).await {
         loop {
             tokio::select! {
                 changed = frames.changed() => {
                     if changed.is_err() { break; }
                     let frame = frames.borrow_and_update().clone();
-                    if socket.send(Message::Binary(frame)).await.is_err() { break; }
+                    if !send(&mut socket, Message::Binary(frame)).await { why = "too slow"; break; }
                 }
                 changed = active.changed() => {
                     if changed.is_err() { break; }
                     let hello = lane.hello(*active.borrow_and_update());
-                    if socket.send(Message::Text(hello.into())).await.is_err() { break; }
+                    if !send(&mut socket, Message::Text(hello.into())).await { why = "too slow"; break; }
                 }
                 changed = paint_live.changed(), if watching => {
                     if changed.is_err() { break; }
                     let live = *paint_live.borrow_and_update();
                     if live == told_live { continue; }
                     told_live = live;
-                    if socket.send(Message::Text(paint_hello(live).into())).await.is_err() { break; }
+                    if !send(&mut socket, Message::Text(paint_hello(live).into())).await { why = "too slow"; break; }
                 }
                 changed = paint_frames.changed(), if watching => {
                     if changed.is_err() { break; }
@@ -529,28 +613,38 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
                     if frame.is_empty() || !*lane.paint_live.borrow() { continue; }
                     if !told_live {
                         told_live = true;
-                        if socket.send(Message::Text(paint_hello(true).into())).await.is_err() { break; }
+                        if !send(&mut socket, Message::Text(paint_hello(true).into())).await { why = "too slow"; break; }
                     }
-                    if socket.send(Message::Binary(frame)).await.is_err() { break; }
+                    if !send(&mut socket, Message::Binary(frame)).await { why = "too slow"; break; }
                 }
-                message = socket.recv() => match message {
-                    None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
-                    Some(Ok(Message::Text(text))) => {
-                        let Some(wanted) = watch_request(&text) else { continue };
-                        if wanted == watching { continue; }
-                        watching = wanted;
-                        lane.paint_watchers.send_modify(|count| if wanted { *count += 1 } else { *count -= 1 });
-                        if wanted {
-                            // What the relay already has, at once
-                            let live = *paint_live.borrow_and_update();
-                            let frame = paint_frames.borrow_and_update().clone();
-                            told_live = live;
-                            if socket.send(Message::Text(paint_hello(live).into())).await.is_err() { break; }
-                            if live && !frame.is_empty() && socket.send(Message::Binary(frame)).await.is_err() { break; }
+                _ = ping.tick() => {
+                    if heard.elapsed() >= CARD_SILENCE { why = "silent"; break; }
+                    if !send(&mut socket, Message::Ping(Bytes::new())).await { why = "too slow"; break; }
+                }
+                message = socket.recv() => {
+                    heard = Instant::now();
+                    match message {
+                        None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                        Some(Ok(Message::Text(text))) => {
+                            let Some(wanted) = watch_request(&text) else { continue };
+                            if wanted == watching { continue; }
+                            watching = wanted;
+                            lane.paint_watchers.send_modify(|count| if wanted { *count += 1 } else { *count -= 1 });
+                            if wanted {
+                                // What the relay already has, at once
+                                let live = *paint_live.borrow_and_update();
+                                let frame = paint_frames.borrow_and_update().clone();
+                                told_live = live;
+                                if !send(&mut socket, Message::Text(paint_hello(live).into())).await { why = "too slow"; break; }
+                                if live && !frame.is_empty() && !send(&mut socket, Message::Binary(frame)).await {
+                                    why = "too slow";
+                                    break;
+                                }
+                            }
                         }
+                        Some(Ok(_)) => {} // pong, binary
                     }
-                    Some(Ok(_)) => {}
-                },
+                }
             }
         }
     }
@@ -558,7 +652,7 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
         lane.paint_watchers.send_modify(|count| *count -= 1);
     }
     let connected = lane.cards.fetch_sub(1, Ordering::SeqCst) - 1;
-    log(&format!("{}: card left ({connected} connected)", lane.display.name));
+    log(&format!("{}: card {why} ({connected} connected)", lane.display.name));
 }
 
 /// `{"t":"watch","paint":<bool>}` from a card.
@@ -582,6 +676,7 @@ async fn measure_rates(shared: Arc<Shared>) {
         at = Instant::now();
         for lane in &shared.lanes {
             let mut inner = lane.inner.lock().unwrap();
+            inner.sources.retain(|_, source| source.last_at.elapsed() < SOURCE_FORGOTTEN);
             let (packets, frames) = (inner.stats.packets, inner.stats.frames);
             inner.rate.pps = ((packets - inner.rate.packets) as f64 / seconds).round() as u64;
             inner.rate.fps = ((frames - inner.rate.frames) as f64 / seconds).round() as u64;
@@ -626,7 +721,7 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "forwarded": inner.stats.forwarded,
         "kept_out": inner.stats.kept_out,
         "sources": inner.sources.iter().map(|(cid, s)| json!({
-            "cid": cid,
+            "cid": hex(cid),
             "address": s.address.to_string(),
             "name": s.name,
             "priority": s.priority,

@@ -15,6 +15,9 @@ mod dmr;
 mod e131;
 mod engine;
 mod gena;
+// The HTTP server with its limits, shared with the relay (header timeout, connections, ConnectInfo)
+#[path = "../../relay/src/http.rs"]
+mod http;
 mod logging;
 mod player;
 mod renderer;
@@ -289,9 +292,8 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     tokio::spawn(dmr::events(dmr.clone()));
     tokio::spawn(ssdp.clone().answer());
     tokio::spawn(ssdp.clone().advertise());
-    // The address of each client: an event subscription calls back to it only (gena::callbacks)
-    let app = dmr::router(dmr.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let http = axum::serve(listener, app);
+    // With the address of each client: an event subscription calls back to it only (gena::callbacks)
+    let http = http::serve(listener, dmr::router(dmr.clone()));
     let here = ssdp::local_address_toward(ssdp::MULTICAST).unwrap_or(Ipv4Addr::LOCALHOST);
     log(&format!(
         "renderer \"{}\" ({udn}) at http://{here}:{}{}, casting to {to}",
@@ -302,7 +304,7 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     // Without its HTTP server, a renderer that still announced itself would fail every command: it ends, and
     // serve_all starts it again.
     let failed = tokio::select! {
-        result = http => Some(result.err().map_or("stopped".to_string(), |error| error.to_string())),
+        _ = http => Some("stopped".to_string()),
         _ = shutdown_signal() => None,
     };
     ssdp.announce("ssdp:byebye").await;

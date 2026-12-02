@@ -89,6 +89,7 @@ subscriptions); HTTP by axum on `http_port`, like the relay.
   - media: `http://` and `https://` only (`SetAVTransportURI` answers 714 otherwise, the cover is dropped);
     ffprobe and ffmpeg get `-protocol_whitelist http,https,tcp,tls,crypto` for them (an HLS playlist cannot point to
     a file) and run as the user nobody when the service runs as root; the `play` command of the PC keeps files;
+  - HTTP: the relay's server (`relay/src/http.rs`): a request's headers within 10 s, 64 connections at once;
   - requests: 64 KB of body at most; XML nested 32 levels at most (`xml::MAX_DEPTH`), deeper is refused before it
     can exhaust the stack;
   - events: a callback only to the address the `SUBSCRIBE` came from, 4 at most; 16 subscriptions per service (a

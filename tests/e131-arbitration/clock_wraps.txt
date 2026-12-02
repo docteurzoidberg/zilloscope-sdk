@@ -1,0 +1,11 @@
+# A source gone without its end packet: lost after 2.5 s, and still lost when the millisecond clock wraps around
+# (2^32 ms, 49.7 days, after its last packet), as long as live() was asked in between (each step, each frame).
+universes 1 1
+source a 0000000000000000000000000000000a
+packet 10 a 100 1 1 -> take_over
+live 2000 yes
+live 3000 no
+shows 3000 1 none
+# 2^32 + 100 ms: the clock reads 100 again, 90 ms after the last packet
+live 100 no
+shows 100 1 none

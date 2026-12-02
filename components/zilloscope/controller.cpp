@@ -349,6 +349,7 @@ void Controller::run_step_(uint32_t step) {
 // Stream mode (see controller.h): entered and left with the sources, decided at this step and published with the
 // display state, so that the mirrors draw the same screen from the same step.
 void Controller::advance_stream_() {
+  arbiter_.expire(now_ms_());  // each step: a source gone without its end packet stays gone when the clock wraps
   const bool live = arbiter_.live(now_ms_());
   if (stream_muted_ && !live)
     stream_muted_ = false;  // the ignored stream has ended

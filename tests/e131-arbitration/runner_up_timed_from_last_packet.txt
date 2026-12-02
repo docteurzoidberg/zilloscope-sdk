@@ -9,8 +9,8 @@ packet 0 low 100 1 0 -> take_over
 packet 1000 high 150 1 0 -> take_over
 packet 1100 high 150 1 1 terminated -> ignore
 shows 1100 1 none
+packet 2400 other 50 1 0 -> ignore
 live 2499 yes
 live 2500 no
-packet 2400 other 50 1 0 -> ignore
 packet 2500 other 50 1 1 -> take_over
 shows 2500 1 other

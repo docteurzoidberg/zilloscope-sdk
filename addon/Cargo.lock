@@ -689,6 +689,8 @@ name = "zilloscope-cast"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "hyper",
+ "hyper-util",
  "serde_json",
  "socket2",
  "tokio",
@@ -700,6 +702,8 @@ version = "0.3.0"
 dependencies = [
  "axum",
  "futures-util",
+ "hyper",
+ "hyper-util",
  "serde_json",
  "socket2",
  "tokio",

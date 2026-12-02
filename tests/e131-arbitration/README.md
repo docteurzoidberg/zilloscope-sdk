@@ -17,6 +17,10 @@ Format, one instruction per line (`#`: comment to the end of the line):
 | `shows <t_ms> <universe> <name\|none>` | the source shown by the universe at `t_ms` |
 | `live <t_ms> <yes\|no>` | at least one universe has a source at `t_ms` |
 
+Times never go back within a file, as on a device: before `live`, the runners call `expire`, as each step of the
+device and each frame of the relay do; it forgets the sources silent for 2.5 s, so that one gone without its end
+packet does not come back when the millisecond clock wraps (`clock_wraps.txt`).
+
 Run the tests of the shared code, then the relay's:
 
 ```bash

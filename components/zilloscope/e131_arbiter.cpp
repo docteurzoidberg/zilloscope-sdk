@@ -94,6 +94,15 @@ bool E131Arbiter::live(uint32_t now_ms) const {
   return false;
 }
 
+void E131Arbiter::expire(uint32_t now_ms) {
+  for (auto &u : this->universes_) {
+    if (u.active && !current_(u, now_ms))
+      u.active = false;
+    if (u.has_runner_up && !runner_up_current_(u, now_ms))
+      u.has_runner_up = false;
+  }
+}
+
 const uint8_t *E131Arbiter::source(uint16_t universe, uint32_t now_ms) const {
   const int index = this->index_(universe);
   if (index < 0)
