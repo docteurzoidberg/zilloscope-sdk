@@ -34,16 +34,35 @@ on 2026-11-29 and stays in the git history. The differences:
 | `weather_unavailable`, and the weather of `stream_terminated` | the core's weather mode reads "unavailable" as missing: "--" instead of "UNAVAILABLE" |
 | `ota` | the screen shows the progress and the result the core gives it (`UPDATED`, `FAILED`) |
 
+Re-recorded since:
+
+| Date | Sections | Cause |
+|---|---|---|
+| 2026-12-02 | the precipitation of `weather_rainy`, `weather_pouring`, `weather_snowy`, `weather_snowy_rainy`, `weather_lightning_rainy` | the time in 64 bits (no overflow after 49 days) |
+| 2026-12-02 | `effects_first`, `effect_fire`, `effect_bubbles`, `effect_snow`, `effect_matrix`, `effect_trees`, `effect_aliens`, `effect_warp`, `effect_fire_fine`, `effect_fire_coarse`, `effect_next`, `effect_previous` | the effects drawn from the time, for a mirror joining late (section below) |
+
 No more calls to `std::sin`, `std::cos` or `std::exp`: the ESP32 and the WebAssembly mirrors compute the same pixels.
 
 ## A mirror joining late
 
 `tests/join_test.cpp` (`tools/run_tests.py`) runs each effect 4,000 steps on the device, then has a fresh mirror
-follow it: it must draw the same pixels. Nine of the twelve keep a state longer than the controller replays to a late
-mirror (a random draw at each step, or a position summed since the start): `fire`, `fire_fine`, `fire_coarse`,
-`bubbles`, `snow`, `matrix`, `trees`, `aliens`, `warp`. A card opened while one of them runs shows another scene than
-the display, for as long as the effect lasts. They are listed as known to diverge in `JOINS` of `tools/run_tests.py`,
-until they are made deterministic; the test fails as soon as one draws the same, to take it off the list.
+follow it: it must draw the same pixels. A late mirror replays only the last minute of an effect
+(`kMaxCatchUpSteps`), so an effect may not keep a state from further back: a random draw at each step, a position
+summed since the start, the next event drawn when the last one ended. Megazillo's effects draw what moves from the
+time since their start and from a seed taken at their start (`megazillo_effects/cycles.h`):
+
+- `fire`: each step of the heat draws from a generator of its own, numbered from the time; the heat is the sum of the
+  last rows' steps only, which a late mirror runs too. The sparks rise each once per 3.2 s.
+- `bubbles`, the flakes of `snow` and `trees`, the stars of `warp`: each keeps its speed, and starts again (at the
+  bottom, the top, depth 1) at another place each time, a place drawn from its number of passes.
+- `matrix`: each column falls once per period of its own (3 to 8 s); a cell's brightness is the time since the head
+  passed it.
+- the sleigh of `snow` and the saucer of `aliens` cross once per 26 s cycle, at a time drawn for the cycle (the first
+  at 2.5 s and 4 s); the Kriks walk from one spot to the next once per 9 s cycle.
+
+These effects drew from their past until 2026-12-02: a card opened while one of them ran showed another scene than
+the display. Their look changed little (same speeds, sizes and colours); the sleigh and the saucer now come back
+about every 26 s instead of 18 to 27 s and 18 to 26 s.
 
 ## In Home Assistant
 

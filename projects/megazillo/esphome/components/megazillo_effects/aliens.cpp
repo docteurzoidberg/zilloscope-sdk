@@ -71,6 +71,15 @@ const AlienSprites &sprites() {
   return s;
 }
 
+// x moved into [low, high): a creature leaving one side comes back from the other.
+float wrap(double x, int low, int high) {
+  const double span = high - low;
+  double r = std::fmod(x - low, span);
+  if (r < 0)
+    r += span;
+  return float(r + low);
+}
+
 }  // namespace
 
 void AliensEffect::start(Canvas &canvas, Rng &rng) {
@@ -144,15 +153,8 @@ void AliensEffect::start(Canvas &canvas, Rng &rng) {
   for (int i = 0; i < 3; i++) {
     bx_[i] = float(20 + i * 62 + fx::below(rng, 20));
     bd_[i] = int8_t(fx::below(rng, 2) ? 1 : -1);
-    bph_[i] = float(fx::below(rng, 1000));
+    bph_[i] = uint32_t(fx::below(rng, 1000));
     bs_[i] = fx::rangef(rng, 14, 20);
-    blink_[i] = fx::rangef(rng, 1000, 4000);
-  }
-  for (int i = 0; i < 2; i++) {
-    kx_[i] = float(40 + i * 90);
-    kd_[i] = int8_t(i ? -1 : 1);
-    kt_[i] = fx::rangef(rng, 2000, 5000);
-    kwalk_[i] = 1;
   }
   for (int i = 0; i < 2; i++) {
     zx_[i] = float(60 + i * 70);
@@ -160,18 +162,20 @@ void AliensEffect::start(Canvas &canvas, Rng &rng) {
     zp_[i] = uint8_t(fx::below(rng, 256));
     zd_[i] = int8_t(i ? -1 : 1);
   }
-  ufo_on_ = false;
-  ufo_next_ = 4000;
-  ufo_x_ = 0;
+  seed_ = rng.next();
 }
 
-void AliensEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+// Krik 0 keeps to the left of the screen, Krik 1 to the right: at most 70 px from one spot to the next (6 s).
+float AliensEffect::krik_spot_(int i, uint32_t cycle) const {
+  return float(10 + i * 90 + int(hash32(seed_, 10 + i, cycle) % 71));
+}
+
+void AliensEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   const AlienSprites &sp = sprites();
   const uint8_t *gy = gy_.data();
   std::memcpy(fb.data(), bg_.data(), bg_.size());
-  const float s = float(dt_ms) / 1000.0f;
   const int twinkle = int(fx::tmul(now_ms, 7, 100));
   for (int i = 0; i < kStars; i++) {
     const float v = 100 + 90 * fx::isin(stars_[i * 3 + 2] + twinkle);
@@ -191,74 +195,63 @@ void AliensEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &
   // Zibs.
   const int bob = int(fx::tmul(now_ms, 8, 100));
   for (int i = 0; i < 2; i++) {
-    zx_[i] += zd_[i] * 6 * s;
-    if (zx_[i] > W + 12)
-      zx_[i] = -12;
-    if (zx_[i] < -12)
-      zx_[i] = float(W + 12);
+    const float x = wrap(double(zx_[i]) + zd_[i] * 6.0 * now_ms / 1000, -12, W + 12);
     const float y = zy_[i] + fx::isin(zp_[i] + bob) * 4;
-    fb.blit(((now_ms / 300 + i) & 1) ? sp.zib_a : sp.zib_b, zx_[i], y);
+    fb.blit(((now_ms / 300 + i) & 1) ? sp.zib_a : sp.zib_b, x, y);
   }
-  // Kriks.
+  // Kriks: in each cycle, a pause, then a walk (12 px/s) to the next spot, then a pause until the cycle's end.
   for (int i = 0; i < 2; i++) {
-    kt_[i] -= float(dt_ms);
-    if (kt_[i] <= 0) {
-      kwalk_[i] ^= 1;
-      kt_[i] = kwalk_[i] ? fx::rangef(rng, 2500, 6000) : fx::rangef(rng, 1000, 3000);
-      if (kwalk_[i] && fx::below(rng, 3) == 0)
-        kd_[i] = int8_t(-kd_[i]);
-    }
-    if (kwalk_[i])
-      kx_[i] += kd_[i] * 12 * s;
-    if (kx_[i] > W + 4)
-      kx_[i] = -18;
-    if (kx_[i] < -18)
-      kx_[i] = float(W + 4);
-    const int cx = std::min(W - 1, std::max(0, int(kx_[i] + 7)));
-    const fx::Sprite &frame = kwalk_[i] && ((now_ms / 120) & 1) ? sp.krik_a : sp.krik_b;
-    fb.blit(frame, kx_[i], float(gy[cx] - 8), kd_[i] < 0);
+    const uint32_t cycle = now_ms / kKrikCycle, at = now_ms % kKrikCycle;
+    auto facing = [&](uint32_t c) {
+      const float d = krik_spot_(i, c + 1) - krik_spot_(i, c);
+      return d > 0 ? 1 : d < 0 ? -1 : (i ? -1 : 1);
+    };
+    const float from = krik_spot_(i, cycle), to = krik_spot_(i, cycle + 1);
+    const uint32_t walk = uint32_t(std::fabs(to - from) * 1000 / 12);
+    const uint32_t pause = 1000 + hash32(seed_, 20 + i, cycle) % (kKrikCycle - 2000 - walk + 1);
+    const bool walking = at >= pause && at < pause + walk;
+    const float x = at < pause ? from : walking ? from + facing(cycle) * 12.0f * float(at - pause) / 1000 : to;
+    const int dir = at < pause && cycle > 0 ? facing(cycle - 1) : facing(cycle);
+    const int cx = std::min(W - 1, std::max(0, int(x + 7)));
+    const fx::Sprite &frame = walking && ((now_ms / 120) & 1) ? sp.krik_a : sp.krik_b;
+    fb.blit(frame, x, float(gy[cx] - 8), dir < 0);
   }
   // Blorbs.
+  // Blorbs: a hop of 700 ms (moving) then 300 ms on the ground, again and again; a blink once per cycle.
   for (int i = 0; i < 3; i++) {
-    bph_[i] = std::fmod(bph_[i] + float(dt_ms), 1000.0f);  // only the phase in the 1 s hop is used
-    const float ph = bph_[i];
-    if (ph < 700)
-      bx_[i] += bd_[i] * bs_[i] * s;
-    if (bx_[i] > W + 6)
-      bx_[i] = -16;
-    if (bx_[i] < -16)
-      bx_[i] = float(W + 6);
-    blink_[i] -= float(dt_ms);
-    if (blink_[i] < -130)
-      blink_[i] = fx::rangef(rng, 1500, 4500);
-    const fx::Sprite &spr = blink_[i] < 0 ? sp.blorb_blink : sp.blorb;
+    const uint64_t hop_time = uint64_t(bph_[i]) + now_ms;
+    auto moving = [](uint64_t t) { return t / 1000 * 700 + std::min<uint64_t>(t % 1000, 700); };
+    const float ph = float(hop_time % 1000);
+    const float bx = wrap(double(bx_[i]) + bd_[i] * double(bs_[i]) * double(moving(hop_time) - moving(bph_[i])) / 1000,
+                          -16, W + 6);
+    const CycleAt blink = cycle_at(now_ms, kBlinkCycle, hash32(seed_, 30 + i) % kBlinkCycle);
+    const uint32_t blink_at = hash32(seed_, 40 + i, blink.index) % (kBlinkCycle - 130);
+    const fx::Sprite &spr = blink.at >= blink_at && blink.at < blink_at + 130 ? sp.blorb_blink : sp.blorb;
     const uint8_t *pal = i == 1 ? sp.blorb_gold.data() : nullptr;
-    const int cx = std::min(W - 1, std::max(0, int(bx_[i] + 6)));
+    const int cx = std::min(W - 1, std::max(0, int(bx + 6)));
     const int ground = gy[cx] - 10 + 1;
     const bool flip = bd_[i] < 0;
     if (ph < 700) {
       const float u = ph / 700, hop = 9 * 4 * u * (1 - u);
       if (u < 0.5f)
-        fb.blit_scaled(spr, bx_[i] + 1, ground - hop - 1, 10, 11, flip, pal);
+        fb.blit_scaled(spr, bx + 1, ground - hop - 1, 10, 11, flip, pal);
       else
-        fb.blit(spr, bx_[i], ground - hop, flip, pal);
+        fb.blit(spr, bx, ground - hop, flip, pal);
     } else if (ph < 850) {
-      fb.blit_scaled(spr, bx_[i] - 1, float(ground + 2), 14, 8, flip, pal);
+      fb.blit_scaled(spr, bx - 1, float(ground + 2), 14, 8, flip, pal);
     } else {
-      fb.blit(spr, bx_[i], float(ground), flip, pal);
+      fb.blit(spr, bx, float(ground), flip, pal);
     }
   }
   // Saucer.
-  if (!ufo_on_ && now_ms >= ufo_next_) {
-    ufo_on_ = true;
-    ufo_x_ = -26;
-    ufo_dir_ = fx::below(rng, 2) ? 1 : -1;
-    if (ufo_dir_ < 0)
-      ufo_x_ = float(W + 2);
-  }
-  if (ufo_on_) {
-    ufo_x_ += ufo_dir_ * 30 * s;
-    const float ux = ufo_x_, uy = 5 + fx::isin(int(fx::tmul(now_ms, 12, 100))) * 1.5f;
+  // Saucer: once per cycle (the first at 4 s), from a side drawn for the cycle, at 30 px/s.
+  const uint32_t ufo_cycle = now_ms / kUfoCycle, ufo_in = now_ms % kUfoCycle;
+  Rng ufo = rng_of(seed_, 50, ufo_cycle);
+  const uint32_t ufo_start = ufo_cycle == 0 ? 4000 : uint32_t(fx::below(ufo, int(kUfoCycle - 8500)));
+  const int ufo_dir = fx::below(ufo, 2) ? 1 : -1;
+  const float ux = (ufo_dir > 0 ? -26.0f : float(W + 2)) + ufo_dir * 30.0f * float(ufo_in - ufo_start) / 1000;
+  if (ufo_in >= ufo_start && ux <= W + 30 && ux >= -30) {
+    const float uy = 5 + fx::isin(int(fx::tmul(now_ms, 12, 100))) * 1.5f;
     const uint32_t li = now_ms / 90;
     for (int k = 0; k < 7; k++) {
       const uint8_t *c = kLegacy[(k + li) % 7];
@@ -278,10 +271,6 @@ void AliensEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &
       }
     }
     fb.blit(sp.saucer, ux, uy, false, saucer_pal_.data());
-    if (ux > W + 30 || ux < -30) {
-      ufo_on_ = false;
-      ufo_next_ = now_ms + 10000 + uint32_t(fx::below(rng, 8000));
-    }
   }
 }
 

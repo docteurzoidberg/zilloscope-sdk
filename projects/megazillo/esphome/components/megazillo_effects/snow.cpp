@@ -1,5 +1,7 @@
 #include "snow.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace megazillo {
@@ -52,14 +54,11 @@ const SnowSprites &sprites() {
 
 }  // namespace
 
-void SnowEffect::spawn_flake_(int i, Rng &rng, bool anywhere, int w, int h) {
-  const int l = fx::below(rng, 10);
-  fl_[i] = uint8_t(l < 4 ? 0 : l < 8 ? 1 : 2);
-  fx_[i] = float(fx::below(rng, w));
-  fy_[i] = float(anywhere ? fx::below(rng, h) : -1 - fx::below(rng, 8));
-  fv_[i] = fl_[i] == 0 ? fx::rangef(rng, 5, 9) : fl_[i] == 1 ? fx::rangef(rng, 10, 16) : fx::rangef(rng, 18, 26);
-  fp_[i] = uint8_t(fx::below(rng, 256));
-}
+namespace {
+
+constexpr int kSpawnAbove = 2;  // a flake falls again from this many pixels above the top
+
+}  // namespace
 
 void SnowEffect::start(Canvas &canvas, Rng &rng) {
   const int W = canvas.width(), H = canvas.height();
@@ -135,96 +134,99 @@ void SnowEffect::start(Canvas &canvas, Rng &rng) {
       }
     bg.fill_rect(hx + hw - 3, base - 3, 2, 3, 30, 18, 20);
   }
-  for (int i = 0; i < kFlakes; i++)
-    spawn_flake_(i, rng, true, W, H);
-  for (float &t : tl_)
-    t = 0;
-  active_ = false;
-  next_at_ = 2500;
-  x_ = 0;
-  base_y_ = 12;
-  emit_acc_ = 0;
+  for (int i = 0; i < kFlakes; i++) {
+    const int l = fx::below(rng, 10);
+    fl_[i] = uint8_t(l < 4 ? 0 : l < 8 ? 1 : 2);
+    fy_[i] = float(fx::below(rng, H));
+    fv_[i] = fl_[i] == 0 ? fx::rangef(rng, 5, 9) : fl_[i] == 1 ? fx::rangef(rng, 10, 16) : fx::rangef(rng, 18, 26);
+    fp_[i] = uint8_t(fx::below(rng, 256));
+  }
+  seed_ = rng.next();
+  wind_[0] = 0;
+  for (int k = 0; k < 256; k++)
+    wind_[k + 1] = wind_[k] + fx::isin(k) * 6 * 0.5f;
 }
 
-void SnowEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
-  fx::Fb fb(canvas);
-  const int W = fb.width(), H = fb.height();
-  std::memcpy(fb.data(), bg_.data(), bg_.size());
-  const float s = float(dt_ms) / 1000.0f;
-  const int twinkle = int(fx::tmul(now_ms, 6, 100));
-  for (int i = 0; i < kStars; i++) {
-    const float v = 90 + 80 * fx::isin(sp_[i] + twinkle);
-    if (v > 20)
-      fb.max(sx_[i], sy_[i], int(v), int(v), int(v * 1.1f > 255 ? 255 : v * 1.1f));
-  }
-  // Sleigh.
+// The sleigh crosses once per cycle, from a time of its cycle (the first at 2.5 s), with its trail of sparkles.
+void SnowEffect::sleigh_(fx::Fb &fb, uint32_t now_ms) {
+  constexpr float kFrom = -96, kSpeed = 34;  // px, px/s
+  constexpr uint32_t kCrossing = 8800, kEmitMs = 25, kTrailLife = 1300;
+  const uint32_t cycle = now_ms / kSleighCycle, in = now_ms % kSleighCycle;
+  Rng rng = rng_of(seed_, 1, cycle);
+  const uint32_t start = cycle == 0 ? 2500 : fx::below(rng, int(kSleighCycle - kCrossing - kTrailLife));
+  const int base_y = 8 + fx::below(rng, 12);
+  if (in < start)
+    return;
+  const uint32_t t = in - start;  // ms since the sleigh appeared
+  auto x_at = [&](uint32_t ms) { return kFrom + kSpeed * float(ms) / 1000; };
+  auto y_at = [&](uint32_t ms) {
+    return fx::round_js(base_y + fx::isin(int(fx::tmul(ms, 25, 100)) - 40) * 1.2f);
+  };
+  const bool on = x_at(t) <= 200;
   const SnowSprites &sp = sprites();
-  if (!active_ && now_ms >= next_at_) {
-    active_ = true;
-    x_ = -96;
-    base_y_ = 8 + fx::below(rng, 12);
-  }
-  if (active_) {
-    x_ += 34 * s;
-    const int bob = int(fx::tmul(now_ms, 25, 100));
-    const float x = x_;
-    const int sy = fx::round_js(base_y_ + fx::isin(bob - 40) * 1.2f);
-    emit_acc_ += float(dt_ms);
-    while (emit_acc_ > 25) {
-      emit_acc_ -= 25;
-      for (int i = 0; i < kTrail; i++)
-        if (tl_[i] <= 0) {
-          tx_[i] = x + 1 + float(fx::below(rng, 3));
-          ty_[i] = float(sy + 8 + fx::below(rng, 3));
-          tvx_[i] = fx::rangef(rng, -6, 4);
-          tvy_[i] = fx::rangef(rng, 3, 10);
-          tl_[i] = tm_[i] = fx::rangef(rng, 700, 1300);
-          break;
-        }
-    }
+  if (on) {
+    const float x = x_at(t);
+    const int bob = int(fx::tmul(now_ms, 25, 100)), sy = y_at(now_ms);
     float px = x + 12, py = float(sy + 6);
     const uint32_t gallop = now_ms / 150;
     for (int k = 0; k < 4; k++) {
       const int rx = fx::round_js(x + 27 + k * 17);
-      const int ry = fx::round_js(base_y_ + 2 + fx::isin(bob + k * 48) * 1.5f);
+      const int ry = fx::round_js(base_y + 2 + fx::isin(bob + k * 48) * 1.5f);
       fb.line(px, py, float(rx + 3), float(ry + 6), 170, 130, 50, fx::Blend::SET);
       fb.blit(((gallop + k) & 1) ? sp.deer_a : sp.deer_b, float(rx), float(ry));
       px = float(rx + 10);
       py = float(ry + 6);
     }
     fb.blit(sp.sleigh, x, float(sy));
-    if (x > 200) {
-      active_ = false;
-      next_at_ = now_ms + 9000 + uint32_t(fx::below(rng, 9000));
-    }
   }
-  for (int i = 0; i < kTrail; i++) {
-    if (tl_[i] <= 0)
+  // Sparkles: one every kEmitMs while the sleigh flies, each with its own draws; the last ones still alive.
+  const uint32_t last = std::min(t, kCrossing) / kEmitMs, first = t > kTrailLife ? (t - kTrailLife) / kEmitMs : 1;
+  const uint32_t frame = now_ms / kStepMs;
+  for (uint32_t e = std::max(first, 1u); e <= last; e++) {
+    const uint32_t at = e * kEmitMs;
+    if (x_at(at) > 200)
+      break;
+    Rng spark = rng_of(seed_, 2, cycle, e);
+    const float x0 = x_at(at) + 1 + float(fx::below(spark, 3));
+    const float y0 = float(y_at(now_ms - t + at) + 8 + fx::below(spark, 3));
+    const float vx = fx::rangef(spark, -6, 4), vy = fx::rangef(spark, 3, 10), life = fx::rangef(spark, 700, 1300);
+    const float age = float(t - at);
+    if (age >= life || !(hash32(seed_, frame, e, cycle) & 3))
       continue;
-    tl_[i] -= float(dt_ms);
-    tx_[i] += tvx_[i] * s;
-    ty_[i] += tvy_[i] * s;
-    const float k = tl_[i] > 0 ? tl_[i] / tm_[i] : 0.0f;
-    if (rng.next() & 3)
-      fb.add(tx_[i], ty_[i], int(255 * k), int(210 * k), int(90 * k));
+    const float k = (life - age) / life;
+    fb.add(x0 + vx * age / 1000, y0 + vy * age / 1000, int(255 * k), int(210 * k), int(90 * k));
   }
-  // Snow.
-  const float wind = fx::isin(int(now_ms / 500)) * 6 + 2;
+}
+
+void SnowEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+  fx::Fb fb(canvas);
+  const int W = fb.width(), H = fb.height();
+  std::memcpy(fb.data(), bg_.data(), bg_.size());
+  const int twinkle = int(fx::tmul(now_ms, 6, 100));
+  for (int i = 0; i < kStars; i++) {
+    const float v = 90 + 80 * fx::isin(sp_[i] + twinkle);
+    if (v > 20)
+      fb.max(sx_[i], sy_[i], int(v), int(v), int(v * 1.1f > 255 ? 255 : v * 1.1f));
+  }
+  sleigh_(fb, now_ms);
+  // Snow: each flake falls at its speed, and from the top again at another place; the wind pushes it sideways by
+  // the wind's integral since the start (a slow sine, by 500 ms slots, plus 2 px/s).
+  const uint32_t slot = now_ms / 500;
+  const double wind = double(slot / 256) * wind_[256] + wind_[slot % 256] +
+                      double(fx::isin(int(slot)) * 6) * (now_ms % 500) / 1000.0 + 2.0 * now_ms / 1000.0;
   const int drift = int(fx::tmul(now_ms, 8, 100));
+  const int span = W + 4, height = H + 1 + kSpawnAbove + 1;
   for (int i = 0; i < kFlakes; i++) {
     const int l = fl_[i];
     const float f = l == 0 ? 0.4f : l == 1 ? 0.7f : 1.0f;
-    fy_[i] += fv_[i] * s;
-    fx_[i] += wind * f * s;
-    if (fx_[i] < -2)
-      fx_[i] += W + 4;
-    else if (fx_[i] > W + 2)
-      fx_[i] -= W + 4;
-    if (fy_[i] > H + 1) {
-      spawn_flake_(i, rng, false, W, H);
-      continue;
-    }
-    const float x = fx_[i] + fx::isin(fp_[i] + drift) * 1.5f, y = fy_[i];
+    const double fallen = fy_[i] + kSpawnAbove + double(fv_[i]) * now_ms / 1000;
+    const uint32_t fall = uint32_t(fallen / height);
+    const float y = float(fallen - double(fall) * height) - kSpawnAbove;
+    const uint32_t start_x = fall == 0 ? hash32(seed_, 3, i) : hash32(seed_, 4, i, fall);
+    double xs = std::fmod(double(start_x % uint32_t(W)) + 2 + wind * f, double(span));
+    if (xs < 0)
+      xs += span;
+    const float x = float(xs) - 2 + fx::isin(fp_[i] + drift) * 1.5f;
     if (l == 0) {
       fb.max(x, y, 110, 120, 140);
     } else if (l == 1) {

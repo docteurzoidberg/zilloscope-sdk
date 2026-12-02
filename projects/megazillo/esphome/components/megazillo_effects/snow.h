@@ -2,12 +2,16 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "cycles.h"
 
 namespace megazillo {
 
 // Moonlit winter village, twinkling stars, three depths of snowflakes pushed by a slow wind, and Santa's sleigh
-// crossing the sky every 9 to 18 s with a trail of sparkles. Ported from the animation lab (SnowAnim). The static
-// background (sky, moon, hills, houses) is built once in start() and copied each frame.
+// crossing the sky about every 26 s with a trail of sparkles. Ported from the animation lab (SnowAnim). The static
+// background (sky, moon, hills, houses) is built once in start() and copied each frame. Everything that moves is a
+// function of the time (cycles.h): a flake falls again from the top at another place, the wind pushes the flakes by
+// its integral since the start, the sleigh crosses once per cycle and its sparkles are numbered from its start; so a
+// mirror joining late draws the same sky.
 class SnowEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "snow"; }
@@ -15,18 +19,16 @@ class SnowEffect : public zilloscope::Effect {
   void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  void spawn_flake_(int i, zilloscope::Rng &rng, bool anywhere, int w, int h);
+  void sleigh_(zilloscope::fx::Fb &fb, uint32_t now_ms);
 
-  static constexpr int kFlakes = 150, kStars = 36, kTrail = 40;
+  static constexpr int kFlakes = 150, kStars = 36;
+  static constexpr uint32_t kSleighCycle = 26000;  // ms: one crossing per cycle
   std::vector<uint8_t> bg_;
-  float fx_[kFlakes]{}, fy_[kFlakes]{}, fv_[kFlakes]{};
+  uint32_t seed_{0};
+  float fy_[kFlakes]{}, fv_[kFlakes]{};  // height at the start, speed (px/s)
   uint8_t fl_[kFlakes]{}, fp_[kFlakes]{};
   uint8_t sx_[kStars]{}, sy_[kStars]{}, sp_[kStars]{};
-  float tx_[kTrail]{}, ty_[kTrail]{}, tvx_[kTrail]{}, tvy_[kTrail]{}, tl_[kTrail]{}, tm_[kTrail]{};
-  bool active_{false};
-  uint32_t next_at_{2500};
-  float x_{0}, emit_acc_{0};
-  int base_y_{12};
+  float wind_[257]{};  // the wind's push (px) after k slots of 500 ms, over its 128 s period
 };
 
 // Adds the "snow" effect type to the registry (called by the generated configuration when the YAML uses it).

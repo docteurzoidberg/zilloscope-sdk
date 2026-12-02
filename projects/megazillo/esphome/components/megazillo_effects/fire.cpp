@@ -24,16 +24,21 @@ void FireEffect::start(Canvas &canvas, Rng &rng) {
     lut_ = fx::gradient({{0, 0, 0, 0}, {0.12f, 0, 0, 0}, {0.3f, 120, 8, 0}, {0.5f, 220, 50, 0}, {0.68f, 255, 130, 0},
                          {0.84f, 255, 210, 40}, {1, 255, 255, 190}},
                         256);
-  acc_ = 0;
-  std::fill(el_, el_ + kSparks, 0.0f);
+  seed_ = rng.next();
   fx::Fb fb(canvas);
   fb.fill(0);
-  for (int i = 0; i < 60; i++)  // pre-heat so the first frame is lit
-    step_(uint32_t(i) * 40, rng);
+  // Pre-heat so that the first frame is lit: the steps before the start, as a late mirror runs them.
+  for (int64_t n = -int64_t(fh_) - 2; n <= 0; n++)
+    step_(uint32_t(n));
+  last_step_ = 0;
+  now_ms_ = 0;
   draw_(fb);
 }
 
-void FireEffect::step_(uint32_t now, Rng &rng) {
+// Step n (from the effect's start, at rate_ per second): the heat at that time, from step n's own draws.
+void FireEffect::step_(uint32_t n) {
+  Rng rng = rng_of(seed_, n);
+  const uint32_t now = uint32_t(int64_t(int32_t(n)) * 1000 / rate_);  // the step's time (before 0 for the pre-heat)
   uint8_t *heat = heat_.data();
   // Seed row (index fh): integer sine sum + noise.
   const int p1 = int(now >> 4) & 255, p2 = int(now >> 3) & 255, row = fh_ * fw_;
@@ -73,24 +78,6 @@ void FireEffect::step_(uint32_t now, Rng &rng) {
       heat[dst + x] = uint8_t(v < 0 ? 0 : v);
     }
   }
-  // Sparks.
-  const int width = fw_ * block_, height = fh_ * block_;
-  const float s = 1.0f / float(rate_);
-  for (int i = 0; i < kSparks; i++) {
-    if (el_[i] <= 0) {
-      if ((rng.next() & 63) < 3) {
-        ex_[i] = float(rng.below(uint32_t(width)));
-        ey_[i] = float(height - 4 - int(rng.below(10)));
-        evx_[i] = float(wind >> 5) + fx::rangef(rng, -3, 3);
-        evy_[i] = -fx::rangef(rng, 18, 34);
-        el_[i] = fx::rangef(rng, 900, 2200);
-      }
-      continue;
-    }
-    ex_[i] += evx_[i] * s;
-    ey_[i] += evy_[i] * s;
-    el_[i] -= 1000 * s;
-  }
 }
 
 void FireEffect::draw_(fx::Fb &fb) {
@@ -109,25 +96,33 @@ void FireEffect::draw_(fx::Fb &fb) {
         }
       }
     }
+  // Sparks: each one rises every kSparkPeriod ms, from a time, a place and a speed of its cycle.
+  const int width = fw_ * block_, height = fh_ * block_;
   for (int i = 0; i < kSparks; i++) {
-    if (el_[i] <= 0)
+    const CycleAt c = cycle_at(now_ms_, kSparkPeriod, hash32(seed_, 1000 + i) % kSparkPeriod);
+    Rng rng = rng_of(seed_, 1000 + i, c.index);
+    const float launch = fx::rangef(rng, 0, 900), life = fx::rangef(rng, 900, 2200);
+    const float age = float(c.at) - launch;
+    if (age < 0 || age >= life)
       continue;
-    const float k = std::min(1.0f, el_[i] / 900.0f);
-    fb.add(ex_[i], ey_[i], int(255 * k), int(150 * k * k), int(40 * k * k));
+    const uint32_t launched = now_ms_ - c.at + uint32_t(launch);
+    const int wind = fx::isin8(int(launched >> 7));
+    const float x = float(rng.below(uint32_t(width))), y = float(height - 4 - int(rng.below(10)));
+    const float vx = float(wind >> 5) + fx::rangef(rng, -3, 3), vy = -fx::rangef(rng, 18, 34);
+    const float k = std::min(1.0f, (life - age) / 900.0f);
+    fb.add(x + vx * age / 1000, y + vy * age / 1000, int(255 * k), int(150 * k * k), int(40 * k * k));
   }
 }
 
-void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
-  const float period = 1000.0f / float(rate_);
-  acc_ += float(dt_ms);
-  if (acc_ > period * 4)
-    acc_ = period * 4;
-  bool stepped = false;
-  while (acc_ >= period) {
-    step_(now_ms, rng);
-    acc_ -= period;
-    stepped = true;
-  }
+void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+  // The steps due by now; after a gap (a mirror joining), only the last ones: the heat comes from them alone.
+  const int64_t due = int64_t(now_ms) * rate_ / 1000;
+  if (due - last_step_ > fh_ + 2)
+    last_step_ = due - fh_ - 2;
+  const bool stepped = due > last_step_;
+  while (last_step_ < due)
+    step_(uint32_t(++last_step_));
+  now_ms_ = now_ms;
   if (stepped) {
     fx::Fb fb(canvas);
     draw_(fb);

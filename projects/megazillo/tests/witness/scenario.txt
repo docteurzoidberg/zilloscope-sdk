@@ -1,5 +1,5 @@
 # Megazillo witness scenario, first recorded on Megazillo's own firmware before the move (its original repository,
-# firmware/tests/witness_test.cpp). tests/megazillo_witness_test.cpp replays it on the port and must give the image
+# firmware/tests/witness_test.cpp). tests/witness_test.cpp replays it on the port and must give the image
 # fingerprints of megazillo-port.witness.
 #
 # Commands, one per line (values with spaces between double quotes):

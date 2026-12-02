@@ -2,12 +2,16 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "cycles.h"
 
 namespace megazillo {
 
 // Original creatures on a purple planet under a ringed giant: hopping Blorbs (squash and stretch, blink, one gold),
-// walking Kriks, drifting Zibs, pulsing spore plants, and every 10-18 s a saucer with chasing lights sweeping the
+// walking Kriks, drifting Zibs, pulsing spore plants, and about every 26 s a saucer with chasing lights sweeping the
 // ground with its tractor beam. Ported from the animation lab (AliensAnim). Static background built once in start().
+// Every creature's place is a function of the time (cycles.h): the Blorbs hop and the Zibs drift at a steady pace
+// from where they started, a Krik walks from one spot to the next once per cycle, the saucer crosses once per
+// cycle; so a mirror joining late draws the same scene.
 class AliensEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "aliens"; }
@@ -19,18 +23,15 @@ class AliensEffect : public zilloscope::Effect {
   std::vector<uint8_t> bg_, gy_;
   std::vector<uint8_t> saucer_pal_;  // the saucer's palette, lights rewritten each frame
   uint8_t stars_[kStars * 3]{};
-  float bx_[3]{}, bph_[3]{}, bs_[3]{}, blink_[3]{};
+  static constexpr uint32_t kKrikCycle = 9000, kUfoCycle = 26000, kBlinkCycle = 3130;  // ms
+  uint32_t seed_{0};
+  float bx_[3]{}, bs_[3]{};  // Blorbs: place at the start, speed (px/s)
+  uint32_t bph_[3]{};         // Blorbs: time into their 1 s hop at the start
   int8_t bd_[3]{};
-  float kx_[2]{}, kt_[2]{};
-  int8_t kd_[2]{};
-  uint8_t kwalk_[2]{};
-  float zx_[2]{}, zy_[2]{};
+  float zx_[2]{}, zy_[2]{};  // Zibs: place at the start
   uint8_t zp_[2]{};
   int8_t zd_[2]{};
-  bool ufo_on_{false};
-  uint32_t ufo_next_{4000};
-  float ufo_x_{0};
-  int ufo_dir_{1};
+  float krik_spot_(int i, uint32_t cycle) const;  // where Krik i stands at the start of a cycle
 };
 
 // Adds the "aliens" effect type to the registry (called by the generated configuration when the YAML uses it).

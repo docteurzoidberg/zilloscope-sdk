@@ -68,9 +68,9 @@ WITNESSES = [
       for style in ("icon", "big")),
 ]
 # A mirror joining each effect late (tests/join_test.cpp), per witness configuration with effects: the effects known
-# to diverge, until they are fixed (Megazillo's that keep a state beyond the controller's replay).
+# to diverge, a fault to be fixed (an effect whose state outlives the controller's replay); none for now.
 JOINS = [
-    ("megazillo", ["fire", "bubbles", "snow", "matrix", "trees", "aliens", "warp", "fire_fine", "fire_coarse"]),
+    ("megazillo", []),
     ("zillominee", []),
 ]
 

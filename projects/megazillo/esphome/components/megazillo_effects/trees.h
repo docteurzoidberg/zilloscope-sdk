@@ -2,6 +2,7 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "cycles.h"
 
 namespace megazillo {
 
@@ -21,6 +22,7 @@ class TreesEffect : public zilloscope::Effect {
   static constexpr int kLights = 240, kTinsel = 400, kFlakes = 50;
   std::vector<uint8_t> bg_;
   int n_{0}, tin_{0};
+  uint32_t seed_{0};  // the glints and the flakes' places, from the time (cycles.h)
   uint8_t lx_[kLights]{}, ly_[kLights]{}, lc_[kLights]{}, lp_[kLights]{};
   uint8_t tin_x_[kTinsel]{}, tin_y_[kTinsel]{};
   float fx_[kFlakes]{}, fy_[kFlakes]{}, fv_[kFlakes]{};

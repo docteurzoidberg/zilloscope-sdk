@@ -28,29 +28,39 @@ float speed_at(uint32_t now_ms) {
   return kCruise;
 }
 
-}  // namespace
-
-void WarpEffect::spawn_(int i, Rng &rng, float z) {
-  float x, y;
-  do {
-    x = fx::rangef(rng, -2.4f, 2.4f);
-    y = fx::rangef(rng, -0.8f, 0.8f);
-  } while (std::fabs(x) < 0.06f && std::fabs(y) < 0.06f);
-  x_[i] = x;
-  y_[i] = y;
-  z_[i] = z;
-  t_[i] = uint8_t(fx::below(rng, 3));
+// Depth flown since the start of the 14 s cycle, at speed_at (the smoothstep's integral: u^3 - u^4 / 2).
+double flown_in_cycle(uint32_t c) {
+  auto ramp = [](float u) { return double(u * u * u - u * u * u * u / 2) * 1.8; };
+  double d = 0;
+  d += kCruise * std::min(c, 7000u) / 1000.0;
+  if (c > 7000)
+    d += kCruise * std::min(c - 7000, 1800u) / 1000.0 + (kJump - kCruise) * ramp(std::min(c - 7000, 1800u) / 1800.0f);
+  if (c > 8800)
+    d += kJump * std::min(c - 8800, 2000u) / 1000.0;
+  if (c > 10800)
+    d += kJump * std::min(c - 10800, 1800u) / 1000.0 - (kJump - kCruise) * ramp(std::min(c - 10800, 1800u) / 1800.0f);
+  if (c > 12600)
+    d += kCruise * (c - 12600) / 1000.0;
+  return d;
 }
 
+// Depth flown since the effect's start.
+double flown(uint32_t now_ms) { return now_ms / 14000 * flown_in_cycle(14000) + flown_in_cycle(now_ms % 14000); }
+
+}  // namespace
+
 void WarpEffect::start(Canvas &canvas, Rng &rng) {
+  seed_ = rng.next();
   for (int i = 0; i < kStars; i++) {
-    const float z = fx::rangef(rng, 0.05f, 1);  // drawn before the position, as the lab's argument
-    spawn_(i, rng, z);
+    // As stars spread evenly over x in [-2.4, 2.4] and y in [-0.8, 0.8]: the larger of |x| / 2.4 and |y| / 0.8.
+    Rng star = rng_of(seed_, i);
+    exit_[i] = std::min(0.95f, std::max(0.03f, std::sqrt(fx::rangef(star, 0, 1))));  // a flight of 0.05 at least
+    offset_[i] = fx::rangef(star, 0, 1);
   }
   fx::Fb(canvas).fill(0);
 }
 
-void WarpEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+void WarpEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   const float sp = speed_at(now_ms), jump = (sp - kCruise) / (kJump - kCruise);
@@ -63,26 +73,30 @@ void WarpEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rn
       p[i + 2] = uint8_t(b);
     }
   }
-  const float CX = 96, CY = 32, F = 40, s = float(dt_ms) / 1000.0f;
+  const float CX = 96, CY = 32, F = 40;
+  const double depth = flown(now_ms);
   for (int i = 0; i < kStars; i++) {
-    z_[i] -= sp * s;
-    if (z_[i] <= 0.02f) {
-      spawn_(i, rng, 1);
+    // Its flight: from depth 1 down to exit_ (where it leaves the screen), then again.
+    const double span = 1.0 - exit_[i], travelled = depth + offset_[i] * span;
+    const uint32_t flight = uint32_t(travelled / span);
+    const float z = float(1.0 - (travelled - double(flight) * span));
+    // A direction of this flight: a point of the screen's edge, seen at depth exit_
+    Rng rng = rng_of(seed_, i, flight);
+    const float edge = fx::rangef(rng, 0, 8), along = std::fmod(edge, 2.0f) - 1;
+    const int side = std::min(3, int(edge / 2));
+    const float ex = side == 0 ? -1 : side == 1 ? 1 : along, ey = side < 2 ? along : side == 2 ? -1 : 1;
+    const float x = ex * exit_[i] * 2.4f, y = ey * exit_[i] * 0.8f;
+    const int tint = fx::below(rng, 3);
+    const float hx = CX + x / z * F, hy = CY + y / z * F;
+    if (z <= 0.02f || hx < -1 || hx > W || hy < -1 || hy > H)
       continue;
-    }
-    const float z = z_[i], hx = CX + x_[i] / z * F, hy = CY + y_[i] / z * F;
-    if (hx < -1 || hx > W || hy < -1 || hy > H) {
-      spawn_(i, rng, 1);
-      continue;
-    }
     float bri = (1.05f - z) * 255;
     if (bri > 255)
       bri = 255;
-    const int tint = t_[i];
     const float r = tint == 2 ? bri : bri * 0.82f, g = bri * 0.9f, b = tint == 1 ? bri : bri * 0.85f;
     const float tz = std::min(1.0f, z + sp * 0.06f);
     if (tz - z > 0.004f) {
-      const float tx = CX + x_[i] / tz * F, ty = CY + y_[i] / tz * F;
+      const float tx = CX + x / tz * F, ty = CY + y / tz * F;
       fb.line(tx, ty, hx, hy, int(r * 0.5f), int(g * 0.5f), int(b * 0.55f), fx::Blend::ADD);
     }
     const int ri = int(r), gi = int(g), bi = int(b);

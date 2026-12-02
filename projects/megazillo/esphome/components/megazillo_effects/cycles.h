@@ -1,0 +1,44 @@
+#pragma once
+// Randomness that depends on the time only, for Megazillo's effects. A mirror joins an effect at any time but replays
+// only its last minute (Controller::kMaxCatchUpSteps): an effect whose state comes from all its past (a random draw
+// at each step, a position summed since the start, the next event drawn when the last one ends) would show it another
+// scene for as long as it runs. So each effect takes one seed at its start, and draws what it needs from a hash of
+// that seed and of a number the time gives: the step of its simulation, or the cycle of one of its particles, each
+// particle coming back on a period of its own.
+#include <cstdint>
+
+#include "../zilloscope_gfx/rng.h"
+
+namespace megazillo {
+
+// murmur3's finalizer: every bit of the input moves every bit of the output.
+inline uint32_t mix32(uint32_t h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+// A hash of the seed and of up to three numbers (a particle, its cycle, a draw).
+inline uint32_t hash32(uint32_t seed, uint32_t a, uint32_t b = 0, uint32_t c = 0) {
+  return mix32(mix32(mix32(seed ^ mix32(a + 0x9e3779b9u)) ^ (b * 0x85ebca6bu + 1)) ^ (c * 0xc2b2ae35u + 2));
+}
+
+// A generator for the draws of one particle in one cycle (or of one step).
+inline zilloscope::Rng rng_of(uint32_t seed, uint32_t a, uint32_t b = 0, uint32_t c = 0) {
+  return zilloscope::Rng(hash32(seed, a, b, c) | 1);
+}
+
+// Where `now` is in a slot repeating every `period` ms, shifted by `offset`: the cycle's number and the time into it.
+struct CycleAt {
+  uint32_t index;
+  uint32_t at;
+};
+inline CycleAt cycle_at(uint32_t now_ms, uint32_t period, uint32_t offset) {
+  const uint64_t t = uint64_t(now_ms) + offset;
+  return {uint32_t(t / period), uint32_t(t % period)};
+}
+
+}  // namespace megazillo

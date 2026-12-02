@@ -137,17 +137,19 @@ void TreesEffect::start(Canvas &canvas, Rng &rng) {
     fy_[i] = float(fx::below(rng, H));
     fv_[i] = fx::rangef(rng, 4, 9);
   }
+  seed_ = rng.next();
 }
 
-void TreesEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+void TreesEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   std::memcpy(fb.data(), bg_.data(), bg_.size());
   const uint32_t mode = (now_ms / 8000) % 3, chase = now_ms / 120, shift = now_ms / 400;
   const int tw = int(fx::tmul(now_ms, 12, 100));
-  // Tinsel glints.
+  // Tinsel glints: three a frame, from the frame's number.
+  const uint32_t frame_number = now_ms / kStepMs;
   for (int k = 0; k < 3; k++) {
-    const int i = fx::below(rng, tin_);
+    const int i = tin_ ? int(hash32(seed_, frame_number, k) % uint32_t(tin_)) : 0;
     fb.add(tin_x_[i], tin_y_[i], 120, 110, 70);
   }
   for (int i = 0; i < n_; i++) {
@@ -196,15 +198,14 @@ void TreesEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &r
     fb.add(sx + 1, sy, v, v8, 10);
     fb.add(sx, sy - 1, v, v8, 10);
   }
-  const float s = float(dt_ms) / 1000.0f;
+  // Flakes: from their place at the start, falling from the top again at another place each time.
   const int drift = int(fx::tmul(now_ms, 5, 100));
   for (int i = 0; i < kFlakes; i++) {
-    fy_[i] += fv_[i] * s;
-    if (fy_[i] > H) {
-      fy_[i] = -1;
-      fx_[i] = float(fx::below(rng, W));
-    }
-    fb.max(fx_[i] + fx::isin(i * 37 + drift) * 1.2f, fy_[i], 190, 200, 220);
+    const double fallen = fy_[i] + 1 + double(fv_[i]) * now_ms / 1000;
+    const uint32_t fall = uint32_t(fallen / (H + 1));
+    const float y = float(fallen - double(fall) * (H + 1)) - 1;
+    const float x = fall == 0 ? fx_[i] : float(hash32(seed_, i, fall) % uint32_t(W));
+    fb.max(x + fx::isin(i * 37 + drift) * 1.2f, y, 190, 200, 220);
   }
 }
 
