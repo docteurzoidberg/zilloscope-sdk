@@ -10,6 +10,13 @@ drawing kit; this folder brings what is specific to this display, **all** its sc
 | `components/zillominee_screens/` | the screens drawn for 35 × 25, all required, without pictures: splash (`splash`), waiting for the connection (`waiting`), notification, OTA and stream (`ota_stream`), offline, views of the time (`clock_view`) and of the weather (`weather_icons`); registration in `screens.cpp` |
 | `components/zillominee_effects/` | the 10 effect types, for 35 × 25: `fire` (the original fire), `aquarium`, `sapin`, `snow`, `aliens`, `aurora`, `matrix`, `plasma`, `warp`, `sunset`, declined into 21 effects in `zillominee.yaml`; shared helpers in `kit.h`; no effect comes from the core |
 
+Tests (`tools/run_tests.py`): `tests/zillominee_effects_test.cpp` (the fire and `matrix origin` against the
+original's, each effect drawn alone as in its run, up to 35 days at its fastest); the pixel witness in
+`../tests/witness/` (`scenario.txt` on `zillominee.yaml`: boot, clock through midnight, weather, the 21 effects, paint,
+notifications, stream, OTA, offline; `styles.txt` on `styles-icon/` and `styles-big/`, the screens' other styles), to
+record again after a deliberate change of a drawing (`tools/run_tests.py --record-witness`); and a mirror joining
+each effect after 4,000 steps (`tests/join_test.cpp`), which must draw the device's pixels.
+
 Rules:
 
 - **Flat** components (ESPHome only compiles the files at the root of a component), added to the core's registries by

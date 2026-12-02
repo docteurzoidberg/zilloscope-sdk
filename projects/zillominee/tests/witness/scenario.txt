@@ -1,0 +1,212 @@
+# Zillominee pixel witness scenario, on its shared YAML (esphome/devices/zillominee.yaml): replayed by
+# tests/witness_test.cpp (tools/run_tests.py), it must give the image fingerprints of zillominee.witness. Commands: see
+# projects/megazillo/tests/witness/scenario.txt. The other styles of the screens: styles-*/zillominee.yaml
+# and styles.txt.
+#
+# The first step is the step of 2026-11-26 07:59:30 UTC; the wall clock starts there, invalid.
+
+section boot_syncing
+clock off
+run 45
+section boot_starting
+clock on
+settime 2026-11-26 07:59:40
+run 100
+section splash
+run 175
+section clock
+run 120
+section clock_midnight
+settime 2026-11-26 23:59:57
+run 120
+
+section meteo_none
+call mode name=meteo
+run 45
+input meteo.temperature 7.4
+input meteo.low 2
+input meteo.high 11
+section meteo_sunny
+input meteo.condition sunny
+run 45
+section meteo_clear_night
+input meteo.condition clear-night
+run 45
+section meteo_partlycloudy
+input meteo.condition partlycloudy
+run 45
+section meteo_cloudy
+input meteo.condition cloudy
+run 45
+section meteo_rainy
+input meteo.condition rainy
+run 45
+section meteo_pouring
+input meteo.condition pouring
+run 45
+section meteo_snowy
+input meteo.condition snowy
+run 45
+section meteo_snowy_rainy
+input meteo.condition snowy-rainy
+run 45
+section meteo_lightning_rainy
+input meteo.condition lightning-rainy
+run 45
+section meteo_fog
+input meteo.condition fog
+run 45
+section meteo_windy
+input meteo.condition windy
+run 45
+section meteo_frost
+input meteo.condition snowy
+input meteo.temperature -18
+run 45
+section meteo_just_below_zero
+input meteo.temperature -0.5
+run 45
+section meteo_hot
+input meteo.condition sunny
+input meteo.temperature 34
+run 45
+section meteo_unavailable
+input meteo.condition unavailable
+input meteo.temperature unavailable
+run 45
+
+section effects_first
+call mode name=effects
+run 90
+section effect_feu
+call start_effect name=feu
+run 90
+section effect_aquarium
+call start_effect name=aquarium
+run 90
+section effect_sapin
+call start_effect name=sapin
+run 90
+section effect_neige
+call start_effect name=neige
+run 90
+section effect_aliens
+call start_effect name=aliens
+run 90
+section effect_aurora
+call start_effect name=aurora
+run 90
+section effect_matrice
+call start_effect name=matrice
+run 90
+section effect_matrice_glyphes
+call start_effect name=matrice_glyphes
+run 90
+section effect_matrice_origine
+call start_effect name=matrice_origine
+run 90
+section effect_plasma
+call start_effect name=plasma
+run 90
+section effect_plasma_arc_en_ciel
+call start_effect name=plasma_arc_en_ciel
+run 90
+section effect_plasma_lave
+call start_effect name=plasma_lave
+run 90
+section effect_plasma_neon
+call start_effect name=plasma_neon
+run 90
+section effect_warp
+call start_effect name=warp
+run 90
+section effect_hyperespace
+call start_effect name=hyperespace
+run 90
+section effect_warp_tunnel
+call start_effect name=warp_tunnel
+run 90
+section effect_warp_arc_en_ciel
+call start_effect name=warp_arc_en_ciel
+run 90
+section effect_sunset
+call start_effect name=sunset
+run 90
+section effect_sunset_coucher
+call start_effect name=sunset_coucher
+run 90
+section effect_sunset_ville
+call start_effect name=sunset_ville
+run 90
+section effect_sunset_mer
+call start_effect name=sunset_mer
+run 90
+section effect_next
+call next_effect
+run 60
+section effect_previous
+call previous_effect
+run 60
+section effect_stop
+call stop_effect
+run 30
+section notify_over_effect
+call start_effect name=plasma
+run 15
+call notify type=0 content=PLASMA
+run 150
+
+section paint
+call mode name=paint
+run 30
+
+section notify_info
+call mode name=time
+run 15
+call notify type=0 content=HELLO
+run 150
+section notify_warning
+call notify type=1 content="DOOR OPEN"
+run 150
+section notify_alert
+call notify type=2 content=WATER!
+run 150
+section notify_text_long
+call notify type=4 content="LA FENETRE DE LA CUISINE EST OUVERTE DEPUIS 20 MINUTES 0123456789"
+run 450
+section notify_timed
+call notify_timed type=0 content="TWO SECONDS" timeout=2
+run 90
+section notify_queue
+call notify type=1 content=FIRST
+call notify type=2 content=SECOND
+run 300
+
+section stream_auto
+stream 60
+section stream_timeout
+run 100
+section stream_held_waiting
+call start_stream
+run 30
+section stream_held_live
+stream 30
+section stream_stop
+call stop_stream
+run 30
+section stream_terminated
+call mode name=meteo
+run 5
+stream 20
+stream_end
+run 30
+
+section ota
+ota
+run 90
+section shutdown
+shutdown
+run 5
+
+section offline
+offline 90 "SINCE 12:34"

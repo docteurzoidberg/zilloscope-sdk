@@ -1,0 +1,27 @@
+# The Zillominee's screens in their other styles (styles-icon/ and styles-big/), for the pixel witness: the clock
+# through midnight, each kind of notification, a long one, the offline screen. Commands: see
+# projects/megazillo/tests/witness/scenario.txt. The first step is the step of 2026-11-26 07:59:30 UTC.
+
+section boot
+clock on
+settime 2026-11-26 07:59:40
+run 330
+section clock
+run 120
+section clock_midnight
+settime 2026-11-26 23:59:57
+run 120
+section notify_info
+call notify type=0 content=HELLO
+run 150
+section notify_warning
+call notify type=1 content="DOOR OPEN"
+run 150
+section notify_alert
+call notify type=2 content=WATER!
+run 150
+section notify_text_long
+call notify type=4 content="LA FENETRE DE LA CUISINE EST OUVERTE DEPUIS 20 MINUTES 0123456789"
+run 450
+section offline
+offline 90 "SINCE 12:34"

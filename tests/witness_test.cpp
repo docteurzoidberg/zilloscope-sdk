@@ -1,14 +1,17 @@
-// Witness of Megazillo on the zilloscope core: replays
-// projects/megazillo/tests/witness/scenario.txt on the core's controller, configured by Megazillo's YAML (the generated
-// build/generated/megazillo/zilloscope_config.h), and fingerprints the canvas at every step.
+// Pixel witness of a display project on the zilloscope core: replays a scenario
+// (projects/<project>/tests/witness/*.txt) on the core's controller, configured by a YAML of the project (its generated
+// zilloscope_config.h, one build of this file per configuration: CMakeLists.txt), and fingerprints the canvas at every
+// step.
 //
-//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness>
-//       compares with the port's witness, exit 1 on any difference
-//   zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> --record
-//       writes the port's witness, after a deliberate change of a drawing (tools/run_tests.py --record-witness)
+//   zs_<name>_witness_test <scenario.txt> <file.witness>
+//       compares with the witness, exit 1 on any difference
+//   zs_<name>_witness_test <scenario.txt> <file.witness> --record
+//       writes the witness, after a deliberate change of a drawing (tools/run_tests.py --record-witness)
 //
-// Witness lines: "<step> <section> <state> <mode> <fingerprint>", the fingerprint a 64-bit FNV-1a of the 192 x 64 RGB
-// canvas. State and mode are there to read, only the fingerprint is compared.
+// Witness lines: "<step> <section> <state> <mode> <fingerprint>", the fingerprint a 64-bit FNV-1a of the RGB canvas.
+// State and mode are there to read, only the fingerprint is compared.
+//
+// Megazillo's was first recorded on Megazillo's own firmware, before its move to the core.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -105,7 +108,7 @@ std::vector<std::string> split(const std::string &line) {
   return words;
 }
 
-// Megazillo's Home Assistant keys, as the scenario names them, and the weather mode's (mode "weather").
+// The weather mode's keys of the lows and highs, under the names Megazillo's original scenario gives them.
 std::string input_key(const std::string &key) {
   if (key == "weather.temp_low")
     return "weather.low";
@@ -227,18 +230,16 @@ struct Runner {
     } else if (c == "shutdown" && w.size() == 1) {
       controller.on_shutdown();
     } else if (c == "offline" && w.size() == 3) {
-      // The offline screen of the YAML, drawn the way the mirrors draw it (Controller::set_offline).
-      std::unique_ptr<zilloscope::Screen> screen = types.registry.screens().make("megazillo_offline", {}, types.registry);
-      if (!screen)
-        return false;
-      zilloscope::Canvas canvas(config.width, config.height);
-      zilloscope::Rng rng;
-      const zilloscope::WallClock clock;
+      // The offline screen of the YAML, as the mirrors draw it (Controller::set_offline): the controller runs on
+      // underneath.
+      controller.set_offline(true, w[2]);
       for (int i = 0, n = std::stoi(w[1]); i < n; i++) {
         step++;
-        screen->render(canvas, zilloscope::ScreenContext{step * kStepMs, kStepMs, clock, rng, w[2].c_str()});
-        record(canvas, "offline", "-");
+        controller.set_time(wall_clock(step_ms(step) + clock_offset_ms, clock_valid));
+        controller.tick(step);
+        record(controller.frame(), "offline", "-");
       }
+      controller.set_offline(false, "");
     } else if (c == "run" && w.size() == 2) {
       run(std::stoi(w[1]));
     } else {
@@ -290,7 +291,7 @@ Differences compare(const std::vector<std::string> &witness, const std::vector<s
 int main(int argc, char **argv) {
   const bool record = argc == 4 && std::strcmp(argv[3], "--record") == 0;
   if (!(argc == 3 || record)) {
-    std::printf("usage: zs_megazillo_witness_test <scenario.txt> <megazillo-port.witness> [--record]\n");
+    std::printf("usage: zs_<name>_witness_test <scenario.txt> <file.witness> [--record]\n");
     return 2;
   }
   bool ok;
@@ -314,7 +315,7 @@ int main(int argc, char **argv) {
     std::ofstream out(argv[2]);
     for (const std::string &line : runner.lines)
       out << line << '\n';
-    std::printf("megazillo witness: %zu steps recorded in %s\n", runner.lines.size(), argv[2]);
+    std::printf("%s witness: %zu steps recorded in %s\n", zilloscope_config::kProject, runner.lines.size(), argv[2]);
     return out ? 0 : 1;
   }
 
@@ -330,7 +331,9 @@ int main(int argc, char **argv) {
   if (d.length_differs)
     std::printf("DIFF length: %zu steps in the witness, %zu replayed\n", witness.size(), runner.lines.size());
   const bool same = d.order.empty() && !d.length_differs;
-  std::printf("megazillo witness: %zu steps, %s\n", runner.lines.size(),
+  const char *slash = std::strrchr(argv[1], '/');
+  std::printf("%s witness (%s): %zu steps, %s\n", zilloscope_config::kProject, slash ? slash + 1 : argv[1],
+              runner.lines.size(),
               same ? "identical" : "DIFFERENT (a deliberate change: tools/run_tests.py --record-witness)");
   return same ? 0 : 1;
 }

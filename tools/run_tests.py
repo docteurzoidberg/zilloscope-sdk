@@ -57,6 +57,24 @@ def tools_tests() -> None:
     print(f"tools: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
 
 
+# The pixel witnesses (tests/witness_test.cpp): name, configuration (a YAML of the project), scenario, witness.
+WITNESSES = [
+    ("megazillo", "projects/megazillo/esphome/devices/megazillo.yaml",
+     "projects/megazillo/tests/witness/scenario.txt", "projects/megazillo/tests/witness/megazillo-port.witness"),
+    ("zillominee", "projects/zillominee/esphome/devices/zillominee.yaml",
+     "projects/zillominee/tests/witness/scenario.txt", "projects/zillominee/tests/witness/zillominee.witness"),
+    *((f"zillominee_{style}", f"projects/zillominee/tests/witness/styles-{style}/zillominee.yaml",
+       "projects/zillominee/tests/witness/styles.txt", f"projects/zillominee/tests/witness/styles-{style}/zillominee.witness")
+      for style in ("icon", "big")),
+]
+# A mirror joining each effect late (tests/join_test.cpp), per witness configuration with effects: the effects known
+# to diverge, until they are fixed (Megazillo's that keep a state beyond the controller's replay).
+JOINS = [
+    ("megazillo", ["fire", "bubbles", "snow", "matrix", "trees", "aliens", "warp", "fire_fine", "fire_coarse"]),
+    ("zillominee", []),
+]
+
+
 def registry_tests(python) -> None:
     """tests/registry/, the core's type registry (registry.py), with ESPHome's Python: one line when they pass."""
     result = subprocess.run([python, "-m", "unittest", "discover", "-q", "-s", ROOT / "tests" / "registry"],
@@ -114,9 +132,9 @@ def main(argv) -> None:
     registry_tests(python)
     build = toolchain.build_dir(ROOT / "build" / "native")
 
-    # The configuration the witness replays on (build/generated/megazillo/).
-    run([python, ROOT / "tools" / "gen_config.py", ROOT / "projects/megazillo/esphome/devices/megazillo.yaml"],
-        quiet=True)
+    # The configurations the witnesses replay on (build/witness/<name>/<project>/, apart from the simulators').
+    for name, yaml, _, _ in WITNESSES:
+        run([python, ROOT / "tools" / "gen_config.py", "--out", build.parent / "witness" / name, ROOT / yaml], quiet=True)
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
     run(["cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Debug"], quiet=True)
     run(["cmake", "--build", build])
@@ -134,11 +152,11 @@ def main(argv) -> None:
     test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
     test("zs_paint_mode_test")
     test("zs_gfx_test")
-    witness = ROOT / "projects" / "megazillo" / "tests" / "witness"
-    if "--record-witness" in argv:
-        test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness", "--record")
-    else:
-        test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness")
+    for name, diverging in JOINS:
+        test(f"zs_{name}_join_test", *(["--diverging", ",".join(diverging)] if diverging else []))
+    for name, _, scenario, witness in WITNESSES:
+        test(f"zs_{name}_witness_test", ROOT / scenario, ROOT / witness,
+             *(["--record"] if "--record-witness" in argv else []))
     rust_tests()
     web_tests()
     finish(strict)

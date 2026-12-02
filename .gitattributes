@@ -1,6 +1,6 @@
 # Line endings: LF in the repository and in every checkout, on every platform. Without this, a Windows clone with
 # core.autocrlf checks out CRLF: addon/zilloscope_cast/run.sh breaks in the add-on's container, and the files
-# compared byte for byte (Megazillo's witnesses, the E1.31 arbitration scenarios, the generated configurations)
+# compared byte for byte (the projects' pixel witnesses, the E1.31 arbitration scenarios, the generated configurations)
 # no longer match.
 * text=auto eol=lf
 

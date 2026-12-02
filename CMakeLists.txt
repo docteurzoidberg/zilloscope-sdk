@@ -36,15 +36,24 @@ if(NOT EMSCRIPTEN)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
-  # Megazillo's witness, on its generated configuration (tools/run_tests.py makes it).
-  set(ZS_MEGAZILLO_CONFIG ${CMAKE_CURRENT_BINARY_DIR}/../generated/megazillo)
-  if(EXISTS ${ZS_MEGAZILLO_CONFIG}/zilloscope_config.h)
-    add_executable(zs_megazillo_witness_test tests/megazillo_witness_test.cpp)
-    target_link_libraries(zs_megazillo_witness_test PRIVATE zs_projects zs_logic)
-    target_include_directories(zs_megazillo_witness_test PRIVATE ${ZS_MEGAZILLO_CONFIG} ${CMAKE_CURRENT_SOURCE_DIR}/components
-                                                                 ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-    target_compile_options(zs_megazillo_witness_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
-  endif()
+  # The pixel witnesses (tests/witness_test.cpp), one per configuration that tools/run_tests.py generates into
+  # build/witness/<name>/<project>/: zs_<name>_witness_test, and zs_<name>_join_test.
+  file(GLOB ZS_WITNESS_CONFIGS CONFIGURE_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../witness/*/*/zilloscope_config.h)
+  foreach(config ${ZS_WITNESS_CONFIGS})
+    get_filename_component(config_dir ${config} DIRECTORY)
+    get_filename_component(name_dir ${config_dir} DIRECTORY)
+    get_filename_component(name ${name_dir} NAME)
+    add_executable(zs_${name}_witness_test tests/witness_test.cpp)
+    target_link_libraries(zs_${name}_witness_test PRIVATE zs_projects zs_logic)
+    target_include_directories(zs_${name}_witness_test PRIVATE ${config_dir} ${CMAKE_CURRENT_SOURCE_DIR}/components
+                                                               ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    target_compile_options(zs_${name}_witness_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+    # A mirror joining each effect of the configuration long after its start (tests/join_test.cpp).
+    add_executable(zs_${name}_join_test tests/join_test.cpp)
+    target_link_libraries(zs_${name}_join_test PRIVATE zs_projects zs_logic)
+    target_include_directories(zs_${name}_join_test PRIVATE ${config_dir} ${CMAKE_CURRENT_SOURCE_DIR}/components)
+    target_compile_options(zs_${name}_join_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+  endforeach()
 endif()
 
 if(EMSCRIPTEN)

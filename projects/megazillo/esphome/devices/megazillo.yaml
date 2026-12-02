@@ -1,7 +1,7 @@
 # Megazillo on the zilloscope core: what the device and its simulator share (screens, modes, effects, names seen by
 # Home Assistant). The hardware (Waveshare ESP32-S3-RGB-Matrix, 6 HUB75 panels, display `matrix`, time `ha_time`) is in
 # megazillo-waveshare.yaml, which includes this file. Ported from Megazillo's own firmware:
-# same screens, effects and entity names; its witness (tests/megazillo_witness_test.cpp)
+# same screens, effects and entity names; its witness (tests/witness_test.cpp)
 # checks the pixels.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)

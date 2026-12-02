@@ -1,0 +1,26 @@
+# The Zillominee's screens in other styles, for the pixel witness (tests/witness_test.cpp, tools/run_tests.py):
+# notification icon, offline unplugged, the analog clock. Not a device: only its configuration is generated.
+external_components:
+  - source: { type: local, path: ../../../../../components }  # the core
+  - source: { type: local, path: ../../../esphome/components }  # zillominee_screens, zillominee_effects
+
+zilloscope:
+  project: zillominee
+  display_id: matrix
+  time_id: ha_time
+  width: 35
+  height: 25
+  default_mode: time
+  screens:
+    splash: zillominee_splash
+    waiting: zillominee_waiting
+    notification: { type: zillominee_notification, style: icon }
+    ota: zillominee_ota
+    stream_waiting: zillominee_stream_waiting
+    stream_remote: zillominee_stream_remote
+    offline: { type: zillominee_offline, style: unplugged }
+
+zilloscope_mode:
+  - platform: zilloscope_mode_clock
+    name: time
+    view: { type: zillominee_clock, style: analog }

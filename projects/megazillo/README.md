@@ -18,8 +18,8 @@ and the studies stay there too.
 
 ## Witness
 
-`tools/run_tests.py` replays the scenario (5,305 steps) on the core's controller (`tests/megazillo_witness_test.cpp`,
-configured by `megazillo.yaml`) and compares each frame with `megazillo-port.witness`: any difference fails the test.
+`tools/run_tests.py` replays the scenario (5,305 steps) on the core's controller (`tests/witness_test.cpp`, configured
+by `megazillo.yaml`) and compares each frame with `megazillo-port.witness`: any difference fails the test.
 After a deliberate change of a drawing: `tools/run_tests.py --record-witness`. The rendering did not have to stay
 identical to the former firmware's (decision of 2026-11-27). Moving to the core, 17 sections of the scenario moved
 away from it. The witness recorded on the former firmware, `megazillo.witness`, was used to list them; it was removed
@@ -35,6 +35,15 @@ on 2026-11-29 and stays in the git history. The differences:
 | `ota` | the screen shows the progress and the result the core gives it (`UPDATED`, `FAILED`) |
 
 No more calls to `std::sin`, `std::cos` or `std::exp`: the ESP32 and the WebAssembly mirrors compute the same pixels.
+
+## A mirror joining late
+
+`tests/join_test.cpp` (`tools/run_tests.py`) runs each effect 4,000 steps on the device, then has a fresh mirror
+follow it: it must draw the same pixels. Nine of the twelve keep a state longer than the controller replays to a late
+mirror (a random draw at each step, or a position summed since the start): `fire`, `fire_fine`, `fire_coarse`,
+`bubbles`, `snow`, `matrix`, `trees`, `aliens`, `warp`. A card opened while one of them runs shows another scene than
+the display, for as long as the effect lasts. They are listed as known to diverge in `JOINS` of `tools/run_tests.py`,
+until they are made deterministic; the test fails as soon as one draws the same, to take it off the list.
 
 ## In Home Assistant
 
