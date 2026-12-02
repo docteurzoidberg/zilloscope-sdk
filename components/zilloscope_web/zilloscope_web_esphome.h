@@ -47,7 +47,8 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_parent(zilloscope_esphome::ZilloscopeComponent *parent) { this->parent_ = parent; }
   void set_size(uint16_t width, uint16_t height) { this->api_.set_size(width, height); }
   void set_ws_port(uint16_t port) { this->ws_port_ = port; }
-  void set_ws_clients(uint8_t clients) { this->ws_clients_ = clients; }
+  // At most kMaxWsClients: the broadcast lists the server's clients into an array of that size.
+  void set_ws_clients(uint8_t clients) { this->ws_clients_ = clients < kMaxWsClients ? clients : kMaxWsClients; }
   void set_project(const std::string &project) { this->project_ = project; }
   void set_mirror(bool mirror) { this->mirror_ = mirror; }
   void set_gallery(const std::string &gallery) { this->gallery_ = gallery; }
@@ -68,10 +69,13 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
  protected:
   // A client of the HTTP fallback: its answers are gathered for the POST that sent the message.
   static constexpr ::zilloscope::WebClient kHttpClient = -2;
+  static constexpr uint8_t kMaxWsClients = 8;
 
   struct Queued {
     ::zilloscope::WebClient client;
     std::vector<uint8_t> data;
+    uint32_t http_seq{0};  // the POST it comes from (kHttpClient)
+    bool closed{false};    // not a message: the client's socket closed (close_fn)
   };
 
   void enqueue_(Queued &&item);
@@ -103,10 +107,15 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   std::mutex mutex_;
   std::vector<Queued> queue_;  // guarded by mutex_
 
-  // HTTP fallback: ESPHome's server has one task, so one POST at a time. Its body, then the loop's answers.
+  // HTTP fallback: ESPHome's server has one task, so one POST at a time. Its body, then the loop's answers. Each
+  // POST has a number: a POST that gave up (504) leaves its message in the queue, whose answers, gathered later by
+  // the loop, must go neither to the next POST nor into its buffer while it reads it.
   std::vector<uint8_t> body_;
   bool body_too_long_{false};
-  std::vector<uint8_t> http_replies_;  // written by the loop while the POST waits on http_done_
+  uint32_t http_seq_{0};               // the last POST's number (the server's task)
+  uint32_t http_waiting_{0};           // the number of the POST waiting on http_done_, 0: none; guarded by mutex_
+  std::vector<uint8_t> http_replies_;  // the answers for http_waiting_; guarded by mutex_
+  std::vector<uint8_t> http_collect_;  // the loop: the answers of the message it is handling
   SemaphoreHandle_t http_done_{nullptr};
 };
 

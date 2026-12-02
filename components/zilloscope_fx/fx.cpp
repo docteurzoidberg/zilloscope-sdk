@@ -137,6 +137,14 @@ int text_width(const char *str, int sx) {
 std::vector<uint8_t> gradient(std::initializer_list<Stop> stops_list, int n) {
   std::vector<Stop> stops(stops_list);
   std::vector<uint8_t> lut(size_t(n) * 3);
+  if (stops.size() < 2) {  // one stop: its colour everywhere; none: black
+    for (int i = 0; i < n && !stops.empty(); i++) {
+      lut[i * 3] = stops[0].r;
+      lut[i * 3 + 1] = stops[0].g;
+      lut[i * 3 + 2] = stops[0].b;
+    }
+    return lut;
+  }
   for (int i = 0; i < n; i++) {
     const float p = n > 1 ? float(i) / float(n - 1) : 0.0f;
     size_t k = 0;

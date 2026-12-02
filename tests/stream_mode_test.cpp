@@ -195,6 +195,27 @@ void test_arbitration() {
   check(b.mode() == "stream" && b.pixel(0) == 11, "arbitration: back to the lower source at its termination");
 }
 
+// A new stream starts from black: the universes it does not send show nothing of the stream before it.
+void test_new_stream_starts_black() {
+  Bench b;
+  b.tick(3);
+  b.stream(3, 200);
+  b.frame(0, 1, 100, true);  // terminated
+  b.tick();
+  check(b.mode() == "time", "new stream: the first one has ended");
+  PacketSpec s;
+  s.universe = b.controller.e131_first_universe();
+  s.values.assign(510, 50);
+  s.cid[15] = 2;
+  const auto p = build_packet(s);
+  b.controller.e131(p.data(), p.size());
+  b.tick();
+  const int last = int(b.config.width) * b.config.height * 3 - 1;
+  check(b.mode() == "stream" && b.pixel(0) == 50, "new stream: its universe is shown");
+  check(b.controller.e131_universe_count() == 1 || b.pixel(last) == 0,
+        "new stream: black where it sends nothing, not the last stream's pixels");
+}
+
 }  // namespace
 
 int main() {
@@ -210,6 +231,7 @@ int main() {
     test_other_mode_mutes();
     test_waiting();
     test_arbitration();
+    test_new_stream_starts_black();
     std::printf("stream mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

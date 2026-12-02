@@ -58,6 +58,8 @@ class WebApi {
   using Sender = std::function<void(WebClient client, WebClient except, const uint8_t *data, size_t length)>;
   // A feature's handler: the type and its payload. False refuses the message (an ERROR REFUSED is sent back).
   using Handler = std::function<bool(WebClient client, uint8_t type, const uint8_t *payload, size_t length)>;
+  // What a feature does when a client leaves (what it kept for that client: an upload in progress).
+  using Leaver = std::function<void(WebClient client)>;
 
   WebApi(uint16_t width = 0, uint16_t height = 0) : width_(width), height_(height) {}
   void set_size(uint16_t width, uint16_t height) {
@@ -69,12 +71,16 @@ class WebApi {
 
   void set_sender(Sender sender) { this->sender_ = std::move(sender); }
   // A feature owns the types first..last (from kFirstFeatureType, not overlapping another feature's). False if the
-  // name or the types are taken, or the types not a feature's.
-  bool add_feature(const std::string &name, uint8_t first_type, uint8_t last_type, Handler handler);
+  // name or the types are taken, or the types not a feature's. `left`, optional: called by closed().
+  bool add_feature(const std::string &name, uint8_t first_type, uint8_t last_type, Handler handler,
+                   Leaver left = nullptr);
   std::vector<std::string> features() const;
 
   // A message from a client, in the device's loop: answers or dispatches it.
   void handle(WebClient client, const uint8_t *data, size_t length);
+  // A client has left (its WebSocket closed), in the device's loop: each feature forgets it. The platform numbers
+  // its clients by socket, which a later client may get again.
+  void closed(WebClient client);
   // Sends HELLO to a client (the answer to HELLO_REQUEST).
   void greet(WebClient client) const;
 
@@ -93,6 +99,7 @@ class WebApi {
     std::string name;
     uint8_t first, last;
     Handler handler;
+    Leaver left;
   };
   uint16_t width_, height_;
   std::vector<Feature> features_;

@@ -6,6 +6,7 @@
 #include <string>
 
 #include <lwip/sockets.h>
+#include <unistd.h>
 
 #include "esphome/core/application.h"
 #include "esphome/core/log.h"
@@ -111,7 +112,7 @@ void ZilloscopeWebComponent::dump_config() {
 void ZilloscopeWebComponent::enqueue_(Queued &&item) {
   {
     std::lock_guard<std::mutex> lock(this->mutex_);
-    if (this->queue_.size() >= QUEUE_LIMIT) {
+    if (this->queue_.size() >= QUEUE_LIMIT && !item.closed) {  // a closing is kept: a feature forgets its client
       ESP_LOGW(TAG, "Queue full: a message is dropped");
       return;
     }
@@ -130,10 +131,33 @@ void ZilloscopeWebComponent::loop() {
     items.swap(this->queue_);
     this->queue_.reserve(QUEUE_LIMIT);
   }
-  for (auto &item : items) {
-    this->api_.handle(item.client, item.data.data(), item.data.size());
-    if (item.client == kHttpClient)
-      xSemaphoreGive(this->http_done_);
+  for (size_t i = 0; i < items.size(); i++) {
+    const Queued &item = items[i];
+    if (item.closed) {
+      this->api_.closed(item.client);
+      continue;
+    }
+    if (item.client == kHttpClient) {
+      this->http_collect_.clear();
+      this->api_.handle(kHttpClient, item.data.data(), item.data.size());
+      bool waited = false;
+      {
+        std::lock_guard<std::mutex> lock(this->mutex_);
+        if (item.http_seq == this->http_waiting_) {  // else its POST gave up: the answers are dropped
+          this->http_replies_.swap(this->http_collect_);
+          waited = true;
+        }
+      }
+      if (waited)
+        xSemaphoreGive(this->http_done_);
+      continue;
+    }
+    // A message from a client that has left since: its socket may be another client's by now.
+    bool left = false;
+    for (size_t j = i + 1; j < items.size() && !left; j++)
+      left = items[j].closed && items[j].client == item.client;
+    if (!left)
+      this->api_.handle(item.client, item.data.data(), item.data.size());
   }
 }
 
@@ -141,15 +165,20 @@ void ZilloscopeWebComponent::loop() {
 void ZilloscopeWebComponent::send_(::zilloscope::WebClient client, ::zilloscope::WebClient except,
                                    const uint8_t *data, size_t length) {
   if (client == kHttpClient) {
-    // Framed for the POST's answer: length (u16, little endian), then the message.
-    this->http_replies_.push_back(uint8_t(length));
-    this->http_replies_.push_back(uint8_t(length >> 8));
-    this->http_replies_.insert(this->http_replies_.end(), data, data + length);
+    // Framed for the POST's answer: length (u16, little endian), then the message (__init__.py refuses a display
+    // whose images would not fit).
+    if (length > 0xFFFF) {
+      ESP_LOGW(TAG, "A %u-byte answer does not fit the HTTP fallback: dropped", unsigned(length));
+      return;
+    }
+    this->http_collect_.push_back(uint8_t(length));
+    this->http_collect_.push_back(uint8_t(length >> 8));
+    this->http_collect_.insert(this->http_collect_.end(), data, data + length);
     return;
   }
   if (this->ws_server_ == nullptr)
     return;
-  int fds[8];
+  int fds[kMaxWsClients];
   size_t count = 0;
   if (client == ::zilloscope::kBroadcast) {
     size_t listed = sizeof(fds) / sizeof(fds[0]);
@@ -238,17 +267,33 @@ void ZilloscopeWebComponent::handle_message_post_(AsyncWebServerRequest *request
     request->send(request->beginResponse(this->body_too_long_ ? 413 : 400, "text/plain", std::string("bad body")));
     return;
   }
-  this->http_replies_.clear();
-  xSemaphoreTake(this->http_done_, 0);  // a give left by a request that timed out
-  this->enqueue_({kHttpClient, std::move(this->body_)});
+  uint32_t seq = ++this->http_seq_;
+  if (seq == 0)  // 0 means no POST waiting
+    seq = ++this->http_seq_;
+  {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    this->http_waiting_ = seq;
+    this->http_replies_.clear();
+  }
+  xSemaphoreTake(this->http_done_, 0);  // a give left by a POST that gave up just as its answers came
+  Queued item{kHttpClient, std::move(this->body_)};
+  item.http_seq = seq;
+  this->enqueue_(std::move(item));
   this->body_.clear();
-  if (xSemaphoreTake(this->http_done_, pdMS_TO_TICKS(HTTP_WAIT_MS)) != pdTRUE) {
+  const bool answered = xSemaphoreTake(this->http_done_, pdMS_TO_TICKS(HTTP_WAIT_MS)) == pdTRUE;
+  std::vector<uint8_t> replies;
+  {
+    std::lock_guard<std::mutex> lock(this->mutex_);
+    this->http_waiting_ = 0;  // from now on, the loop drops this message's answers
+    if (answered)
+      replies.swap(this->http_replies_);
+  }
+  if (!answered) {
     request->send(request->beginResponse(504, "text/plain", std::string("no answer")));
     return;
   }
-  auto *response = request->beginResponse(200, "application/octet-stream", this->http_replies_.data(),
-                                           this->http_replies_.size());
-  request->send(response);
+  // Sent at once (httpd_resp_send): `replies` outlives it.
+  request->send(request->beginResponse(200, "application/octet-stream", replies.data(), replies.size()));
 }
 
 void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
@@ -299,6 +344,17 @@ bool ZilloscopeWebComponent::start_ws_() {
     set_nodelay(fd);
     return ESP_OK;
   };
+  // A closed socket: the features forget its client (an upload in progress), in the loop. The server leaves the
+  // socket to this callback once one is set.
+  config.global_user_ctx = this;
+  config.global_user_ctx_free_fn = [](void *) {};  // not free()d by the server: the component owns itself
+  config.close_fn = [](httpd_handle_t server, int fd) {
+    auto *self = static_cast<ZilloscopeWebComponent *>(httpd_get_global_user_ctx(server));
+    Queued item{fd, {}};
+    item.closed = true;
+    self->enqueue_(std::move(item));
+    close(fd);
+  };
   if (httpd_start(&this->ws_server_, &config) != ESP_OK) {
     ESP_LOGE(TAG, "WebSocket server not started on port %u", this->ws_port_);
     this->ws_server_ = nullptr;
@@ -326,10 +382,15 @@ esp_err_t ZilloscopeWebComponent::ws_handler_(httpd_req_t *req) {
   if (frame.type != HTTPD_WS_TYPE_BINARY)
     return ESP_OK;  // control frames are answered by the server; text frames are not ours
   if (frame.len > ::zilloscope::kWebMaxMessage) {
-    // Not read: the WebApi answers TOO_LONG (type unknown, 0), then the server closes the connection.
-    std::vector<uint8_t> data(::zilloscope::kWebMaxMessage + 1, 0);
-    data[0] = ::zilloscope::kWebProtocolVersion;
-    self->enqueue_({fd, std::move(data)});
+    // Not read: answered TOO_LONG (type unknown, 0) at once, before the server closes the connection (an answer
+    // queued for the loop would come after the closing).
+    const uint8_t payload[] = {uint8_t(::zilloscope::ErrorCode::TOO_LONG), 0};
+    auto error = ::zilloscope::WebApi::message(::zilloscope::MessageType::ERROR, payload, sizeof(payload));
+    httpd_ws_frame_t answer = {};
+    answer.type = HTTPD_WS_TYPE_BINARY;
+    answer.payload = error.data();
+    answer.len = error.size();
+    httpd_ws_send_frame(req, &answer);
     return ESP_ERR_INVALID_SIZE;
   }
   std::vector<uint8_t> data(frame.len);

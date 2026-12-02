@@ -137,7 +137,10 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
       deliver(firmware().web(id, message));
       if (bytes.length > MAX_MESSAGE) ws.close();
     });
-    ws.on('close', () => clients.delete(id));
+    ws.on('close', () => {
+      clients.delete(id);
+      deliver(firmware().webClosed(id));
+    });
   });
 
   // The states the home feature broadcasts at each step

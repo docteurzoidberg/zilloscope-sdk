@@ -17,7 +17,10 @@ class Rng {
   // Uniform in [0, bound).
   uint32_t below(uint32_t bound) { return bound ? next() % bound : 0; }
   // Uniform in [low, high].
-  int32_t range(int32_t low, int32_t high) { return low + int32_t(below(uint32_t(high - low + 1))); }
+  // Computed in unsigned: no signed overflow, whatever the bounds (the full range gives below(0), so low).
+  int32_t range(int32_t low, int32_t high) {
+    return int32_t(uint32_t(low) + below(uint32_t(high) - uint32_t(low) + 1u));
+  }
 
  private:
   uint32_t state_;

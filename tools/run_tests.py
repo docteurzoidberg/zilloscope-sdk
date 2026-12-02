@@ -3,8 +3,8 @@
 build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
 the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
 Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol; the paint
-operations (tests/paint/vectors.txt); Megazillo's witness (projects/megazillo/tests/witness/; --record-witness
-rewrites it after a deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is
+operations (tests/paint/vectors.txt); the drawing kit (text decoding, generator, gradient); Megazillo's witness
+(projects/megazillo/tests/witness/; --record-witness rewrites it after a deliberate change). Then the TypeScript tests of web/ (npm test), when web/node_modules is
 installed: the page's paint operations against the same vectors.
 
     tools/run_tests.py [--record-witness]"""
@@ -75,6 +75,7 @@ def main(argv) -> None:
     test("zs_storage_feature_test")
     test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
     test("zs_paint_mode_test")
+    test("zs_gfx_test")
     witness = ROOT / "projects" / "megazillo" / "tests" / "witness"
     if argv == ["--record-witness"]:
         test("zs_megazillo_witness_test", witness / "scenario.txt", witness / "megazillo-port.witness", "--record")

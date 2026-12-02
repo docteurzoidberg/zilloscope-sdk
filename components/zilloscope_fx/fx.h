@@ -34,8 +34,14 @@ inline int round_js(float v) { return int(std::floor(v + 0.5f)); }
 // Integer in [0, n) as an int (the lab's rng.below, for signed arithmetic).
 inline int below(Rng &rng, int n) { return int(rng.below(uint32_t(n))); }
 
-// Float in [low, high), from one draw of the generator (the lab's rng.range).
-inline float rangef(Rng &rng, float low, float high) { return low + (rng.next() / 4294967296.0f) * (high - low); }
+// Float in [low, high), from one draw of the generator (the lab's rng.range). In float, the 128 largest draws round
+// to 1: they are kept just below it, so that int(rangef(rng, 0, n)) is never n (the other draws are unchanged).
+inline float rangef(Rng &rng, float low, float high) {
+  float unit = rng.next() / 4294967296.0f;
+  if (unit >= 1.0f)
+    unit = 0x1.fffffep-1f;  // the largest float below 1
+  return low + unit * (high - low);
+}
 
 // Gradient table of n colours from stops {position 0..1, r, g, b}.
 struct Stop {

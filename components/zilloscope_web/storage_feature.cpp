@@ -33,10 +33,15 @@ bool valid_id(const std::string &id) {
 bool StorageFeature::attach(WebApi &api, ImageStore *store) {
   this->api_ = &api;
   this->store_ = store;
-  return api.add_feature("storage", kList, kDelete,
-                         [this](WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
-                           return this->handle_(client, type, payload, length);
-                         });
+  return api.add_feature(
+      "storage", kList, kDelete,
+      [this](WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
+        return this->handle_(client, type, payload, length);
+      },
+      [this](WebClient client) {
+        if (this->uploading_ && client == this->uploader_)  // its page closed during the upload: the file is dropped
+          this->end_upload_();
+      });
 }
 
 std::string StorageFeature::items() const {

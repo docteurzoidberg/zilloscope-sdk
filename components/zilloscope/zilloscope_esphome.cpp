@@ -64,6 +64,9 @@ void ZilloscopeComponent::setup() {
              this->display_->get_height(), (unsigned) this->config_.width, (unsigned) this->config_.height);
   this->controller_ = std::make_unique<::zilloscope::Controller>(this->config_, this->registry_);
   if (!this->configure_()) {
+    // No controller: the entities, the buttons and the web page (controller()) see none, rather than a controller
+    // half configured and never set up.
+    this->controller_.reset();
     this->mark_failed();
     return;
   }
@@ -259,6 +262,8 @@ void ZilloscopeComponent::ota_task_(void *arg) {
 #endif
 
 void ZilloscopeComponent::on_brightness(float percent) {
+  if (!this->controller_)  // setup() failed
+    return;
   this->controller_->set_brightness_percent(percent);
   percent = this->controller_->brightness_percent();
   this->brightness_pref_.save(&percent);
@@ -268,6 +273,8 @@ void ZilloscopeComponent::on_brightness(float percent) {
 }
 
 void ZilloscopeComponent::on_display(bool on) {
+  if (!this->controller_)  // setup() failed
+    return;
   this->controller_->set_display_on(on);
   if (this->display_switch_ != nullptr)
     this->display_switch_->publish_state(on);
@@ -455,6 +462,10 @@ void ZilloscopeComponent::dump_config() {
 }
 
 void ZilloscopeComponent::call_(const char *service, const ::zilloscope::ServiceArgs &args) {
+  if (!this->controller_) {  // setup() failed: the buttons and the selects still call
+    ESP_LOGW(TAG, "Service %s: the display is not configured", service);
+    return;
+  }
   if (!this->controller_->call(service, args))
     ESP_LOGW(TAG, "Service %s refused", service);
 }

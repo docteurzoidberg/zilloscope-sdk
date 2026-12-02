@@ -59,8 +59,12 @@ def _storage_size(value):
         raise cv.Invalid(f"{value}: a multiple of 4KB, 64KB at least")
     return size
 ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zilloscope_web/__init__.py
-# WebSocket clients at once: a page each (two browsers, a phone), plus one to spare.
+# WebSocket clients at once: a page each (two browsers, a phone), plus one to spare (8 at most:
+# ZilloscopeWebComponent::kMaxWsClients).
 WS_CLIENTS = 4
+# The bytes of an image message besides its pixels: header, then IMAGE's id (a text of 16 bytes at most) or CANVAS's
+# size (storage_feature.h, paint_feature.h).
+MAX_IMAGE_HEADER = 2 + 1 + 16
 # The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
 # the channel (attach(WebApi &, std::function<Controller *()>)).
 FEATURES = {
@@ -123,6 +127,14 @@ def _final_validate(config):
         needed = FEATURES[feature][0]
         if needed not in platforms:
             raise cv.Invalid(f"feature {feature} needs a mode of platform {needed} (zilloscope_mode)")
+    # The HTTP fallback frames each answer with a u16 length: a whole image (paint's CANVAS, storage's IMAGE) must fit.
+    if config[CONF_FEATURES] or CONF_STORAGE in config:
+        core = full.get("zilloscope", {})
+        width, height = core.get("width", 0), core.get("height", 0)
+        if width * height * 3 + MAX_IMAGE_HEADER > 0xFFFF:
+            raise cv.Invalid(f"a {width} x {height} display's image does not fit a message of the page's HTTP fallback "
+                             f"(64 KB): paint and storage are for displays of {(0xFFFF - MAX_IMAGE_HEADER) // 3} "
+                             "pixels at most")
     return config
 
 

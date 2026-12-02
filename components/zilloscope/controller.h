@@ -110,7 +110,8 @@ class Controller {
   // Encoded display state: everything a mirror needs, apart from the notification text. Under 255 characters
   // (a Home Assistant state):
   //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-  //    seed;live;clock"  (clock: whether the device has the time, shown by the waiting screen)
+  //    seed;live;clock;shift"  (clock: whether the device has the time, shown by the waiting screen; shift: the
+  //    steps the time jumps have skipped, see seed_shift_)
   // `at` being the step from which it applies. The first four fields name the display and its configuration; the
   // mirror reads the rest, and still reads the older "1;at;…" (without them). Every change applies from the start of a step: lifecycle changes
   // at the step they are decided in, before drawing; services and settings at the next step.
@@ -225,6 +226,10 @@ class Controller {
   uint32_t step_{0};
   bool in_step_{false};
   uint32_t changed_at_{0};
+  // The steps skipped by the time jumps so far (advance_). A jump moves the start steps of the running scenes, so
+  // that they go on where they were: their generators are seeded from (start step - seed_shift_), which a jump leaves
+  // unchanged, and the mirrors, which restart and replay a scene whose start step moved, seed it the same way.
+  uint32_t seed_shift_{0};
   bool notification_done_{false};  // the shown notification ended at the last step
 
   State state_{State::SPLASH};

@@ -4,15 +4,22 @@
 
 namespace zilloscope {
 
-bool WebApi::add_feature(const std::string &name, uint8_t first_type, uint8_t last_type, Handler handler) {
+bool WebApi::add_feature(const std::string &name, uint8_t first_type, uint8_t last_type, Handler handler,
+                         Leaver left) {
   if (name.empty() || name.size() > 255 || first_type < kFirstFeatureType || last_type < first_type || !handler)
     return false;
   for (const auto &feature : this->features_) {
     if (feature.name == name || (first_type <= feature.last && feature.first <= last_type))
       return false;
   }
-  this->features_.push_back({name, first_type, last_type, std::move(handler)});
+  this->features_.push_back({name, first_type, last_type, std::move(handler), std::move(left)});
   return true;
+}
+
+void WebApi::closed(WebClient client) {
+  for (const auto &feature : this->features_)
+    if (feature.left)
+      feature.left(client);
 }
 
 std::vector<std::string> WebApi::features() const {

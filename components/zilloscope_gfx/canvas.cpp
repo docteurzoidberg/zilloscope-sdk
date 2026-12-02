@@ -8,6 +8,30 @@ namespace {
 constexpr uint8_t kDegreeSlot = 127;
 
 uint8_t saturate(int value) { return value > 255 ? 255 : uint8_t(value); }
+
+// The ASCII stand-in of U+2000..U+203F (UTF-8 E2 80 xx, given its last byte), 0 for none: the spaces of French
+// typography (narrow no-break space before ; ! ?), dashes, quotes, the ellipsis.
+uint8_t typographic(uint8_t last) {
+  if ((last & 0xC0) != 0x80)  // not a continuation byte (the text's end, a truncated sequence)
+    return 0;
+  if (last <= 0x8A || last == 0xAF)  // U+2000..U+200A, U+202F
+    return ' ';
+  switch (last) {
+    case 0x93:  // – —
+    case 0x94:
+      return '-';
+    case 0x98:  // ‘ ’
+    case 0x99:
+      return '\'';
+    case 0x9C:  // “ ”
+    case 0x9D:
+      return '"';
+    case 0xA6:  // …
+      return '.';
+    default:
+      return 0;
+  }
+}
 }  // namespace
 
 Rgb hsv(uint8_t hue, uint8_t saturation, uint8_t value) {
@@ -148,25 +172,29 @@ void Canvas::fill_circle(int cx, int cy, int r, Rgb color) {
 
 const Glyph *Canvas::glyph_(const Font &font, const char *&cursor) const {
   uint8_t code = uint8_t(*cursor++);
-  if (code == 0xC2 && uint8_t(*cursor) == 0xB0) {  // UTF-8 degree sign
+  const uint8_t next = uint8_t(cursor[0]);
+  if (code == 0xC2 && next == 0xB0) {  // UTF-8 degree sign
     cursor++;
     code = kDegreeSlot;
+  } else if (code == 0xC2 && (next == 0xA0 || next == 0xAB || next == 0xBB)) {  // no-break space, « »
+    cursor++;
+    code = next == 0xA0 ? ' ' : '"';
+  } else if (code == 0xE2 && next == 0x80 && typographic(uint8_t(cursor[1])) != 0) {
+    code = typographic(uint8_t(cursor[1]));
+    cursor += 2;
   } else if (code == 0xC3 && (uint8_t(*cursor) & 0xC0) == 0x80) {  // Latin-1 letters (U+00C0..U+00FF): unaccented
     // The fonts have no accents: e for é, è, ê, ë, and so on, so that French text stays readable.
     static constexpr char kLatin1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUY?saaaaaaaceeeeiiiidnooooo?ouuuuy?y";
     code = uint8_t(kLatin1[uint8_t(*cursor++) & 0x3F]);
   } else if (code == 0xC5 && (uint8_t(*cursor) == 0x92 || uint8_t(*cursor) == 0x93)) {  // Œ, œ
     code = uint8_t(*cursor++) == 0x92 ? 'O' : 'o';
-  } else if (code == 0xE2 && uint8_t(cursor[0]) == 0x80 && (uint8_t(cursor[1]) == 0x98 || uint8_t(cursor[1]) == 0x99)) {
-    cursor += 2;  // typographic apostrophes
-    code = '\'';
   } else if (code >= 0x80) {  // other UTF-8 sequences: skip continuation bytes, draw '?'
     while ((uint8_t(*cursor) & 0xC0) == 0x80)
       cursor++;
     code = '?';
   }
   if (code < font.first || code > font.last)
-    code = '?';
+    code = '?' >= font.first && '?' <= font.last ? '?' : font.first;  // a font without '?' (digits only)
   return &font.glyphs[code - font.first];
 }
 

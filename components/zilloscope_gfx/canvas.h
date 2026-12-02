@@ -36,7 +36,9 @@ class Canvas {
   void circle(int cx, int cy, int r, Rgb color);
   void fill_circle(int cx, int cy, int r, Rgb color);
 
-  // Text: y is the top of the line, scale enlarges each font pixel to scale x scale. UTF-8 "°" is supported.
+  // Text: y is the top of the line, scale enlarges each font pixel to scale x scale. UTF-8: "°", the Latin-1 letters
+  // without their accents, and the typography of French text (no-break spaces, « », dashes, quotes, ellipsis) as
+  // their ASCII stand-ins; any other character as "?".
   int text_width(const Font &font, const char *text, int scale = 1) const;
   int text(int x, int y, const Font &font, const char *text, Rgb color, int scale = 1, Align align = Align::LEFT);
 

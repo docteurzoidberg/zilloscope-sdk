@@ -150,11 +150,28 @@ void test_refused() {
   check(e.last()->type == 5, "a name over 64 bytes refused");
 }
 
+// A client that leaves during its upload (its page closed): the upload ends, and the store keeps nothing of it.
+void test_uploader_leaves() {
+  Device d;
+  d.receive(3, StorageFeature::kSave, cat(u32(400), text("left")));
+  check(next_offset(d) == 0, "leaving: NEXT 0 after SAVE");
+  d.receive(3, StorageFeature::kData, cat(u32(0), Bytes(10, 0)));
+  d.api.closed(4);  // another client: the upload goes on
+  d.receive(3, StorageFeature::kData, cat(u32(10), Bytes(10, 0)));
+  check(next_offset(d) == 20, "leaving: another client's leaving does not end it");
+  d.api.closed(3);
+  d.receive(3, StorageFeature::kData, cat(u32(20), Bytes(10, 0)));
+  check(d.last()->type == 5, "leaving: the upload ended when its client left");
+  check(d.store.list().empty(), "leaving: nothing kept");
+  check(upload(d, 5, 500, "next", 3), "leaving: a new upload works");
+}
+
 }  // namespace
 
 int main() {
   test_save_list_get_delete();
   test_refused();
+  test_uploader_leaves();
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");
   return g_failures ? 1 : 0;
 }

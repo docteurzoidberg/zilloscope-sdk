@@ -220,6 +220,15 @@ void test_mirror() {
   run(80);
   device.controller.call("mode", {{"name", "meteo"}});
   run(20);
+  // Time jumps (the device stalled, its clock set): beyond kMaxStepsPerTick the device's scenes go on where they
+  // were, and a mirror must draw the same frames, a late one included.
+  device.controller.call("mode", {{"name", "effects"}});
+  device.controller.call("start_effect", {{"name", "sparks"}});
+  run(40);
+  device.step += 31;
+  run(40);
+  device.step += 200;
+  run(60);
   check(compared > 300 && differences == 0, "mirror: the same frames as the device at every step (" +
                                                  std::to_string(differences) + " different)");
   check(late_differences == 0, "mirror: joining late, the same frames (" + std::to_string(late_differences) +
@@ -247,6 +256,29 @@ void test_mirror() {
     }
     check(fresh_differences == 0, "mirror: a state at step 0 does not hold the queue (" +
                                       std::to_string(fresh_differences) + " different)");
+  }
+
+  // The device's time set during the splash: its steps jump from the time since boot to the epoch's, and the splash
+  // goes on where it was, on the device and on its mirror.
+  {
+    Device booting;
+    Controller follower(config, late_registry);
+    configure(follower);
+    follower.setup();
+    follower.set_mirror_mode();
+    int boot_differences = 0;
+    for (uint32_t i = 0; i < kStartSteps + 40; i++) {
+      if (i == 5)
+        booting.step += 100000;
+      booting.tick();
+      follower.set_time(noon());
+      follower.mirror(booting.controller.display_state(), booting.controller.notification_text());
+      follower.tick(booting.step);
+      if (frame_hash(follower.frame()) != frame_hash(booting.controller.frame()))
+        boot_differences++;
+    }
+    check(boot_differences == 0, "mirror: the time set during the splash, the same frames (" +
+                                     std::to_string(boot_differences) + " different)");
   }
 
   // A device without the time: the waiting screen says so ("SYNCING TIME"), and its mirror, whose own clock is set,

@@ -167,6 +167,12 @@ export class Firmware {
     return this.webPending();
   }
 
+  /* A client has left: the features forget it (an upload in progress), as on the device */
+  webClosed(client: number): WebMessage[] {
+    this.wasm.ccall('zs_web_closed', null, ['number'], [client]);
+    return this.webPending();
+  }
+
   /* What the channel sent by itself (the home feature's states, at each step) */
   webPending(): WebMessage[] {
     const length = this.wasm.ccall('zs_web_output_length', 'number', [], []) as number;

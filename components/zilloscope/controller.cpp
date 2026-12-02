@@ -236,7 +236,8 @@ void Controller::setup() {
 Rng Controller::scene_rng_(const char *scene, uint32_t since) const {
   uint32_t h = fnv1a(2166136261u, &config_.seed, sizeof(config_.seed));
   h = fnv1a(h, scene, std::char_traits<char>::length(scene));
-  h = fnv1a(h, &since, sizeof(since));
+  const uint32_t origin = since - seed_shift_;  // unchanged by a time jump (seed_shift_)
+  h = fnv1a(h, &origin, sizeof(origin));
   return Rng(h ? h : 1);
 }
 
@@ -316,10 +317,10 @@ void Controller::advance_(uint32_t step) {
   uint32_t gap = step - step_;
   if (gap == 0 || gap > 0x80000000u)  // same step, or a step from the past: nothing to do
     return;
-  const uint32_t limit = mirror_ ? kMaxCatchUpSteps : kMaxStepsPerTick;
-  if (gap > limit) {
-    // Time jump (clock set, device stalled): the scenes go on where they were.
+  if (gap > kMaxStepsPerTick) {
+    // Time jump (clock set, device stalled): the scenes go on where they were, with the same generators.
     const uint32_t shift = gap - 1;
+    seed_shift_ += shift;
     state_since_ += shift;
     effect_since_ += shift;
     current_.since_step += shift;
@@ -392,9 +393,12 @@ bool Controller::e131(const uint8_t *packet, size_t length) {
   E131Data data;
   if (!parse_e131(packet, length, data))
     return false;
+  const bool was_live = arbiter_.live(now_ms_());
   const E131Decision decision = arbiter_.decide(data, now_ms_());
   if (decision == E131Decision::kIgnore)
     return false;
+  if (!was_live)  // a new stream starts from black: nothing of the last one where it sends nothing
+    std::fill(stream_rgb_.begin(), stream_rgb_.end(), 0);
   if (!apply_e131_rgb(data, config_.e131_universe, stream_rgb_.data(), int(config_.width) * config_.height,
                       decision == E131Decision::kTakeOver))
     return false;
@@ -599,12 +603,13 @@ void Controller::show_next_notification_() {
 std::string Controller::display_state() const {
   const bool notify = state_ == State::NOTIFY;
   char text[250];
-  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d;%d", config_.project.c_str(),
-                unsigned(config_.width), unsigned(config_.height), config_.fingerprint.c_str(), unsigned(changed_at_),
-                state_name(state_), unsigned(state_since_),
+  std::snprintf(text, sizeof(text), "2;%s;%u;%u;%s;%u;%s;%u;%s;%s;%u;%d;%u;%u;%u;%08x;%d;%d;%u",
+                config_.project.c_str(), unsigned(config_.width), unsigned(config_.height),
+                config_.fingerprint.c_str(), unsigned(changed_at_), state_name(state_), unsigned(state_since_),
                 mode_.c_str(), effect().c_str(), unsigned(effect_since_), notify ? current_.type : -1,
                 unsigned(notify ? current_.since_step : 0), unsigned(notify ? current_.timeout_ms : 0),
-                unsigned(brightness_), unsigned(config_.seed), stream_live_ ? 1 : 0, clock_published_ ? 1 : 0);
+                unsigned(brightness_), unsigned(config_.seed), stream_live_ ? 1 : 0, clock_published_ ? 1 : 0,
+                unsigned(seed_shift_));
   return text;
 }
 
@@ -667,6 +672,7 @@ void Controller::mirror_tick_(uint32_t step) {
 void Controller::apply_mirror_(const PendingState &p) {
   const std::vector<std::string> &f = p.fields;
   changed_at_ = p.at;
+  seed_shift_ = f.size() > 14 ? uint32_t(std::strtoul(f[14].c_str(), nullptr, 10)) : 0;  // a device before it: 0
   config_.seed = uint32_t(std::strtoul(f[11].c_str(), nullptr, 16));
   brightness_ = uint8_t(std::atoi(f[10].c_str()));
   stream_live_ = f.size() < 13 || f[12] == "1";  // a device before the waiting screen: always live
@@ -758,10 +764,7 @@ bool Controller::call(const std::string &service, const ServiceArgs &args) {
   }
   if (service == "start_effect") {
     const std::string name = arg("name");
-    const Mode *effects_mode = nullptr;
-    for (const auto &entry : modes_)
-      if (std::strcmp(entry.mode->type(), "effects") == 0)
-        effects_mode = entry.mode.get();
+    const Mode *effects_mode = find_mode_of_type("effects");  // the first one, as everywhere else
     if (effects_mode == nullptr)
       return false;
     for (size_t i = 0; i < effects_.size(); i++)

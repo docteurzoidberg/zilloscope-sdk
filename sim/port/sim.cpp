@@ -463,6 +463,8 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
 EMSCRIPTEN_KEEPALIVE int zs_api_open() { return zsapi::open(); }
 // The web channel: a message of a client (its bytes in zs_api_buffer), handled at once as the device's loop does.
 EMSCRIPTEN_KEEPALIVE void zs_web(int client, uint32_t length) { g_web.handle(client, g_api_buffer.data(), length); }
+// A WebSocket client has left (as the device's close_fn).
+EMSCRIPTEN_KEEPALIVE void zs_web_closed(int client) { g_web.closed(client); }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_web_output_length() { return uint32_t(g_web_out.size()); }
 EMSCRIPTEN_KEEPALIVE const uint8_t *zs_web_output() { return g_web_out.data(); }
 EMSCRIPTEN_KEEPALIVE void zs_web_sent() { g_web_out.clear(); }
