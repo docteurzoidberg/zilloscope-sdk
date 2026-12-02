@@ -307,7 +307,7 @@ export class EntitiesView extends LitElement {
 
   private bars(dbm: number) {
     const n = signalBars(dbm);
-    return html`<span class="bars" title=${`${n} of 4`}>${[5, 9, 13, 16].map((h, i) => html`<i class=${i < n ? '' : 'no'} style=${`height:${h}px`}></i>`)}</span>`;
+    return html`<span class="bars" title=${`${n} of 4`}>${[6, 10, 14, 18].map((h, i) => html`<i class=${i < n ? '' : 'no'} style=${`height:${h}px`}></i>`)}</span>`;
   }
 
   /* A duration in seconds (uptime) goes on between its events */
@@ -330,6 +330,7 @@ export class EntitiesView extends LitElement {
     let shown: unknown = text || '-';
     if (e.domain === 'binary_sensor') shown = html`<span class=${e.state === 'ON' ? 'ok' : 'off'}>● ${e.state === 'ON' ? 'on' : 'off'}</span>`;
     else if (e.domain === 'sensor' && e.uom === 's' && Number.isFinite(value)) shown = clock(this.ticking(e));
+    else if (e.domain === 'sensor' && e.uom === 'dBm' && Number.isFinite(value)) shown = html`${this.bars(value)}${text}`;
     const long = typeof shown === 'string' && shown.length > LONG_TEXT;
     const history = e.domain === 'sensor' && e.uom !== 's' && e.history.length > 1;  // a duration only grows
     return html`<div class="cell ${long ? 'wide' : ''}">
@@ -454,6 +455,9 @@ export class EntitiesView extends LitElement {
     .v.small { font-size: 11px; font-weight: 400; text-shadow: none; }
     .v .off { color: #f85858; }
     .v .btn { color: #3ddc84; background: #11161a; border-color: #1d5c3a; box-shadow: none; }
+    .lcd .bars { height: 18px; }
+    .lcd .bars i { width: 5px; background: #3ddc84; box-shadow: none; }
+    .lcd .bars i.no { background: #1d5c3a; }
     .spark { display: block; width: 100%; height: 24px; margin-top: 4px; fill: #3ddc84; border-bottom: 1px solid #1d5c3a; }
 
     .row { display: flex; align-items: center; gap: 10px; }
