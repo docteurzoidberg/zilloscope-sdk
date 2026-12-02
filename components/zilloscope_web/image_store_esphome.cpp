@@ -1,0 +1,166 @@
+#include "image_store_esphome.h"
+#ifdef USE_ZILLOSCOPE_WEB_STORAGE
+#include <dirent.h>
+#include <sys/stat.h>
+
+#include <algorithm>
+#include <cstring>
+
+#include "esp_littlefs.h"
+#include "esphome/core/log.h"
+
+namespace esphome {
+namespace zilloscope_web_esphome {
+
+static const char *const TAG = "zilloscope_web.storage";
+static const char *const BASE = "/zs";
+static const char MAGIC[4] = {'Z', 'S', 'I', '1'};
+
+bool LittleFsImageStore::mount(const char *label) {
+  this->label_ = label;
+  esp_vfs_littlefs_conf_t conf{};
+  conf.base_path = BASE;
+  conf.partition_label = label;
+  conf.format_if_mount_failed = true;
+  const esp_err_t err = esp_vfs_littlefs_register(&conf);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "No image storage: partition '%s' %s (its partition table comes with a flash over USB)", label,
+             esp_err_to_name(err));
+    return false;
+  }
+  std::remove((std::string(BASE) + "/.part").c_str());
+  ESP_LOGI(TAG, "Image storage: %u of %u bytes used", unsigned(this->used()), unsigned(this->total()));
+  return true;
+}
+
+std::string LittleFsImageStore::path_(const std::string &id) const { return std::string(BASE) + "/" + id + ".zsi"; }
+
+// The header of an image file: its time and name. False if not one.
+static bool read_header(FILE *file, ::zilloscope::StoredImageInfo &info) {
+  uint8_t head[9];
+  if (std::fread(head, 1, sizeof(head), file) != sizeof(head) || std::memcmp(head, MAGIC, 4) != 0)
+    return false;
+  info.saved = uint32_t(head[4]) | uint32_t(head[5]) << 8 | uint32_t(head[6]) << 16 | uint32_t(head[7]) << 24;
+  info.name.resize(head[8]);
+  return head[8] == 0 || std::fread(&info.name[0], 1, head[8], file) == head[8];
+}
+
+std::vector<::zilloscope::StoredImageInfo> LittleFsImageStore::list() {
+  std::vector<::zilloscope::StoredImageInfo> out;
+  DIR *dir = opendir(BASE);
+  if (dir == nullptr)
+    return out;
+  while (struct dirent *entry = readdir(dir)) {
+    std::string name = entry->d_name;
+    if (name.size() < 5 || name.compare(name.size() - 4, 4, ".zsi") != 0)
+      continue;
+    ::zilloscope::StoredImageInfo info;
+    info.id = name.substr(0, name.size() - 4);
+    FILE *file = std::fopen(this->path_(info.id).c_str(), "rb");
+    if (file == nullptr)
+      continue;
+    if (read_header(file, info))
+      out.push_back(std::move(info));
+    std::fclose(file);
+  }
+  closedir(dir);
+  std::sort(out.begin(), out.end(), [](const ::zilloscope::StoredImageInfo &a, const ::zilloscope::StoredImageInfo &b) {
+    return a.saved != b.saved ? a.saved > b.saved : a.id > b.id;
+  });
+  return out;
+}
+
+bool LittleFsImageStore::exists(const std::string &id) {
+  struct stat info;
+  return stat(this->path_(id).c_str(), &info) == 0;
+}
+
+bool LittleFsImageStore::begin(const ::zilloscope::StoredImageInfo &info, size_t length) {
+  this->abort();
+  const size_t header = 9 + info.name.size();
+  if (this->total() != 0 && this->used() + header + length + 8192 > this->total())  // LittleFS's own blocks
+    return false;
+  this->writing_ = std::fopen((std::string(BASE) + "/.part").c_str(), "wb");
+  if (this->writing_ == nullptr)
+    return false;
+  uint8_t head[9];
+  std::memcpy(head, MAGIC, 4);
+  for (int i = 0; i < 4; i++)
+    head[4 + i] = uint8_t(info.saved >> (8 * i));
+  head[8] = uint8_t(info.name.size());
+  if (std::fwrite(head, 1, 9, this->writing_) != 9 ||
+      std::fwrite(info.name.data(), 1, info.name.size(), this->writing_) != info.name.size()) {
+    this->abort();
+    return false;
+  }
+  this->writing_id_ = info.id;
+  this->expected_ = length;
+  this->written_ = 0;
+  return true;
+}
+
+bool LittleFsImageStore::append(const uint8_t *data, size_t length) {
+  if (this->writing_ == nullptr || this->written_ + length > this->expected_ ||
+      std::fwrite(data, 1, length, this->writing_) != length)
+    return false;
+  this->written_ += length;
+  return true;
+}
+
+bool LittleFsImageStore::commit() {
+  if (this->writing_ == nullptr || this->written_ != this->expected_)
+    return false;
+  const bool closed = std::fclose(this->writing_) == 0;
+  this->writing_ = nullptr;
+  const std::string part = std::string(BASE) + "/.part";
+  if (!closed || std::rename(part.c_str(), this->path_(this->writing_id_).c_str()) != 0) {
+    std::remove(part.c_str());
+    return false;
+  }
+  ESP_LOGD(TAG, "Image %s kept", this->writing_id_.c_str());
+  return true;
+}
+
+void LittleFsImageStore::abort() {
+  if (this->writing_ != nullptr) {
+    std::fclose(this->writing_);
+    this->writing_ = nullptr;
+    std::remove((std::string(BASE) + "/.part").c_str());
+  }
+}
+
+bool LittleFsImageStore::read(const std::string &id, std::vector<uint8_t> &pixels) {
+  FILE *file = std::fopen(this->path_(id).c_str(), "rb");
+  if (file == nullptr)
+    return false;
+  ::zilloscope::StoredImageInfo info;
+  bool ok = read_header(file, info);
+  if (ok) {
+    const long start = std::ftell(file);
+    std::fseek(file, 0, SEEK_END);
+    const long end = std::ftell(file);
+    std::fseek(file, start, SEEK_SET);
+    pixels.resize(size_t(end - start));
+    ok = std::fread(pixels.data(), 1, pixels.size(), file) == pixels.size();
+  }
+  std::fclose(file);
+  return ok;
+}
+
+bool LittleFsImageStore::remove(const std::string &id) { return std::remove(this->path_(id).c_str()) == 0; }
+
+size_t LittleFsImageStore::used() {
+  size_t total = 0, used = 0;
+  esp_littlefs_info(this->label_.c_str(), &total, &used);
+  return used;
+}
+
+size_t LittleFsImageStore::total() {
+  size_t total = 0, used = 0;
+  esp_littlefs_info(this->label_.c_str(), &total, &used);
+  return total;
+}
+
+}  // namespace zilloscope_web_esphome
+}  // namespace esphome
+#endif

@@ -106,6 +106,9 @@ zilloscope_web:
   mirror: true
   # The add-on's gallery of the display (its gallery option), for the paint tab: images shared by every browser.
   gallery: http://homeassistant.local:8771/gallery/zillominee
+  # Images kept on the display itself: 512 KB of LittleFS (about 120 drawings), taken from the two app partitions
+  # (1.5 MB each, the firmware about 1.1 MB). A new partition table: flashed over USB once (the factory image).
+  storage: 512KB
 
 # Diagnostics.
 binary_sensor:

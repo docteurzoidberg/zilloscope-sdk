@@ -30,7 +30,7 @@ export interface ProjectConfig {
   effects: string[];
   catalog?: import('../shared/messages.js').Catalog;
   /* The display's own web page (zilloscope_web): its features; ESPHome's interface is not simulated */
-  web?: { features: string[]; esphome_ui: boolean; gallery?: string };
+  web?: { features: string[]; esphome_ui: boolean; gallery?: string; storage?: number };
   entities: Partial<Record<
     'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
     'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;
@@ -125,6 +125,11 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
     out[`${key}_name`] = e[key].name;
     out[`${key}_icon`] = e[key].icon;
   }
-  if (config.web) out.web_features = config.web.features.join(',');
+  if (config.web) {
+    out.web_features = config.web.features.join(',');
+    // Images kept on the display (zilloscope_web storage:, in bytes): in memory here; ZS_WEB_STORAGE for another size
+    const storage = process.env.ZS_WEB_STORAGE ?? config.web.storage;
+    if (storage) out.web_storage = String(storage);
+  }
   return out;
 }

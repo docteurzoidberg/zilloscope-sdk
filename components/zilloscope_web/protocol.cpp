@@ -1,5 +1,7 @@
 #include "protocol.h"
 
+#include <cstdio>
+
 namespace zilloscope {
 
 bool WebApi::add_feature(const std::string &name, uint8_t first_type, uint8_t last_type, Handler handler) {
@@ -101,6 +103,24 @@ void WebApi::handle(WebClient client, const uint8_t *data, size_t length) {
     }
   }
   this->error_(client, ErrorCode::UNKNOWN_TYPE, type);
+}
+
+// A JSON string: quotes, backslashes and control characters escaped; other bytes as they are (UTF-8).
+std::string web_json_string(const std::string &text) {
+  std::string out = "\"";
+  for (char c : text) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      char escaped[8];
+      std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+      out += escaped;
+    } else {
+      out += c;
+    }
+  }
+  return out + "\"";
 }
 
 }  // namespace zilloscope

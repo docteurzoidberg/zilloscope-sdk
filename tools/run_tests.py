@@ -72,6 +72,7 @@ def main(argv) -> None:
     test("zs_zillominee_effects_test")
     test("zs_web_protocol_test")
     test("zs_home_feature_test")
+    test("zs_storage_feature_test")
     test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
     test("zs_paint_mode_test")
     witness = ROOT / "projects" / "megazillo" / "tests" / "witness"

@@ -193,7 +193,9 @@ def generate(shared, out_root, check_device=False):
         **({"web": {"features": list(config["zilloscope_web"]["features"]),
                     "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"]),
                     **({"gallery": config["zilloscope_web"]["gallery"].rstrip("/")}
-                       if "gallery" in config["zilloscope_web"] else {})}}
+                       if "gallery" in config["zilloscope_web"] else {}),
+                    **({"storage": config["zilloscope_web"]["storage"]}
+                       if "storage" in config["zilloscope_web"] else {})}}
            if "zilloscope_web" in config else {}),
         "entities": {
             key: value

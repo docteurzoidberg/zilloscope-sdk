@@ -87,7 +87,7 @@ const api = await startApi(
 /* The display's own web page (zilloscope_web), on its own port as on the device */
 const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
 if (config.web)
-  startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: config.web.features,
+  startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: [...config.web.features, ...(process.env.ZS_WEB_STORAGE ?? config.web.storage ? ['storage'] : [])],
     // The add-on's gallery: the YAML's, or another (ZS_GALLERY_URL, empty for none)
     gallery: process.env.ZS_GALLERY_URL ?? config.web.gallery ?? '',
     mirror: WEB_MODULE, log: (line) => console.log(line) }, () => firmware);

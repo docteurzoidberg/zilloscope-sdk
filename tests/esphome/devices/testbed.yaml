@@ -47,6 +47,7 @@ zilloscope_mode:
 # The display's own web page with its paint feature, served by the simulator on its web_port.
 zilloscope_web:
   features: [paint]
+  storage: 512KB  # images kept on the display (in memory in the simulator)
 
 zilloscope_effects:
   - sparks: { name: sparks }

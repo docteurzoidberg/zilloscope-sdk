@@ -8,6 +8,8 @@ WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own i
       brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
       mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten)
       gallery:            # the add-on's gallery of this display (http://<ha>:8771/gallery/<display>), for the page
+      storage:            # images kept on the display: a LittleFS partition of that size (512KB...), taken from
+                          # the two app partitions; a new partition table, flashed over USB once
 
 Built on ESPHome's web_server_base, without forking it: our handler is added before web_server's, so / is ours.
 With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs); the script
@@ -23,7 +25,7 @@ import sys
 
 import esphome.codegen as cg
 from esphome.components import light, socket, web_server_base
-from esphome.components.esp32 import add_idf_sdkconfig_option
+from esphome.components.esp32 import add_idf_component, add_idf_sdkconfig_option, add_partition
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 from esphome.core import CORE
@@ -41,6 +43,20 @@ CONF_WS_PORT = "ws_port"
 CONF_BRIGHTNESS_LIGHT = "brightness_light"
 CONF_MIRROR = "mirror"
 CONF_GALLERY = "gallery"
+CONF_STORAGE = "storage"
+STORAGE_PARTITION = "zsimages"  # mounted by image_store_esphome.cpp
+
+
+def _storage_size(value):
+    """A partition size: bytes, or with KB or MB; a multiple of 4 KB, 64 KB at least."""
+    match = re.fullmatch(r"\s*(\d+)\s*(KB|MB|B)?\s*", str(value), re.IGNORECASE)
+    if not match:
+        raise cv.Invalid(f"{value}: a size such as 512KB or 1MB")
+    size = int(match.group(1)) * {None: 1, "B": 1, "KB": 1024, "MB": 1024 * 1024}[
+        match.group(2).upper() if match.group(2) else None]
+    if size % 4096 or size < 64 * 1024:
+        raise cv.Invalid(f"{value}: a multiple of 4KB, 64KB at least")
+    return size
 ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zilloscope_web/__init__.py
 # WebSocket clients at once: a page each (two browsers, a phone), plus one to spare.
 WS_CLIENTS = 4
@@ -82,6 +98,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_BRIGHTNESS_LIGHT): cv.use_id(light.LightState),
             cv.Optional(CONF_MIRROR, default=False): cv.boolean,
             cv.Optional(CONF_GALLERY): cv.url,
+            cv.Optional(CONF_STORAGE): _storage_size,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
@@ -160,6 +177,10 @@ async def to_code(config):
     cg.add(var.set_project(core["project"]))
     if CONF_GALLERY in config:
         cg.add(var.set_gallery(config[CONF_GALLERY].rstrip("/")))
+    if CONF_STORAGE in config:
+        cg.add_define("USE_ZILLOSCOPE_WEB_STORAGE")
+        add_partition(STORAGE_PARTITION, "data", "littlefs", config[CONF_STORAGE])
+        add_idf_component(name="joltwallet/littlefs", ref="1.23.3")
     if CONF_BRIGHTNESS_LIGHT in config:
         cg.add_define("USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT")
         cg.add(var.set_brightness_light(await cg.get_variable(config[CONF_BRIGHTNESS_LIGHT])))

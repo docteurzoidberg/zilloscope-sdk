@@ -99,4 +99,7 @@ class WebApi {
   Sender sender_;
 };
 
+// A JSON string, for the features' JSON payloads: quotes, backslashes and control characters escaped.
+std::string web_json_string(const std::string &text);
+
 }  // namespace zilloscope

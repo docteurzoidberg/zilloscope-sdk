@@ -75,6 +75,11 @@ void ZilloscopeWebComponent::setup() {
   if (!hooks.set_brightness)
     hooks.set_brightness = [this](float percent) { this->parent_->on_brightness(percent); };
   this->home_.attach(this->api_, [this] { return this->parent_->controller(); }, std::move(hooks));
+#ifdef USE_ZILLOSCOPE_WEB_STORAGE
+  // The images kept on the display: without the partition (a firmware sent by OTA), no storage feature
+  if (this->store_.mount("zsimages"))
+    this->storage_.attach(this->api_, &this->store_);
+#endif
   this->base_->init();
   this->base_->add_handler(this);
   if (!this->start_ws_())

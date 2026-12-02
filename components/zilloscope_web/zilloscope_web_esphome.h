@@ -28,6 +28,8 @@
 
 #include "../zilloscope/zilloscope_esphome.h"
 #include "home_feature.h"
+#include "image_store_esphome.h"
+#include "storage_feature.h"
 #include "protocol.h"
 
 namespace esphome::zilloscope_web_esphome {
@@ -83,6 +85,10 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   uint8_t ws_clients_{4};
   ::zilloscope::WebApi api_;
   ::zilloscope::HomeFeature home_;
+#ifdef USE_ZILLOSCOPE_WEB_STORAGE
+  LittleFsImageStore store_;
+  ::zilloscope::StorageFeature storage_;
+#endif
   std::string project_;
   bool mirror_{false};
   std::string gallery_;  // the add-on's gallery of the display, told to the page (/zilloscope/info)

@@ -1,6 +1,8 @@
-/* Where the page keeps images (PLAN-WEB, study E1): this browser always; the add-on's gallery of the display when the
-   display names it (zilloscope_web gallery, told by /zilloscope/info), shared by every browser. The same calls for
-   both: list, save the pixels, delete, read the pixels back. */
+/* Where the page keeps images (PLAN-WEB, study E1): this browser always; the display itself when it has a storage
+   partition (zilloscope_web storage:, the channel's storage feature); the add-on's gallery of the display when the
+   display names it (zilloscope_web gallery, told by /zilloscope/info). The last two are shared by every browser.
+   The same calls for all: list, save the pixels, delete, read the pixels back. */
+import type { Channel } from '../channel';
 import { Gallery, toPixels, toPng } from './gallery';
 
 export interface StoredImage {
@@ -93,8 +95,125 @@ export class AddonStore implements ImageStore {
   }
 }
 
-export function imageStores(width: number, height: number, gallery?: string): ImageStore[] {
+/* The channel's storage feature (components/zilloscope_web/storage_feature.h) */
+export const StorageType = { LIST: 32, ITEMS: 33, SAVE: 34, DATA: 35, NEXT: 36, GET: 37, IMAGE: 38, DELETE: 39 } as const;
+const CHUNK = 1000;  // DATA: offset u32 and these bytes, within the device's 1024 bytes per message
+const TIMEOUT_MS = 8000;
+
+/* The part of the channel the store uses */
+export interface StorageChannel {
+  send(type: number, payload?: Uint8Array): void;
+  on(type: number, listener: (payload: Uint8Array) => void): () => void;
+  onError(listener: (code: number, type: number) => void): () => void;
+}
+
+export interface DeviceRoom {
+  used: number;
+  total: number;
+}
+
+function text(value: string): Uint8Array {
+  const bytes = new TextEncoder().encode(value).slice(0, 255);
+  return new Uint8Array([bytes.length, ...bytes]);
+}
+
+/* The display's own storage: one request at a time (the answers carry no request number), a thumbnail drawn from the
+   pixels of each image, read once (an image never changes under its id) */
+export class DeviceStore implements ImageStore {
+  readonly id = 'device';
+  readonly label = 'Display';
+  readonly title = 'Images on the display';
+  room: DeviceRoom = { used: 0, total: 0 };
+  private queue = Promise.resolve();
+  private readonly thumbnails = new Map<string, string>();
+
+  constructor(private readonly channel: StorageChannel, private readonly width: number, private readonly height: number) {}
+
+  list(): Promise<StoredImage[]> {
+    return this.exclusive(async () => {
+      const items = await this.ask(StorageType.LIST, new Uint8Array(), StorageType.ITEMS);
+      return this.images(items);
+    });
+  }
+
+  save(name: string, pixels: Uint8Array): Promise<void> {
+    return this.exclusive(async () => {
+      const head = new Uint8Array(4);
+      new DataView(head.buffer).setUint32(0, Math.floor(Date.now() / 1000), true);
+      let next = this.offset(await this.ask(StorageType.SAVE, new Uint8Array([...head, ...text(name)]), StorageType.NEXT));
+      while (next < pixels.length) {
+        const piece = new Uint8Array(4 + Math.min(CHUNK, pixels.length - next));
+        new DataView(piece.buffer).setUint32(0, next, true);
+        piece.set(pixels.subarray(next, next + piece.length - 4), 4);
+        next = this.offset(await this.ask(StorageType.DATA, piece, StorageType.NEXT));
+      }
+    });
+  }
+
+  remove(image: StoredImage): Promise<void> {
+    return this.exclusive(async () => {
+      await this.ask(StorageType.DELETE, text(image.id), StorageType.ITEMS);
+      this.thumbnails.delete(image.id);
+    });
+  }
+
+  pixels(image: StoredImage): Promise<Uint8Array> {
+    return this.exclusive(() => this.read(image.id));
+  }
+
+  private async images(items: Uint8Array): Promise<StoredImage[]> {
+    const parsed = JSON.parse(new TextDecoder().decode(items)) as
+      { images: { id: string; name: string; saved: number }[]; used: number; total: number };
+    this.room = { used: parsed.used, total: parsed.total };
+    const out: StoredImage[] = [];
+    for (const image of parsed.images) {
+      let png = this.thumbnails.get(image.id);
+      if (!png) {
+        png = toPng(this.width, this.height, await this.read(image.id));
+        this.thumbnails.set(image.id, png);
+      }
+      out.push({ id: image.id, name: image.name, saved: image.saved * 1000, png });
+    }
+    return out;
+  }
+
+  private async read(id: string): Promise<Uint8Array> {
+    const answer = await this.ask(StorageType.GET, text(id), StorageType.IMAGE);
+    return answer.slice(1 + answer[0]);
+  }
+
+  private offset(payload: Uint8Array): number {
+    return new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0, true);
+  }
+
+  /* One request: its answer, or the display's refusal */
+  private ask(type: number, payload: Uint8Array, answer: number): Promise<Uint8Array> {
+    return new Promise((resolve, reject) => {
+      const stops: (() => void)[] = [];
+      const done = () => { stops.forEach((stop) => stop()); clearTimeout(timer); };
+      const timer = setTimeout(() => { done(); reject(new Error('the display does not answer')); }, TIMEOUT_MS);
+      stops.push(this.channel.on(answer, (p) => { done(); resolve(p); }));
+      stops.push(this.channel.onError((_code, refused) => {
+        if (refused !== type) return;
+        done();
+        reject(new Error(type === StorageType.SAVE || type === StorageType.DATA
+          ? 'the display refused the image: no room left?' : 'the display refused: no such image?'));
+      }));
+      this.channel.send(type, payload);
+    });
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work, work);
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+}
+
+export function imageStores(width: number, height: number, info: { gallery?: string; features: string[] },
+  channel?: StorageChannel): ImageStore[] {
   const stores: ImageStore[] = [new BrowserStore(width, height)];
-  if (gallery) stores.push(new AddonStore(gallery.replace(/\/+$/, ''), width, height));
+  if (channel && info.features.includes('storage')) stores.push(new DeviceStore(channel, width, height));
+  if (info.gallery) stores.push(new AddonStore(info.gallery.replace(/\/+$/, ''), width, height));
   return stores;
 }

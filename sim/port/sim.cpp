@@ -19,6 +19,7 @@
 #include "zilloscope_config.h"
 #include "zilloscope_mode_paint/paint_feature.h"
 #include "zilloscope_web/home_feature.h"
+#include "zilloscope_web/storage_feature.h"
 #include "zilloscope_web/protocol.h"
 
 using zilloscope::Controller;
@@ -88,6 +89,10 @@ void send_notification() {
 zilloscope::WebApi g_web;
 zilloscope::HomeFeature g_home;
 std::string g_web_features;
+// The images kept on the display (zilloscope_web storage:): in memory, lost when the simulator restarts.
+size_t g_web_storage = 0;
+std::unique_ptr<zilloscope::MemoryImageStore> g_store;
+zilloscope::StorageFeature g_storage;
 std::vector<uint8_t> g_web_out;
 constexpr size_t kWebOutLimit = 256 * 1024;
 
@@ -114,6 +119,10 @@ void setup_web() {
   g_home.attach(g_web, [] { return g_controller.get(); }, hooks);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
+  if (g_web_storage > 0 && !g_store) {  // once: the images stay across a restart of the simulated device
+    g_store.reset(new zilloscope::MemoryImageStore(g_web_storage));
+    g_storage.attach(g_web, g_store.get());
+  }
 }
 
 // ESPHome's object id of a name: lower case, spaces as underscores.
@@ -209,6 +218,8 @@ EMSCRIPTEN_KEEPALIVE void zs_config(const char *key, const char *value) {
     g_display_on = std::strcmp(value, "true") == 0;
   else if (k == "web_features")
     g_web_features = value;  // comma separated
+  else if (k == "web_storage")
+    g_web_storage = size_t(std::strtoul(value, nullptr, 10));
 }
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).

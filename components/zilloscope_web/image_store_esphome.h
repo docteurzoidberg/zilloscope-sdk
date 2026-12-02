@@ -1,0 +1,40 @@
+#pragma once
+// The device's image store (image_store.h) on a LittleFS partition (zilloscope_web storage:): one file per image,
+// <id>.zsi, a header ("ZSI1", saved u32, name: length u8 and bytes) then the RGB bytes; an image being written goes
+// to .part, renamed once whole. The partition is mounted at /zs (esp_littlefs), formatted the first time.
+#include "esphome/core/defines.h"
+#ifdef USE_ZILLOSCOPE_WEB_STORAGE
+#include <cstdio>
+#include <string>
+
+#include "image_store.h"
+
+namespace esphome {
+namespace zilloscope_web_esphome {
+
+class LittleFsImageStore : public ::zilloscope::ImageStore {
+ public:
+  // Mounts the partition: false without it (a firmware sent by OTA keeps the partition table of its first flash).
+  bool mount(const char *label);
+  std::vector<::zilloscope::StoredImageInfo> list() override;
+  bool exists(const std::string &id) override;
+  bool begin(const ::zilloscope::StoredImageInfo &info, size_t length) override;
+  bool append(const uint8_t *data, size_t length) override;
+  bool commit() override;
+  void abort() override;
+  bool read(const std::string &id, std::vector<uint8_t> &pixels) override;
+  bool remove(const std::string &id) override;
+  size_t used() override;
+  size_t total() override;
+
+ private:
+  std::string path_(const std::string &id) const;
+  std::string label_;
+  FILE *writing_ = nullptr;
+  std::string writing_id_;
+  size_t expected_ = 0, written_ = 0;
+};
+
+}  // namespace zilloscope_web_esphome
+}  // namespace esphome
+#endif

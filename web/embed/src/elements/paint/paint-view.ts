@@ -100,7 +100,7 @@ export class PaintView extends LitElement {
     this.session ??= new PaintSession(width, height, { send: (type, payload) => this.channel.send(type, payload) },
       () => performance.now());
     if (!this.stores.length) {
-      this.stores = imageStores(width, height, this.channel.info.gallery);
+      this.stores = imageStores(width, height, this.channel.info, this.channel);
       const kept = localStorage.getItem(STORE_KEY);
       this.store = this.stores.some((s) => s.id === kept) ? kept! : this.stores[this.stores.length - 1].id;
       void this.refresh();

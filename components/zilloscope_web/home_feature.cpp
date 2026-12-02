@@ -11,28 +11,11 @@ namespace zilloscope {
 
 namespace {
 
-// A JSON string: quotes, backslashes and control characters escaped; other bytes as they are (UTF-8).
-std::string json_string(const std::string &text) {
-  std::string out = "\"";
-  for (char c : text) {
-    if (c == '"' || c == '\\') {
-      out += '\\';
-      out += c;
-    } else if (static_cast<unsigned char>(c) < 0x20) {
-      char escaped[8];
-      std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-      out += escaped;
-    } else {
-      out += c;
-    }
-  }
-  return out + "\"";
-}
 
 std::string json_list(const std::vector<std::string> &items) {
   std::string out = "[";
   for (size_t i = 0; i < items.size(); i++)
-    out += (i ? "," : "") + json_string(items[i]);
+    out += (i ? "," : "") + web_json_string(items[i]);
   return out + "]";
 }
 
@@ -68,18 +51,18 @@ std::string HomeFeature::info() const {
   if (c != nullptr) {
     bool first = true;
     for (const auto &name : c->modes()) {
-      modes += std::string(first ? "" : ",") + "{\"name\":" + json_string(name) +
-               ",\"type\":" + json_string(c->mode_type(name)) + "}";
+      modes += std::string(first ? "" : ",") + "{\"name\":" + web_json_string(name) +
+               ",\"type\":" + web_json_string(c->mode_type(name)) + "}";
       first = false;
     }
   }
   modes += "]";
   std::string types = "[";
   for (size_t i = 0; i < kNotificationTypeCount; i++)
-    types += std::string(i ? "," : "") + "{\"name\":" + json_string(kNotificationTypeNames[i]) +
+    types += std::string(i ? "," : "") + "{\"name\":" + web_json_string(kNotificationTypeNames[i]) +
              ",\"value\":" + std::to_string(kNotificationTypeValues[i]) + "}";
   types += "]";
-  return "{\"project\":" + json_string(this->hooks_.project) + ",\"modes\":" + modes +
+  return "{\"project\":" + web_json_string(this->hooks_.project) + ",\"modes\":" + modes +
          ",\"effects\":" + json_list(c != nullptr ? c->effects() : std::vector<std::string>{}) +
          ",\"notification_types\":" + types + ",\"mirror\":" + (this->hooks_.mirror ? "true" : "false") + "}";
 }
@@ -92,15 +75,15 @@ std::string HomeFeature::state() const {
   std::string inputs = "{";
   bool first = true;
   for (const auto &spec : c->inputs()) {
-    inputs += std::string(first ? "" : ",") + json_string(spec.key) + ":" +
-              json_string(c->input_values().text(spec.key));
+    inputs += std::string(first ? "" : ",") + web_json_string(spec.key) + ":" +
+              web_json_string(c->input_values().text(spec.key));
     first = false;
   }
   inputs += "}";
-  return "{\"display\":" + json_string(c->display_state()) + ",\"text\":" + json_string(c->notification_text()) +
+  return "{\"display\":" + web_json_string(c->display_state()) + ",\"text\":" + web_json_string(c->notification_text()) +
          ",\"on\":" + (c->display_on() ? "true" : "false") +
-         ",\"brightness\":" + std::to_string(int(std::lround(percent))) + ",\"mode\":" + json_string(c->mode()) +
-         ",\"effect\":" + json_string(c->effect()) + ",\"inputs\":" + inputs + "}";
+         ",\"brightness\":" + std::to_string(int(std::lround(percent))) + ",\"mode\":" + web_json_string(c->mode()) +
+         ",\"effect\":" + web_json_string(c->effect()) + ",\"inputs\":" + inputs + "}";
 }
 
 void HomeFeature::send_state_(WebClient client) {
