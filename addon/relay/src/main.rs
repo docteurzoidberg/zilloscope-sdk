@@ -308,8 +308,9 @@ async fn resolve_lane(lane: &Lane) -> bool {
                 target.failing = None;
             }
             Err(error) => {
-                // Logged when it starts failing, not at every try; the last address found is kept
-                if target.failing.as_ref() != Some(&error) {
+                // Logged when it starts failing, not at every try (the error may change from one try to the next:
+                // no answer, then no address); the last address found is kept
+                if target.failing.is_none() {
                     log(&format!("target {}: {error} (tried again every {} s)", target.host, RESOLVE_RETRY.as_secs()));
                 }
                 target.failing = Some(error);
