@@ -31,7 +31,8 @@ export interface InputSource {
 
 /* Delay bounds when following the clock of the device (see Mirror.setState) */
 const MARGIN_MS = 80;
-const MAX_LAG_MS = 3000;  // later than this: a state sent again (reconnection), not one that just changed
+const MAX_LAG_MS = 3000;  // later than this: a state sent again (reconnection), not one that just changed...
+const MAX_CLOCK_LAG_MS = 10000;  // ...unless the next ones are as late: this viewer's clock is ahead, followed so far
 const LAG_SAMPLES = 12;
 /* Catching up after a pause (a hidden tab, a card off screen): the steps run in one frame, adjusted to take about
    CATCH_UP_MS, the rest at the next frames (the page stays responsive; only the last step is shown) */
@@ -58,6 +59,9 @@ export class Mirror {
   /* How late the last display states arrived, in ms of this viewer's clock after the step they apply to */
   private readonly lags: number[] = [];
   private statesSeen = 0;
+  /* States in a row later than MAX_LAG_MS, and the lag of the last one followed */
+  private late = 0;
+  private ahead = 0;
   private delayMs: number;
   /* Time shown shifted (a simulator's test bench), as the simulated device shifts it */
   private clock: ClockShift = NO_CLOCK_SHIFT;
@@ -128,7 +132,15 @@ export class Mirror {
     if (!Number.isFinite(at)) return;
     const here = Math.floor(receivedAt / this.stepMs) >>> 0;
     const lag = ((here - at) | 0) * this.stepMs;  // signed: the step counters wrap at 2^32
-    if (lag > MAX_LAG_MS) return;
+    // One late state is one sent again; several in a row, this viewer's clock ahead of the device's (a tablet
+    // without NTP): followed, up to MAX_CLOCK_LAG_MS, or the mirror would draw the device's future.
+    if (lag > MAX_LAG_MS) {
+      this.late++;
+      if (this.late < 2 || lag > MAX_CLOCK_LAG_MS) return;
+      this.ahead = lag;
+    } else {
+      this.late = this.ahead = 0;
+    }
     this.lags.push(lag);
     if (this.lags.length > LAG_SAMPLES) this.lags.shift();
     const wanted = Math.max(this.baseDelayMs, Math.max(...this.lags) + MARGIN_MS);
@@ -139,6 +151,12 @@ export class Mirror {
   /* The current delay: how far in the past the mirror shows the device */
   get delay(): number {
     return this.delayMs;
+  }
+
+  /* By how much this viewer's clock is ahead of the device's, in ms, when the states keep arriving later than
+     MAX_LAG_MS (followed up to MAX_CLOCK_LAG_MS); 0 otherwise */
+  get clockAhead(): number {
+    return this.ahead;
   }
 
   /* The Home Assistant values the display's modes read (its YAML), to subscribe to and pass to input() */

@@ -87,3 +87,31 @@ test('far behind: a part of the steps at each frame, nothing drawn until the ste
   assert.ok(budgets.every((b) => b >= 30 && b <= 1820), 'bounded');
   reached = undefined;
 });
+
+test('a viewer\'s clock ahead of the device\'s: one late state ignored, a series followed up to 10 s', async () => {
+  const { factory } = module(MIRROR_ABI);
+  const mirror = await Mirror.create(factory, 500);
+  let at = 54_412_727;
+  // The device's state changed at step `at`, received `lateMs` after that step on this viewer's clock (lags are
+  // counted in steps of 33 ms)
+  const receive = (lateMs: number) => {
+    at += 30;
+    mirror.setState(`2;zillominee;35;25;abc;${at};main;0;clock;;0;0;0;0;255;1;1`, '', at * 33 + lateMs);
+  };
+  receive(0);  // the first: a snapshot, tells nothing
+  receive(99);
+  assert.equal(mirror.delay, 500);
+  receive(4950);
+  assert.equal(mirror.delay, 500, 'one late state: one sent again');
+  assert.equal(mirror.clockAhead, 0);
+  receive(99);
+  receive(4950);
+  receive(4950);
+  assert.equal(mirror.delay, 4950 + 80, 'a series: this clock is ahead, the mirror shows the device that late');
+  assert.equal(mirror.clockAhead, 4950);
+  receive(4950);
+  receive(198);
+  assert.equal(mirror.clockAhead, 0, 'on time again: nothing to say');
+  for (let i = 0; i < 20; i++) receive(14850);
+  assert.equal(mirror.clockAhead, 0, 'more than 10 s: not followed');
+});
