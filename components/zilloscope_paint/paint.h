@@ -43,7 +43,8 @@ void stamp(Canvas &canvas, int x, int y, uint8_t size, Rgb color);
 void line(Canvas &canvas, int x0, int y0, int x1, int y1, uint8_t size, Rgb color);
 
 // Encodes operations. Strokes too long or too fast for the format (255 points, deltas of 127) are cut into several
-// STROKE operations sharing their end points, which draws the same pixels.
+// STROKE operations sharing their end points: where a long jump is cut, the two lines may differ from a single one
+// by a pixel. The page cuts by the same rule, so the device, the mirrors and the page still draw alike.
 class Writer {
  public:
   using Point = std::pair<int, int>;

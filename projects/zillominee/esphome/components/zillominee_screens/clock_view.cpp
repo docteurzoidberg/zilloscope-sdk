@@ -38,7 +38,7 @@ int fixed_width(Canvas &canvas, const char *text) {
   int width = 0;
   for (const char *p = text; *p; p++) {
     const char one[2] = {*p, 0};
-    width += *p >= '0' && *p <= '9' ? kCell : canvas.text_width(fonts::HUD_5, one);
+    width += *p >= '0' && *p <= '9' ? kCell : text_width(fonts::HUD_5, one);
   }
   return width;
 }
@@ -85,7 +85,7 @@ void ClockView::digital_(Canvas &canvas, const WallClock &clock) {
   int x = x0 + fixed_text(canvas, x0, 1, text, hour_);
   if (clock.second % 2 == 0)
     canvas.text(x, 1, fonts::HUD_5, ":", hour_);
-  x += canvas.text_width(fonts::HUD_5, ":");
+  x += text_width(fonts::HUD_5, ":");
   std::snprintf(text, sizeof(text), "%02d", clock.minute % 100);
   fixed_text(canvas, x, 1, text, minute_);
   // The seconds bar: its track at a quarter, lit up to the second.

@@ -83,7 +83,7 @@ void WarpEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rn
     const float tz = std::min(1.0f, z + sp * 0.06f);
     if (tz - z > 0.004f) {
       const float tx = CX + x_[i] / tz * F, ty = CY + y_[i] / tz * F;
-      fb.line(tx, ty, hx, hy, int(r * 0.5f), int(g * 0.5f), int(b * 0.55f), 1);
+      fb.line(tx, ty, hx, hy, int(r * 0.5f), int(g * 0.5f), int(b * 0.55f), fx::Blend::ADD);
     }
     const int ri = int(r), gi = int(g), bi = int(b);
     fb.add(hx, hy, ri, gi, bi);

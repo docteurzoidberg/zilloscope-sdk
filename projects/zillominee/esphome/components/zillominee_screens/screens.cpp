@@ -62,7 +62,7 @@ class WeatherView : public zilloscope::WeatherView {
       color = color_of(shown);
     }
     // Centred on kTempX, moved left when too wide (-18°), up to the right edge.
-    const int width = canvas.text_width(fonts::HUD_5, text);
+    const int width = text_width(fonts::HUD_5, text);
     const int left = std::min(kTempX - width / 2, canvas.width() - width);
     // In front of the icon, which may cross it (wind, a wide cloud): its lit pixels only, the icon showing between
     // them (a black outline hid the cloud).

@@ -11,6 +11,9 @@ namespace zilloscope {
 
 enum class Align : uint8_t { LEFT, CENTER, RIGHT };
 
+// Width of a text in pixels, as Canvas::text draws it (its UTF-8 rules, scale x scale font pixels).
+int text_width(const Font &font, const char *text, int scale = 1);
+
 class Canvas {
  public:
   Canvas(uint16_t width, uint16_t height);
@@ -21,12 +24,21 @@ class Canvas {
   uint8_t *data() { return pixels_.data(); }
 
   void clear(Rgb color = Rgb());
-  void set(int x, int y, Rgb color);
-  Rgb get(int x, int y) const;
-  // Saturating add, for glows and particles.
-  void add(int x, int y, Rgb color);
-  // Multiplies every pixel by factor / 255 (trails, fades).
-  void dim(uint8_t factor);
+  // Outside the canvas: set does nothing, get gives black.
+  void set(int x, int y, Rgb color) {
+    if (x < 0 || y < 0 || x >= width_ || y >= height_)
+      return;
+    uint8_t *p = &pixels_[(size_t(y) * width_ + x) * 3];
+    p[0] = color.r;
+    p[1] = color.g;
+    p[2] = color.b;
+  }
+  Rgb get(int x, int y) const {
+    if (x < 0 || y < 0 || x >= width_ || y >= height_)
+      return Rgb();
+    const uint8_t *p = &pixels_[(size_t(y) * width_ + x) * 3];
+    return Rgb(p[0], p[1], p[2]);
+  }
 
   void fill_rect(int x, int y, int w, int h, Rgb color);
   void rect(int x, int y, int w, int h, Rgb color);
@@ -38,12 +50,11 @@ class Canvas {
 
   // Text: y is the top of the line, scale enlarges each font pixel to scale x scale. UTF-8: "°", the Latin-1 letters
   // without their accents, and the typography of French text (no-break spaces, « », dashes, quotes, ellipsis) as
-  // their ASCII stand-ins; any other character as "?".
-  int text_width(const Font &font, const char *text, int scale = 1) const;
+  // their ASCII stand-ins; any other character as "?". Returns its width (text_width()).
   int text(int x, int y, const Font &font, const char *text, Rgb color, int scale = 1, Align align = Align::LEFT);
 
  private:
-  const Glyph *glyph_(const Font &font, const char *&cursor) const;
+  void fill_span_(int x0, int x1, int y, Rgb color);  // x0..x1 excluded, already within the canvas
 
   uint16_t width_;
   uint16_t height_;

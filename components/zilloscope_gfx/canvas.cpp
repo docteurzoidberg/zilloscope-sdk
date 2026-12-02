@@ -1,14 +1,13 @@
 #include "canvas.h"
 
-#include <cstdlib>
+#include <algorithm>
+#include <cstring>
+
+#include "raster.h"
 
 namespace zilloscope {
 
 namespace {
-constexpr uint8_t kDegreeSlot = 127;
-
-uint8_t saturate(int value) { return value > 255 ? 255 : uint8_t(value); }
-
 // The ASCII stand-in of U+2000..U+203F (UTF-8 E2 80 xx, given its last byte), 0 for none: the spaces of French
 // typography (narrow no-break space before ; ! ?), dashes, quotes, the ellipsis.
 uint8_t typographic(uint8_t last) {
@@ -66,6 +65,10 @@ Canvas::Canvas(uint16_t width, uint16_t height)
     : width_(width), height_(height), pixels_(size_t(width) * height * 3, 0) {}
 
 void Canvas::clear(Rgb color) {
+  if (color.r == color.g && color.g == color.b) {
+    std::memset(pixels_.data(), color.r, pixels_.size());
+    return;
+  }
   for (size_t i = 0; i < pixels_.size(); i += 3) {
     pixels_[i] = color.r;
     pixels_[i + 1] = color.g;
@@ -73,40 +76,22 @@ void Canvas::clear(Rgb color) {
   }
 }
 
-void Canvas::set(int x, int y, Rgb color) {
-  if (x < 0 || y < 0 || x >= width_ || y >= height_)
-    return;
-  uint8_t *p = &pixels_[(size_t(y) * width_ + x) * 3];
-  p[0] = color.r;
-  p[1] = color.g;
-  p[2] = color.b;
-}
-
-Rgb Canvas::get(int x, int y) const {
-  if (x < 0 || y < 0 || x >= width_ || y >= height_)
-    return Rgb();
-  const uint8_t *p = &pixels_[(size_t(y) * width_ + x) * 3];
-  return Rgb(p[0], p[1], p[2]);
-}
-
-void Canvas::add(int x, int y, Rgb color) {
-  if (x < 0 || y < 0 || x >= width_ || y >= height_)
-    return;
-  uint8_t *p = &pixels_[(size_t(y) * width_ + x) * 3];
-  p[0] = saturate(p[0] + color.r);
-  p[1] = saturate(p[1] + color.g);
-  p[2] = saturate(p[2] + color.b);
-}
-
-void Canvas::dim(uint8_t factor) {
-  for (auto &channel : pixels_)
-    channel = uint8_t((channel * factor) >> 8);
+void Canvas::fill_span_(int x0, int x1, int y, Rgb color) {
+  uint8_t *p = &pixels_[(size_t(y) * width_ + x0) * 3];
+  for (int x = x0; x < x1; x++, p += 3) {
+    p[0] = color.r;
+    p[1] = color.g;
+    p[2] = color.b;
+  }
 }
 
 void Canvas::fill_rect(int x, int y, int w, int h, Rgb color) {
-  for (int j = y; j < y + h; j++)
-    for (int i = x; i < x + w; i++)
-      set(i, j, color);
+  const int x0 = std::max(x, 0), x1 = std::min(x + w, int(width_));
+  const int y0 = std::max(y, 0), y1 = std::min(y + h, int(height_));
+  if (x0 >= x1)
+    return;
+  for (int j = y0; j < y1; j++)
+    fill_span_(x0, x1, j, color);
 }
 
 void Canvas::rect(int x, int y, int w, int h, Rgb color) {
@@ -116,61 +101,26 @@ void Canvas::rect(int x, int y, int w, int h, Rgb color) {
   vline(x + w - 1, y, h, color);
 }
 
-void Canvas::hline(int x, int y, int w, Rgb color) {
-  for (int i = x; i < x + w; i++)
-    set(i, y, color);
-}
+void Canvas::hline(int x, int y, int w, Rgb color) { fill_rect(x, y, w, 1, color); }
 
-void Canvas::vline(int x, int y, int h, Rgb color) {
-  for (int j = y; j < y + h; j++)
-    set(x, j, color);
-}
+void Canvas::vline(int x, int y, int h, Rgb color) { fill_rect(x, y, 1, h, color); }
 
 void Canvas::line(int x0, int y0, int x1, int y1, Rgb color) {
-  const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-  const int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-  int err = dx + dy;
-  while (true) {
-    set(x0, y0, color);
-    if (x0 == x1 && y0 == y1)
-      break;
-    const int e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
+  for_line(x0, y0, x1, y1, [&](int x, int y) { set(x, y, color); });
 }
 
 void Canvas::circle(int cx, int cy, int r, Rgb color) {
-  int x = r, y = 0, err = 1 - r;
-  while (x >= y) {
-    set(cx + x, cy + y, color); set(cx + y, cy + x, color);
-    set(cx - y, cy + x, color); set(cx - x, cy + y, color);
-    set(cx - x, cy - y, color); set(cx - y, cy - x, color);
-    set(cx + y, cy - x, color); set(cx + x, cy - y, color);
-    y++;
-    if (err < 0) {
-      err += 2 * y + 1;
-    } else {
-      x--;
-      err += 2 * (y - x) + 1;
-    }
-  }
+  for_circle(cx, cy, r, [&](int x, int y) { set(x, y, color); });
 }
 
 void Canvas::fill_circle(int cx, int cy, int r, Rgb color) {
-  for (int y = -r; y <= r; y++)
-    for (int x = -r; x <= r; x++)
-      if (x * x + y * y <= r * r + r)
-        set(cx + x, cy + y, color);
+  for_disc(cx, cy, r, [&](int x0, int x1, int y) { fill_rect(x0, y, x1 - x0 + 1, 1, color); });
 }
 
-const Glyph *Canvas::glyph_(const Font &font, const char *&cursor) const {
+namespace {
+
+// The glyph of the character at `cursor`, which moves past it (UTF-8 rules: canvas.h).
+const Glyph *glyph(const Font &font, const char *&cursor) {
   uint8_t code = uint8_t(*cursor++);
   const uint8_t next = uint8_t(cursor[0]);
   if (code == 0xC2 && next == 0xB0) {  // UTF-8 degree sign
@@ -198,38 +148,44 @@ const Glyph *Canvas::glyph_(const Font &font, const char *&cursor) const {
   return &font.glyphs[code - font.first];
 }
 
-int Canvas::text_width(const Font &font, const char *text, int scale) const {
+}  // namespace
+
+int text_width(const Font &font, const char *text, int scale) {
   int width = 0;
   for (const char *cursor = text; *cursor;)
-    width += glyph_(font, cursor)->advance * scale;
+    width += glyph(font, cursor)->advance * scale;
   return width;
 }
 
 int Canvas::text(int x, int y, const Font &font, const char *text, Rgb color, int scale, Align align) {
-  const int width = text_width(font, text, scale);
-  if (align == Align::CENTER)
-    x -= width / 2;
-  else if (align == Align::RIGHT)
-    x -= width;
+  int width = -1;
+  if (align != Align::LEFT) {
+    width = text_width(font, text, scale);
+    x -= align == Align::CENTER ? width / 2 : width;
+  }
   int pen = x;
   for (const char *cursor = text; *cursor;) {
-    const Glyph *g = glyph_(font, cursor);
+    const Glyph *g = glyph(font, cursor);
+    const int left = pen + g->x_offset * scale, top = y + g->y_offset * scale;
+    pen += g->advance * scale;
+    // Only the glyphs that reach the canvas are drawn (a scrolling text is mostly outside it).
+    if (left >= width_ || left + g->width * scale <= 0 || top >= height_ || top + g->height * scale <= 0)
+      continue;
     const int row_bytes = (g->width + 7) / 8;
     for (int row = 0; row < g->height; row++) {
       const uint8_t *bits = font.bitmap + g->offset + row * row_bytes;
       for (int col = 0; col < g->width; col++) {
         if (!(bits[col / 8] & (0x80 >> (col % 8))))
           continue;
-        const int px = pen + (g->x_offset + col) * scale, py = y + (g->y_offset + row) * scale;
+        const int px = left + col * scale, py = top + row * scale;
         if (scale == 1)
           set(px, py, color);
         else
           fill_rect(px, py, scale, scale, color);
       }
     }
-    pen += g->advance * scale;
   }
-  return pen - x;
+  return width >= 0 ? width : pen - x;
 }
 
 }  // namespace zilloscope

@@ -29,7 +29,7 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &notification
     } else {
       canvas.fill_rect(0, 0, canvas.width(), 12, scale(color, 70));
     }
-    const int chip = canvas.text_width(fonts::PIXELMIX_8, label) + 12;
+    const int chip = text_width(fonts::PIXELMIX_8, label) + 12;
     canvas.fill_rect(canvas.width() / 2 - chip / 2, 0, chip, 12, Rgb());
     canvas.rect(canvas.width() / 2 - chip / 2, 0, chip, 12, color);
     canvas.text(canvas.width() / 2, 2, fonts::PIXELMIX_8, label, color, 1, Align::CENTER);
@@ -38,7 +38,7 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &notification
   }
   const char *text = notification.text.c_str();
   constexpr int kScale = 2;
-  const int width = canvas.text_width(fonts::PRESS_START_8, text, kScale);
+  const int width = text_width(fonts::PRESS_START_8, text, kScale);
   bool running;
   if (width <= canvas.width() - 8) {
     canvas.text(canvas.width() / 2, text_y, fonts::PRESS_START_8, text, Rgb::hex(0xffffff), kScale, Align::CENTER);

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "../zilloscope_gfx/raster.h"
 #include "mini_font.h"
 
 namespace zilloscope {
@@ -72,8 +73,6 @@ int glyph_index(char c) {
   const char *p = std::strchr(MINI_FONT_CHARS, c);
   return p != nullptr && c != '\0' ? int(p - MINI_FONT_CHARS) : -1;
 }
-
-inline int clamp255(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
 // The lab's x | 0: truncation toward zero, then bounds checked by the caller.
 inline int trunc_i(float v) { return int(v); }
@@ -198,45 +197,6 @@ std::vector<uint8_t> make_palette(const Sprite &sprite, std::initializer_list<Ke
 
 void Fb::fill(uint8_t v) { std::memset(p_, v, size_t(size())); }
 
-void Fb::set(float x, float y, int r, int g, int b) {
-  if (x < 0 || y < 0 || x >= w_ || y >= h_)
-    return;
-  uint8_t *q = p_ + (trunc_i(y) * w_ + trunc_i(x)) * 3;
-  q[0] = uint8_t(clamp255(r));
-  q[1] = uint8_t(clamp255(g));
-  q[2] = uint8_t(clamp255(b));
-}
-
-void Fb::add(float x, float y, int r, int g, int b) {
-  if (x < 0 || y < 0 || x >= w_ || y >= h_)
-    return;
-  uint8_t *q = p_ + (trunc_i(y) * w_ + trunc_i(x)) * 3;
-  q[0] = uint8_t(clamp255(q[0] + r));
-  q[1] = uint8_t(clamp255(q[1] + g));
-  q[2] = uint8_t(clamp255(q[2] + b));
-}
-
-void Fb::max(float x, float y, int r, int g, int b) {
-  if (x < 0 || y < 0 || x >= w_ || y >= h_)
-    return;
-  uint8_t *q = p_ + (trunc_i(y) * w_ + trunc_i(x)) * 3;
-  if (r > q[0])
-    q[0] = uint8_t(clamp255(r));
-  if (g > q[1])
-    q[1] = uint8_t(clamp255(g));
-  if (b > q[2])
-    q[2] = uint8_t(clamp255(b));
-}
-
-void Fb::plot(float x, float y, int r, int g, int b, int mode) {
-  if (mode == 1)
-    add(x, y, r, g, b);
-  else if (mode == 2)
-    max(x, y, r, g, b);
-  else
-    set(x, y, r, g, b);
-}
-
 void Fb::fill_rect(float x, float y, float w, float h, int r, int g, int b) {
   int x0 = trunc_i(x), y0 = trunc_i(y), x1 = x0 + trunc_i(w), y1 = y0 + trunc_i(h);
   if (x0 < 0) x0 = 0;
@@ -246,66 +206,27 @@ void Fb::fill_rect(float x, float y, float w, float h, int r, int g, int b) {
   for (int yy = y0; yy < y1; yy++)
     for (int xx = x0; xx < x1; xx++) {
       uint8_t *q = p_ + (yy * w_ + xx) * 3;
-      q[0] = uint8_t(r);
-      q[1] = uint8_t(g);
-      q[2] = uint8_t(b);
+      q[0] = clamp_(r);
+      q[1] = clamp_(g);
+      q[2] = clamp_(b);
     }
 }
 
-void Fb::line(float fx0, float fy0, float fx1, float fy1, int r, int g, int b, int mode) {
-  int x0 = int(std::lround(fx0)), y0 = int(std::lround(fy0)), x1 = int(std::lround(fx1)), y1 = int(std::lround(fy1));
-  const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-  int err = dx + dy;
-  for (int n = 0; n < 512; n++) {
-    plot(float(x0), float(y0), r, g, b, mode);
-    if (x0 == x1 && y0 == y1)
-      break;
-    const int e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
+void Fb::line(float fx0, float fy0, float fx1, float fy1, int r, int g, int b, Blend blend) {
+  for_line(int(std::lround(fx0)), int(std::lround(fy0)), int(std::lround(fx1)), int(std::lround(fy1)),
+           [&](int x, int y) { plot(float(x), float(y), r, g, b, blend); }, 512);
 }
 
-void Fb::circle(float fcx, float fcy, int rad, int r, int g, int b, int mode) {
-  const int cx = int(std::lround(fcx)), cy = int(std::lround(fcy));
-  int x = rad, y = 0, err = 1 - rad;
-  while (x >= y) {
-    plot(cx + x, cy + y, r, g, b, mode);
-    plot(cx - x, cy + y, r, g, b, mode);
-    plot(cx + x, cy - y, r, g, b, mode);
-    plot(cx - x, cy - y, r, g, b, mode);
-    if (x != y) {
-      plot(cx + y, cy + x, r, g, b, mode);
-      plot(cx - y, cy + x, r, g, b, mode);
-      plot(cx + y, cy - x, r, g, b, mode);
-      plot(cx - y, cy - x, r, g, b, mode);
-    }
-    y++;
-    if (err < 0) {
-      err += 2 * y + 1;
-    } else {
-      x--;
-      err += 2 * (y - x) + 1;
-    }
-  }
+void Fb::circle(float fcx, float fcy, int rad, int r, int g, int b, Blend blend) {
+  for_circle(int(std::lround(fcx)), int(std::lround(fcy)), rad,
+             [&](int x, int y) { plot(float(x), float(y), r, g, b, blend); });
 }
 
-void Fb::fill_circle(float fcx, float fcy, int rad, int r, int g, int b, int mode) {
-  const int cx = int(std::lround(fcx)), cy = int(std::lround(fcy));
-  const int r2 = rad * rad + rad;
-  for (int dy = -rad; dy <= rad; dy++) {
-    int dx = rad;
-    while (dx > 0 && dx * dx + dy * dy > r2)
-      dx--;
-    for (int x = -dx; x <= dx; x++)
-      plot(cx + x, cy + dy, r, g, b, mode);
-  }
+void Fb::fill_circle(float fcx, float fcy, int rad, int r, int g, int b, Blend blend) {
+  for_disc(int(std::lround(fcx)), int(std::lround(fcy)), rad, [&](int x0, int x1, int y) {
+    for (int x = x0; x <= x1; x++)
+      plot(float(x), float(y), r, g, b, blend);
+  });
 }
 
 void Fb::blit(const Sprite &s, float fx, float fy, bool flip_x, const uint8_t *pal) {
@@ -345,9 +266,9 @@ int Fb::text(float x, float y, const char *str, int r, int g, int b, int sx, int
   return draw_text(x, y, str, sx, sy, [&](int px, int py) {
     if (px >= 0 && py >= 0 && px < w_ && py < h_) {
       uint8_t *q = p_ + (py * w_ + px) * 3;
-      q[0] = uint8_t(r);
-      q[1] = uint8_t(g);
-      q[2] = uint8_t(b);
+      q[0] = clamp_(r);
+      q[1] = clamp_(g);
+      q[2] = clamp_(b);
     }
   });
 }

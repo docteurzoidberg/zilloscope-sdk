@@ -53,7 +53,7 @@ void StreamWaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++)
       canvas.set(x, y, scale(kLegacy[(x / 5) % 7], y == scan ? 153 : 46));
-  const int chip = canvas.text_width(fonts::HUD_5, "E1.31") + 4, cx = (w - chip) / 2;
+  const int chip = text_width(fonts::HUD_5, "E1.31") + 4, cx = (w - chip) / 2;
   canvas.fill_rect(cx, 8, chip, 9, Rgb());
   canvas.rect(cx, 8, chip, 9, kAmber);
   canvas.text(w / 2, 9, fonts::HUD_5, "E1.31", kAmber, 1, Align::CENTER);

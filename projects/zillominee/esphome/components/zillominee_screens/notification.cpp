@@ -29,7 +29,7 @@ constexpr const char *kIcons[3][7] = {
 // right edge. Returns whether it is still running.
 bool body(Canvas &canvas, const Notification &n, uint32_t elapsed, int y, int scale, int speed, bool may_stand) {
   const char *text = n.text.c_str();
-  const int width = canvas.text_width(fonts::HUD_5, text, scale);
+  const int width = text_width(fonts::HUD_5, text, scale);
   if (may_stand && width <= canvas.width() - 2) {
     canvas.text(canvas.width() / 2, y, fonts::HUD_5, text, kWhite, scale, Align::CENTER);
     return elapsed < (n.timeout_ms ? n.timeout_ms : kStillMs);
@@ -68,7 +68,7 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &n, const Scr
           canvas.fill_rect(0, 0, w, 8, scale(color, 178));
         }
         const char *label = n.type == 1 ? "!" : n.type == 2 ? "!!" : "i";
-        const int chip = canvas.text_width(fonts::HUD_5, label) + 6, cx = (w - chip) / 2;
+        const int chip = text_width(fonts::HUD_5, label) + 6, cx = (w - chip) / 2;
         canvas.fill_rect(cx, 0, chip, 8, Rgb());
         canvas.rect(cx, 0, chip, 8, color);
         canvas.text(w / 2, 0, fonts::HUD_5, label, color, 1, Align::CENTER);

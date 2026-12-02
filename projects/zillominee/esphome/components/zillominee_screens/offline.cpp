@@ -82,7 +82,7 @@ void no_signal(Canvas &canvas, uint32_t t) {
       const float v = kit::hashf(x * 131 + y, step) * (std::abs(y - band) < 3 ? 25 : 70);
       canvas.set(x, y, Rgb(uint8_t(v), uint8_t(v), uint8_t(std::fmin(255.0f, v * 1.05f))));
     }
-  const int chip = canvas.text_width(fonts::HUD_5, "OFF") + 4, cx = (w - chip) / 2;
+  const int chip = text_width(fonts::HUD_5, "OFF") + 4, cx = (w - chip) / 2;
   canvas.fill_rect(cx, 8, chip, 9, Rgb());
   canvas.rect(cx, 8, chip, 9, kRed);
   canvas.text(w / 2, 9, fonts::HUD_5, "OFF", kWhite, 1, Align::CENTER);

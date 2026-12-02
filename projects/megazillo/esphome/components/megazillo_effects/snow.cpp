@@ -187,7 +187,7 @@ void SnowEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rn
     for (int k = 0; k < 4; k++) {
       const int rx = fx::round_js(x + 27 + k * 17);
       const int ry = fx::round_js(base_y_ + 2 + fx::isin(bob + k * 48) * 1.5f);
-      fb.line(px, py, float(rx + 3), float(ry + 6), 170, 130, 50, 0);
+      fb.line(px, py, float(rx + 3), float(ry + 6), 170, 130, 50, fx::Blend::SET);
       fb.blit(((gallop + k) & 1) ? sp.deer_a : sp.deer_b, float(rx), float(ry));
       px = float(rx + 10);
       py = float(ry + 6);

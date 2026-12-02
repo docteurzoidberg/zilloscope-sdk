@@ -18,6 +18,12 @@ namespace fx {
 float isin(int a);
 float icos(int a);
 int8_t isin8(int a);  // -127..127
+// The sine at a fractional angle in table steps (256 per turn): the table read between its steps, in float.
+inline float wave(float a) {
+  const float a0 = std::floor(a);
+  const int i = int(a0);
+  return isin(i) + (isin(i + 1) - isin(i)) * (a - a0);
+}
 // Sine and cosine of a fraction of a turn, phase / period (phase taken modulo period), interpolated linearly between
 // the 256 steps of the table (error under 1e-4). Unlike std::sin, the same float on the device and in WebAssembly;
 // and exact however long a time phase grows, where a float of milliseconds (now_ms / 1500.0f) loses its fraction.
@@ -65,7 +71,11 @@ Sprite make_sprite(std::initializer_list<const char *> rows, std::initializer_li
 // Same keys, some colours replaced (colour variants).
 std::vector<uint8_t> make_palette(const Sprite &sprite, std::initializer_list<Key> colors);
 
-// The framebuffer of a canvas, with the lab's helpers. Coordinates are rounded down like the lab's "| 0".
+// How a pixel meets the one already there: replaced, added (saturating), or the brighter of each channel.
+enum class Blend : uint8_t { SET, ADD, MAX };
+
+// The framebuffer of a canvas, with the lab's helpers. Coordinates are rounded down like the lab's "| 0"; colour
+// channels outside 0..255 are clamped.
 class Fb {
  public:
   explicit Fb(Canvas &canvas) : p_(canvas.data()), w_(canvas.width()), h_(canvas.height()) {}
@@ -77,22 +87,58 @@ class Fb {
   int size() const { return w_ * h_ * 3; }
 
   void fill(uint8_t v);
-  void set(float x, float y, int r, int g, int b);
-  void add(float x, float y, int r, int g, int b);
-  void max(float x, float y, int r, int g, int b);
-  // mode: 0 = set, 1 = add, 2 = max
-  void plot(float x, float y, int r, int g, int b, int mode);
+  void set(float x, float y, int r, int g, int b) {
+    if (uint8_t *q = at_(x, y)) {
+      q[0] = clamp_(r);
+      q[1] = clamp_(g);
+      q[2] = clamp_(b);
+    }
+  }
+  void add(float x, float y, int r, int g, int b) {
+    if (uint8_t *q = at_(x, y)) {
+      q[0] = clamp_(q[0] + r);
+      q[1] = clamp_(q[1] + g);
+      q[2] = clamp_(q[2] + b);
+    }
+  }
+  void max(float x, float y, int r, int g, int b) {
+    if (uint8_t *q = at_(x, y)) {
+      if (r > q[0])
+        q[0] = clamp_(r);
+      if (g > q[1])
+        q[1] = clamp_(g);
+      if (b > q[2])
+        q[2] = clamp_(b);
+    }
+  }
+  void plot(float x, float y, int r, int g, int b, Blend blend) {
+    if (blend == Blend::ADD)
+      add(x, y, r, g, b);
+    else if (blend == Blend::MAX)
+      max(x, y, r, g, b);
+    else
+      set(x, y, r, g, b);
+  }
   void fill_rect(float x, float y, float w, float h, int r, int g, int b);
-  void line(float x0, float y0, float x1, float y1, int r, int g, int b, int mode);
-  void circle(float cx, float cy, int rad, int r, int g, int b, int mode);
-  void fill_circle(float cx, float cy, int rad, int r, int g, int b, int mode);
+  // Rounded to the nearest pixel; a line stops after 512 pixels.
+  void line(float x0, float y0, float x1, float y1, int r, int g, int b, Blend blend);
+  void circle(float cx, float cy, int rad, int r, int g, int b, Blend blend);
+  void fill_circle(float cx, float cy, int rad, int r, int g, int b, Blend blend);
   void blit(const Sprite &sprite, float x, float y, bool flip_x = false, const uint8_t *palette = nullptr);
   void blit_scaled(const Sprite &sprite, float x, float y, int dw, int dh, bool flip_x = false,
                    const uint8_t *palette = nullptr);
-  // 5x7 font, 6 px advance, scale sx x sy. Returns x after the last advance.
+  // 5x7 font, 6 px advance, scale sx x sy. Returns x after the last advance (the lab's drawText).
   int text(float x, float y, const char *str, int r, int g, int b, int sx = 1, int sy = 0);
 
  private:
+  // The pixel at (x, y) truncated, nullptr outside (compared as floats: -0.5 is outside, as in the lab).
+  uint8_t *at_(float x, float y) {
+    if (x < 0 || y < 0 || x >= w_ || y >= h_)
+      return nullptr;
+    return p_ + (int(y) * w_ + int(x)) * 3;
+  }
+  static uint8_t clamp_(int v) { return uint8_t(v < 0 ? 0 : v > 255 ? 255 : v); }
+
   uint8_t *p_;
   int w_, h_;
 };

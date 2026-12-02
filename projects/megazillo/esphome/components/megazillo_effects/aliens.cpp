@@ -115,7 +115,7 @@ void AliensEffect::start(Canvas &canvas, Rng &rng) {
       bg.set(pcx + dx, pcy + dy, int(c[0] * shade), int(c[1] * shade), int(c[2] * shade));
     }
   ring(true);
-  bg.fill_circle(152, 9, 3, 97, 211, 227, 0);
+  bg.fill_circle(152, 9, 3, 97, 211, 227, fx::Blend::SET);
   bg.set(153, 10, 50, 140, 160);
   bg.set(151, 8, 160, 240, 250);
   // Ground.

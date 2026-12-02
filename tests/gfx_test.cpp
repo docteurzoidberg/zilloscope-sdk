@@ -33,7 +33,7 @@ std::string drawn(const char *text) {
 
 void same(const char *text, const char *ascii, const std::string &what) {
   Canvas canvas(1, 1);
-  check(canvas.text_width(HUD_5, text) == canvas.text_width(HUD_5, ascii) && drawn(text) == drawn(ascii),
+  check(text_width(HUD_5, text) == text_width(HUD_5, ascii) && drawn(text) == drawn(ascii),
         "text: " + what);
 }
 
@@ -60,7 +60,7 @@ void test_font_without_question_mark() {
   digits.last = '9';
   digits.glyphs = HUD_5.glyphs + ('0' - HUD_5.first);
   Canvas canvas(1, 1);
-  check(canvas.text_width(digits, "A") == canvas.text_width(digits, "0"), "font without '?': its first glyph");
+  check(text_width(digits, "A") == text_width(digits, "0"), "font without '?': its first glyph");
 }
 
 void test_rng() {

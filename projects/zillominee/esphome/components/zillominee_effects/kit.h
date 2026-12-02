@@ -28,11 +28,7 @@ inline int units(float radians) { return fx::round_js(radians * 40.743665f); }
 inline float sine(int a) { return fx::isin(a); }
 inline float cosine(int a) { return fx::icos(a); }
 // The sine at a fractional angle: the table, read between its steps.
-inline float wave(float a) {
-  const float a0 = std::floor(a);
-  const int i = int(a0);
-  return sine(i) + (sine(i + 1) - sine(i)) * (a - a0);
-}
+inline float wave(float a) { return fx::wave(a); }
 // x - n * floor(x / n): a position in the looping world.
 inline float wrapf(float x, float n) { return x - n * std::floor(x / n); }
 inline int wrapi(int x, int n) { return ((x % n) + n) % n; }

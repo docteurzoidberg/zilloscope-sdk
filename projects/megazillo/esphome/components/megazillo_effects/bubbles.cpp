@@ -116,8 +116,8 @@ void BubblesEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng 
       continue;
     }
     if (r >= 2)
-      fb.fill_circle(x, y, r - 1, 8, 18, 26, 1);
-    fb.circle(x, y, r, 110, 200, 235, 2);
+      fb.fill_circle(x, y, r - 1, 8, 18, 26, fx::Blend::ADD);
+    fb.circle(x, y, r, 110, 200, 235, fx::Blend::MAX);
     const int d = (r >> 1) + (r > 2 ? 1 : 0);
     fb.add(x - d, y - d, 140, 150, 150);
   }
