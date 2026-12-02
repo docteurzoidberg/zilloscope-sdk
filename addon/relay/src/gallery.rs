@@ -35,6 +35,9 @@ use crate::{Lane, Shared};
 pub const MAX_PNG: usize = 512 * 1024;
 const MAX_IMAGES: usize = 500;
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
+/// The longest name, in UTF-8 bytes: the device's storage (storage_feature.h kMaxName) and the page's (stores.ts
+/// MAX_NAME), so that an image keeps its name from one store to another. A longer one is cut between two characters.
+const MAX_NAME: usize = 64;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// One lock for every gallery: their index files are read, changed and written whole.
@@ -244,7 +247,7 @@ pub async fn images(
                 return error(StatusCode::INSUFFICIENT_STORAGE, "50 MB at most: delete some images", origin);
             }
             let name = query.as_deref().and_then(|q| parameter(q, "name")).unwrap_or_default();
-            let name: String = name.trim().chars().take(80).collect();
+            let name = image_name(&name);
             let saved = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
             let mut id = format!("{saved:x}");
             while list.iter().any(|image| image["id"] == id.as_str()) {
@@ -321,6 +324,19 @@ pub async fn image(
         }
         _ => error(StatusCode::METHOD_NOT_ALLOWED, "GET, DELETE", origin),
     }
+}
+
+/// A name cut to MAX_NAME bytes, between two characters.
+fn image_name(name: &str) -> String {
+    let name = name.trim();
+    let mut end = 0;
+    for (at, character) in name.char_indices() {
+        if at + character.len_utf8() > MAX_NAME {
+            break;
+        }
+        end = at + character.len_utf8();
+    }
+    name[..end].trim_end().to_string()
 }
 
 /// A parameter of a query string, percent-decoded ('+' is a space).
@@ -403,6 +419,16 @@ mod tests {
         let written: Vec<Value> = serde_json::from_slice(&std::fs::read(folder.join("index.json")).unwrap()).unwrap();
         assert_eq!(written.len(), 3);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn names_are_cut_between_characters() {
+        assert_eq!(image_name("  night sky "), "night sky");
+        let long = "Photo de la cuisine prise depuis le balcon un soir d'été, à la fraîche";
+        let cut = image_name(long);
+        assert!(cut.len() <= MAX_NAME && long.starts_with(&cut), "{cut}");
+        assert_eq!(image_name(&"é".repeat(40)).len(), 64);
+        assert_eq!(image_name(&"€".repeat(30)).len(), 63, "a character of 3 bytes is not cut");
     }
 
     #[test]

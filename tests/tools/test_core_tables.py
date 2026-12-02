@@ -87,6 +87,16 @@ class WebChannel(unittest.TestCase):
         # header, then IMAGE's id: its length u8 and its bytes (CANVAS's size, 4 bytes, is shorter)
         self.assertEqual(python, int(header.group(1)) + 1 + int(longest_id.group(1)))
 
+    def test_image_name(self):
+        """The longest image name: the device's, the page's and the add-on gallery's."""
+        device = re.search(r"kMaxName = (\d+);", (self.WEB / "storage_feature.h").read_text(encoding="utf-8"))
+        page = re.search(r"export const MAX_NAME = (\d+);",
+                         (ROOT / "web" / "embed" / "src" / "paint" / "stores.ts").read_text(encoding="utf-8"))
+        gallery = re.search(r"const MAX_NAME: usize = (\d+);",
+                            (ROOT / "addon" / "relay" / "src" / "gallery.rs").read_text(encoding="utf-8"))
+        self.assertEqual(int(device.group(1)), int(page.group(1)))
+        self.assertEqual(int(device.group(1)), int(gallery.group(1)))
+
 
 class Settings(unittest.TestCase):
     """gen_config --check: the settings the device's main.cpp sets, against the simulator's."""

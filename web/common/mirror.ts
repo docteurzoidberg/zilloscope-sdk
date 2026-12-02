@@ -172,6 +172,14 @@ export class Mirror {
     return text ? text.split(',') : [];
   }
 
+  /* The type of a mode ("paint", "effects"...), "" for an unknown one; a module older than the export: the name, as
+     the projects name their modes after their type */
+  modeType(name: string): string {
+    if (!name) return '';
+    if (typeof (this.m as unknown as Record<string, unknown>)._zsm_mode_type !== 'function') return name;
+    return this.m.ccall('zsm_mode_type', 'string', ['string'], [name]) as string;
+  }
+
   get brightness(): number {
     return this.m.ccall('zsm_brightness', 'number', [], []) as number;
   }

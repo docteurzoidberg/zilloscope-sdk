@@ -9,8 +9,8 @@
 //!   universe of each source kept out: the display then knows, as the relay does, the source that takes over at a
 //!   handoff, and stays in its stream mode across it;
 //! - assembles each display's frames and serves them over WebSocket (/ws/<display>, /ws for the first) to the Home
-//!   Assistant cards (`relay:` option), which cannot receive UDP: a JSON hello `{"t":"relay","width","height",
-//!   "active"}` at connection and at each start or end of a stream, then each frame as raw RGB (width x height x 3
+//!   Assistant cards (`relay:` option), which cannot receive UDP: a JSON hello `{"t":"relay","name","width",
+//!   "height","active"}` at connection and at each start or end of a stream, then each frame as raw RGB (width x height x 3
 //!   bytes), at most `max_fps` per second;
 //! - while a card shows a display's paint mode, fetches the drawing from the device's web channel and serves it to
 //!   that card the same way (paint.rs; the card asks with `{"t":"watch","paint":true}`);
@@ -179,7 +179,8 @@ impl Lane {
     }
 
     fn hello(&self, active: bool) -> String {
-        json!({"t": "relay", "width": self.display.width, "height": self.display.height, "active": active}).to_string()
+        json!({"t": "relay", "name": self.display.name, "width": self.display.width, "height": self.display.height,
+            "active": active}).to_string()
     }
 }
 

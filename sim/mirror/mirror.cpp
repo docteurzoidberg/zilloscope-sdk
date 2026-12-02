@@ -95,6 +95,10 @@ EMSCRIPTEN_KEEPALIVE const char *zsm_list(const char *kind) {
   return g_text.c_str();
 }
 
+// The type of a mode ("paint", "effects"...), "" for an unknown name: the card knows the paint and effects modes by
+// their type, whatever the YAML names them.
+EMSCRIPTEN_KEEPALIVE const char *zsm_mode_type(const char *name) { return g_controller->mode_type(name); }
+
 // The Home Assistant values the modes read, one per line: "key\tentity\tattribute" (attribute empty: the state).
 // The card subscribes to them and passes them to zsm_input.
 EMSCRIPTEN_KEEPALIVE const char *zsm_inputs() {

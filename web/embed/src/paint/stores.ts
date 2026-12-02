@@ -42,7 +42,7 @@ export class BrowserStore implements ImageStore {
 
   async save(name: string, pixels: Uint8Array): Promise<void> {
     try {
-      this.gallery.add(name, pixels);
+      this.gallery.add(imageName(name), pixels);
     } catch {
       throw new Error('the browser\'s storage is full: delete some images');
     }
@@ -74,7 +74,7 @@ export class AddonStore implements ImageStore {
 
   async save(name: string, pixels: Uint8Array): Promise<void> {
     const png = await (await this.fetcher(toPng(this.width, this.height, pixels))).blob();
-    await this.call(`${this.url}?name=${encodeURIComponent(name)}`, { method: 'POST', body: png,
+    await this.call(`${this.url}?name=${encodeURIComponent(imageName(name))}`, { method: 'POST', body: png,
       headers: { 'Content-Type': 'image/png' } });
   }
 
@@ -97,6 +97,22 @@ export class AddonStore implements ImageStore {
     if (!answer.ok) throw new Error(`the add-on refused: ${(await answer.text()).trim() || answer.status}`);
     return answer;
   }
+}
+
+/* The longest name of an image, in UTF-8 bytes: the display's (storage_feature.h kMaxName, a longer one is refused)
+   and the add-on's gallery's (gallery.rs MAX_NAME), so that an image goes from one store to another by its name */
+export const MAX_NAME = 64;
+
+/* A name cut to MAX_NAME bytes, between two characters */
+export function imageName(name: string): string {
+  const encoder = new TextEncoder();
+  let out = '', bytes = 0;
+  for (const character of name.trim()) {
+    bytes += encoder.encode(character).length;
+    if (bytes > MAX_NAME) break;
+    out += character;
+  }
+  return out.trimEnd();
 }
 
 /* The channel's storage feature (components/zilloscope_web/storage_feature.h) */
@@ -152,7 +168,7 @@ export class DeviceStore implements ImageStore {
     return this.exclusive(async () => {
       const head = new Uint8Array(4);
       new DataView(head.buffer).setUint32(0, Math.floor(Date.now() / 1000), true);
-      let next = this.offset(await this.ask(StorageType.SAVE, new Uint8Array([...head, ...text(name)]), StorageType.NEXT));
+      let next = this.offset(await this.ask(StorageType.SAVE, new Uint8Array([...head, ...text(imageName(name))]), StorageType.NEXT));
       while (next < pixels.length) {
         const piece = new Uint8Array(4 + Math.min(CHUNK, pixels.length - next));
         new DataView(piece.buffer).setUint32(0, next, true);

@@ -10,7 +10,7 @@ import { type Channel, ErrorCode } from '../../channel';
 import { theme } from '../../style';
 import { imageOps, pixelOps, runOps, strokeOps } from '../../paint/encode';
 import { download, toPixels, toPng } from '../../paint/gallery';
-import { StorageType, imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
+import { StorageType, imageName, imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
 import { History } from '../../paint/history';
 import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
@@ -384,7 +384,7 @@ export class PaintView extends LitElement {
       this.status = `"${file.name}" cannot be read as a picture`;
       return;
     }
-    const name = file.name.replace(/\.[^.]+$/, '');
+    const name = imageName(file.name.replace(/\.[^.]+$/, ''));
     this.show(pixels, name);
     await this.keep(name, pixels);
   }

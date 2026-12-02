@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { AddonStore, DeviceStore, StorageType, imageStores, type StorageChannel } from './stores';
+import { AddonStore, DeviceStore, MAX_NAME, StorageType, imageName, imageStores, type StorageChannel } from './stores';
 
 /* A fake add-on: records the requests, answers as gallery.rs */
 function fakeAddon() {
@@ -153,4 +153,13 @@ test('the stores of a display: the display and the add-on only when it has them'
   assert.deepEqual(imageStores(35, 25, { features: ['paint'] }, channel).map((s) => s.id), ['browser']);
   assert.deepEqual(imageStores(35, 25, { features: ['paint', 'storage'], gallery: 'http://ha:8771/gallery/zillominee/' },
     channel).map((s) => s.id), ['browser', 'device', 'addon']);
+});
+
+test('image names are cut to the display\'s 64 bytes, between two characters', () => {
+  assert.equal(imageName('  night sky  '), 'night sky');
+  const long = 'Photo de la cuisine prise depuis le balcon un soir d\'été, à la fraîche';
+  const cut = imageName(long);
+  assert.ok(new TextEncoder().encode(cut).length <= MAX_NAME && long.startsWith(cut), cut);
+  assert.equal(new TextEncoder().encode(imageName('€'.repeat(30))).length, 63, 'a character of 3 bytes is not cut');
+  assert.equal(imageName('😀'.repeat(20)), '😀'.repeat(16));
 });

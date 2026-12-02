@@ -28,7 +28,7 @@ flowchart LR
   stays in stream mode during the handoff. The device does not need to join the multicast groups of its universes.
 - **Output to the cards**: `ws://<host>:8771/ws/<display>` (its name in lower case; `/ws` alone: the first display),
   a raw RGB frame (width × height × 3 bytes) at each change, at most `max_fps` per second. A JSON message
-  `{"t":"relay","width":…,"height":…,"active":…}` arrives on connection and at each start or end of a stream: the
+  `{"t":"relay","name":…,"width":…,"height":…,"active":…}` (the card checks the size against its own) arrives on connection and at each start or end of a stream: the
   stream is active while a source is shown, or while a source kept out still sends.
 - **Paint mode in the cards**: a card that shows the paint mode on screen sends `{"t":"watch","paint":true}` (false
   when it stops: another mode, scrolled away, tab hidden). While at least one card of a display watches, the relay is

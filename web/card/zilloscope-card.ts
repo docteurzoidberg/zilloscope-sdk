@@ -120,12 +120,18 @@ class ZilloscopeCard extends HTMLElement {
   private notificationId?: string;
   private header?: DisplayHeader;
   private loading?: string;  // URL of the module being loaded
+  /* The last module that did not load: tried again when the display names another, or after `wait` ms (doubling) */
+  private failed?: { url: string; at: number; wait: number };
+  /* A module older than the device's fingerprint under its address (the browser's copy from before the new one was
+     copied): read again at most once a minute */
+  private refreshedAt = 0;
   private mirror?: Mirror;
   private display?: LedDisplay;
   private sources: InputSource[] = [];
   private frameRequest = 0;
   private readonly seen = new Map<string, string>();
   private mode = '';
+  private modeType = '';  // its type ("paint", "effects"...), from the mirror: the YAML may name it otherwise
   private effect = '';
   private displayState = '';
   private offline = false;
@@ -135,6 +141,9 @@ class ZilloscopeCard extends HTMLElement {
   private relayFrame?: Uint8Array;
   private relayAt = 0;
   private relayRetry = 0;
+  private relayFailures = 0;  // connections refused in a row (no such display at the relay, add-on stopped)
+  private relaySize = '';     // the relay's display, when it is not the card's: its frames are not drawn
+  private relayHello?: { name?: string; width?: number; height?: number };  // checked again once the mirror is there
   /* Paint mode through the relay: the card asks for the drawing while it shows that mode on screen */
   private visible = true;
   private observer?: IntersectionObserver;
@@ -145,6 +154,7 @@ class ZilloscopeCard extends HTMLElement {
   private paintBrightness = -1;
   /* Test bench of a simulated device (option simulator): its page's WebSocket, the definitions it applied */
   private simSocket?: WebSocket;
+  private simTries: WebSocket[] = [];  // the addresses tried together, until one opens
   private simRetry = 0;
   private lab: LabDefinition[] = [];
   private labApplied = 0;  // definitions applied to the current mirror instance
@@ -154,18 +164,38 @@ class ZilloscopeCard extends HTMLElement {
   setConfig(config: CardConfig): void {
     if (!config?.device && !config?.entity) throw new Error('device (or entity, its display_state sensor) is required');
     this.config = { delay: 500, frame: true, controls: false, module_url: '/local/zilloscope/{project}.js', ...config };
+    this.reset();
+    this.build();
+    this.sync();
+  }
+
+  /* Everything learnt from the last configuration: another entity, relay or simulator starts from nothing */
+  private reset(): void {
     this.entityId = undefined;
+    this.notificationId = undefined;
     this.header = undefined;
     this.loading = undefined;
+    this.failed = undefined;
+    this.refreshedAt = 0;
     this.mirror = undefined;
     this.display = undefined;
+    this.sources = [];
+    this.mode = this.modeType = this.effect = this.displayState = '';
+    this.offline = false;
+    this.problem = '';
+    this.relayActive = false;
+    this.relayFrame = undefined;
+    this.relayFailures = 0;
+    this.relaySize = '';
+    this.relayHello = undefined;
+    this.paintLive = false;
+    this.paintFrame = undefined;
+    this.paintDrawn = false;
     this.lab = [];
     this.labApplied = 0;
     this.clock = NO_CLOCK_SHIFT;
     this.bench = undefined;
     this.seen.clear();
-    this.build();
-    this.sync();
   }
 
   set hass(hass: Hass) {
@@ -207,7 +237,13 @@ class ZilloscopeCard extends HTMLElement {
     this.relaySocket = undefined;
     this.watchSent = false;
     this.paintLive = false;
+    this.closeSimulator();
+  }
+
+  private closeSimulator(): void {
     clearTimeout(this.simRetry);
+    for (const socket of this.simTries) socket.close();
+    this.simTries = [];
     this.simSocket?.close();
     this.simSocket = undefined;
   }
@@ -221,21 +257,28 @@ class ZilloscopeCard extends HTMLElement {
       `<div class="controls" hidden></div><details class="bench" hidden><summary>Test bench</summary>` +
       `<div class="lab"></div></details></ha-card>`;
     if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
+    clearTimeout(this.relayRetry);
     this.relaySocket?.close();
     this.relaySocket = undefined;
     this.connectRelay();
-    this.simSocket?.close();
-    this.simSocket = undefined;
+    this.closeSimulator();
     this.connectSimulator();
   }
 
-  private setMessage(text: string): void {
+  private setMessage(text: string, retry?: () => void): void {
     if (text === this.problem) return;
     this.problem = text;
     const message = this.root?.querySelector('.message') as HTMLElement | null;
     if (!message) return;
     message.hidden = !text;
     message.textContent = text;
+    if (retry) {
+      const button = document.createElement('button');
+      button.textContent = 'retry';
+      button.style.marginLeft = '8px';
+      button.onclick = retry;
+      message.append(button);
+    }
   }
 
   /* ---- which entities: the device's display_state sensor */
@@ -257,14 +300,21 @@ class ZilloscopeCard extends HTMLElement {
 
   /* ---- mirror */
 
-  /* Loads the project's module named by the display state (or the last one seen for this entity) */
-  private loadMirror(header: DisplayHeader): void {
+  /* Loads the project's module named by the display state (or the last one seen for this entity). One that failed is
+     tried again when the display names another, or after 30 s, 60 s, 120 s… (each try of a refused one is a new
+     WebAssembly instance; hass changes many times a second) */
+  private loadMirror(header: DisplayHeader, again = false): void {
     const url = `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}`;
-    if (this.loading === url) return;
+    if (this.loading === url && !again) return;
+    const failed = this.failed;
+    if (failed?.url === url && !again && performance.now() - failed.at < failed.wait) return;
     this.loading = url;
-    // The browser imports the module once; each card runs its own instance (its own delay and inputs).
-    Mirror.load(url, this.config!.delay).then((mirror) => {
+    // The browser imports a module once per address; each card runs its own instance (its own delay and inputs). A
+    // module read again gets another address (`again`): the first one keeps the copy it had.
+    const address = again ? `${url}&r=${Date.now()}` : url;
+    Mirror.load(address, this.config!.delay).then((mirror) => {
         if (this.loading !== url) return;
+        this.failed = undefined;
         this.mirror = mirror;
         this.sources = mirror.inputs();
         const canvas = this.root!.querySelector('canvas')!;
@@ -275,11 +325,28 @@ class ZilloscopeCard extends HTMLElement {
         this.labApplied = this.lab.length;
         mirror.setClock(this.clock);
         if (this.config!.controls) this.buildControls(mirror);
+        if (this.relayHello) this.checkRelaySize(this.relayHello);
         this.sync();
     }).catch((error: Error) => {
+      if (this.loading !== url) return;
       this.loading = undefined;
-      this.setMessage(`${header.project}: mirror module not loaded (${url}): ${error.message}`);
+      const wait = this.failed?.url === url ? Math.min(this.failed.wait * 2, 300_000) : 30_000;
+      this.failed = { url, at: performance.now(), wait };
+      this.setMessage(`${header.project}: mirror module not loaded (${url}): ${error.message}; ` +
+        `tried again in ${wait / 1000} s`, () => {
+        this.failed = undefined;
+        this.loadMirror(header, true);
+      });
     });
+  }
+
+  /* The module's fingerprint is not the device's although its address names the device's: the browser kept the
+     file of before (its cache keeps /local files a month). Read again from Home Assistant, at most once a minute. */
+  private refreshMirror(header: DisplayHeader): void {
+    if (performance.now() - this.refreshedAt < 60_000 && this.refreshedAt) return;
+    this.refreshedAt = performance.now();
+    const url = `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}`;
+    fetch(url, { cache: 'reload' }).catch(() => undefined).finally(() => this.loadMirror(header, true));
   }
 
   /* Feeds the mirror with what changed in Home Assistant */
@@ -313,7 +380,11 @@ class ZilloscopeCard extends HTMLElement {
     if (!mirror) return;
     if (header && header.fingerprint !== mirror.fingerprint) {
       this.setMessage(`${header.project}: the card's module (${mirror.fingerprint}) was built from another configuration or ` +
-        `code than the device (${header.fingerprint}): copy the new module to Home Assistant`);
+        `code than the device (${header.fingerprint}): copy the new module to Home Assistant (the card reads it again ` +
+        `every minute)`);
+      this.refreshMirror(header);
+    } else if (this.relaySize) {
+      this.setMessage(this.relaySize);
     } else {
       this.setMessage(entity === undefined ? `${this.entityId}: not found` : '');
     }
@@ -327,6 +398,7 @@ class ZilloscopeCard extends HTMLElement {
       const fields = displayFields(state) ?? [];
       this.displayState = fields[Field.STATE] ?? '';
       this.mode = fields[Field.MODE] ?? '';
+      this.modeType = mirror.modeType(this.mode);
       this.effect = fields[Field.EFFECT] ?? '';
       this.highlight();
       this.updateWatch();
@@ -355,7 +427,7 @@ class ZilloscopeCard extends HTMLElement {
     const blind = this.root?.querySelector('.blind') as HTMLElement | null;
     const known = mirror.frameKnown;
     // The drawing itself when the relay has it (the mirror knows the frame again over a notification)
-    const painted = !known && !this.offline && this.mode === 'paint' && this.paintLive && !!this.paintFrame;
+    const painted = !known && !this.offline && this.modeType === 'paint' && this.paintLive && !!this.paintFrame;
     if (blind && blind.hidden !== (known || painted)) blind.hidden = known || painted;
     if (painted) {
       if (!this.paintDrawn || this.paintBrightness !== mirror.brightness) {
@@ -391,14 +463,20 @@ class ZilloscopeCard extends HTMLElement {
     const socket = this.relaySocket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
     socket.onopen = () => {
+      this.relayFailures = 0;
       this.watchSent = false;
       this.updateWatch();
+      this.sync();
     };
     socket.onmessage = (event) => {
       if (!(event.data instanceof ArrayBuffer)) {
         try {
-          const message = JSON.parse(event.data as string) as { t?: string; active?: boolean; live?: boolean };
-          if (message.t === 'relay') this.relayActive = !!message.active;
+          const message = JSON.parse(event.data as string) as { t?: string; active?: boolean; live?: boolean;
+            name?: string; width?: number; height?: number };
+          if (message.t === 'relay') {
+            this.relayActive = !!message.active;
+            this.checkRelaySize(message);
+          }
           if (message.t === 'paint') {
             this.paintLive = !!message.live;
             if (!this.paintLive) this.paintFrame = undefined;
@@ -408,6 +486,9 @@ class ZilloscopeCard extends HTMLElement {
         }
         return;
       }
+      // A frame of another size: another display's (a relay of several, /ws without a name), not drawn
+      const size = this.mirror ? this.mirror.width * this.mirror.height * 3 : event.data.byteLength;
+      if (event.data.byteLength !== size) return;
       if (this.watchSent && this.paintLive) {
         // The paint mode's drawing, from the device
         this.paintFrame = new Uint8Array(event.data);
@@ -418,21 +499,40 @@ class ZilloscopeCard extends HTMLElement {
       this.relayAt = performance.now();
       this.relayActive = true;
     };
+    let opened = false;
+    socket.addEventListener('open', () => { opened = true; });
     socket.onclose = () => {
       if (this.relaySocket !== socket) return;
       this.relaySocket = undefined;
       this.watchSent = false;
       this.paintLive = false;
       this.paintFrame = undefined;
+      // Refused twice in a row (the browser does not tell a 404 from a relay down): said, tried again all the same
+      if (!opened && ++this.relayFailures === 2) {
+        this.relaySize = `relay: ${url} does not answer: no such display at the relay (its name in lower case after ` +
+          `/ws/), or the add-on is not running`;
+        this.sync();
+      }
       this.relayRetry = window.setTimeout(() => this.connectRelay(), 3000);
     };
+  }
+
+  /* The relay's display must be the card's: the same size (else its frames would be drawn shifted) */
+  private checkRelaySize(hello: { name?: string; width?: number; height?: number }): void {
+    this.relayHello = hello;
+    const mirror = this.mirror;
+    const wrong = !!mirror && hello.width !== undefined && (hello.width !== mirror.width || hello.height !== mirror.height);
+    this.relaySize = wrong ? `relay: ${this.config?.relay} serves a display of ${hello.width} × ${hello.height}` +
+      `${hello.name ? ` (${hello.name})` : ''}, not this ${mirror!.width} × ${mirror!.height} one: its frames are not shown`
+      : '';
+    this.sync();
   }
 
   /* The relay connects to the device (one of its few WebSocket places) only while a card shows its paint mode on
      screen: the card says when it starts and stops. */
   private readonly updateWatch = (): void => {
     const socket = this.relaySocket;
-    const wanted = this.mode === 'paint' && !this.offline && this.visible && !document.hidden && this.isConnected;
+    const wanted = this.modeType === 'paint' && !this.offline && this.visible && !document.hidden && this.isConnected;
     if (!socket || socket.readyState !== WebSocket.OPEN || wanted === this.watchSent) return;
     socket.send(JSON.stringify({ t: 'watch', paint: wanted }));
     this.watchSent = wanted;
@@ -447,19 +547,23 @@ class ZilloscopeCard extends HTMLElement {
   private connectSimulator(): void {
     const option = this.config?.simulator;
     const bases = (Array.isArray(option) ? option : option ? [option] : []).map((b) => b.replace(/\/+$/, ''));
-    if (!bases.length || this.simSocket || !this.isConnected) return;
-    // Every address at once; the first that opens is kept, the others closed.
-    const tries = bases.map((b) => new WebSocket(`${b.replace(/^http/, 'ws')}/ws`));
+    if (!bases.length || this.simSocket || this.simTries.length || !this.isConnected) return;
+    // Every address at once; the first that opens is kept, the others closed. A round left behind (the card
+    // configured again, or taken off the page) is closed by closeSimulator; one that opens late is ignored.
+    const tries = this.simTries = bases.map((b) => new WebSocket(`${b.replace(/^http/, 'ws')}/ws`));
     let settled = false, failed = 0;
     tries.forEach((socket, i) => {
       socket.onopen = () => {
-        if (settled) { socket.close(); return; }
+        if (settled || this.simTries !== tries) { socket.close(); return; }
         settled = true;
+        this.simTries = [];
         tries.forEach((other) => { if (other !== socket) other.close(); });
         this.useSimulator(socket, bases[i]);
       };
       socket.onerror = () => {
+        if (this.simTries !== tries) return;
         if (!settled && ++failed === tries.length) {
+          this.simTries = [];
           clearTimeout(this.simRetry);
           this.simRetry = window.setTimeout(() => this.connectSimulator(), 3000);
         }
@@ -608,7 +712,7 @@ class ZilloscopeCard extends HTMLElement {
     this.root?.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((b) =>
       b.classList.toggle('on', b.dataset.mode === this.mode));
     this.root?.querySelectorAll<HTMLButtonElement>('button[data-effect]').forEach((b) =>
-      b.classList.toggle('on', this.mode === 'effects' && b.dataset.effect === this.effect));
+      b.classList.toggle('on', this.modeType === 'effects' && b.dataset.effect === this.effect));
   }
 }
 
