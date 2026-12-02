@@ -3,12 +3,15 @@
 //! carries the address of the interface that reaches whoever asks, so it works on a machine with several networks
 //! (Home Assistant OS has Docker bridges beside the LAN).
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket as StdUdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
+use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::description::{DESCRIPTION_PATH, DEVICE_TYPE, Service};
 use crate::logging::log;
@@ -17,6 +20,20 @@ pub const MULTICAST: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
 pub const PORT: u16 = 1900;
 const MAX_AGE: u32 = 1800;
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(600);
+/// Answers waiting for their time, at most: a flood of searches is answered in part, by one task.
+const PENDING: usize = 32;
+/// An address gets one answer per second at most (a search for ssdp:all is 6 datagrams, to an address that may be
+/// spoofed); and so many addresses at most in that second.
+const PER_ADDRESS: Duration = Duration::from_secs(1);
+const ADDRESSES: usize = 256;
+
+/// An answer to a search, due at a random time under its MX.
+struct Pending {
+    due: Instant,
+    to: SocketAddrV4,
+    location: String,
+    answers: Vec<(String, String)>,
+}
 const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
 
 pub struct Ssdp {
@@ -126,6 +143,9 @@ impl Ssdp {
 
     /// Answers searches until the end.
     pub async fn answer(self: Arc<Self>) {
+        let (queue, pending) = mpsc::channel(PENDING);
+        tokio::spawn(self.clone().reply(pending));
+        let mut answered: HashMap<Ipv4Addr, Instant> = HashMap::new();
         let mut buffer = [0u8; 2048];
         loop {
             let (length, from) = match self.socket.recv_from(&mut buffer).await {
@@ -142,18 +162,30 @@ impl Ssdp {
             if answers.is_empty() {
                 continue;
             }
+            let now = Instant::now();
+            answered.retain(|_, at| now.duration_since(*at) < PER_ADDRESS);
+            if answered.contains_key(from.ip()) || answered.len() >= ADDRESSES {
+                continue;
+            }
             let Some(ip) = local_address_toward(*from.ip()) else { continue };
-            let replying = self.clone();
-            tokio::spawn(async move {
-                // A random wait under MX (at most 1 s here), so that devices do not all answer at once.
-                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-                let wait = nanos.subsec_millis() as u64 % (mx.clamp(1, 5) * 200).min(1000);
-                tokio::time::sleep(Duration::from_millis(wait)).await;
-                let location = location(ip, replying.http_port);
-                for (nt, usn) in answers {
-                    let _ = replying.socket.send_to(response(&nt, &usn, &location).as_bytes(), from).await;
-                }
-            });
+            // A random wait under MX (at most 1 s here), so that devices do not all answer at once.
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+            let wait = nanos.subsec_millis() as u64 % (mx.clamp(1, 5) * 200).min(1000);
+            let due = now + Duration::from_millis(wait);
+            let answer = Pending { due, to: from, location: location(ip, self.http_port), answers };
+            if queue.try_send(answer).is_ok() {
+                answered.insert(*from.ip(), now);
+            }
+        }
+    }
+
+    /// Sends the answers, each at its time.
+    async fn reply(self: Arc<Self>, mut pending: mpsc::Receiver<Pending>) {
+        while let Some(answer) = pending.recv().await {
+            tokio::time::sleep_until(answer.due).await;
+            for (nt, usn) in &answer.answers {
+                let _ = self.socket.send_to(response(nt, usn, &answer.location).as_bytes(), answer.to).await;
+            }
         }
     }
 
@@ -205,5 +237,11 @@ mod tests {
         let answer = String::from_utf8_lossy(&buffer[..length]);
         assert!(answer.contains("LOCATION: http://127.0.0.1:8772/description.xml\r\n"), "{answer}");
         assert!(answer.contains(&format!("USN: {UDN}::upnp:rootdevice\r\n")));
+        // The same address again within the second: no answer
+        for _ in 0..5 {
+            asker.send_to(search.as_bytes(), ("127.0.0.1", port)).await.unwrap();
+        }
+        let more = tokio::time::timeout(Duration::from_millis(1500), asker.recv(&mut buffer)).await;
+        assert!(more.is_err(), "one answer per address and per second");
     }
 }

@@ -4,7 +4,8 @@
 
 use crate::description::Service;
 use crate::engine::{Command, Phase, Status};
-use crate::xml::{self, Didl, SoapCall};
+use crate::player::is_web;
+use crate::xml::{self, Didl, SoapCall, escape};
 
 /// The media the renderer takes (GetProtocolInfo). dlna_dmr's media browser shows what matches these types exactly,
 /// so they are listed one by one; sound is taken for its cover.
@@ -47,6 +48,9 @@ const fn error(code: u16, description: &'static str) -> UpnpError {
 
 const INVALID_ACTION: UpnpError = error(401, "Invalid Action");
 const INVALID_ARGS: UpnpError = error(402, "Invalid Args");
+/// A media the renderer does not open: not an http or https URL (ffmpeg would open a file of the add-on, or any of
+/// its protocols, for whoever asks on the network).
+const ILLEGAL_MIME_TYPE: UpnpError = error(714, "Illegal MIME-type");
 const TRANSITION_NOT_AVAILABLE: UpnpError = error(701, "Transition not available");
 const NO_CONTENTS: UpnpError = error(702, "No contents");
 const SEEK_MODE_NOT_SUPPORTED: UpnpError = error(710, "Seek mode not supported");
@@ -65,6 +69,14 @@ impl Reply {
     fn command(command: Command) -> Self {
         Self { out: Vec::new(), command: Some(command) }
     }
+}
+
+/// The media's URL as the renderer tells it to its subscribers and to whoever asks (events, GetMediaInfo,
+/// GetPositionInfo): without Home Assistant's signature (authSig, valid 24 h), which ffmpeg alone needs.
+fn unsigned(uri: &str) -> String {
+    let Some((base, query)) = uri.split_once('?') else { return uri.to_string() };
+    let kept: Vec<&str> = query.split('&').filter(|pair| !pair.starts_with("authSig=")).collect();
+    if kept.is_empty() { base.to_string() } else { format!("{base}?{}", kept.join("&")) }
 }
 
 pub struct Renderer {
@@ -131,7 +143,13 @@ impl Renderer {
 
     /// AVTransport's evented variables, for LastChange.
     pub fn transport_variables(&self, status: &Status) -> Vec<(&'static str, String)> {
-        let uri = self.uri.clone().unwrap_or_default();
+        let uri = self.uri.as_deref().map(unsigned).unwrap_or_default();
+        let metadata = match &self.uri {
+            Some(signed) if *signed != uri => {
+                self.metadata.replace(&escape(signed), &escape(&uri)).replace(signed.as_str(), &uri)
+            }
+            _ => self.metadata.clone(),
+        };
         vec![
             ("TransportState", self.transport_state(status).into()),
             ("TransportStatus", Self::transport_status(status).into()),
@@ -144,9 +162,9 @@ impl Renderer {
             ("CurrentMediaDuration", Self::duration(status)),
             ("CurrentTrackDuration", Self::duration(status)),
             ("AVTransportURI", uri.clone()),
-            ("AVTransportURIMetaData", self.metadata.clone()),
+            ("AVTransportURIMetaData", metadata.clone()),
             ("CurrentTrackURI", uri),
-            ("CurrentTrackMetaData", self.metadata.clone()),
+            ("CurrentTrackMetaData", metadata),
         ]
     }
 
@@ -185,9 +203,13 @@ impl Renderer {
         match (service, call.action.as_str()) {
             (Service::AvTransport, "SetAVTransportURI") => {
                 let uri = call.arg("CurrentURI").map(str::trim).filter(|u| !u.is_empty()).ok_or(INVALID_ARGS)?;
+                if !is_web(uri) {
+                    return Err(ILLEGAL_MIME_TYPE);
+                }
                 self.uri = Some(uri.to_string());
                 self.metadata = call.arg("CurrentURIMetaData").unwrap_or_default().to_string();
                 self.didl = xml::parse_didl(&self.metadata);
+                self.didl.art = self.didl.art.take().filter(|art| is_web(art));
                 // A new media stops the one being played; Play starts the new one.
                 let busy = status.phase != Phase::Idle;
                 Ok(if busy { Reply::command(Command::Stop) } else { Reply::default() })
@@ -327,6 +349,41 @@ mod tests {
 
     fn avt(r: &mut Renderer, c: &SoapCall, s: &Status) -> Result<Reply, UpnpError> {
         r.action(Service::AvTransport, c, s, 12.4)
+    }
+
+    #[test]
+    fn only_web_media_from_the_network() {
+        let mut r = Renderer::default();
+        let idle = status(Phase::Idle, None, None);
+        for uri in ["file:///data/options.json", "/data/options.json", "ftp://host/x.mp4", "concat:a|b", "udp://x:1"] {
+            let set = call("SetAVTransportURI", &[("CurrentURI", uri), ("CurrentURIMetaData", "")]);
+            assert_eq!(avt(&mut r, &set, &idle), Err(ILLEGAL_MIME_TYPE), "{uri}");
+        }
+        assert_eq!(r.transport_state(&idle), "NO_MEDIA_PRESENT");
+        let didl = r#"<DIDL-Lite><item><upnp:albumArtURI>file:///etc/passwd</upnp:albumArtURI></item></DIDL-Lite>"#;
+        let set = call("SetAVTransportURI", &[("CurrentURI", "HTTPS://ha/a.mp3"), ("CurrentURIMetaData", didl)]);
+        assert_eq!(avt(&mut r, &set, &idle), Ok(Reply::default()));
+        let play = avt(&mut r, &call("Play", &[("Speed", "1")]), &idle).unwrap();
+        assert_eq!(play.command, Some(Command::Play { url: "HTTPS://ha/a.mp3".into(), art: None, start: 0.0 }));
+    }
+
+    #[test]
+    fn the_signature_stays_with_ffmpeg() {
+        let mut r = Renderer::default();
+        let idle = status(Phase::Idle, None, None);
+        let signed = "http://ha:8123/media/v.mp4?authSig=secret.token&x=1";
+        let didl = format!("<DIDL-Lite><item><res>{}</res></item></DIDL-Lite>", escape(signed));
+        let set = call("SetAVTransportURI", &[("CurrentURI", signed), ("CurrentURIMetaData", &didl)]);
+        avt(&mut r, &set, &idle).unwrap();
+        let told: String = r.transport_variables(&idle).into_iter().map(|(_, v)| v).collect();
+        assert!(!told.contains("secret"), "{told}");
+        assert!(told.contains("http://ha:8123/media/v.mp4?x=1"));
+        let info = avt(&mut r, &call("GetMediaInfo", &[]), &idle).unwrap();
+        assert!(info.out.iter().all(|(_, v)| !v.contains("secret")));
+        let play = avt(&mut r, &call("Play", &[("Speed", "1")]), &idle).unwrap();
+        assert!(matches!(play.command, Some(Command::Play { url, .. }) if url == signed), "ffmpeg gets it whole");
+        assert_eq!(unsigned("http://a/b?authSig=x"), "http://a/b");
+        assert_eq!(unsigned("http://a/b"), "http://a/b");
     }
 
     #[test]

@@ -3,8 +3,14 @@
 //! themselves. Each subscription has its own task: its notifications go out in order, and a subscriber that does not
 //! answer delays no other. A notification that fails is dropped (the next event carries the state anyway, and Home
 //! Assistant polls too).
+//!
+//! Bounds, against a client of the network that would make the renderer send requests for it (CallStranger,
+//! CVE-2020-12695) or pile them up: a callback goes back to the address the SUBSCRIBE came from only, 4 of them at
+//! most; 16 subscriptions per service (a new one ends the oldest); a queue of 16 notifications per subscription, the
+//! newer dropped when it is full (the subscriber sees the gap in SEQ).
 
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -22,18 +28,23 @@ use crate::xml::escape;
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(1800);
 const MIN_TIMEOUT: Duration = Duration::from_secs(60);
 const SEND_TIMEOUT: Duration = Duration::from_secs(3);
+pub const MAX_CALLBACKS: usize = 4;
+pub const MAX_SUBSCRIPTIONS: usize = 16;
+const QUEUE: usize = 16;
 
 struct Subscription {
     service: Service,
     expires: Instant,
+    /// Its rank among the subscriptions made: the oldest ends first when there are too many.
+    made: u64,
     seq: u32,
     /// To its task, which ends when the subscription goes.
-    queue: mpsc::UnboundedSender<(u32, String)>,
+    queue: mpsc::Sender<(u32, String)>,
 }
 
 impl Subscription {
     fn notify(&mut self, body: String) {
-        let _ = self.queue.send((self.seq, body));
+        let _ = self.queue.try_send((self.seq, body));
         // Wraps to 1: 0 is the initial event only.
         self.seq = self.seq.checked_add(1).unwrap_or(1);
     }
@@ -42,6 +53,7 @@ impl Subscription {
 #[derive(Default)]
 pub struct Subscriptions {
     all: Mutex<HashMap<String, Subscription>>,
+    made: Mutex<u64>,
 }
 
 /// The requested subscription length ("Second-1800", "infinite"), within bounds.
@@ -50,26 +62,48 @@ pub fn timeout(header: Option<&str>) -> Duration {
     seconds.map_or(MAX_TIMEOUT, |s| Duration::from_secs(s).clamp(MIN_TIMEOUT, MAX_TIMEOUT))
 }
 
-/// The URLs of a CALLBACK header: "<http://a/b><http://c/d>".
-pub fn callbacks(header: &str) -> Vec<String> {
+/// The URLs of a CALLBACK header ("<http://a/b><http://c/d>") that go back to `from`, the address the SUBSCRIBE came
+/// from (by its IP address, as Home Assistant gives it), MAX_CALLBACKS at most.
+pub fn callbacks(header: &str, from: IpAddr) -> Vec<String> {
     header
         .split('<')
         .filter_map(|part| part.split_once('>').map(|(url, _)| url.trim().to_string()))
-        .filter(|url| url.starts_with("http://"))
+        .filter(|url| callback_host(url) == Some(from.to_canonical()))
+        .take(MAX_CALLBACKS)
         .collect()
+}
+
+/// The IP address an http:// URL names, or None (another scheme, a host name).
+fn callback_host(url: &str) -> Option<IpAddr> {
+    let authority = url.strip_prefix("http://")?.split('/').next()?;
+    let host = match authority.strip_prefix('[') {
+        Some(rest) => rest.split(']').next()?,
+        None => authority.rsplit_once(':').map_or(authority, |(host, _)| host),
+    };
+    host.parse::<IpAddr>().ok().map(|ip| ip.to_canonical())
 }
 
 impl Subscriptions {
     /// A new subscription: its SID. `initial`: the first event (all the evented variables), sent at once.
     pub fn subscribe(&self, service: Service, callbacks: Vec<String>, timeout: Duration, initial: String) -> String {
         let sid = format!("uuid:{}", cid::format(&cid::random()));
-        let (queue, receiver) = mpsc::unbounded_channel();
+        let (queue, receiver) = mpsc::channel(QUEUE);
         tokio::spawn(send_all(sid.clone(), callbacks, receiver));
-        let mut subscription = Subscription { service, expires: Instant::now() + timeout, seq: 0, queue };
+        let made = {
+            let mut made = self.made.lock().unwrap();
+            *made += 1;
+            *made
+        };
+        let mut subscription = Subscription { service, expires: Instant::now() + timeout, made, seq: 0, queue };
         subscription.notify(initial);
         let mut all = self.all.lock().unwrap();
         let now = Instant::now();
         all.retain(|_, s| s.expires > now);
+        while all.values().filter(|s| s.service == service).count() >= MAX_SUBSCRIPTIONS {
+            let oldest = all.iter().filter(|(_, s)| s.service == service).min_by_key(|(_, s)| s.made);
+            let oldest = oldest.map(|(sid, _)| sid.clone()).expect("a subscription of the service");
+            all.remove(&oldest);
+        }
         all.insert(sid.clone(), subscription);
         sid
     }
@@ -109,10 +143,15 @@ impl Subscriptions {
         self.all.lock().unwrap().len()
     }
 
+    #[cfg(test)]
+    fn known(&self, sid: &str) -> bool {
+        self.all.lock().unwrap().contains_key(sid)
+    }
+
 }
 
 /// The notifications of one subscription, in order, each to the first callback that takes it.
-async fn send_all(sid: String, callbacks: Vec<String>, mut queue: mpsc::UnboundedReceiver<(u32, String)>) {
+async fn send_all(sid: String, callbacks: Vec<String>, mut queue: mpsc::Receiver<(u32, String)>) {
     let mut failing: Option<String> = None;
     while let Some((seq, body)) = queue.recv().await {
         let mut sent = false;
@@ -205,8 +244,18 @@ mod tests {
         assert_eq!(timeout(Some("Second-5")), MIN_TIMEOUT);
         assert_eq!(timeout(Some("infinite")), MAX_TIMEOUT);
         assert_eq!(timeout(None), MAX_TIMEOUT);
-        assert_eq!(callbacks("<http://10.0.0.2:8001/notify> <http://b/x>"), ["http://10.0.0.2:8001/notify", "http://b/x"]);
-        assert!(callbacks("http://no-brackets").is_empty());
+        let ha: IpAddr = "10.0.0.2".parse().unwrap();
+        assert_eq!(callbacks("<http://10.0.0.2:8001/notify> <http://b/x>", ha), ["http://10.0.0.2:8001/notify"]);
+        assert!(callbacks("http://no-brackets", ha).is_empty());
+        // Elsewhere than the subscriber: another host, the renderer's own services, another scheme
+        assert!(callbacks("<http://10.0.0.3:8001/n><http://127.0.0.1:8123/api><https://10.0.0.2/n>", ha).is_empty());
+        assert!(callbacks("<http://10.0.0.2@127.0.0.1:80/n><http://10.0.0.2.evil.example/n>", ha).is_empty());
+        let mapped: IpAddr = "::ffff:10.0.0.2".parse().unwrap();
+        assert_eq!(callbacks("<http://10.0.0.2/n>", mapped), ["http://10.0.0.2/n"]);
+        let v6: IpAddr = "fe80::1".parse().unwrap();
+        assert_eq!(callbacks("<http://[fe80::1]:8001/n>", v6), ["http://[fe80::1]:8001/n"]);
+        let many: String = (0..10).map(|i| format!("<http://10.0.0.2:{}/n>", 8000 + i)).collect();
+        assert_eq!(callbacks(&many, ha).len(), MAX_CALLBACKS);
     }
 
     #[test]
@@ -277,5 +326,24 @@ mod tests {
         assert_eq!(subscriptions.count(), 0);
         subscriptions.publish(Service::AvTransport, "nobody");
         assert!(tokio::time::timeout(Duration::from_millis(100), received.recv()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn too_many_subscriptions_end_the_oldest() {
+        let subscriptions = Subscriptions::default();
+        let subscribe = |service| subscriptions.subscribe(service, vec![], MAX_TIMEOUT, String::new());
+        let first = subscribe(Service::AvTransport);
+        let other = subscribe(Service::RenderingControl);
+        let rest: Vec<String> = (1..MAX_SUBSCRIPTIONS).map(|_| subscribe(Service::AvTransport)).collect();
+        assert!(subscriptions.known(&first));
+        let newest = subscribe(Service::AvTransport);
+        assert!(!subscriptions.known(&first), "the oldest of the service ends");
+        assert!(subscriptions.known(&other), "another service's stays");
+        assert!(subscriptions.known(&newest) && rest.iter().all(|sid| subscriptions.known(sid)));
+        assert_eq!(subscriptions.count(), MAX_SUBSCRIPTIONS + 1);
+        // A subscriber that never takes them: the queue stays bounded
+        for _ in 0..1000 {
+            subscriptions.publish(Service::AvTransport, "event");
+        }
     }
 }

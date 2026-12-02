@@ -105,14 +105,45 @@ fn is_network(url: &str) -> bool {
     url.contains("://") && !url.starts_with("file:")
 }
 
+/// An http or https URL: what the renderer takes from the network (renderer::network_media).
+pub fn is_web(url: &str) -> bool {
+    let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+/// The protocols ffmpeg may open for a web URL, and for what it refers to (the segments of an HLS playlist): never a
+/// file, nor ftp, udp, concat or subfile.
+const WEB_PROTOCOLS: &str = "http,https,tcp,tls,crypto";
+
+/// ffmpeg's and ffprobe's options before the input: a timeout for network reads, the protocols for a web URL.
+fn input_options(url: &str) -> Vec<String> {
+    let mut options = Vec::new();
+    if is_web(url) {
+        options.extend(["-protocol_whitelist".into(), WEB_PROTOCOLS.into()]);
+    }
+    if is_network(url) {
+        options.extend(["-rw_timeout".into(), NETWORK_TIMEOUT_US.into()]);
+    }
+    options
+}
+
+/// ffprobe and ffmpeg decode what the network gives them: never as root (the add-on's container runs as root), as
+/// the user nobody.
+fn unprivileged(command: &mut Command) -> &mut Command {
+    use std::os::unix::fs::MetadataExt;
+    const NOBODY: u32 = 65534;
+    if std::fs::metadata("/proc/self").is_ok_and(|me| me.uid() == 0) {
+        command.uid(NOBODY).gid(NOBODY);
+    }
+    command
+}
+
 /// What `url` is, by ffprobe.
 pub async fn probe(url: &str) -> Result<Media, String> {
     let mut command = Command::new("ffprobe");
     command.args(["-v", "error", "-print_format", "json", "-show_format", "-show_streams"]);
-    if is_network(url) {
-        command.args(["-rw_timeout", NETWORK_TIMEOUT_US]);
-    }
-    command.arg(url).stdin(Stdio::null()).kill_on_drop(true);
+    command.args(input_options(url));
+    unprivileged(&mut command).arg(url).stdin(Stdio::null()).kill_on_drop(true);
     let output = match tokio::time::timeout(PROBE_TIMEOUT, command.output()).await {
         Err(_) => return Err(format!("{url}: no answer within {} s", PROBE_TIMEOUT.as_secs())),
         Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => return Err("ffprobe is not installed".into()),
@@ -161,9 +192,7 @@ pub fn classify(url: &str, report: &Value) -> Result<Media, String> {
 /// ffmpeg's arguments to play `media` from `start` seconds.
 pub fn ffmpeg_args(media: &Media, output: &Output, start: f64) -> Vec<String> {
     let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin"].map(String::from).to_vec();
-    if is_network(&media.url) {
-        args.extend(["-rw_timeout".into(), NETWORK_TIMEOUT_US.into()]);
-    }
+    args.extend(input_options(&media.url));
     let one_frame = matches!(media.kind, Kind::Still | Kind::Cover);
     if media.kind == Kind::Animated {
         args.extend(["-stream_loop".into(), "-1".into()]);
@@ -205,7 +234,7 @@ impl Playback {
         if media.kind == Kind::Audio {
             return Err(format!("{}: {NOTHING_TO_SHOW}", media.url));
         }
-        let mut child = Command::new("ffmpeg")
+        let mut child = unprivileged(&mut Command::new("ffmpeg"))
             .args(ffmpeg_args(media, output, start))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -332,12 +361,14 @@ mod tests {
         let out = Output { width: 192, height: 64, fps: 30, fit: Fit::Fill };
         let video = Media { url: "http://cam/stream.m3u8".into(), kind: Kind::Video, duration: Some(60.0) };
         let args = ffmpeg_args(&video, &out, 12.5).join(" ");
-        assert!(args.contains("-rw_timeout 10000000 -ss 12.500 -i http://cam/stream.m3u8 -map 0:v:0"), "{args}");
+        assert!(args.contains("-protocol_whitelist http,https,tcp,tls,crypto -rw_timeout 10000000 -ss 12.500 -i http://cam/stream.m3u8 -map 0:v:0"), "{args}");
         assert!(args.contains("crop=192:64,fps=30 -an"), "{args}");
         assert!(args.ends_with("-f rawvideo -pix_fmt rgb24 pipe:1"));
         let gif = Media { url: "/a.gif".into(), kind: Kind::Animated, duration: None };
         let args = ffmpeg_args(&gif, &out, 3.0).join(" ");
         assert!(args.contains("-nostdin -stream_loop -1 -i /a.gif") && !args.contains("-ss"), "{args}");
+        assert!(!args.contains("-protocol_whitelist"), "a file of the PC (the play command): {args}");
+        assert!(is_web("HTTPS://ha/x") && !is_web("file:///data/options.json") && !is_web("ftp://x") && !is_web("ht"));
         let still = Media { url: "/a.png".into(), kind: Kind::Still, duration: None };
         let args = ffmpeg_args(&still, &Output { fit: Fit::Contain, ..out }, 0.0).join(" ");
         assert!(!args.contains("-re ") && args.contains("color=black -frames:v 1"), "{args}");

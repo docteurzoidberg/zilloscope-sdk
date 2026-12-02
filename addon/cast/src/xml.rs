@@ -91,6 +91,10 @@ fn unescape(text: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// Elements nested in one another, at most: SOAP and DIDL-Lite use a few levels. Deeper is refused, so that a
+/// crafted document cannot exhaust the stack (the tree is searched and freed recursively).
+pub const MAX_DEPTH: usize = 32;
+
 /// The root element of a document.
 pub fn parse(document: &str) -> Result<Element, String> {
     let mut stack: Vec<Element> = vec![Element::default()]; // a holder for the root
@@ -129,6 +133,9 @@ pub fn parse(document: &str) -> Result<Element, String> {
                 None => (inner, false),
             };
             let element = start_tag(inner)?;
+            if stack.len() > MAX_DEPTH {
+                return Err(format!("elements nested deeper than {MAX_DEPTH}"));
+            }
             if empty {
                 stack.last_mut().unwrap().children.push(element);
             } else {
@@ -284,6 +291,17 @@ mod tests {
         let art = parse_didl(r#"<DIDL-Lite><item><dc:title>T</dc:title><upnp:albumArtURI dlna:profileID="JPEG_TN">http://x/c.jpg</upnp:albumArtURI></item></DIDL-Lite>"#);
         assert_eq!(art.art.as_deref(), Some("http://x/c.jpg"));
         assert_eq!(escape(r#"<a href="x">&'"#), "&lt;a href=&quot;x&quot;&gt;&amp;&apos;");
+    }
+
+    #[test]
+    fn deep_nesting_refused() {
+        let nested = |depth: usize| "<a>".repeat(depth) + &"</a>".repeat(depth);
+        assert!(parse(&nested(MAX_DEPTH)).is_ok());
+        assert!(parse(&nested(MAX_DEPTH + 1)).is_err());
+        // What overflowed the stack (an abort of the whole add-on): refused at once
+        let body = format!("<s:Envelope><s:Body>{}</s:Body></s:Envelope>", nested(200_000));
+        assert!(parse_soap(&body).is_err());
+        assert_eq!(parse_didl(&nested(200_000)), Didl::default());
     }
 
     #[test]

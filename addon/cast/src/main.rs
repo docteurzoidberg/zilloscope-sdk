@@ -291,6 +291,8 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     tokio::spawn(ssdp.clone().advertise());
     let app = dmr::router(dmr.clone());
     tokio::spawn(async move {
+        // The address of each client: an event subscription calls back to it only (gena::callbacks)
+        let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
         if let Err(error) = axum::serve(listener, app).await {
             log(&format!("http: {error}"));
         }

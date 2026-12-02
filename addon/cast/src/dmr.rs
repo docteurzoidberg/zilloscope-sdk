@@ -1,11 +1,12 @@
 //! The DLNA renderer's HTTP side: device and service descriptions, SOAP control, event
 //! subscriptions (SUBSCRIBE and UNSUBSCRIBE), and the task that turns state changes into events.
 
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State};
 use axum::handler::Handler;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -21,6 +22,8 @@ use crate::xml::{self, escape};
 
 const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
 const XML: &str = "text/xml; charset=\"utf-8\"";
+/// The largest request body: a request of Home Assistant is a few KB (the media's metadata, mostly).
+const MAX_BODY: usize = 64 * 1024;
 
 pub struct Dmr {
     renderer: Mutex<Renderer>,
@@ -60,6 +63,7 @@ pub fn router(dmr: Arc<Dmr>) -> Router {
         .route("/{service}/control", post(control))
         // SUBSCRIBE and UNSUBSCRIBE are not standard HTTP methods: a handler service takes every method.
         .route_service("/{service}/event", subscription.with_state(dmr.clone()))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
         .with_state(dmr)
 }
 
@@ -163,6 +167,7 @@ fn empty(status: StatusCode) -> Response {
 /// SUBSCRIBE (new or renewal) and UNSUBSCRIBE (UDA 1.1, 4.1).
 async fn subscription(
     State(dmr): State<Arc<Dmr>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
     Path(service): Path<String>,
     method: Method,
     headers: HeaderMap,
@@ -183,8 +188,9 @@ async fn subscription(
                     sid.to_string()
                 }
                 (None, Some(callback), Some("upnp:event")) => {
-                    let urls = gena::callbacks(callback);
+                    let urls = gena::callbacks(callback, from.ip());
                     if urls.is_empty() {
+                        log(&format!("{} events refused: no callback to {} itself", service.name(), from.ip()));
                         return empty(StatusCode::PRECONDITION_FAILED);
                     }
                     log(&format!("{} events to {}", service.name(), urls.join(", ")));

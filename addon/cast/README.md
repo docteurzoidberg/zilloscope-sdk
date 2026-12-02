@@ -85,6 +85,16 @@ subscriptions); HTTP by axum on `http_port`, like the relay.
   without their query, where HA puts its signature (`authSig`, valid for 24 h).
 - **Media served**: ffmpeg reads the given URL; an MP4 with its index at the end needs a server that accepts `Range`
   requests (HA does; `python -m http.server` does not).
+- **Exposed to the network** (no authentication, as any DLNA renderer), and bounded so:
+  - media: `http://` and `https://` only (`SetAVTransportURI` answers 714 otherwise, the cover is dropped);
+    ffprobe and ffmpeg get `-protocol_whitelist http,https,tcp,tls,crypto` for them (an HLS playlist cannot point to
+    a file) and run as the user nobody when the service runs as root; the `play` command of the PC keeps files;
+  - requests: 64 KB of body at most; XML nested 32 levels at most (`xml::MAX_DEPTH`), deeper is refused before it
+    can exhaust the stack;
+  - events: a callback only to the address the `SUBSCRIBE` came from, 4 at most; 16 subscriptions per service (a
+    new one ends the oldest); 16 notifications queued per subscription, the newer dropped beyond;
+  - the media's URL in events, `GetMediaInfo` and `GetPositionInfo`: without HA's `authSig`;
+  - SSDP: one answer per address and per second, 32 waiting at most, sent by one task.
 
 ## Settings
 
