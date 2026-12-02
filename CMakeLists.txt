@@ -6,6 +6,15 @@ project(zilloscope CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# WebAssembly sized for the flash: the mirror module is embedded in the firmware (zilloscope_web mirror: true). Measured
+# against -O3: 92 KB gzip down to 67 (Zillominee), 85 to 64 (Megazillo); a step 0.057 ms to 0.090 (Zillominee's aurora),
+# a pause's catch-up spread over frames anyway (Mirror.render). After the build type's -O3, so it wins; for every
+# target (the libraries are compiled once): the simulated device and the mirror stay built alike.
+if(EMSCRIPTEN)
+  add_compile_options(-Oz -flto)
+  add_link_options(-Oz -flto)
+endif()
+
 file(GLOB ZS_LOGIC_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/components/*/*.cpp)
 list(FILTER ZS_LOGIC_SOURCES EXCLUDE REGEX ".*_esphome\\.cpp$")
 
