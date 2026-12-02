@@ -151,6 +151,10 @@ longer hides it.
 <!-- end -->
 - `status` without a state line: the page's WebSocket does not answer (an instance starting, or stuck) → `logs`.
 - `port … taken by pid …`: an instance started outside the script (or another project); stop it first.
+- Card's test bench silent, `/ws: origin … refused` in `logs`: the browser opens Home Assistant by another address
+  than `ZS_HA_HOST`; add that origin to `ZS_SIM_ORIGINS` in `.env` (or `"origins"` in `<project>.simulator.json`),
+  then `restart`. The simulator never serves `web/simulator/.state/` (the keys Home Assistant set) nor files
+  outside `web/`.
 <!-- if docker -->
 - The tools' Python (ESPHome, for `gen_config`) is the image's: `{{python}} tools/toolchain.py run <command>` runs a
   command of the image.

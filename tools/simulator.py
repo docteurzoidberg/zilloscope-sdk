@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 
 import zstool
-from zstool import ROOT, process, toolchain
+from zstool import ROOT, env, process, toolchain
 from zstool.displays import displays
 from zstool.locate import cache_dir, esphome_python
 from zstool.run import logged
@@ -61,6 +61,16 @@ def instance(project: str):
 def running(project: str) -> str | None:
     """How to name the project's instance while it runs ("pid 123", "container zs-sim-testbed"), else None."""
     return instance(project).running()
+
+
+def page_origins() -> str:
+    """The origins whose pages may drive a simulator through its WebSocket /ws, besides its own page (ZS_SIM_ORIGINS
+    of the server, web/simulator/server/access.ts): Home Assistant's (ZS_HA_HOST, port 8123), where the card has its
+    test bench, and those of ZS_SIM_ORIGINS in .env."""
+    host = env.get("ZS_HA_HOST")
+    listed = [f"{scheme}://{host}:8123" for scheme in ("http", "https")] if host else []
+    listed += [origin.strip() for origin in (env.get("ZS_SIM_ORIGINS") or "").split(",") if origin.strip()]
+    return ",".join(listed)
 
 
 def ports_free(values: dict):
@@ -177,7 +187,8 @@ def run(project: str, options) -> None:
     if watch:
         runner = [npx(), "tsx", "watch", "--clear-screen=false", "--include",
                   f"../build/wasm/{project}_sim.wasm", "simulator/server/main.ts"]
-    environment = {**os.environ, "ZS_PROJECT": project, "ZS_MDNS": "1" if mdns else "0"}
+    environment = {**os.environ, "ZS_PROJECT": project, "ZS_MDNS": "1" if mdns else "0",
+                   "ZS_SIM_ORIGINS": page_origins()}
     if container:
         # Ready once the page answers: Docker accepts on published ports before the server listens.
         server = process.Container(state_dir(project), f"zs-sim-{project}")

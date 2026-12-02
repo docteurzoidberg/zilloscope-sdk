@@ -5,6 +5,7 @@
    the simulated device (name, friendly_name, mac), ports, mDNS announcement, and the Home Assistant values to start
    with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
 import type { LedSettings } from '../../common/display.js';
+import { DENIED_FILES } from './access.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +53,9 @@ export interface SimulatorSettings {
   inputs?: Record<string, string>;
   /* LED look of the page: { "preset": "panel" | "diffuser", and any parameter of common/display.ts LedLook } */
   led?: LedSettings;
+  /* Origins whose pages may drive the simulator (its WebSocket /ws), besides its own page and Home Assistant's
+     (ZS_SIM_ORIGINS): "http://host:port" */
+  origins?: string[];
 }
 
 function chooseProject(): string {
@@ -70,6 +74,9 @@ export const GENERATED = join(ROOT, 'build/generated', PROJECT);
 export const SIM_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_sim.mjs`);
 export const WEB_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_web.mjs`);
 export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
+
+/* What the simulator's Vite server may serve: web/ (its page, web/common, node_modules) but DENIED_FILES */
+export const SERVED_FILES = { allow: [join(ROOT, 'web')], deny: DENIED_FILES };
 
 export function projectConfig(): ProjectConfig {
   const file = join(GENERATED, 'config.json');

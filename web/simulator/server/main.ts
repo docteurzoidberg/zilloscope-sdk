@@ -16,7 +16,9 @@ import { startE131 } from './e131.js';
 import { BuiltinSources } from './e131-source.js';
 import { Firmware, ROOT } from './firmware.js';
 import { startWeb } from './web.js';
-import { deviceSettings, PROJECT, projectConfig, simulatorSettings, startInputs, STATE_DIR, WEB_MODULE } from './project.js';
+import { deviceSettings, PROJECT, projectConfig, SERVED_FILES, simulatorSettings, startInputs, STATE_DIR,
+  WEB_MODULE } from './project.js';
+import { originCheck } from './access.js';
 
 const config = projectConfig();
 const settings = simulatorSettings();
@@ -95,7 +97,7 @@ if (config.web)
 const httpServer = createHttpServer();
 const vite = await createViteServer({
   root: join(ROOT, 'web/simulator'),
-  server: { middlewareMode: true, hmr: { server: httpServer }, fs: { allow: [ROOT] } },
+  server: { middlewareMode: true, hmr: { server: httpServer }, fs: SERVED_FILES },
   appType: 'spa',
   logLevel: 'warn',
 });
@@ -110,8 +112,18 @@ httpServer.on('request', (req, res) => {
 });
 
 const wss = new WebSocketServer({ noServer: true });
+/* /ws drives the simulator (restart, test bench, OTA, sources): only for its own page, Home Assistant's (the card's
+   test bench) and the tools; a page of another site, which a browser would let open it, is refused */
+const allowed = originCheck([...(process.env.ZS_SIM_ORIGINS ?? '').split(','), ...(settings.origins ?? [])]);
 httpServer.on('upgrade', (req, socket, head) => {
-  if (req.url === '/ws') wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  if (req.url !== '/ws') return;
+  if (!allowed(req.headers.origin, req.headers.host)) {
+    console.log(`/ws: origin ${req.headers.origin} refused (add it to "origins" in ${PROJECT}.simulator.json, ` +
+      'or to ZS_SIM_ORIGINS in .env)');
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
 });
 
 function send(ws: WebSocket, message: ServerMessage): void {

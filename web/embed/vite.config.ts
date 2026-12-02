@@ -15,6 +15,8 @@ import { minifyHTMLLiterals } from 'minify-literals';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
+import { DENIED_FILES } from '../simulator/server/access';
+
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const device = process.env.ZS_DEVICE ?? '';
 
@@ -78,7 +80,8 @@ export default defineConfig({
   plugins: [pageAtRoot(), minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
   define: { __ZS_DEVICE__: JSON.stringify(device) },
   server: {
-    fs: { allow: [here('..')] },
+    // web/ but the simulators' state and local notes: the simulator serves the page from its sources to the network
+    fs: { allow: [here('..')], deny: DENIED_FILES },
     // Everything but the page's sources: the display's. Without the page's origin: the display refuses (403) a
     // request from another one, as a module script or a POST sends.
     proxy: device ? {
