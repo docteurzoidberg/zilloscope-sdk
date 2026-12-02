@@ -151,6 +151,23 @@ def node_volume(root: Path = ROOT) -> str:
     return f"zilloscope-node-modules-{hashlib.sha256(str(root).encode()).hexdigest()[:8]}"
 
 
+def time_zone_args(environ, platform: str = sys.platform, localtime: Path = Path("/etc/localtime")) -> list:
+    """This machine's time zone in the container (firmware build times, logs). Linux mounts its /etc/localtime.
+    Elsewhere the zone passes by name, as TZ: Docker Desktop mounts only the folders it shares, and on macOS
+    /etc/localtime links to /var/db/timezone/zoneinfo/..., which it may refuse. The name is TZ of this machine's
+    environment, else (macOS) the end of that link; none on Windows without TZ: the container keeps UTC."""
+    if platform.startswith("linux"):
+        return ["-v", f"{localtime}:/etc/localtime:ro"] if localtime.exists() else []
+    name = environ.get("TZ")
+    if not name and platform != "win32":
+        try:
+            target = os.readlink(localtime)
+        except OSError:
+            target = ""
+        name = target.split("zoneinfo/", 1)[1] if "zoneinfo/" in target else None
+    return ["-e", f"TZ={name}"] if name else []
+
+
 def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = False, name: str | None = None,
                 ports=(), network: str | None = None, labels=(), tty: bool | None = None,
                 executable: str | None = None) -> list:
@@ -184,8 +201,7 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
         args += ["--user", f"{os.getuid()}:{os.getgid()}"]
     args += ["-e", f"HOME={HOME}", "-v", f"{root}:{repo}", "-w", workdir,
              "-v", f"{HOME_VOLUME}:{HOME}", "-v", f"{node_volume(root)}:{repo}/web/node_modules"]
-    if not WINDOWS and Path("/etc/localtime").exists():  # this machine's time zone: firmware build times, logs
-        args += ["-v", "/etc/localtime:/etc/localtime:ro"]
+    args += time_zone_args(environ)
     settings = root / ".env"
     if settings.is_symlink():  # a worktree's .env links to another copy, which the container does not see
         args += ["-v", f"{settings.resolve()}:{repo}/.env:ro"]

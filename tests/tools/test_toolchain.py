@@ -97,6 +97,21 @@ class DockerArgs(unittest.TestCase):
         self.assertEqual(args[args.index("--name") + 1], "zs-sim-testbed")
         self.assertIn("5578:5578/udp", args)
 
+    def test_time_zone(self):
+        folder = Path(tempfile.mkdtemp())
+        localtime = folder / "localtime"
+        self.assertEqual(toolchain.time_zone_args({}, "linux", localtime), [])
+        (folder / "zoneinfo" / "Europe").mkdir(parents=True)
+        (folder / "zoneinfo" / "Europe" / "Paris").write_bytes(b"TZif")
+        localtime.symlink_to(folder / "zoneinfo" / "Europe" / "Paris")
+        # Linux mounts the file; macOS passes the name its link gives, or TZ; Windows only TZ
+        self.assertEqual(toolchain.time_zone_args({}, "linux", localtime), ["-v", f"{localtime}:/etc/localtime:ro"])
+        self.assertEqual(toolchain.time_zone_args({}, "darwin", localtime), ["-e", "TZ=Europe/Paris"])
+        self.assertEqual(toolchain.time_zone_args({"TZ": "Asia/Tokyo"}, "darwin", localtime), ["-e", "TZ=Asia/Tokyo"])
+        self.assertEqual(toolchain.time_zone_args({}, "darwin", folder / "none"), [])
+        self.assertEqual(toolchain.time_zone_args({}, "win32", localtime), [])
+        self.assertEqual(toolchain.time_zone_args({"TZ": "Europe/Paris"}, "win32"), ["-e", "TZ=Europe/Paris"])
+
     def test_one_volume_per_copy(self):
         self.assertNotEqual(toolchain.node_volume(Path("/a/repo")), toolchain.node_volume(Path("/a/repo-docker")))
 

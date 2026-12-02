@@ -30,11 +30,11 @@ class Version(unittest.TestCase):
 
 class Reproducible(unittest.TestCase):
     def test_paths_rewritten_and_rust_linker(self):
-        environ = build_addon.reproducible({"CARGO_HOME": "/home/me/.cargo"})
-        flags = environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS"]
-        self.assertIn(f"--remap-path-prefix={build_addon.WORKSPACE}=/zilloscope/addon", flags)
-        self.assertIn(f"--remap-path-prefix={build_addon.TARGET_DIR}=/zilloscope/build/rust", flags)
-        self.assertIn("--remap-path-prefix=/home/me/.cargo=/cargo", flags)
+        environ = build_addon.reproducible({"CARGO_HOME": "/home/jean dupont/.cargo"})
+        flags = environ["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")  # each flag whole, spaces included
+        self.assertEqual(flags, [f"--remap-path-prefix={build_addon.WORKSPACE}=/zilloscope/addon",
+                                 f"--remap-path-prefix={build_addon.TARGET_DIR}=/zilloscope/build/rust",
+                                 "--remap-path-prefix=/home/jean dupont/.cargo=/cargo"])
         self.assertEqual(environ["CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER"], "rust-lld")
         self.assertEqual(environ["CARGO_TARGET_DIR"], str(build_addon.TARGET_DIR))
 

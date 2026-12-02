@@ -66,13 +66,17 @@ def assemble(addon: Path = ADDON, release: Path = TARGET_DIR / TARGET / "release
 def reproducible(environ=None) -> dict:
     """The environment of the musl build, for the same binaries byte for byte on every machine and in the image:
     the version of addon/rust-toolchain.toml, paths of this copy of the repository and of CARGO_HOME rewritten
-    (they end up in the panic messages), Rust's own linker instead of the system's cc and binutils."""
+    (they end up in the panic messages), Rust's own linker instead of the system's cc and binutils.
+    The flags go in CARGO_ENCODED_RUSTFLAGS, separated by 0x1F: a path may hold a space, where Cargo cuts the other
+    variables. With --target, they reach the target's code only (not the build scripts), and take precedence over a
+    RUSTFLAGS of the machine."""
     environ = dict(os.environ if environ is None else environ)
     cargo_home = Path(environ.get("CARGO_HOME") or Path.home() / ".cargo")
     variable = "CARGO_TARGET_" + TARGET.upper().replace("-", "_")
-    environ[variable + "_RUSTFLAGS"] = " ".join((f"--remap-path-prefix={WORKSPACE}=/zilloscope/addon",
-                                                 f"--remap-path-prefix={TARGET_DIR}=/zilloscope/build/rust",
-                                                 f"--remap-path-prefix={cargo_home}=/cargo"))
+    environ["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"--remap-path-prefix={WORKSPACE}=/zilloscope/addon",
+                                                      f"--remap-path-prefix={TARGET_DIR}=/zilloscope/build/rust",
+                                                      f"--remap-path-prefix={cargo_home}=/cargo"))
+    environ.pop(variable + "_RUSTFLAGS", None)
     environ[variable + "_LINKER"] = "rust-lld"
     environ["CARGO_TARGET_DIR"] = str(TARGET_DIR)  # as addon/.cargo/config.toml, but without addon/../ in it
     return environ

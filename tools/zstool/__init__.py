@@ -9,8 +9,19 @@ of tools/ imports it directly (its directory is on sys.path); a script elsewhere
 
 Every entry script starts with zstool.start(sys.argv): the tools' scripts as they are, this machine's scripts with
 host=True (see toolchain).
+
+The tools need Python 3.10 or later (MIN_PYTHON): an older one stops here with a message, written so that it runs
+on any Python 3, before the modules whose annotations it cannot read.
 """
-from pathlib import Path
+import sys
+
+MIN_PYTHON = (3, 10)
+if sys.version_info < MIN_PYTHON:
+    sys.exit("The repository's tools need Python {}.{} or later; this is Python {} ({}). Install a newer Python "
+             "(python.org, Homebrew, the system's packages) and run the tool with it.".format(
+                 MIN_PYTHON[0], MIN_PYTHON[1], sys.version.split()[0], sys.executable))
+
+from pathlib import Path  # noqa: E402
 
 # The repository's root: tools/zstool/__init__.py -> tools/zstool -> tools -> root.
 ROOT = Path(__file__).resolve().parents[2]
