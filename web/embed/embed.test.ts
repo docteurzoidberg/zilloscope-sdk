@@ -22,3 +22,12 @@ test('components/zilloscope_web/page.html is the build of web/embed', async () =
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+/* The SVG elements of the icons keep their "/>": without it the browser nests each in the one before, and only the
+   first one is drawn (vite.config.ts, keepClosingSlash) */
+test('the SVG elements of the page stay closed', () => {
+  const page = readFileSync(join(here, '../../components/zilloscope_web/page.html'), 'utf8');
+  const open = page.match(/<(path|circle|rect|ellipse|line|polyline|polygon)\b[^>]*[^/]>/g) ?? [];
+  assert.deepEqual(open.slice(0, 3), [], 'SVG elements without "/>" in page.html');
+  assert.ok(page.includes('<path d="M13.5 7l3 3"/>'), 'the pencil icon whole');
+});
