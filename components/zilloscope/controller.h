@@ -61,7 +61,12 @@ class Controller {
   void tick(uint32_t step);
 
   void set_time(const WallClock &clock) { clock_ = clock; }
-  void set_input(const std::string &key, const std::string &value) { inputs_.set(key, value); }
+  void set_input(const std::string &key, const std::string &value) {
+    if (inputs_.text(key) != value) {
+      inputs_.set(key, value);
+      revision_++;
+    }
+  }
   // Brightness as Home Assistant sets it, a percentage of config.max_brightness, and the display power.
   // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
   void set_brightness_percent(float percent);
@@ -148,6 +153,9 @@ class Controller {
   const char *mode_type(const std::string &name) const;
   // The Home Assistant values set by set_input, by key (the page's mirror gets them from the device).
   const Inputs &input_values() const { return inputs_; }
+  // Changes with what the device publishes (display state, notification text) and with its inputs: what a reader
+  // of these (the web page's home tab) compares instead of rebuilding them at every step.
+  uint32_t revision() const { return revision_; }
   uint8_t brightness() const { return brightness_; }
   float brightness_percent() const { return brightness_percent_; }
   bool display_on() const { return display_on_; }
@@ -269,6 +277,7 @@ class Controller {
   std::deque<Notification> queue_;
   Notification current_;
   std::string published_display_, published_text_;
+  uint32_t revision_{0};
   // Mirror: what the last display state restarted, replayed on the next tick.
   bool replay_screen_{false}, replay_effect_{false};
   // Display states received ahead of their step (the mirror shows the past), applied when it is reached.

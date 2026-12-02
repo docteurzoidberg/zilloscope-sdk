@@ -617,10 +617,12 @@ void Controller::publish_display_() {
   const std::string display = display_state();
   if (display != published_display_) {
     published_display_ = display;
+    revision_++;
     publish_("display", display);
   }
   if (current_.text != published_text_) {
     published_text_ = current_.text;
+    revision_++;
     publish_("notification", published_text_);
   }
 }

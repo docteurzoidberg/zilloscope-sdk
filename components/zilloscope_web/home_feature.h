@@ -44,7 +44,8 @@ class HomeFeature {
   // Adds the feature to the channel. The controller may come later (the device makes it after the web server
   // starts): until then the feature's messages are refused.
   bool attach(WebApi &api, std::function<Controller *()> controller, Hooks hooks);
-  // In the platform's loop: sends STATE to every client when it changed, at most once per step.
+  // In the platform's loop: sends STATE to every client when it changed, at most once per step. Builds nothing while
+  // no page is connected, nor while the controller's revision, the brightness and the power stay the same.
   void update();
 
   // The JSON payloads (and for the tests).
@@ -61,6 +62,11 @@ class HomeFeature {
   std::string last_state_;
   uint32_t checked_step_{0};
   bool checked_{false};
+  // What STATE was last built from: built again only when one of them changes.
+  bool built_{false};
+  uint32_t built_revision_{0};
+  int built_brightness_{0};
+  bool built_on_{false};
 };
 
 }  // namespace zilloscope

@@ -2,10 +2,13 @@
 // The device's image store (image_store.h) on a LittleFS partition (zilloscope_web storage:): one file per image,
 // <id>.zsi, a header ("ZSI1", saved u32, name: length u8 and bytes) then the RGB bytes; an image being written goes
 // to .part, renamed once whole. The partition is mounted at /zs (esp_littlefs), formatted the first time.
+// The list of the images and the partition's use are read once, at the mount, then kept up to date by commit() and
+// remove(): LIST, ITEMS and SAVE do not read the flash in ESPHome's loop (only GET reads its image).
 #include "esphome/core/defines.h"
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "image_store.h"
 
@@ -29,9 +32,13 @@ class LittleFsImageStore : public ::zilloscope::ImageStore {
 
  private:
   std::string path_(const std::string &id) const;
+  std::vector<::zilloscope::StoredImageInfo> scan_() const;
+  void measure_();  // used_ and total_, from the partition
   std::string label_;
+  std::vector<::zilloscope::StoredImageInfo> index_;  // newest first
+  size_t used_ = 0, total_ = 0;
+  ::zilloscope::StoredImageInfo writing_info_;
   FILE *writing_ = nullptr;
-  std::string writing_id_;
   size_t expected_ = 0, written_ = 0;
 };
 

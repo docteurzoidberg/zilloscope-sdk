@@ -1,5 +1,6 @@
 #include "protocol.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace zilloscope {
@@ -17,6 +18,7 @@ bool WebApi::add_feature(const std::string &name, uint8_t first_type, uint8_t la
 }
 
 void WebApi::closed(WebClient client) {
+  this->clients_.erase(std::remove(this->clients_.begin(), this->clients_.end(), client), this->clients_.end());
   for (const auto &feature : this->features_)
     if (feature.left)
       feature.left(client);
@@ -73,6 +75,8 @@ void WebApi::error_(WebClient client, ErrorCode code, uint8_t type) const {
 }
 
 void WebApi::handle(WebClient client, const uint8_t *data, size_t length) {
+  if (client >= 0 && std::find(this->clients_.begin(), this->clients_.end(), client) == this->clients_.end())
+    this->clients_.push_back(client);
   if (length < 2) {
     this->error_(client, ErrorCode::TRUNCATED, 0);
     return;

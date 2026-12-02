@@ -81,6 +81,9 @@ class WebApi {
   // A client has left (its WebSocket closed), in the device's loop: each feature forgets it. The platform numbers
   // its clients by socket, which a later client may get again.
   void closed(WebClient client);
+  // A connected client (a WebSocket) has sent a message and not left since: someone to send broadcasts to. The HTTP
+  // fallback's clients (negative numbers) are not connected.
+  bool has_clients() const { return !this->clients_.empty(); }
   // Sends HELLO to a client (the answer to HELLO_REQUEST).
   void greet(WebClient client) const;
 
@@ -104,6 +107,7 @@ class WebApi {
   uint16_t width_, height_;
   std::vector<Feature> features_;
   Sender sender_;
+  std::vector<WebClient> clients_;  // a few at most (the platform's limit)
 };
 
 // A JSON string, for the features' JSON payloads: quotes, backslashes and control characters escaped.

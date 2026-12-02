@@ -173,6 +173,11 @@ void test_update() {
   Device d;
   d.sent.clear();
   d.home.update();
+  check(d.sent.empty(), "update: nothing built nor sent while no page is connected");
+  d.handle(1, uint8_t(zilloscope::MessageType::HELLO_REQUEST));  // a page connects: its first message
+  d.sent.clear();
+  d.tick();
+  d.home.update();
   check(d.sent.size() == 1 && d.sent[0].to == zilloscope::kBroadcast, "update: the first state to everyone");
   d.sent.clear();
   d.home.update();
@@ -186,6 +191,33 @@ void test_update() {
   d.sent.clear();
   d.home.update();
   check(d.sent.empty(), "update: once per step");
+  // A Home Assistant value the page's mirror needs: sent at the next step.
+  d.controller.set_input("meteo.condition", "rainy");
+  d.tick();
+  d.home.update();
+  check(d.sent.size() == 1 && has(d.sent[0].text, "\"meteo.condition\":\"rainy\""), "update: a new input sent");
+  d.sent.clear();
+  d.controller.set_input("meteo.condition", "rainy");  // the same value again
+  d.tick();
+  d.home.update();
+  check(d.sent.empty(), "update: the same input again, nothing sent");
+  d.controller.set_display_on(false);
+  d.tick();
+  d.home.update();
+  check(d.sent.size() == 1 && has(d.sent[0].text, "\"on\":false"), "update: the display turned off, sent");
+  // The page leaves: nothing more is built.
+  d.api.closed(1);
+  d.sent.clear();
+  d.controller.call("mode", {{"name", "time"}});
+  d.tick();
+  d.home.update();
+  check(d.sent.empty(), "update: the page has left, nothing sent");
+  // An HTTP fallback client (negative) is not a connected page.
+  d.handle(-2, uint8_t(zilloscope::MessageType::HELLO_REQUEST));
+  d.sent.clear();
+  d.tick();
+  d.home.update();
+  check(d.sent.empty(), "update: an HTTP fallback client gets no broadcast");
 }
 
 void test_no_controller() {

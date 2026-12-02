@@ -93,12 +93,22 @@ void HomeFeature::send_state_(WebClient client) {
 
 void HomeFeature::update() {
   Controller *c = this->controller_ ? this->controller_() : nullptr;
-  if (c == nullptr || this->api_ == nullptr)
-    return;
+  if (c == nullptr || this->api_ == nullptr || !this->api_->has_clients())
+    return;  // nobody to tell: a page that connects asks for STATE itself (REQUEST)
   if (this->checked_ && c->step() == this->checked_step_)
     return;
   this->checked_ = true;
   this->checked_step_ = c->step();
+  // The brightness may be a light's (hooks), changed outside the controller: compared as STATE shows it.
+  const float percent = this->hooks_.brightness ? this->hooks_.brightness() : c->brightness_percent();
+  const int brightness = int(std::lround(percent));
+  if (this->built_ && c->revision() == this->built_revision_ && brightness == this->built_brightness_ &&
+      c->display_on() == this->built_on_)
+    return;
+  this->built_ = true;
+  this->built_revision_ = c->revision();
+  this->built_brightness_ = brightness;
+  this->built_on_ = c->display_on();
   std::string json = this->state();
   if (json == this->last_state_)
     return;
