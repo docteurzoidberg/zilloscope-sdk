@@ -696,7 +696,8 @@ async fn status(State(shared): State<Arc<Shared>>) -> impl IntoResponse {
     body["displays"] = json!(displays);
     body["ignored"] = json!(shared.ignored.load(Ordering::Relaxed));
     (
-        [(header::CONTENT_TYPE, "application/json"), (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")],
+        // No CORS header: a page of another site cannot read the sources' CIDs (enough to cut their stream)
+        [(header::CONTENT_TYPE, "application/json")],
         serde_json::to_string_pretty(&body).unwrap_or_default(),
     )
 }

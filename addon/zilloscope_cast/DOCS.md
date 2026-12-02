@@ -69,6 +69,21 @@ Each player announces itself at start, then every 10 minutes.
 A player's port may not be `ws_port` nor `listen_port`, and a display's universes must end by 63999 (E1.31's last):
 the add-on refuses to start otherwise, and says why in its log.
 
+## Security
+
+The add-on trusts the local network, as E1.31 and DLNA do: none of its ports asks for a password. Any machine of
+the network can:
+
+- send E1.31 to `listen_port`: at a priority above the casting's (150), it takes a display; with the CID of the
+  source shown (in `/status`), it can end its stream;
+- read `/status` (sources, their addresses and CIDs, targets) and follow a display's frames on `ws_port` (`/ws`);
+- cast a web media to a DLNA player (`http_port` and the next ones), and pause or stop it;
+- read the galleries, and change them without a browser.
+
+A web page of another site, open in a browser of the network, can still follow the frames (`/ws`), but cannot read
+`/status`, change a gallery or play a file of the add-on. Keep the add-on on a network you trust; leave `cast` off if
+you do not use the DLNA players.
+
 ## Restarts
 
 A program that stops by itself (the relay, the casting service, or one display's player) is started again, alone:
