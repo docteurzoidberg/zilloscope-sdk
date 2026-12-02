@@ -12,8 +12,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::e131::{E131_PORT, MAX_PRIORITY};
+use crate::e131::{E131_PORT, MAX_PRIORITY, universe_count};
 use crate::player::Fit;
+
+/// The relay's WebSocket port when the options do not give one (relay/src/config.rs).
+const RELAY_WS_PORT: u16 = 8771;
+/// E1.31's last universe.
+const MAX_UNIVERSE: u16 = 63999;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -156,6 +161,15 @@ impl Config {
             let listen_port = given(options.get("listen_port")).map(number::<u16>).transpose()?.unwrap_or(E131_PORT);
             config.target = format!("127.0.0.1:{listen_port}");
             config.http_port = config.http_port.checked_add(index as u16).ok_or("http_port too high")?;
+            // The relay's ports, in the same options: a renderer on one of them could not open it
+            let ws_port = given(options.get("ws_port")).map(number::<u16>).transpose()?.unwrap_or(RELAY_WS_PORT);
+            if config.http_port == ws_port || config.http_port == listen_port {
+                return Err(format!(
+                    "displays[{index}]: its renderer's port, http_port + {index} = {}, is the relay's \
+                     (ws_port {ws_port}, listen_port {listen_port}): choose another http_port",
+                    config.http_port
+                ));
+            }
             config.data_dir = config.data_dir.join(slug(&config.name));
         }
         for name in NAMES {
@@ -196,6 +210,13 @@ impl Config {
         }
         if self.priority > MAX_PRIORITY {
             return Err(format!("priority must be 0 to {MAX_PRIORITY}"));
+        }
+        let last = self.universe as usize + universe_count(self.lights()) - 1;
+        if last > MAX_UNIVERSE as usize {
+            return Err(format!(
+                "{}: universes {} to {last}, beyond {MAX_UNIVERSE} (E1.31's last): a lower universe",
+                self.name, self.universe
+            ));
         }
         Ok(())
     }
@@ -269,6 +290,30 @@ mod tests {
         assert_eq!((mega.http_port, mega.priority, mega.fit), (9000, 150, Fit::Contain));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(renderers(&dir.join("none.json")).unwrap(), None);
+    }
+
+    #[test]
+    fn universes_and_ports_within_bounds() {
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-bounds-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("options.json");
+        let load = |options: &str, index: &str| {
+            std::fs::write(&file, options).unwrap();
+            let index = index.to_string();
+            Config::load(&file, move |name| (name == "ZS_CAST_DISPLAY").then(|| index.clone()))
+        };
+        // Megazillo needs 73 universes: from 63927 it ends on 63999, from 63990 beyond
+        let mega = |universe: u32| format!(r#"{{"displays": [{{"name": "M", "width": 192, "height": 64, "universe": {universe}}}]}}"#);
+        assert!(load(&mega(63927), "0").is_ok());
+        assert!(load(&mega(63990), "0").unwrap_err().contains("beyond 63999"));
+        // A second renderer on http_port + 1 = ws_port
+        let two = r#"{"displays": [{"name": "A", "universe": 1}, {"name": "B", "universe": 200}],
+                      "http_port": 8770, "ws_port": 8771}"#;
+        assert!(load(two, "0").is_ok());
+        assert!(load(two, "1").unwrap_err().contains("is the relay's"));
+        let default_ws = r#"{"displays": [{"name": "A", "universe": 1}, {"name": "B", "universe": 200}], "http_port": 8770}"#;
+        assert!(load(default_ws, "1").is_err(), "ws_port 8771 by default");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

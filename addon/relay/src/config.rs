@@ -15,6 +15,9 @@ use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
 
+/// E1.31's last universe.
+const MAX_UNIVERSE: usize = 63999;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
     /// Name shown in the logs; its lowercase form names its card WebSocket (/ws/<slug>).
@@ -166,6 +169,13 @@ impl Config {
             }
             if display.slug().is_empty() {
                 return Err(format!("displays[{index}]: a name with letters or digits is needed"));
+            }
+            let last = display.universe as usize + universe_count((display.width * display.height) as usize) - 1;
+            if last > MAX_UNIVERSE {
+                return Err(format!(
+                    "{}: universes {} to {last}, beyond {MAX_UNIVERSE} (E1.31's last): a lower universe",
+                    display.name, display.universe
+                ));
             }
             for other in &self.displays[..index] {
                 if other.slug() == display.slug() {
@@ -323,6 +333,16 @@ mod tests {
         assert!(error.contains("overlap"), "{error}");
         let twins = options("twins", r#"{"displays": [{"name": "Zillo", "universe": 1}, {"name": "zillo", "universe": 200}]}"#);
         assert!(Config::load(&twins, none).unwrap_err().contains("two displays"));
+    }
+
+    #[test]
+    fn universes_beyond_e131_refused() {
+        // Megazillo needs 73 universes: from 63927 it ends on 63999, from 63990 beyond
+        let fits = options("fits", r#"{"displays": [{"name": "M", "width": 192, "height": 64, "universe": 63927}]}"#);
+        assert!(Config::load(&fits, none).is_ok());
+        let beyond = options("beyond", r#"{"displays": [{"name": "M", "width": 192, "height": 64, "universe": 63990}]}"#);
+        let error = Config::load(&beyond, none).unwrap_err();
+        assert!(error.contains("beyond 63999"), "{error}");
     }
 
     #[test]

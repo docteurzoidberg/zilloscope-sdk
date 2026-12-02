@@ -66,6 +66,15 @@ its log.
 
 Host network: UDP `listen_port` (E1.31), TCP `ws_port` (cards), TCP `http_port` and the next ones, UDP 1900 (DLNA).
 Each player announces itself at start, then every 10 minutes.
+A player's port may not be `ws_port` nor `listen_port`, and a display's universes must end by 63999 (E1.31's last):
+the add-on refuses to start otherwise, and says why in its log.
+
+## Restarts
+
+A program that stops by itself (the relay, the casting service, or one display's player) is started again, alone:
+the others go on. After 5 stops of the relay or of the casting service in 10 minutes, the add-on stops. Turn on
+**Watchdog** in the add-on's page to have Home Assistant start it again then, and whenever the relay's `/status`
+stops answering (it checks port 8771: keep `ws_port` at 8771 with the watchdog on).
 
 ## Build
 

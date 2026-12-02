@@ -8,6 +8,8 @@ init: false
 startup: services
 boot: auto
 host_network: true
+# The Supervisor checks the relay's status (when the add-on's Watchdog is on); ws_port 8771
+watchdog: "http://[HOST]:[PORT:8771]/status"
 options:
   displays:
     - name: Zillominee

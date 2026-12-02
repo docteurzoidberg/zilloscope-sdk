@@ -1,28 +1,67 @@
 #!/bin/sh
 # Zilloscope Cast add-on: the relay, and the cast service (one renderer per display, none if the cast option is
-# off). Both read /data/options.json. When one of them ends by itself, the other is stopped and the add-on fails,
-# so that the Supervisor's watchdog restarts both; a stop of the add-on (SIGTERM) ends both cleanly.
+# off). Both read /data/options.json. A program that ends by itself is started again, alone: the other goes on. After
+# 5 such ends in 10 minutes, both are stopped and the add-on fails (the Supervisor's watchdog, when it is on,
+# restarts it). A stop of the add-on (SIGTERM) ends both cleanly.
+# ZS_RELAY_BIN and ZS_CAST_BIN: other programs, for a test of this script.
+
+RELAY_BIN=${ZS_RELAY_BIN:-/usr/local/bin/zilloscope-relay}
+CAST_BIN=${ZS_CAST_BIN:-/usr/local/bin/zilloscope-cast}
+MAX_ENDS=5
+WINDOW=600
 
 signalled=
+ends=
 
-ZS_LOG_TAG=relay /usr/local/bin/zilloscope-relay &
-relay=$!
-# One renderer per display, or none if the cast option is off (the service then only waits).
-ZS_LOG_TAG=cast /usr/local/bin/zilloscope-cast serve &
-cast=$!
+start_relay() {
+    ZS_LOG_TAG=relay "$RELAY_BIN" &
+    relay=$!
+}
+start_cast() {
+    ZS_LOG_TAG=cast "$CAST_BIN" serve &
+    cast=$!
+}
+
+# Counts an end; true when there were MAX_ENDS within WINDOW seconds.
+too_many_ends() {
+    now=$(date +%s)
+    kept=
+    count=0
+    for at in $ends $now; do
+        if [ $((now - at)) -lt $WINDOW ]; then
+            kept="$kept $at"
+            count=$((count + 1))
+        fi
+    done
+    ends=$kept
+    [ "$count" -ge $MAX_ENDS ]
+}
 
 trap 'signalled=yes' TERM INT
-
-running() {
-    kill -0 "$relay" 2>/dev/null && kill -0 "$cast" 2>/dev/null
-}
-while [ -z "$signalled" ] && running; do
+start_relay
+start_cast
+failed=
+while [ -z "$signalled" ]; do
     sleep 1
+    [ -n "$signalled" ] && break
+    for program in relay cast; do
+        eval "pid=\$$program"
+        if ! kill -0 "$pid" 2>/dev/null; then
+            wait "$pid"
+            status=$?
+            if too_many_ends; then
+                echo "the $program ended by itself ($status), $MAX_ENDS ends in $((WINDOW / 60)) minutes: the add-on stops"
+                failed=yes
+                break 2
+            fi
+            echo "the $program ended by itself ($status): started again"
+            "start_$program"
+        fi
+    done
 done
-kill -TERM "$relay" $cast 2>/dev/null
+kill -TERM "$relay" "$cast" 2>/dev/null
 wait
-if [ -n "$signalled" ]; then
-    exit 0
+if [ -n "$failed" ]; then
+    exit 1
 fi
-echo "a program ended by itself: the add-on stops"
-exit 1
+exit 0

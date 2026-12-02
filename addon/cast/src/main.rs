@@ -289,14 +289,9 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     tokio::spawn(dmr::events(dmr.clone()));
     tokio::spawn(ssdp.clone().answer());
     tokio::spawn(ssdp.clone().advertise());
-    let app = dmr::router(dmr.clone());
-    tokio::spawn(async move {
-        // The address of each client: an event subscription calls back to it only (gena::callbacks)
-        let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
-        if let Err(error) = axum::serve(listener, app).await {
-            log(&format!("http: {error}"));
-        }
-    });
+    // The address of each client: an event subscription calls back to it only (gena::callbacks)
+    let app = dmr::router(dmr.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let http = axum::serve(listener, app);
     let here = ssdp::local_address_toward(ssdp::MULTICAST).unwrap_or(Ipv4Addr::LOCALHOST);
     log(&format!(
         "renderer \"{}\" ({udn}) at http://{here}:{}{}, casting to {to}",
@@ -304,63 +299,105 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
         config.http_port,
         description::DESCRIPTION_PATH
     ));
-    shutdown_signal().await;
+    // Without its HTTP server, a renderer that still announced itself would fail every command: it ends, and
+    // serve_all starts it again.
+    let failed = tokio::select! {
+        result = http => Some(result.err().map_or("stopped".to_string(), |error| error.to_string())),
+        _ = shutdown_signal() => None,
+    };
     ssdp.announce("ssdp:byebye").await;
     dmr::stop(&dmr).await;
+    if let Some(error) = failed {
+        return fail(4, &format!("http server: {error}"));
+    }
     log("end (signal)");
     ExitCode::SUCCESS
 }
 
-/// Several displays: one renderer per display, each this program again with ZS_CAST_DISPLAY set. When one ends by
-/// itself, the others are stopped and the service fails (the add-on's watchdog restarts it); a signal stops them all.
+/// Several displays: one renderer per display, each this program again with ZS_CAST_DISPLAY set. A renderer that
+/// ends by itself is started again, alone (the others go on), after a wait that doubles at each new end (1 s to
+/// 60 s; back to 1 s after a minute of running); a signal stops them all.
 async fn serve_all(args: &[String], indices: &[usize]) -> ExitCode {
     let program = match std::env::current_exe() {
         Ok(program) => program,
         Err(error) => return fail(2, &format!("cannot find this program: {error}")),
     };
-    let mut children = Vec::new();
-    for &index in indices {
-        match tokio::process::Command::new(&program).args(args).env("ZS_CAST_DISPLAY", index.to_string()).spawn() {
-            Ok(child) => children.push(child),
-            Err(error) => {
-                log(&format!("renderer {index}: {error}"));
-                for child in &mut children {
-                    let _ = child.start_kill();
-                }
-                return ExitCode::from(4);
-            }
-        }
+    let start = |index: usize| {
+        tokio::process::Command::new(&program).args(args).env("ZS_CAST_DISPLAY", index.to_string()).spawn()
+    };
+    struct Renderer {
+        index: usize,
+        child: Option<tokio::process::Child>,
+        started: tokio::time::Instant,
+        wait: Option<Duration>,
+        restart_at: tokio::time::Instant,
     }
-    log(&format!("{} renderer(s) started", children.len()));
-    let ended = async {
+    let now = tokio::time::Instant::now();
+    let mut renderers: Vec<Renderer> = indices
+        .iter()
+        .map(|&index| Renderer { index, child: None, started: now, wait: None, restart_at: now })
+        .collect();
+    let supervise = async {
         loop {
-            for (position, child) in children.iter_mut().enumerate() {
-                if let Ok(Some(status)) = child.try_wait() {
-                    return (position, status);
+            let now = tokio::time::Instant::now();
+            for renderer in &mut renderers {
+                let ended = match &mut renderer.child {
+                    Some(child) => child.try_wait().ok().flatten().map(|status| status.to_string()),
+                    None => None,
+                };
+                if let Some(status) = ended {
+                    let wait = restart_wait(renderer.wait, now - renderer.started);
+                    log(&format!("renderer {} ended by itself ({status}): started again in {} s", renderer.index, wait.as_secs()));
+                    renderer.child = None;
+                    renderer.wait = Some(wait);
+                    renderer.restart_at = now + wait;
+                }
+                if renderer.child.is_none() && now >= renderer.restart_at {
+                    match start(renderer.index) {
+                        Ok(child) => {
+                            renderer.child = Some(child);
+                            renderer.started = now;
+                        }
+                        Err(error) => {
+                            let wait = restart_wait(renderer.wait, Duration::ZERO);
+                            log(&format!("renderer {}: {error}: tried again in {} s", renderer.index, wait.as_secs()));
+                            renderer.wait = Some(wait);
+                            renderer.restart_at = now + wait;
+                        }
+                    }
                 }
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
     };
-    let failed = tokio::select! {
-        (position, status) = ended => {
-            log(&format!("renderer {} ended by itself ({status}): stopping the others", indices[position]));
-            true
-        }
-        _ = shutdown_signal() => false,
-    };
-    for child in &mut children {
+    log(&format!("{} renderer(s) started", indices.len()));
+    tokio::select! {
+        _ = supervise => {}
+        _ = shutdown_signal() => {}
+    }
+    for child in renderers.iter_mut().filter_map(|r| r.child.as_mut()) {
         if let Some(pid) = child.id() {
             // SIGTERM, so that each renderer says ssdp:byebye.
             let _ = std::process::Command::new("kill").arg("-TERM").arg(pid.to_string()).status();
         }
     }
-    for child in &mut children {
+    for child in renderers.iter_mut().filter_map(|r| r.child.as_mut()) {
         if tokio::time::timeout(Duration::from_secs(5), child.wait()).await.is_err() {
             let _ = child.start_kill();
         }
     }
-    if failed { ExitCode::from(4) } else { ExitCode::SUCCESS }
+    ExitCode::SUCCESS
+}
+
+/// How long before a renderer that ended is started again: 1 s the first time, or after it ran a minute; else twice
+/// the last wait, 60 s at most.
+fn restart_wait(last: Option<Duration>, ran: Duration) -> Duration {
+    const FIRST: Duration = Duration::from_secs(1);
+    const LONGEST: Duration = Duration::from_secs(60);
+    match last {
+        Some(last) if ran < LONGEST => (last * 2).min(LONGEST),
+        _ => FIRST,
+    }
 }
 
 async fn shutdown_signal() {
@@ -368,5 +405,20 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {},
         _ = terminate.recv() => {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_renderer_that_keeps_ending_waits_longer() {
+        let second = Duration::from_secs(1);
+        assert_eq!(restart_wait(None, Duration::ZERO), second);
+        assert_eq!(restart_wait(Some(second), second), 2 * second);
+        assert_eq!(restart_wait(Some(32 * second), second), 60 * second);
+        assert_eq!(restart_wait(Some(60 * second), second), 60 * second);
+        assert_eq!(restart_wait(Some(60 * second), 61 * second), second, "back to 1 s after a minute of running");
     }
 }
