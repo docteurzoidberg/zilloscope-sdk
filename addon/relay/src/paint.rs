@@ -4,7 +4,9 @@
 //! client of the device's web channel (zilloscope_web, the WebSocket its page uses): it asks for the canvas, then
 //! for it again after the strokes other clients draw (DRAWN), at most every 250 ms, and serves it to those cards as
 //! raw RGB frames, after a `{"t":"paint","live":true}`. Once no card watches (2 s later), it leaves: the device has
-//! few WebSocket places.
+//! few WebSocket places. When it cannot have the drawing, the watching cards are told why
+//! (`{"t":"paint","live":false,"problem":…}`, and /status); a cause that lasts (the device and the relay of different
+//! versions, no paint mode) is tried again less and less often, up to once a minute.
 //!
 //! The channel (components/zilloscope_web/protocol.h, components/zilloscope_mode_paint/paint_feature.h): binary
 //! messages, a header (version 2, type, request id: 1 to 255 from the client, echoed by the answer, 0 for the device's
@@ -39,12 +41,39 @@ const PING_EVERY: Duration = Duration::from_secs(5);
 /// No answer for this long: the connection is dead.
 const SILENT: Duration = Duration::from_secs(15);
 const RETRY: Duration = Duration::from_secs(3);
+/// A cause that lasts (versions, features) is tried again after RETRY, then twice as long each time, up to this.
+const RETRY_MAX: Duration = Duration::from_secs(60);
+
+/// Why the relay has no drawing: said to the cards. `lasting`: the device and the relay do not match (versions,
+/// features), it will not change by itself.
+#[derive(Debug)]
+struct Failure {
+    message: String,
+    lasting: bool,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self { message, lasting: false }
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        message.to_string().into()
+    }
+}
+
+fn lasting(message: String) -> Failure {
+    Failure { message, lasting: true }
+}
 
 /// One display: a connection to the device while cards watch.
 pub async fn run(shared: Arc<Shared>, index: usize) {
     let lane = &shared.lanes[index];
     let mut watchers = lane.paint_watchers.subscribe();
     let mut address: Option<SocketAddr> = None; // resolved once: a .local name takes seconds in the add-on
+    let mut wait = RETRY;
     loop {
         while *watchers.borrow_and_update() == 0 {
             if watchers.changed().await.is_err() {
@@ -54,11 +83,17 @@ pub async fn run(shared: Arc<Shared>, index: usize) {
         let result = session(lane, &mut watchers, &mut address).await;
         lane.paint_live.send_replace(false);
         match result {
-            Ok(()) => log(&format!("{}: paint: left the device (no card watches)", lane.display.name)),
-            Err(error) => {
+            Ok(()) => {
+                lane.paint_problem.send_replace(String::new());
+                wait = RETRY;
+                log(&format!("{}: paint: left the device (no card watches)", lane.display.name));
+            }
+            Err(failure) => {
                 address = None; // resolved again (the device may have another address)
-                log(&format!("{}: paint: {error}", lane.display.name));
-                tokio::time::sleep(RETRY).await;
+                lane.paint_problem.send_replace(failure.message.clone());
+                wait = if failure.lasting { (wait * 2).min(RETRY_MAX) } else { RETRY };
+                log(&format!("{}: paint: {} (tried again in {} s)", lane.display.name, failure.message, wait.as_secs()));
+                tokio::time::sleep(wait).await;
             }
         }
     }
@@ -68,7 +103,7 @@ async fn session(
     lane: &Lane,
     watchers: &mut tokio::sync::watch::Receiver<usize>,
     address: &mut Option<SocketAddr>,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let (host, port) = lane.display.web_address().ok_or("no web address (the display's web option, or a target)")?;
     let web = match *address {
         Some(web) => web,
@@ -119,7 +154,7 @@ async fn session(
                     return Ok(());
                 }
                 if heard.elapsed() >= SILENT {
-                    return Err(format!("{url}: silent for {} s", SILENT.as_secs()));
+                    return Err(format!("{url}: silent for {} s", SILENT.as_secs()).into());
                 }
                 // A request lost (the device restarted its paint mode...): asked again after a second.
                 if asking && asked.elapsed() >= Duration::from_secs(1) { stale = true; asking = false; }
@@ -137,23 +172,24 @@ async fn session(
             }
             message = incoming.next() => {
                 let data = match message {
-                    None | Some(Ok(Message::Close(_))) => return Err(format!("{url}: closed by the device")),
-                    Some(Err(error)) => return Err(format!("{url}: {error}")),
+                    None | Some(Ok(Message::Close(_))) => return Err(format!("{url}: closed by the device").into()),
+                    Some(Err(error)) => return Err(format!("{url}: {error}").into()),
                     Some(Ok(Message::Binary(data))) => data,
                     Some(Ok(_)) => continue,
                 };
                 heard = Instant::now();
                 if data.first().is_some_and(|&version| version != VERSION) {
-                    return Err(format!("{url}: protocol version {} on the device, {VERSION} here", data[0]));
+                    return Err(lasting(format!("protocol version {} on the device, {VERSION} in the relay: update the \
+                        device or the add-on", data[0])));
                 }
                 let Some((kind, id, payload)) = parse(&data) else { continue };
                 match kind {
                     HELLO => match feature(payload, "paint") {
-                        None => return Err(format!("{url}: the device has no paint mode")),
+                        None => return Err(lasting("the device's web page has no paint mode".into())),
                         Some(range) if Some(range) != paint_range() => {
-                            return Err(format!("{url}: the device numbers the paint messages {} to {}, the relay \
+                            return Err(lasting(format!("the device numbers the paint messages {} to {}, the relay \
                                 {} to {}: update the device or the add-on", range.0, range.1,
-                                paint_range().map_or(0, |r| r.0), paint_range().map_or(0, |r| r.1)));
+                                paint_range().map_or(0, |r| r.0), paint_range().map_or(0, |r| r.1))));
                         }
                         Some(_) => {}
                     },
@@ -163,6 +199,7 @@ async fn session(
                             .ok_or_else(|| format!("{url}: a canvas of another size than {} x {}",
                                 lane.display.width, lane.display.height))?;
                         lane.paint_live.send_if_modified(|live| !std::mem::replace(live, true));
+                        lane.paint_problem.send_if_modified(|problem| !std::mem::take(problem).is_empty());
                         lane.paint_frames.send_replace(frame);
                     }
                     DRAWN => stale = true,
@@ -234,7 +271,7 @@ fn canvas(payload: &[u8], width: u32, height: u32) -> Option<Bytes> {
 }
 
 /// The WebSocket port of the device's channel: its /zilloscope/info (a plain HTTP/1.0 request, no client library).
-async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, String> {
+async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, Failure> {
     let port = web.port();
     let fetch = async {
         let mut stream = tokio::net::TcpStream::connect(web).await.map_err(|e| e.to_string())?;
@@ -259,10 +296,11 @@ async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, String> {
     let info: serde_json::Value = serde_json::from_str(body)
         .map_err(|_| format!("http://{host}:{port}/zilloscope/info: not the zilloscope_web info"))?;
     if let Some(protocol) = info["protocol"].as_u64().filter(|&p| p != VERSION as u64) {
-        return Err(format!("http://{host}:{port}/zilloscope/info: protocol version {protocol}, {VERSION} here"));
+        return Err(lasting(format!("protocol version {protocol} on the device, {VERSION} in the relay: update the \
+            device or the add-on")));
     }
-    info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok())
-        .ok_or_else(|| format!("http://{host}:{port}/zilloscope/info: no ws_port"))
+    Ok(info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok())
+        .ok_or_else(|| format!("http://{host}:{port}/zilloscope/info: no ws_port"))?)
 }
 
 /// An HTTP answer holds its headers and as many body bytes as its Content-Length says.
@@ -307,6 +345,26 @@ mod tests {
         assert_eq!((kind, id), (CANVAS, 7));
         assert_eq!(canvas(payload, 2, 1).as_deref(), Some(&[0u8; 6][..]));
         assert_eq!(canvas(payload, 2, 2), None, "another size");
+    }
+
+    /// A device of another version, seen by its /zilloscope/info: a cause that lasts, told in words for the cards.
+    #[tokio::test]
+    async fn info_of_another_version_lasts() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 512];
+            let _ = stream.read(&mut request).await;
+            let body = r#"{"protocol":1,"ws_port":81}"#;
+            let answer = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        });
+        let failure = ws_port(address, "127.0.0.1").await.unwrap_err();
+        assert!(failure.lasting);
+        assert_eq!(failure.message, "protocol version 1 on the device, 2 in the relay: update the device or the add-on");
+        let failure: Failure = format!("{address}: no answer").into();
+        assert!(!failure.lasting, "a network failure may pass");
     }
 
     #[test]

@@ -1,8 +1,10 @@
 /* The card's link to the relay of the add-on (option `relay:`): a WebSocket that brings the frames of a stream (E1.31:
    no mirror can compute them) and, while the card shows the paint mode on screen, the device's drawing. The relay
    says `{"t":"relay","name","width","height","active"}` at the connection and at each start or end of a stream,
-   `{"t":"paint","live"}` when it has the drawing or no longer has it; the card says `{"t":"watch","paint"}` when it
-   starts or stops showing the paint mode. Tested with a fake WebSocket (relay.test.ts). */
+   `{"t":"paint","live","problem"}` when it has the drawing or no longer has it (and why); the card says
+   `{"t":"watch","paint"}` when it starts or stops showing the paint mode. The card asks for typed frames
+   (`{"t":"frames","tagged":true}`): each comes after a byte, 0 for the stream, 1 for the drawing; a relay older than
+   that sends the frames alone, told apart by what the card watches. Tested with a fake WebSocket (relay.test.ts). */
 
 export interface RelayHello {
   name?: string;
@@ -19,6 +21,8 @@ export interface RelayEvents {
 
 const RETRY_MS = 3000;
 const FRESH_MS = 2000;
+const STREAM_FRAME = 0;
+const PAINT_FRAME = 1;
 
 /* The frames of a stream (E1.31) to draw instead of the mirror's placeholder: from the relay, or from a simulator's
    page (a built-in source of its bench reaches no relay) */
@@ -58,6 +62,8 @@ export class RelayLink {
   paintFrame?: Uint8Array;
   /* A new drawing since the card last took it */
   paintNew = false;
+  /* Why the relay has no drawing (the device and the add-on of different versions…), or '' */
+  paintProblem = '';
 
   private socket?: WebSocket;
   private retry?: ReturnType<typeof setTimeout>;
@@ -79,6 +85,7 @@ export class RelayLink {
       this.failures = 0;
       this.refused = '';
       this.watching = false;
+      socket.send(JSON.stringify({ t: 'frames', tagged: true }));
       this.sendWatch();
       this.events.changed();
     };
@@ -125,11 +132,13 @@ export class RelayLink {
   private dropPaint(): void {
     this.paintLive = false;
     this.paintFrame = undefined;
+    this.paintProblem = '';
   }
 
   private receive(data: unknown): void {
     if (!(data instanceof ArrayBuffer)) {
-      let message: { t?: unknown; active?: unknown; live?: unknown; name?: unknown; width?: unknown; height?: unknown };
+      let message: { t?: unknown; active?: unknown; live?: unknown; problem?: unknown; name?: unknown; width?: unknown;
+        height?: unknown };
       try {
         message = JSON.parse(String(data));
       } catch {
@@ -145,19 +154,31 @@ export class RelayLink {
         this.events.changed();
       } else if (message?.t === 'paint') {
         this.paintLive = message.live === true;
+        this.paintProblem = typeof message.problem === 'string' ? message.problem : '';
         if (!this.paintLive) this.paintFrame = undefined;
         this.events.changed();
       }
       return;
     }
-    // A frame of another size: another display's (a relay of several, /ws without a name), not drawn
-    if (data.byteLength !== (this.events.size() ?? data.byteLength)) return;
-    if (this.watching && this.paintLive) {
-      this.paintFrame = new Uint8Array(data);
-      this.paintNew = true;
+    // Its kind: its first byte (one more than the display's size), or, from an older relay, what the card watches. A
+    // frame of another size is another display's (a relay of several, /ws without a name): not drawn.
+    const size = this.events.size();
+    if (size === undefined) return;
+    let kind: number, frame: Uint8Array;
+    if (data.byteLength === size + 1) {
+      [kind, frame] = [new Uint8Array(data, 0, 1)[0], new Uint8Array(data, 1)];
+    } else if (data.byteLength === size) {
+      [kind, frame] = [this.watching && this.paintLive ? PAINT_FRAME : STREAM_FRAME, new Uint8Array(data)];
+    } else {
       return;
     }
-    this.stream.push(new Uint8Array(data));
+    if (kind === PAINT_FRAME) {
+      if (!this.watching || !this.paintLive) return;  // asked before the card stopped watching
+      this.paintFrame = frame;
+      this.paintNew = true;
+    } else if (kind === STREAM_FRAME) {
+      this.stream.push(frame);
+    }
   }
 }
 

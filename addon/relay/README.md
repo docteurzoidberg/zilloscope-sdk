@@ -29,14 +29,19 @@ flowchart LR
 - **Output to the cards**: `ws://<host>:8771/ws/<display>` (its name in lower case; `/ws` alone: the first display),
   a raw RGB frame (width × height × 3 bytes) at each change, at most `max_fps` per second. A JSON message
   `{"t":"relay","name":…,"width":…,"height":…,"active":…}` (the card checks the size against its own) arrives on connection and at each start or end of a stream: the
-  stream is active while a source is shown, or while a source kept out still sends.
+  stream is active while a source is shown, or while a source kept out still sends. A card that sends
+  `{"t":"frames","tagged":true}` (the card does from this version on) gets each frame after one byte that says what
+  it is: 0 a frame of the stream, 1 the paint mode's drawing; the others get the frames alone, as before.
 - **Paint mode in the cards**: a card that shows the paint mode on screen sends `{"t":"watch","paint":true}` (false
   when it stops: another mode, scrolled away, tab hidden). While at least one card of a display watches, the relay is
   a client of the device's web channel (`zilloscope_web`, the WebSocket of its page, found through
   `http://<web>/zilloscope/info`; `web`: the display's option, by default its first target's host, port 80): it asks
   for the canvas, again after the strokes of the other clients, at most 4 times per second, and sends it to the
   watching cards as raw RGB frames after `{"t":"paint","live":true}`. 2 s after the last card stops watching, it
-  leaves the device, whose WebSocket places are few (4).
+  leaves the device, whose WebSocket places are few (4). When it cannot have the drawing, the watching cards are
+  told why, `{"t":"paint","live":false,"problem":…}`, and the card shows it; a cause that lasts (the device and the
+  add-on of different protocol versions, a device without the paint mode) is tried again after 3 s, then twice as
+  long each time, up to once a minute; another (the device unreachable) every 3 s.
 - **Gallery** (`gallery` option of a display): images kept for the device's web page, every browser alike.
   `GET /gallery/<display>` lists them (`{"width","height","images":[{"id","name","saved"}]}`, newest first),
   `POST /gallery/<display>?name=<name>` adds a PNG of the display's size (read from its IHDR; 512 KB at most, 500
@@ -48,7 +53,7 @@ flowchart LR
   `index.json`.
 - **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
   packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates, sources (CID,
-  address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `web`).
+  address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `problem`, `web`).
 - **Bounds** (any machine of the network can send E1.31 or open a WebSocket):
   - sources: 64 remembered per display (the one heard longest ago is forgotten), forgotten after 60 s of silence;
     a new source is logged once a second at most, the others counted in the next line; a source kept out is

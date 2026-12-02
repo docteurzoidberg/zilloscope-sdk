@@ -277,6 +277,8 @@ class ZilloscopeCard extends HTMLElement {
       this.refreshMirror(header);
     } else if (relayProblem) {
       this.setMessage(relayProblem);
+    } else if (this.modeType === 'paint' && relay?.paintProblem) {
+      this.setMessage(`paint mode: the relay cannot show the drawing: ${relay.paintProblem}`);
     } else {
       this.setMessage(entity === undefined ? `${entityId}: not found` : '');
     }

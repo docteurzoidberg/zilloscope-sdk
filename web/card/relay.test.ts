@@ -14,9 +14,9 @@ beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout'] });
 });
 
-function link(size: number | undefined = SIZE) {
+function link(size: number | null = SIZE) {
   let changes = 0;
-  const relay = new RelayLink(URL, { changed: () => changes++, size: () => size });
+  const relay = new RelayLink(URL, { changed: () => changes++, size: () => size ?? undefined });
   relay.open();
   return { relay, socket: FakeSocket.all.at(-1)!, changes: () => changes };
 }
@@ -28,6 +28,7 @@ test('the hello and the stream frames', () => {
   assert.deepEqual(relay.hello, { name: 'Zillominee', width: 35, height: 25 });
   assert.equal(relay.stream.active, false);
   assert.ok(changes() >= 2);
+  assert.deepEqual(JSON.parse(socket.sent[0]), { t: 'frames', tagged: true }, 'typed frames asked at once');
   socket.receive(new Uint8Array(SIZE).fill(7));
   assert.equal(relay.stream.active, true, 'a frame: a stream is shown');
   assert.equal(relay.stream.take()?.[0], 7);
@@ -44,9 +45,9 @@ test('watching the paint mode: said once, the drawing kept apart from the stream
   relay.watch(true);
   assert.deepEqual(socket.sent, [], 'not before the connection');
   socket.open();
-  assert.deepEqual(socket.sent.map((m) => JSON.parse(m)), [{ t: 'watch', paint: true }], 'said at the connection');
+  assert.deepEqual(socket.sent.map((m) => JSON.parse(m)).slice(1), [{ t: 'watch', paint: true }], 'said at the connection');
   relay.watch(true);
-  assert.equal(socket.sent.length, 1, 'once');
+  assert.equal(socket.sent.length, 2, 'once');
   socket.receive(JSON.stringify({ t: 'paint', live: true }));
   socket.receive(new Uint8Array(SIZE).fill(9));
   assert.equal(relay.paintFrame?.[0], 9);
@@ -56,6 +57,45 @@ test('watching the paint mode: said once, the drawing kept apart from the stream
   assert.deepEqual(JSON.parse(socket.sent.at(-1)!), { t: 'watch', paint: false });
   assert.equal(relay.paintLive, false);
   assert.equal(relay.paintFrame, undefined);
+});
+
+const tagged = (kind: number, value: number) => Uint8Array.from([kind, ...new Uint8Array(SIZE).fill(value)]);
+
+test('typed frames: the drawing and the stream told apart by their first byte', () => {
+  const { relay, socket } = link();
+  socket.open();
+  relay.watch(true);
+  socket.receive(JSON.stringify({ t: 'paint', live: true }));
+  socket.receive(tagged(0, 5));
+  assert.equal(relay.stream.take()?.[0], 5, 'a stream frame while the paint mode is watched: the stream');
+  assert.equal(relay.paintFrame, undefined);
+  socket.receive(tagged(1, 6));
+  const drawing = (): Uint8Array | undefined => relay.paintFrame;  // read again: not narrowed by the asserts above
+  assert.equal(drawing()?.[0], 6);
+  assert.equal(drawing()?.length, SIZE);
+  relay.watch(false);
+  socket.receive(tagged(1, 7));
+  assert.equal(relay.paintFrame, undefined, 'a drawing that crossed the end of the watch: dropped');
+  assert.equal(relay.stream.take(), undefined, 'and not taken for the stream');
+  socket.receive(tagged(9, 1));
+  assert.equal(relay.stream.take(), undefined, 'a kind unknown: ignored');
+});
+
+test('no drawing: why', () => {
+  const { relay, socket } = link();
+  socket.open();
+  relay.watch(true);
+  socket.receive(JSON.stringify({ t: 'paint', live: false, problem: 'protocol version 1 on the device, 2 in the relay' }));
+  assert.equal(relay.paintProblem, 'protocol version 1 on the device, 2 in the relay');
+  socket.receive(JSON.stringify({ t: 'paint', live: true }));
+  assert.equal(relay.paintProblem, '');
+});
+
+test('frames before the card knows its size: not drawn', () => {
+  const { relay, socket } = link(null);
+  socket.open();
+  socket.receive(new Uint8Array(SIZE));
+  assert.equal(relay.stream.take(), undefined);
 });
 
 test('refused twice: said, tried again all the same; close() stops for good', () => {
