@@ -87,7 +87,8 @@ if(EMSCRIPTEN)
       "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
       "-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPU8']"
     )
-    # Browser mirror: one self-contained ES module (WebAssembly inlined), loaded by the page and the HA card.
+    # Browser mirror: one self-contained ES module (WebAssembly inlined), loaded by the page and the HA card. 2 MB,
+    # one instance per card: measured after every mode and effect, Zillominee uses 108 KB, Megazillo 273 KB.
     target_link_options(${project}_web PRIVATE
       --no-entry
       -sMODULARIZE=1
@@ -96,7 +97,7 @@ if(EMSCRIPTEN)
       -sSINGLE_FILE=1
       -sFILESYSTEM=0
       -sALLOW_MEMORY_GROWTH=0
-      -sINITIAL_MEMORY=8388608
+      -sINITIAL_MEMORY=2097152
       -sSTACK_SIZE=65536
       "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
       "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8']"
