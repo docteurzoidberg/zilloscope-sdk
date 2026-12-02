@@ -92,7 +92,7 @@ export class ZilloscopeApp extends LitElement {
       <button class="btn theme" title=${this.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Theme"
         @click=${() => setTheme(this.theme === 'dark' ? 'light' : 'dark')}>${this.theme === 'dark' ? icons.sun : icons.moon}</button>
     </header>
-    <main>
+    <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)}>
       ${this.features.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false))}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
         <section ?hidden=${this.tab !== 'esphome'}><slot name="esphome"></slot></section>` : nothing}

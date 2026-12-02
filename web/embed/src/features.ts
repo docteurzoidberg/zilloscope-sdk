@@ -4,6 +4,7 @@ import type { TemplateResult } from 'lit';
 import { html } from 'lit';
 
 import type { Channel } from './channel';
+import './elements/home/home-view';
 import './elements/paint/paint-view';
 
 export interface Feature {
@@ -15,6 +16,12 @@ export interface Feature {
 }
 
 export const FEATURES: Feature[] = [
+  {
+    // Every display has it (home_feature.h): the first tab
+    name: 'home',
+    label: 'Home',
+    render: (channel) => html`<zs-home .channel=${channel}></zs-home>`,
+  },
   {
     name: 'paint',
     label: 'Paint',

@@ -1,7 +1,8 @@
 /* The display's own web page (zilloscope_web), served as the device serves it: the page at /, /zilloscope/info, the
    HTTP fallback (POST /zilloscope/message) and the web channel's WebSocket at /ws, all on one port (the device uses
    80 and 81). The messages go through the simulated device's web channel (sim.cpp, zs_web), so the page draws on
-   the simulator as on the display. ESPHome's own interface is not simulated (esphome_ui false).
+   the simulator as on the display; the home feature adds itself, and the mirror module is served at
+   /zilloscope/mirror.js (as a device with mirror: true). ESPHome's own interface is not simulated (esphome_ui false).
    The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
    built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
 import { readFileSync } from 'node:fs';
@@ -27,6 +28,8 @@ export interface WebOptions {
   width: number;
   height: number;
   features: string[];
+  /* The display's mirror module, served at /zilloscope/mirror.js for the home tab (the device's mirror: true) */
+  mirror: string;
   log: (line: string) => void;
 }
 
@@ -72,7 +75,14 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify({ name: options.name, protocol: firmware().webProtocol, width: options.width, height: options.height,
-        ws_port: options.port, esphome_ui: false, features: options.features }));
+        ws_port: options.port, esphome_ui: false, features: ['home', ...options.features] }));
+    } else if (path === '/zilloscope/mirror.js') {
+      try {
+        const module = readFileSync(options.mirror);
+        res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }).end(module);
+      } catch {
+        notFound(res);
+      }
     } else if (path === '/zilloscope/message' && req.method === 'POST') {
       // As the device's server: no body read without a content type, nor from a form
       const type = req.headers['content-type'] ?? '';
@@ -126,6 +136,9 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     });
     ws.on('close', () => clients.delete(id));
   });
+
+  // The states the home feature broadcasts at each step
+  setInterval(() => deliver(firmware().webPending()), 33);
 
   server.listen(options.port, () => options.log(`web page: http://localhost:${options.port}/ (${options.features.join(', ') || 'no feature'}; ${FROM_SOURCES ? 'from its sources' : 'built'})`));
   return server;

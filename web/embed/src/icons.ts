@@ -26,6 +26,17 @@ export const icons = {
   moon: icon(svg`<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>`),
   pause: icon(svg`<path d="M8 5v14M16 5v14"/>`),
   play: icon(svg`<path d="M7 4.5v15l12-7.5z"/>`),
+  stop: icon(svg`<rect x="6" y="6" width="12" height="12" rx="1"/>`),
+  home: icon(svg`<path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>`),
+  clock: icon(svg`<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>`),
+  weather: icon(svg`<circle cx="9" cy="8.5" r="3"/><path d="M9 2.5v1.2M3 8.5h1.2M4.8 4.3l.9.9M13.2 4.3l-.9.9"/><path d="M7.5 19.5h10a3.5 3.5 0 0 0 .2-7 5 5 0 0 0-9.5 1.3A2.9 2.9 0 0 0 7.5 19.5z"/>`),
+  effects: icon(svg`<path d="M4 20L15 9"/><path d="M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M6 4v2M5 5h2M19.5 14v2M18.5 15h2"/>`),
+  stream: icon(svg`<circle cx="12" cy="11" r="1.8"/><path d="M8.5 7.5a5 5 0 0 0 0 7M15.5 7.5a5 5 0 0 1 0 7M5.5 4.5a9 9 0 0 0 0 13M18.5 4.5a9 9 0 0 1 0 13"/><path d="M12 13v8"/>`),
+  mode: icon(svg`<rect x="3.5" y="5.5" width="17" height="13" rx="1"/><path d="M7 15l3-3 2.5 2.5L17 10"/>`),
+  power: icon(svg`<path d="M12 3.5v8"/><path d="M7 6.5a7 7 0 1 0 10 0"/>`),
+  bulb: icon(svg`<path d="M9 17.5h6M10 20.5h4"/><path d="M8.5 14.5a6 6 0 1 1 7 0c-.7.6-1 1.4-1 2.3v.7h-5v-.7c0-.9-.3-1.7-1-2.3z"/>`),
+  message: icon(svg`<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.5h5"/>`),
+  chip: icon(svg`<rect x="6.5" y="6.5" width="11" height="11" rx="1"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/>`),
 };
 
 export type IconName = keyof typeof icons;

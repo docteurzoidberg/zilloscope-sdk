@@ -164,6 +164,11 @@ export class Firmware {
     const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [data.length]) as number;
     this.wasm.HEAPU8.set(data, pointer);
     this.wasm.ccall('zs_web', null, ['number', 'number'], [client, data.length]);
+    return this.webPending();
+  }
+
+  /* What the channel sent by itself (the home feature's states, at each step) */
+  webPending(): WebMessage[] {
     const length = this.wasm.ccall('zs_web_output_length', 'number', [], []) as number;
     const out: WebMessage[] = [];
     if (length === 0) return out;

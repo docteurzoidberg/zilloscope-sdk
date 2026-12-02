@@ -18,6 +18,7 @@
 #include "../lab.h"
 #include "zilloscope_config.h"
 #include "zilloscope_mode_paint/paint_feature.h"
+#include "zilloscope_web/home_feature.h"
 #include "zilloscope_web/protocol.h"
 
 using zilloscope::Controller;
@@ -82,9 +83,13 @@ void send_notification() {
 // The web channel (zilloscope_web/protocol.h), as on the device: the server carries the bytes between the page's
 // WebSocket clients and zs_web; what the channel sends waits in g_web_out for zs_web_output, as records
 // [to i32][except i32][length u32][bytes] (little endian). Its features come from the YAML (zs_config web_features).
+// The home feature is always there, as on the device; its states are broadcast at each step (zs_tick), drained by the
+// server now and then (Firmware.webPending): unread, they are dropped past a bound.
 zilloscope::WebApi g_web;
+zilloscope::HomeFeature g_home;
 std::string g_web_features;
 std::vector<uint8_t> g_web_out;
+constexpr size_t kWebOutLimit = 256 * 1024;
 
 void web_append_u32(uint32_t value) {
   for (int i = 0; i < 4; i++)
@@ -94,11 +99,19 @@ void web_append_u32(uint32_t value) {
 void setup_web() {
   g_web.set_size(g_config.width, g_config.height);
   g_web.set_sender([](zilloscope::WebClient to, zilloscope::WebClient except, const uint8_t *data, size_t length) {
+    if (g_web_out.size() > kWebOutLimit)
+      g_web_out.clear();
     web_append_u32(uint32_t(to));
     web_append_u32(uint32_t(except));
     web_append_u32(uint32_t(length));
     g_web_out.insert(g_web_out.end(), data, data + length);
   });
+  zilloscope::HomeFeature::Hooks hooks;
+  hooks.project = zilloscope_config::kProject;
+  hooks.mirror = true;  // the server serves the mirror module (build/wasm/<project>_web.mjs)
+  hooks.set_power = [](bool on) { set_display_on(on); };
+  hooks.set_brightness = [](float percent) { set_brightness_percent(percent); };
+  g_home.attach(g_web, [] { return g_controller.get(); }, hooks);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
 }
@@ -321,6 +334,7 @@ EMSCRIPTEN_KEEPALIVE void zs_tick(double epoch_ms, uint32_t dt_ms) {
   g_now_ms += dt_ms;
   zsapi::tick(g_now_ms);
   g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
+  g_home.update();
   g_frame_seq++;
 }
 

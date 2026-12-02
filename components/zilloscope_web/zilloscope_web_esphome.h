@@ -2,7 +2,8 @@
 // ESPHome binding of the web channel (protocol.h): the only file of the component that knows ESPHome and ESP-IDF.
 //
 // - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
-//   (POST /zilloscope/message), and with esphome_ui the script of ESPHome's v3 interface. Our handler is added
+//   (POST /zilloscope/message), with esphome_ui the script of ESPHome's v3 interface, with mirror the display's
+//   mirror module (/zilloscope/mirror.js). The channel always has the home feature (home_feature.h). Our handler is added
 //   before web_server's (setup priority), so it is asked first for /.
 // - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
 //   with one handler, a WebSocket handler added to it would never be reached (PLAN-WEB, study W1).
@@ -21,8 +22,12 @@
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
 #include "esphome/components/web_server_base/web_server_base.h"
+#ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
+#include "esphome/components/light/light_state.h"
+#endif
 
 #include "../zilloscope/zilloscope_esphome.h"
+#include "home_feature.h"
 #include "protocol.h"
 
 namespace esphome::zilloscope_web_esphome {
@@ -41,6 +46,12 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_size(uint16_t width, uint16_t height) { this->api_.set_size(width, height); }
   void set_ws_port(uint16_t port) { this->ws_port_ = port; }
   void set_ws_clients(uint8_t clients) { this->ws_clients_ = clients; }
+  void set_project(const std::string &project) { this->project_ = project; }
+  void set_mirror(bool mirror) { this->mirror_ = mirror; }
+#ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
+  // The display's brightness is this light's (the Zillominee): the home tab sets and shows the light's.
+  void set_brightness_light(light::LightState *light) { this->brightness_light_ = light; }
+#endif
   // The channel, for the features (they add themselves before setup()).
   ::zilloscope::WebApi &api() { return this->api_; }
 
@@ -70,6 +81,12 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   uint16_t ws_port_{81};
   uint8_t ws_clients_{4};
   ::zilloscope::WebApi api_;
+  ::zilloscope::HomeFeature home_;
+  std::string project_;
+  bool mirror_{false};
+#ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
+  light::LightState *brightness_light_{nullptr};
+#endif
   httpd_handle_t ws_server_{nullptr};
 
   std::mutex mutex_;

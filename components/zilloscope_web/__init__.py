@@ -2,9 +2,11 @@
 WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own interface in a tab of the page.
 
     zilloscope_web:
-      features: []        # the functions of the page (none yet: paint comes with its mode)
+      features: []        # the functions of the page besides its home tab (paint, with its mode)
       esphome_ui: true    # ESPHome's interface (entities, logs) in a tab, for a display used without Home Assistant
       ws_port: 81         # the WebSocket of the web channel
+      brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
+      mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten)
 
 Built on ESPHome's web_server_base, without forking it: our handler is added before web_server's, so / is ours.
 With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs); the script
@@ -15,9 +17,11 @@ ESPHome's loop woken up for each message.
 import gzip
 from pathlib import Path
 import re
+import subprocess
+import sys
 
 import esphome.codegen as cg
-from esphome.components import socket, web_server_base
+from esphome.components import light, socket, web_server_base
 from esphome.components.esp32 import add_idf_sdkconfig_option
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
@@ -33,6 +37,9 @@ CONF_WEB_SERVER_BASE_ID = "web_server_base_id"
 CONF_FEATURES = "features"
 CONF_ESPHOME_UI = "esphome_ui"
 CONF_WS_PORT = "ws_port"
+CONF_BRIGHTNESS_LIGHT = "brightness_light"
+CONF_MIRROR = "mirror"
+ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zilloscope_web/__init__.py
 # WebSocket clients at once: a page each (two browsers, a phone), plus one to spare.
 WS_CLIENTS = 4
 # The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
@@ -70,6 +77,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_FEATURES, default=[]): cv.ensure_list(cv.one_of(*FEATURES, lower=True)),
             cv.Optional(CONF_ESPHOME_UI, default=True): cv.boolean,
             cv.Optional(CONF_WS_PORT, default=81): cv.port,
+            cv.Optional(CONF_BRIGHTNESS_LIGHT): cv.use_id(light.LightState),
+            cv.Optional(CONF_MIRROR, default=False): cv.boolean,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
@@ -122,6 +131,19 @@ def _esphome_v3_script() -> bytes:
     return scripts[0]
 
 
+def _mirror_module(project: str) -> bytes:
+    """The project's mirror module (build/wasm/<project>_web.mjs), built now from the project's shared YAML, as the
+    Home Assistant card's: the same pixels as the device, its fingerprint the device's."""
+    build = [sys.executable, str(ROOT / "tools" / "build_wasm.py"), project, "web"]
+    result = subprocess.run(build, cwd=ROOT, capture_output=True, text=True, check=False)
+    module = ROOT / "build" / "wasm" / f"{project}_web.mjs"
+    if result.returncode != 0 or not module.is_file():
+        tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-8:])
+        raise cv.Invalid(f"mirror: the mirror module of {project} was not built ({' '.join(build[1:])}), it needs "
+                         f"Emscripten (mirror: false to build without it):\n{tail}")
+    return module.read_bytes()
+
+
 async def to_code(config):
     base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
     var = cg.new_Pvariable(config[CONF_ID], base)
@@ -132,6 +154,10 @@ async def to_code(config):
     cg.add(var.set_size(core["width"], core["height"]))
     cg.add(var.set_ws_port(config[CONF_WS_PORT]))
     cg.add(var.set_ws_clients(WS_CLIENTS))
+    cg.add(var.set_project(core["project"]))
+    if CONF_BRIGHTNESS_LIGHT in config:
+        cg.add_define("USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT")
+        cg.add(var.set_brightness_light(await cg.get_variable(config[CONF_BRIGHTNESS_LIGHT])))
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_SUPPORT", True)
     for feature in config[CONF_FEATURES]:
         _, header, attach = FEATURES[feature]
@@ -143,3 +169,7 @@ async def to_code(config):
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
         _progmem("ZILLOSCOPE_WEB_ESPHOME_JS_GZ", gzip.compress(_esphome_v3_script(), 9, mtime=0))
+    if config[CONF_MIRROR]:
+        cg.add_define("USE_ZILLOSCOPE_WEB_MIRROR")
+        cg.add(var.set_mirror(True))
+        _progmem("ZILLOSCOPE_WEB_MIRROR_GZ", gzip.compress(_mirror_module(core["project"]), 9, mtime=0))

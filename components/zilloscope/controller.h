@@ -143,6 +143,10 @@ class Controller {
   // Names of the modes and effects, in configuration order (the card builds its buttons from them).
   std::vector<std::string> modes() const;
   std::vector<std::string> effects() const;
+  // The type of a mode ("clock", "weather", "effects", "paint"...), "" if none has this name (the page's icons).
+  const char *mode_type(const std::string &name) const;
+  // The Home Assistant values set by set_input, by key (the page's mirror gets them from the device).
+  const Inputs &input_values() const { return inputs_; }
   uint8_t brightness() const { return brightness_; }
   float brightness_percent() const { return brightness_percent_; }
   bool display_on() const { return display_on_; }

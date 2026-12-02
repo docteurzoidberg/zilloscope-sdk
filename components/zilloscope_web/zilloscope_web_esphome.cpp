@@ -17,6 +17,10 @@ extern const size_t ZILLOSCOPE_WEB_PAGE_GZ_SIZE;
 extern const uint8_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ[];
 extern const size_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE;
 #endif
+#ifdef USE_ZILLOSCOPE_WEB_MIRROR
+extern const uint8_t ZILLOSCOPE_WEB_MIRROR_GZ[];
+extern const size_t ZILLOSCOPE_WEB_MIRROR_GZ_SIZE;
+#endif
 
 namespace esphome::zilloscope_web_esphome {
 
@@ -54,6 +58,23 @@ void ZilloscopeWebComponent::setup() {
   this->http_done_ = xSemaphoreCreateBinary();
   this->api_.set_sender([this](::zilloscope::WebClient client, ::zilloscope::WebClient except, const uint8_t *data,
                                size_t length) { this->send_(client, except, data, length); });
+  ::zilloscope::HomeFeature::Hooks hooks;
+  hooks.project = this->project_;
+  hooks.mirror = this->mirror_;
+  hooks.set_power = [this](bool on) { this->parent_->on_display(on); };
+#ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
+  if (this->brightness_light_ != nullptr) {
+    hooks.set_brightness = [this](float percent) {
+      auto call = this->brightness_light_->make_call();
+      call.set_brightness(percent / 100.0f);
+      call.perform();
+    };
+    hooks.brightness = [this] { return this->brightness_light_->remote_values.get_brightness() * 100.0f; };
+  }
+#endif
+  if (!hooks.set_brightness)
+    hooks.set_brightness = [this](float percent) { this->parent_->on_brightness(percent); };
+  this->home_.attach(this->api_, [this] { return this->parent_->controller(); }, std::move(hooks));
   this->base_->init();
   this->base_->add_handler(this);
   if (!this->start_ws_())
@@ -65,7 +86,8 @@ void ZilloscopeWebComponent::dump_config() {
                 "Zilloscope web page:\n"
                 "  Size: %u x %u\n"
                 "  WebSocket port: %u (%s)\n"
-                "  ESPHome interface: %s",
+                "  ESPHome interface: %s\n"
+                "  Mirror: %s",
                 this->api_.width(), this->api_.height(), this->ws_port_,
                 this->ws_server_ != nullptr ? "running" : "NOT STARTED",
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
@@ -73,7 +95,8 @@ void ZilloscopeWebComponent::dump_config() {
 #else
                 "no"
 #endif
-  );
+                ,
+                this->mirror_ ? "yes" : "no");
   for (const auto &feature : this->api_.features())
     ESP_LOGCONFIG(TAG, "  Feature: %s", feature.c_str());
 }
@@ -91,6 +114,7 @@ void ZilloscopeWebComponent::enqueue_(Queued &&item) {
 }
 
 void ZilloscopeWebComponent::loop() {
+  this->home_.update();
   std::vector<Queued> items;
   {
     std::lock_guard<std::mutex> lock(this->mutex_);
@@ -239,6 +263,14 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
   } else if (url == "/zilloscope/esphome.js") {
     auto *response = request->beginResponse(200, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ,
                                             ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE);
+    response->addHeader("Content-Encoding", "gzip");
+    response->addHeader("Cache-Control", "no-cache");
+    request->send(response);
+#endif
+#ifdef USE_ZILLOSCOPE_WEB_MIRROR
+  } else if (url == "/zilloscope/mirror.js") {
+    auto *response =
+        request->beginResponse(200, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");
     response->addHeader("Cache-Control", "no-cache");
     request->send(response);

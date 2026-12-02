@@ -152,6 +152,11 @@ std::vector<std::string> Controller::modes() const {
   return names;
 }
 
+const char *Controller::mode_type(const std::string &name) const {
+  const int index = mode_index_(name);
+  return index < 0 ? "" : modes_[index].mode->type();
+}
+
 std::vector<std::string> Controller::effects() const {
   std::vector<std::string> names;
   for (const auto &effect : effects_)

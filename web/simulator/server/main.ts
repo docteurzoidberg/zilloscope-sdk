@@ -88,7 +88,7 @@ const api = await startApi(
 const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
 if (config.web)
   startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: config.web.features,
-    log: (line) => console.log(line) }, () => firmware);
+    mirror: WEB_MODULE, log: (line) => console.log(line) }, () => firmware);
 
 const httpServer = createHttpServer();
 const vite = await createViteServer({

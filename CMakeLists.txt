@@ -30,7 +30,7 @@ endif()
 
 if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
-  foreach(test e131 controller stream_mode zillominee_effects web_protocol paint paint_mode)
+  foreach(test e131 controller stream_mode zillominee_effects web_protocol home_feature paint paint_mode)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)

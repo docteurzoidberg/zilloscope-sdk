@@ -99,6 +99,12 @@ zilloscope:
   ota_light_id: matrix_leds  # the OTA screen during an update (pushed from a task, the loop being blocked)
   brightness_number: !remove
 
+# The page's home tab: its brightness is the light's too; the display live there, by its mirror module embedded in the
+# firmware (built at compile time: needs Emscripten).
+zilloscope_web:
+  brightness_light: matrix_leds
+  mirror: true
+
 # Diagnostics.
 binary_sensor:
   - platform: status
