@@ -24,7 +24,7 @@ struct Drift {
   int whole;
   float part;
 };
-Drift drift(uint32_t now_ms, int per_ks) {
+Drift drift(uint64_t now_ms, int per_ks) {
   const int64_t v = int64_t(now_ms) * per_ks;  // in millionths of a cell
   int64_t whole = v / 1000000;
   if (v % 1000000 < 0)
@@ -98,7 +98,7 @@ AquariumEffect::AquariumEffect(const Params &params)
 
 void AquariumEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
-  const uint32_t now_ms = uint32_t(uint64_t(elapsed_ms) * pace_ / 1000);
+  const uint64_t now_ms = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);
   Frame f(light_, w, h);
@@ -278,12 +278,12 @@ void AquariumEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &
       {3, 83, 2, 19, 800, 0},      // from the chest, even closed
   };
   for (const Source &src : kSources) {
-    const uint32_t last = now_ms / src.period_ms;
-    const uint32_t first = now_ms >= kBubbleLifeMs ? (now_ms - kBubbleLifeMs) / src.period_ms : 0;
-    for (uint32_t n = first; n <= last; n++) {
-      const uint32_t born = n * src.period_ms;
+    const uint64_t last = now_ms / src.period_ms;
+    const uint64_t first = now_ms >= kBubbleLifeMs ? (now_ms - kBubbleLifeMs) / src.period_ms : 0;
+    for (uint64_t n = first; n <= last; n++) {
+      const uint64_t born = n * src.period_ms;
       const int r = radius_of(hashf(src.id * 7919 + 1, int(n)), src.max_radius);
-      const Rising b = rise(src.x + hashf(src.id * 7919 + 2, int(n)) * src.spread_x, src.y, r, now_ms - born,
+      const Rising b = rise(src.x + hashf(src.id * 7919 + 2, int(n)) * src.spread_x, src.y, r, uint32_t(now_ms - born),
                             int(hash(src.id * 7919 + 3, int(n)) & 255));
       if (b.y > -3)
         at(b.x, [&](float x) { bubble(f, x, b.y, r); });
@@ -291,14 +291,14 @@ void AquariumEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &
   }
   // The burst of the chest: 14 bubbles each time it opens.
   if (now_ms >= kChestFirstMs) {
-    const uint32_t opened = (now_ms - kChestFirstMs) / kChestCycleMs;
-    for (uint32_t n = opened > 0 ? opened - 1 : 0; n <= opened; n++) {
-      const uint32_t born = kChestFirstMs + n * kChestCycleMs;
+    const uint64_t opened = (now_ms - kChestFirstMs) / kChestCycleMs;
+    for (uint64_t n = opened > 0 ? opened - 1 : 0; n <= opened; n++) {
+      const uint64_t born = kChestFirstMs + n * kChestCycleMs;
       for (int k = 0; k < 14; k++) {
         const int key = int(n) * 16 + k;
         const float hr = hashf(4001, key);
         const int r = hr < 0.3f ? 2 : hr < 0.6f ? 1 : 0;
-        const Rising b = rise(81 + hashf(4002, key) * 4, 19 - hashf(4003, key) * 2, r, now_ms - born,
+        const Rising b = rise(81 + hashf(4002, key) * 4, 19 - hashf(4003, key) * 2, r, uint32_t(now_ms - born),
                               int(hash(4004, key) & 255));
         if (b.y > -3)
           at(b.x, [&](float x) { bubble(f, x, b.y, r); });

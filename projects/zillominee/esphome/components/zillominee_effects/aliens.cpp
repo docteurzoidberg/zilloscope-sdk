@@ -23,7 +23,7 @@ inline float ease(float f) { return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f
 inline float wrap_delta(float d) { return wrapf(d + kWorld / 2, float(kWorld)) - kWorld / 2; }
 inline float lerp_wrap(float a, float b, float f) { return a + wrap_delta(b - a) * f; }
 // Seconds of a cycle of `cycle_ms`, and which cycle, from integer milliseconds.
-inline float seconds_in(uint32_t now_ms, uint32_t cycle_ms) { return float(now_ms % cycle_ms) / 1000.0f; }
+inline float seconds_in(uint64_t now_ms, uint32_t cycle_ms) { return float(now_ms % cycle_ms) / 1000.0f; }
 
 // ---- the inhabitants, after Megazillo's (aliens.cpp), redrawn small ----
 
@@ -70,10 +70,11 @@ struct BlorbAt {
   float x, phase;  // centre; where in its 1 s hop (0.7 s in the air, then landing)
   bool left;
 };
-BlorbAt blorb_at(int k, uint32_t now_ms) {
+BlorbAt blorb_at(int k, uint64_t now_ms) {
   const Blorb &b = kBlorbs[k];
-  const uint32_t t = now_ms + uint32_t(k) * 370;
-  const uint32_t hops = t / 1000, in_hop = t % 1000;
+  const uint64_t t = now_ms + uint32_t(k) * 370;
+  const uint64_t hops = t / 1000;
+  const uint32_t in_hop = uint32_t(t % 1000);
   // Distance hopped, exact in thousandths of a pixel, wrapped on its to-and-fro loop.
   const uint64_t loop = uint64_t(2 * b.range) * 1000;
   const uint64_t done = (uint64_t(hops) * b.step_mpx + uint64_t(std::min<uint32_t>(1000, in_hop * 10 / 7)) * b.step_mpx / 1000) % loop;
@@ -88,8 +89,8 @@ struct KrikAt {
   bool walking, left;
 };
 // Every 5 s a new spot within 22 px of home, walked to at 7 px/s, then a rest.
-KrikAt krik_at(int k, uint32_t now_ms) {
-  const uint32_t t = now_ms + uint32_t(k) * 2300;
+KrikAt krik_at(int k, uint64_t now_ms) {
+  const uint64_t t = now_ms + uint32_t(k) * 2300;
   const int n = int(t / 5000);
   const float f = seconds_in(t, 5000);
   auto spot = [&](int i) { return float(kKriks[k]) + (hashf(k * 7919 + 4, i) - 0.5f) * 44; };
@@ -102,19 +103,19 @@ struct Zib {
   int x0, y0, speed_mpx;  // thousandths of a pixel per second, signed
 };
 constexpr Zib kZibs[] = {{50, 8, 3000}, {140, 12, -2400}};
-float zib_x(int k, uint32_t now_ms) {  // centre
+float zib_x(int k, uint64_t now_ms) {  // centre
   const Zib &z = kZibs[k];
   const int64_t m = (int64_t(z.x0) * 1000 + int64_t(now_ms) * z.speed_mpx / 1000) % (int64_t(kWorld) * 1000);
   return float(m < 0 ? m + kWorld * 1000 : m) / 1000 + 2.5f;
 }
-float zib_y(int k, uint32_t now_ms) { return float(kZibs[k].y0) + sine(turn(now_ms, 4488) + units(k * 2.0f)) * 2; }
+float zib_y(int k, uint64_t now_ms) { return float(kZibs[k].y0) + sine(turn(now_ms, 4488) + units(k * 2.0f)) * 2; }
 
 // The saucer, every 20 s over a spot drawn at random: arrives (4 s), hovers with its beam (5 s), leaves (4 s).
 struct SaucerAt {
   float x, y, f, beam, pull;  // left edge, top, seconds into its visit, beam strength, how much the camera is drawn
   bool visible;
 };
-SaucerAt saucer_at(uint32_t now_ms) {
+SaucerAt saucer_at(uint64_t now_ms) {
   const int n = int(now_ms / 20000);
   const float f = seconds_in(now_ms, 20000);
   const float xc = hashf(n, 77) * kWorld, dir = hashf(n, 78) < 0.5f ? 1.0f : -1.0f;
@@ -132,7 +133,7 @@ SaucerAt saucer_at(uint32_t now_ms) {
 
 // The camera (world column at the screen's left): from one random spot to the next, back or on (a pause of 2.5 s,
 // then 3.5 s on the way), drawn to the saucer while it is there.
-float camera(uint32_t now_ms, const SaucerAt &u, int w) {
+float camera(uint64_t now_ms, const SaucerAt &u, int w) {
   const int n = int(now_ms / 6000);
   const float f = seconds_in(now_ms, 6000);
   const float from = float(uint64_t(n) * 17 % kWorld) + hashf(n, 3) * 50;
@@ -178,7 +179,7 @@ AliensEffect::AliensEffect(const Params &params)
 
 void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
-  const uint32_t now = uint32_t(uint64_t(elapsed_ms) * pace_ / 1000);
+  const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);
   Frame f(light_, w, h);
@@ -201,10 +202,10 @@ void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
     stars.at(hashf(i * 7919 + 5, 1) * 40, w, 1, [&](float x) { f.add(x, y, rgb(255, 255, 235), a); });
   }
   {
-    const int n = int(now / 7000);
+    const int n = int(uint32_t(now / 7000) * 7919u + 9u);  // unsigned: wraps after months, as the hash allows
     const float sf = seconds_in(now, 7000);
-    if (hashf(n * 7919 + 9, 9) < 0.55f && sf < 0.7f) {
-      const float x0 = 8 + hashf(n * 7919 + 9, 10) * 26, y0 = 1 + hashf(n * 7919 + 9, 11) * 5;
+    if (hashf(n, 9) < 0.55f && sf < 0.7f) {
+      const float x0 = 8 + hashf(n, 10) * 26, y0 = 1 + hashf(n, 11) * 5;
       for (int j = 0; j < 4; j++)
         f.add(x0 - sf * 22 + j, y0 + sf * 8 - j * 0.4f, rgb(255, 250, 220), (1 - j / 4.0f) * (1 - sf / 0.7f));
     }
@@ -351,7 +352,7 @@ void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
 
   // The saucer, its lights chasing in the Zillominee's colours.
   if (u.visible) {
-    const uint32_t li = now / 110;
+    const uint64_t li = now / 110;
     const std::initializer_list<Key> keys = {
         {'c', rgb(120, 220, 255)}, {'C', rgb(50, 120, 190)}, {'a', rgb(120, 255, 120)}, {'s', rgb(150, 150, 165)},
         {'S', rgb(205, 205, 220)}, {'d', rgb(70, 70, 85)},

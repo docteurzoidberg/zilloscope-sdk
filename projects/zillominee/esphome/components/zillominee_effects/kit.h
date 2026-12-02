@@ -21,7 +21,7 @@ namespace fx = zilloscope::fx;
 // ---- time and periodic motion ----
 
 // Angle on the sine table (256 per turn) of something turning once every `period_ms`.
-inline int turn(uint32_t now_ms, uint32_t period_ms) { return int(uint64_t(now_ms % period_ms) * 256 / period_ms); }
+inline int turn(uint64_t now_ms, uint32_t period_ms) { return int(uint64_t(now_ms % period_ms) * 256 / period_ms); }
 constexpr float kUnits = 40.743665f;  // sine table steps per radian
 // Radians to sine table units.
 inline int units(float radians) { return fx::round_js(radians * 40.743665f); }

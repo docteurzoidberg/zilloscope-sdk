@@ -31,10 +31,11 @@ void draw_rows(Frame &f, const int8_t (&rows)[Rows][Cols], int x, int y, float a
 }
 
 // The sleigh crosses from left to right at 7 px/s, once every 18 s, on row 0 or 1 (a hash of its lap), bobbing.
-void sleigh(Frame &f, uint32_t now_ms) {
+void sleigh(Frame &f, uint64_t now_ms) {
   constexpr uint32_t kPeriodMs = 18000;
   constexpr int kReindeerCount = 3, kLength = kReindeerCount * 6 + 14;
-  const uint32_t lap = now_ms / kPeriodMs, local_ms = now_ms % kPeriodMs;
+  const uint64_t lap = now_ms / kPeriodMs;
+  const uint32_t local_ms = uint32_t(now_ms % kPeriodMs);
   const float x = -kLength + float(local_ms) * 7 / 1000;
   if (x > f.width() + 2)
     return;
@@ -54,7 +55,7 @@ constexpr Color kPalette[] = {rgb(0xa2, 0x71, 0xff), rgb(0xff, 0x61, 0xb2), rgb(
 constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 
 // Light snowfall: `count` flakes, each a function of time, falling 2.8 to 4.2 px/s and swaying.
-void snowfall(Frame &f, int h, uint32_t now_ms) {
+void snowfall(Frame &f, int h, uint64_t now_ms) {
   constexpr int kSeed = 5, kCount = 14;
   const int span_y = h + 4, span_x = f.width() + 6;
   const int sway_turn = turn(now_ms, 4833);  // 1.3 radians per second
@@ -76,7 +77,7 @@ SapinEffect::SapinEffect(const Params &params)
 
 void SapinEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
-  const uint32_t now_ms = uint32_t(uint64_t(elapsed_ms) * pace_ / 1000);
+  const uint64_t now_ms = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);
   Frame f(light_, w, h);

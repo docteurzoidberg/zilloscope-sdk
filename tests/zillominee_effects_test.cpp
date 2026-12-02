@@ -191,6 +191,16 @@ int main() {
   for (uint32_t base : {1800000u, 3600000u, 5400000u, 7199000u, 7200000u, 86400000u, 259200000u})
     for (uint32_t step = 0; step < 60; step++)  // through the two-hour swing, after a day and three days
       compare(base + step * 33);
+  // At its fastest, after 35 days: its noise's offset passed 2^31 (a signed overflow until it was unsigned)
+  {
+    zillominee::FireEffect fast({{"speed", "100"}});
+    int lit = 0;
+    for (uint32_t step = 0; step < 30; step++)
+      fast.render(ours, 3000000000u + step * 33, 33, rng);
+    for (int i = 0; i < 35 * 25 * 3; i++)
+      lit += ours.data()[i] > 0;
+    check(lit > 35 * 3, "fire at speed 100: still burning after 35 days (" + std::to_string(lit) + " lit channels)");
+  }
   check(compared > 3900 && different == 0,
         "fire: the same frames as the original (" + std::to_string(different) + " / " + std::to_string(compared) +
             " different)");
@@ -214,15 +224,16 @@ int main() {
           different++;
       }
     }
-    for (uint32_t now_ms : {3600000u, 36000000u, 360000000u}) {
+    for (uint32_t now_ms : {3600000u, 36000000u, 360000000u, 2592000000u}) {  // up to 30 days
       running.render(a, now_ms, 33, rng);
       alone.render(b, now_ms, 33, rng);
       frames++;
       if (!std::equal(a.data(), a.data() + 35 * 25 * 3, b.data()))
         different++;
+      if (now_ms == 360000000u)  // the frame after 100 hours (others light more or fewer LEDs, as they come)
+        for (int i = 0; i < 35 * 25 * 3; i++)
+          lit += a.data()[i] > 0;
     }
-    for (int i = 0; i < 35 * 25 * 3; i++)
-      lit += a.data()[i] > 0;
     check(different == 0, std::string(name) + ": a frame drawn alone is the same (" + std::to_string(different) +
                               " / " + std::to_string(frames) + " different)");
     check(lit > min_lit, std::string(name) + ": still drawing after 100 hours (" + std::to_string(lit) +
@@ -233,6 +244,10 @@ int main() {
   stateless("sapin", [] { return zillominee::SapinEffect({}); });
   stateless("snow", [] { return zillominee::SnowEffect({}); });
   stateless("aliens", [] { return zillominee::AliensEffect({}); });
+  // Sped up: their time times `speed` passes 2^32 ms within the 30 days (in 64 bits since; the shooting star's hash
+  // was a signed overflow)
+  stateless("aliens speed 4", [] { return zillominee::AliensEffect({{"speed", "4"}}); });
+  stateless("aquarium speed 1.5", [] { return zillominee::AquariumEffect({{"speed", "1.5"}}); });
   stateless("aurora", [] { return zillominee::AuroraEffect({}); });
   stateless("matrix rain", [] { return zillominee::MatrixEffect({}); });
   stateless("matrix glyphs", [] { return zillominee::MatrixEffect({{"style", "glyphs"}}); }, 35 * 3);

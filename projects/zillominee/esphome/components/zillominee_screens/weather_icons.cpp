@@ -46,7 +46,7 @@ void cloud(Canvas &c, int cx, int cy, Rgb color) {
 void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int pixels_per_s, Rgb color, bool flakes) {
   for (int i = 0; i < count; i++) {
     const int x = cx - 6 + (i * 5) % 13;
-    const int y = top + int((now_ms * pixels_per_s / 1000 + i * 4) % 9);
+    const int y = top + int((uint64_t(now_ms) * pixels_per_s / 1000 + i * 4) % 9);
     if (flakes)
       c.set(x, y, color);
     else

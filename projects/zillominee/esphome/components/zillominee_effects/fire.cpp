@@ -83,7 +83,7 @@ void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
   for (int y = 0; y < height; y++) {
     int row[kOctaves];
     for (int k = 0; k < kOctaves; k++)
-      row[k] = y + t * 8 / (1 << k);
+      row[k] = y + int(uint32_t(t) * 8u / (1u << k));  // unsigned: wraps, as it must after weeks at speed 100
     for (int x = 0; x < width; x++) {
       // Bilinear value noise, octave by octave; weighting an octave by its step then dividing by step² is a
       // division by the step.

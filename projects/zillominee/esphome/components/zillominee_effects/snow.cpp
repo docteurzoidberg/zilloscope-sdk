@@ -14,13 +14,13 @@ namespace {
 
 // Where something falling at `speed_mpx` thousandths of a pixel per second is, on a loop `span` pixels tall, having
 // started at `start` (0..1 of the loop): the fall as an exact integer, wrapped, so it stays precise for days.
-float falling(uint32_t now_ms, uint32_t speed_mpx, float start, int span) {
+float falling(uint64_t now_ms, uint32_t speed_mpx, float start, int span) {
   const uint32_t fall_mpx = uint32_t(uint64_t(now_ms) * speed_mpx / 1000 % uint64_t(span * 1000));
   return wrapf(start * span + float(fall_mpx) / 1000, float(span));
 }
 
 // The fine snow behind the crystals: 22 dots, 2 to 3 px/s, swaying.
-void fine_snow(Frame &f, int h, uint32_t now_ms) {
+void fine_snow(Frame &f, int h, uint64_t now_ms) {
   constexpr int kSeed = 7, kCount = 22;
   const int span_y = h + 4, span_x = f.width() + 6;
   const int sway_turn = turn(now_ms, 4833);  // 1.3 radians per second
@@ -56,7 +56,7 @@ SnowEffect::SnowEffect(const Params &params)
 
 void SnowEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
-  const uint32_t now_ms = uint32_t(uint64_t(elapsed_ms) * pace_ / 1000);
+  const uint64_t now_ms = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);
   Frame f(light_, w, h);
