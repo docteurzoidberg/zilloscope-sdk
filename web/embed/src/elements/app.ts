@@ -3,7 +3,7 @@
    open tab below. */
 import { LitElement, css, html, nothing, svg } from 'lit';
 
-import type { Channel } from '../channel';
+import { SILENCE_MS, type Channel } from '../channel';
 import { FEATURES } from '../features';
 import { icons } from '../icons';
 import { theme } from '../style';
@@ -107,8 +107,9 @@ export class ZilloscopeApp extends LitElement {
   private renderHeart(state: Channel['state'], ping: number | null) {
     const ms = ping !== null ? `${ping.toFixed(0)} ms` : '';
     const label = { connecting: '...', live: ms, http: `http ${ms}`, offline: 'offline' }[state];
-    const title = { connecting: 'connecting', live: `live, round trip ${ms}`, http: `live over HTTP, round trip ${ms}`,
-      offline: 'the display does not answer' }[state];
+    const silent = this.channel.silent ? `no answer for ${SILENCE_MS / 1000} s: ` : '';
+    const title = silent + { connecting: 'connecting', live: `live, round trip ${ms}`,
+      http: `live over HTTP, round trip ${ms}`, offline: 'the display does not answer' }[state];
     return html`<span class=${`link ${state}`} title=${title}><span class="ms">${label}</span><span class="heart">${HEART}</span></span>`;
   }
 

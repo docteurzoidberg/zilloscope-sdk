@@ -123,3 +123,21 @@ test('a lost batch is sent again', () => {
   assert.ok(session.idle);
   assert.deepEqual(display.canvas.data, session.canvas.data);
 });
+
+test('a drawing asked for and never come is asked again, and the page gets idle', () => {
+  let time = 0;
+  const sent: number[] = [];
+  const session = new PaintSession(W, H, { send: (type) => { sent.push(type); } }, () => time);
+  session.connected();
+  assert.deepEqual(sent, [Type.CANVAS_REQUEST]);
+  time = 3000;
+  session.tick();
+  assert.equal(sent.length, 1, 'not before LOST_MS');
+  time = 4500;
+  session.tick();
+  assert.deepEqual(sent, [Type.CANVAS_REQUEST, Type.CANVAS_REQUEST]);
+  const canvas = new Uint8Array(4 + W * H * 3);
+  canvas.set([W, 0, H, 0]);
+  session.receive(Type.CANVAS, canvas);
+  assert.ok(session.idle);
+});

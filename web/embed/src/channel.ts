@@ -29,7 +29,8 @@ export interface Info {
 }
 
 /* connecting: no channel yet; live: the WebSocket; http: the fallback (no message from the other browsers: the
-   features ask again); offline: the display does not answer */
+   features ask again); offline: the display does not answer (a request over HTTP now and then, the WebSocket tried
+   again: the state changes only when one of them gets an answer) */
 export type ChannelState = 'connecting' | 'live' | 'http' | 'offline';
 
 /* request: the number of the request it answers, 0 when the display sends it on its own */
@@ -44,8 +45,27 @@ export function versionProblem(display: number): string {
 
 const WS_TRIES = 3;  // failed WebSocket connections before the fallback
 const WS_RETRY_MS = 2000;
-const WS_RETRY_FROM_HTTP_MS = 15000;  // on the fallback, the WebSocket is tried again now and then
+const WS_RETRY_FROM_HTTP_MS = 15000;  // on the fallback or offline, the WebSocket is tried again now and then
 const PING_MS = 5000;
+/* A WebSocket that brings nothing for this long (3 pings) is dropped: a display gone without closing it (power, Wi-Fi)
+   leaves it open for minutes while TCP tries again */
+export const SILENCE_MS = 15000;
+/* A request of the fallback without an answer after this long has failed */
+export const POST_TIMEOUT_MS = 4000;
+
+/* What the channel uses of the browser: given otherwise by the tests */
+export interface ChannelHost {
+  socket(port: number): WebSocket;
+  fetch(url: string, init: RequestInit): Promise<Response>;
+  now(): number;
+}
+
+const BROWSER: ChannelHost = {
+  socket: (port) => new WebSocket(`ws://${__ZS_DEVICE__ || location.hostname}:${port}/ws`),
+  fetch: (url, init) => fetch(url, init),
+  now: () => performance.now(),
+};
+const OPEN = 1;  // WebSocket.OPEN
 
 /* A message of the channel: header, then payload; throws a RangeError over MAX_MESSAGE */
 export function frame(type: number, payload: Uint8Array, request = 0): Uint8Array<ArrayBuffer> {
@@ -72,6 +92,8 @@ export class Channel {
   pongs = 0;
   /* Why the page cannot work with the display, or null */
   problem: string | null = null;
+  /* The last WebSocket was dropped for its silence (SILENCE_MS): told until the display answers again */
+  silent = false;
 
   private socket: WebSocket | null = null;
   private failures = 0;
@@ -80,11 +102,13 @@ export class Channel {
   private stateListeners = new Set<() => void>();
   private connectListeners = new Set<() => void>();
   private http = Promise.resolve();
+  private probing = false;
   private pings = new Map<number, number>();
   private token = 0;
   private request = 0;
+  private lastAnswer = 0;
 
-  constructor(readonly info: Info) {
+  constructor(readonly info: Info, private readonly host: ChannelHost = BROWSER) {
     if (info.protocol !== VERSION) this.problem = versionProblem(info.protocol);
   }
 
@@ -121,11 +145,19 @@ export class Channel {
     return this.request;
   }
 
-  /* A message over MAX_MESSAGE is a fault of the page: thrown, never sent (the display would close the channel) */
-  send(type: number, payload: Uint8Array = new Uint8Array(), request = 0): void {
+  /* False when nothing was sent: the channel is not connected (the feature asks again at the next onConnect). A message
+     over MAX_MESSAGE is a fault of the page: thrown, never sent (the display would close the channel) */
+  send(type: number, payload: Uint8Array = new Uint8Array(), request = 0): boolean {
     const message = frame(type, payload, request);
-    if (this.state === 'live' && this.socket?.readyState === WebSocket.OPEN) this.socket.send(message);
-    else if (this.state === 'http') this.post(message);
+    if (this.state === 'live' && this.socket?.readyState === OPEN) {
+      this.socket.send(message);
+      return true;
+    }
+    if (this.state === 'http') {
+      this.post(message, false);
+      return true;
+    }
+    return false;
   }
 
   private setState(state: ChannelState): void {
@@ -136,65 +168,124 @@ export class Channel {
   }
 
   private open(): void {
-    const socket = new WebSocket(`ws://${__ZS_DEVICE__ || location.hostname}:${this.info.ws_port}/ws`);
+    const socket = this.host.socket(this.info.ws_port);
     socket.binaryType = 'arraybuffer';
     let opened = false;
     socket.onopen = () => {
       opened = true;
       this.failures = 0;
       this.socket = socket;
+      this.pings.clear();
+      this.answered();
       socket.send(Uint8Array.of(VERSION, Type.HELLO_REQUEST, 0));
       this.setState('live');
       this.sendPing();
     };
-    socket.onmessage = (event) => this.dispatch(new Uint8Array(event.data as ArrayBuffer));
-    socket.onclose = () => {
-      if (this.socket === socket) this.socket = null;
-      if (!opened) this.failures++;
-      if (this.state === 'http') {
-        setTimeout(() => this.open(), WS_RETRY_FROM_HTTP_MS);
-      } else if (this.failures >= WS_TRIES) {
-        this.setState('http');
-        setTimeout(() => this.open(), WS_RETRY_FROM_HTTP_MS);
-      } else {
-        this.setState('connecting');
-        setTimeout(() => this.open(), WS_RETRY_MS);
-      }
+    socket.onmessage = (event) => {
+      this.answered();
+      this.dispatch(new Uint8Array(event.data as ArrayBuffer));
     };
+    socket.onclose = () => this.lost(socket, opened);
   }
 
-  /* The fallback: one message per request, in order; the answers come framed (length u16, then the message) */
-  private post(message: Uint8Array): void {
+  /* The WebSocket closed, or was dropped: tried again, the fallback after WS_TRIES failures in a row */
+  private lost(socket: WebSocket, opened: boolean): void {
+    if (this.socket === socket) this.socket = null;
+    this.pings.clear();
+    if (!opened) this.failures++;
+    if (this.state === 'http' || this.state === 'offline') {
+      setTimeout(() => this.open(), WS_RETRY_FROM_HTTP_MS);
+    } else if (this.failures >= WS_TRIES) {
+      // The fallback, once the display answered over HTTP; offline otherwise
+      this.setState('connecting');
+      this.probe();
+      setTimeout(() => this.open(), WS_RETRY_FROM_HTTP_MS);
+    } else {
+      this.setState('connecting');
+      setTimeout(() => this.open(), WS_RETRY_MS);
+    }
+  }
+
+  /* A WebSocket that stays open but brings nothing: let go at once (its close may wait for TCP), tried again */
+  private drop(socket: WebSocket): void {
+    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.close();
+    this.silent = true;
+    this.lost(socket, true);
+  }
+
+  private answered(): void {
+    this.lastAnswer = this.host.now();
+    if (this.silent) {
+      this.silent = false;
+      for (const listener of this.stateListeners) listener();
+    }
+  }
+
+  /* A ping over HTTP, while connecting or offline: its answer takes the fallback. One at a time */
+  private probe(): void {
+    if (this.probing) return;
+    this.probing = true;
+    this.post(this.pingMessage(), true);
+  }
+
+  /* The fallback: one request at a time, in order, each within POST_TIMEOUT_MS; the answers come framed (length u16,
+     then the message). A request whose turn comes once the channel left the fallback is dropped (the features ask
+     again when it is back), so that none pile up while the display is away */
+  private post(message: Uint8Array, probe: boolean): void {
     this.http = this.http.then(async () => {
+      if (!probe && this.state !== 'http') return;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), POST_TIMEOUT_MS);
       try {
         // A type the device's server leaves alone: without one, or as a form, it reads no body (400)
-        const response = await fetch('/zilloscope/message', {
+        const response = await this.host.fetch('/zilloscope/message', {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
           body: message as BodyInit,
+          signal: abort.signal,
         });
         if (!response.ok) throw new Error(String(response.status));
         const bytes = new Uint8Array(await response.arrayBuffer());
+        this.answered();
         for (let at = 0; at + 2 <= bytes.length;) {
           const length = bytes[at] | (bytes[at + 1] << 8);
           this.dispatch(bytes.subarray(at + 2, at + 2 + length));
           at += 2 + length;
         }
-        if (this.state === 'offline') this.setState('http');
+        if (this.state === 'connecting' || this.state === 'offline') this.setState('http');
       } catch {
-        if (this.state === 'http') this.setState('offline');
-        setTimeout(() => { if (this.state === 'offline') this.setState('http'); }, WS_RETRY_MS);
+        if (this.state === 'http' || this.state === 'connecting') this.setState('offline');
+      } finally {
+        clearTimeout(timer);
+        if (probe) this.probing = false;
       }
     });
   }
 
+  /* Every PING_MS: a ping on the WebSocket or the fallback, a probe when offline; a silent WebSocket dropped */
   private sendPing(): void {
-    if (this.state !== 'live' && this.state !== 'http') return;
+    const now = this.host.now();
+    for (const [token, sent] of this.pings) if (now - sent > SILENCE_MS) this.pings.delete(token);
+    if (this.state === 'offline') {
+      this.probe();
+    } else if (this.state === 'live' && this.socket && now - this.lastAnswer > SILENCE_MS) {
+      this.drop(this.socket);
+    } else if (this.state === 'live' || this.state === 'http') {
+      this.send(Type.PING, this.pingPayload());
+    }
+  }
+
+  private pingPayload(): Uint8Array {
     const token = ++this.token >>> 0;
-    this.pings.set(token, performance.now());
+    this.pings.set(token, this.host.now());
     const payload = new Uint8Array(4);
     new DataView(payload.buffer).setUint32(0, token, true);
-    this.send(Type.PING, payload);
+    return payload;
+  }
+
+  private pingMessage(): Uint8Array {
+    return frame(Type.PING, this.pingPayload());
   }
 
   private setProblem(problem: string): void {
@@ -228,7 +319,7 @@ export class Channel {
       const sent = this.pings.get(token);
       this.pings.delete(token);
       if (sent !== undefined) {
-        this.ping = performance.now() - sent;
+        this.ping = this.host.now() - sent;
         this.pongs++;
         for (const listener of this.stateListeners) listener();
       }

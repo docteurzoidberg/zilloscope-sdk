@@ -107,7 +107,8 @@ const TIMEOUT_MS = 8000;
 /* The part of the channel the store uses */
 export interface StorageChannel {
   nextRequest(): number;
-  send(type: number, payload?: Uint8Array, request?: number): void;
+  /* False when nothing was sent (not connected) */
+  send(type: number, payload?: Uint8Array, request?: number): boolean;
   on(type: number, listener: (payload: Uint8Array, request: number) => void): () => void;
   onError(listener: (code: number, type: number, request: number) => void): () => void;
 }
@@ -132,15 +133,19 @@ export class DeviceStore implements ImageStore {
   readonly title = 'Images on the display';
   room: DeviceRoom = { used: 0, total: 0 };
   private queue = Promise.resolve();
+  /* A LIST waiting for its turn: the next callers get the same one, not another behind it */
+  private listing: Promise<StoredImage[]> | null = null;
   private readonly thumbnails = new Map<string, string>();
 
   constructor(private readonly channel: StorageChannel, private readonly width: number, private readonly height: number) {}
 
   list(): Promise<StoredImage[]> {
-    return this.exclusive(async () => {
+    this.listing ??= this.exclusive(async () => {
+      this.listing = null;  // started: a later call asks again (the list may change meanwhile)
       const items = await this.ask(StorageType.LIST, new Uint8Array(), StorageType.ITEMS);
       return this.images(items);
     });
+    return this.listing;
   }
 
   save(name: string, pixels: Uint8Array): Promise<void> {
@@ -218,7 +223,10 @@ export class DeviceStore implements ImageStore {
         else if (type === StorageType.SAVE || type === StorageType.DATA) reject(new Error('the display refused the image: no room left?'));
         else reject(new Error('the display refused: no such image?'));
       }));
-      this.channel.send(type, payload, request);
+      if (!this.channel.send(type, payload, request)) {
+        done();
+        reject(new Error('the display is not connected: try again once it is'));
+      }
     });
   }
 

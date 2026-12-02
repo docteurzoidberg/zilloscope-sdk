@@ -9,11 +9,12 @@ import { batches, concat } from './encode';
 
 export const Type = { OPS: 16, ACK: 17, CANVAS_REQUEST: 18, CANVAS: 19, DRAWN: 20 } as const;
 
-/* A batch not acknowledged after this long is taken as lost (a fallback request gone wrong, a closing connection) */
+/* A batch not acknowledged, or a drawing asked for and not come, after this long is taken as lost (a fallback request
+   gone wrong, a closing connection, an answer the display could not send) */
 const LOST_MS = 4000;
 
 export interface Link {
-  send(type: number, payload?: Uint8Array): void;
+  send(type: number, payload?: Uint8Array): void | boolean;
 }
 
 export class PaintSession {
@@ -26,6 +27,7 @@ export class PaintSession {
   private seq = 0;
   /* Waiting for CANVAS: the operations drawn since the request, drawn again on the drawing that comes */
   private awaiting: Uint8Array[] | null = null;
+  private awaitingSince = 0;
   private crossed = false;
 
   constructor(width: number, height: number, private readonly link: Link, private readonly now: () => number) {
@@ -53,6 +55,7 @@ export class PaintSession {
 
   requestCanvas(): void {
     this.awaiting = [...(this.inFlight?.ops ?? []), ...this.queue];
+    this.awaitingSince = this.now();
     this.crossed = false;
     this.link.send(Type.CANVAS_REQUEST);
   }
@@ -97,9 +100,11 @@ export class PaintSession {
     this.requestCanvas();
   }
 
-  /* To call now and then: a batch lost is sent again, with a fresh drawing */
+  /* To call now and then: a batch lost is sent again, with a fresh drawing; a drawing that did not come is asked again
+     (the operations it waits for would pile up, and the page would never be idle) */
   tick(): void {
     if (this.inFlight && this.now() - this.inFlight.at > LOST_MS) this.connected();
+    else if (this.awaiting && this.now() - this.awaitingSince > LOST_MS) this.requestCanvas();
   }
 
   private flush(): void {

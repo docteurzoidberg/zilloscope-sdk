@@ -40,7 +40,8 @@ function fakeDisplay(size: number, room = 10) {
   const listeners = new Map<number, Set<(p: Uint8Array, request: number) => void>>();
   const errors = new Set<(code: number, type: number, request: number) => void>();
   const images = new Map<string, { name: string; saved: number; pixels: Uint8Array; otherSize?: boolean }>();
-  const state = { busy: false };
+  const state = { busy: false, connected: true };
+  const sent: number[] = [];
   let upload: { id: string; name: string; saved: number; data: number[] } | null = null;
   let next = 0;
   const emit = (type: number, payload: Uint8Array, request: number) =>
@@ -57,6 +58,13 @@ function fakeDisplay(size: number, room = 10) {
     on: (type, l) => { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type)!.add(l); return () => listeners.get(type)!.delete(l); },
     onError: (l) => { errors.add(l); return () => errors.delete(l); },
     send: (type, p = new Uint8Array(), request = 0) => {
+      if (!state.connected) return false;
+      sent.push(type);
+      answer(type, p, request);
+      return true;
+    },
+  };
+  function answer(type: number, p: Uint8Array, request: number): void {
       const view = new DataView(p.buffer, p.byteOffset, p.byteLength);
       emit(StorageType.ITEMS, new TextEncoder().encode('{"images":[],"used":0,"total":0}'), 0);  // another browser's change
       if (type === StorageType.LIST) emit(StorageType.ITEMS, items(), request);
@@ -82,9 +90,8 @@ function fakeDisplay(size: number, room = 10) {
         if (!images.delete(readText(p, 0))) return refuse(type, request);
         emit(StorageType.ITEMS, items(), request);
       }
-    },
-  };
-  return { channel, images, state };
+  }
+  return { channel, images, state, sent };
 }
 const text = (s: string) => new Uint8Array([s.length, ...new TextEncoder().encode(s)]);
 
@@ -121,6 +128,24 @@ test('the display store tells another browser\'s upload, and images of another s
   const [image] = await store.list();  // no thumbnail to draw: no document needed
   assert.deepEqual(image, { id: 'old', name: 'before', saved: 2000, png: '', otherSize: true });
   await assert.rejects(store.pixels(image), /another size of the display/);
+});
+
+test('the display store: a request without a connection fails at once, LIST calls in a row make one', async () => {
+  const { channel, state, sent } = fakeDisplay(3);
+  const store = bareStore(channel, 1, 1);
+  state.connected = false;
+  const started = Date.now();
+  await assert.rejects(store.list(), /not connected/);
+  assert.ok(Date.now() - started < 1000, 'not after the 8 s of an answer awaited');
+  state.connected = true;
+  const saving = store.save('one', new Uint8Array(3));
+  const lists = [store.list(), store.list(), store.list()];
+  assert.equal(lists[0], lists[2], 'the LIST waiting behind the save is shared');
+  await saving;
+  await Promise.all(lists);
+  assert.deepEqual(sent.filter((type) => type === StorageType.LIST), [StorageType.LIST]);
+  await store.list();
+  assert.equal(sent.filter((type) => type === StorageType.LIST).length, 2, 'a later call asks again');
 });
 
 test('the stores of a display: the display and the add-on only when it has them', () => {
