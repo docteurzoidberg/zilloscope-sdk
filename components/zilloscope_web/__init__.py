@@ -18,6 +18,7 @@ the tab creates <esp-app> in our page. Measured on the Zillominee (PLAN-WEB, W1 
 ESPHome's loop woken up for each message.
 """
 import gzip
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -27,7 +28,7 @@ import esphome.codegen as cg
 from esphome.components import light, socket, web_server_base
 from esphome.components.esp32 import add_idf_component, add_idf_sdkconfig_option, add_partition
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_INTERNAL, CONF_NAME
 from esphome.core import CORE
 import esphome.final_validate as fv
 
@@ -164,6 +165,33 @@ def _mirror_module(project: str) -> bytes:
     return module.read_bytes()
 
 
+# The core's entities the home tab drives, by option: their domain in ESPHome's web_server
+_HOME_ENTITIES = {
+    zilloscope.CONF_DISPLAY_SWITCH: "switch",
+    zilloscope.CONF_BRIGHTNESS_NUMBER: "number",
+    zilloscope.CONF_MODE_SENSOR: "text_sensor",
+    zilloscope.CONF_EFFECT_SENSOR: "text_sensor",
+    zilloscope.CONF_DISPLAY_STATE_SENSOR: "text_sensor",
+    zilloscope.CONF_DISPLAY_NOTIFICATION_SENSOR: "text_sensor",
+    zilloscope.CONF_NOTIFICATION_TEXT: "text",
+    zilloscope.CONF_NOTIFICATION_TYPE: "select",
+    zilloscope.CONF_NOTIFICATION_BUTTON: "button",
+    **{key: "button" for key in zilloscope.SERVICE_BUTTONS},
+}
+
+
+def home_entities(core: dict) -> list:
+    """The core's entities that the home tab already drives, as web_server's events name them (domain/name): the
+    page's ESPHome tab tags them, and can leave them out. The brightness light is not one: its colour is not in the
+    home tab."""
+    names = []
+    for key, domain in _HOME_ENTITIES.items():
+        name = core.get(key, {}).get(CONF_NAME)
+        if name and not core[key].get(CONF_INTERNAL, False):
+            names.append(f"{domain}/{name}")
+    return names
+
+
 async def to_code(config):
     base = await cg.get_variable(config[CONF_WEB_SERVER_BASE_ID])
     var = cg.new_Pvariable(config[CONF_ID], base)
@@ -175,6 +203,7 @@ async def to_code(config):
     cg.add(var.set_ws_port(config[CONF_WS_PORT]))
     cg.add(var.set_ws_clients(WS_CLIENTS))
     cg.add(var.set_project(core["project"]))
+    cg.add(var.set_home_entities(json.dumps(home_entities(core), ensure_ascii=False)))
     if CONF_GALLERY in config:
         cg.add(var.set_gallery(config[CONF_GALLERY].rstrip("/")))
     if CONF_STORAGE in config:

@@ -51,6 +51,8 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_project(const std::string &project) { this->project_ = project; }
   void set_mirror(bool mirror) { this->mirror_ = mirror; }
   void set_gallery(const std::string &gallery) { this->gallery_ = gallery; }
+  // The entities the home tab drives, a JSON list of "domain/name" (told to the page: its ESPHome tab tags them)
+  void set_home_entities(const std::string &json) { this->home_entities_ = json; }
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
   // The display's brightness is this light's (the Zillominee): the home tab sets and shows the light's.
   void set_brightness_light(light::LightState *light) { this->brightness_light_ = light; }
@@ -91,6 +93,7 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
 #endif
   std::string project_;
   bool mirror_{false};
+  std::string home_entities_ = "[]";
   std::string gallery_;  // the add-on's gallery of the display, told to the page (/zilloscope/info)
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
   light::LightState *brightness_light_{nullptr};

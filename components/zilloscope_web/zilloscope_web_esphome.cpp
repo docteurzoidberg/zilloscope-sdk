@@ -219,7 +219,8 @@ void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
 #else
                      "false"
 #endif
-                     + (this->gallery_.empty() ? "" : ",\"gallery\":" + json_string(this->gallery_)) + ",\"features\":[";
+                     + (this->gallery_.empty() ? "" : ",\"gallery\":" + json_string(this->gallery_)) +
+                     ",\"home_entities\":" + this->home_entities_ + ",\"features\":[";
   bool first = true;
   for (const auto &feature : this->api_.features()) {  // fixed after setup: safe from the server's task
     json += (first ? "\"" : ",\"") + feature + "\"";

@@ -82,7 +82,7 @@ export default defineConfig({
     // Everything but the page's sources: the display's. Without the page's origin: the display refuses (403) a
     // request from another one, as a module script or a POST sends.
     proxy: device ? {
-      '^/(zilloscope|events|light|switch|select|text|button|sensor|text_sensor|binary_sensor|number)(/|$)': {
+      '^/(zilloscope|events|update|light|switch|select|text|button|sensor|text_sensor|binary_sensor|number|fan|lock|cover|valve|date|time|datetime|climate|water_heater|event)(/|$)': {
         target: `http://${device}`,
         configure: (proxy) => proxy.on('proxyReq', (request) => request.removeHeader('origin')),
       },

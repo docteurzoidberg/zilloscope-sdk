@@ -50,8 +50,9 @@ export class ZilloscopeApp extends LitElement {
     this.stopTheme = onTheme((theme) => (this.theme = theme));
     // ESPHome's interface stays in the document's DOM, outside the shadow roots: a child of this element, slotted
     if (this.channel.info.esphome_ui && !this.querySelector('zs-esphome')) {
-      const tab = document.createElement('zs-esphome');
+      const tab = document.createElement('zs-esphome') as HTMLElement & { home: string[] };
       tab.slot = 'esphome';
+      tab.home = this.channel.info.home_entities ?? [];
       this.appendChild(tab);
     }
   }

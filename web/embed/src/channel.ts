@@ -18,6 +18,7 @@ export interface Info {
   ws_port: number;
   esphome_ui: boolean;
   gallery?: string;  // the add-on's gallery of the display (zilloscope_web gallery)
+  home_entities?: string[];  // the entities the home tab drives, as web_server names them ("domain/name")
   features: string[];
 }
 
