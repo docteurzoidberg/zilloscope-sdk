@@ -1,5 +1,6 @@
 /* The card's controls (option `controls: true`, for tests; dashboards use standard cards): buttons for the device's
    ESPHome services, its modes and effects as its mirror lists them, highlighted as the device publishes them. */
+import { el } from '../common/dom.js';
 import type { Mirror } from '../common/mirror.js';
 import type { CardConfig, Hass } from './entities.js';
 
@@ -22,12 +23,6 @@ export class Controls {
     const box = this.box;
     box.hidden = false;
     box.replaceChildren();
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {},
-      ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
-      const node = Object.assign(document.createElement(tag), props);
-      node.append(...children);
-      return node;
-    };
     const button = (text: string, onclick: () => void, data: Record<string, string> = {}, label = '') => {
       const b = el('button', { textContent: text, onclick });
       if (label) b.setAttribute('aria-label', label);

@@ -1,11 +1,12 @@
 /* The display, live, in the home tab: the display's own drawing code (its mirror module, served by a display built
    with zilloscope_web mirror: true, and by the simulator) fed with the state the home feature sends, as the Home
    Assistant card does with the device's display_state sensor (web/common/mirror.ts). In the paint mode the mirror
-   cannot know the drawing: a link to the paint tab instead. Without a mirror: the mode and the effect in big. */
+   cannot know the drawing: a link to the paint tab instead. Without a mirror: the mode and the effect in big. The
+   mirror draws only while the tab is shown (common/mirror-view.ts): not behind the paint tab. */
 import { LitElement, css, html, nothing } from 'lit';
 
-import { LedDisplay } from '../../../../common/display.js';
 import { Mirror } from '../../../../common/mirror.js';
+import { MirrorView } from '../../../../common/mirror-view.js';
 import { emit } from '../../events';
 import type { HomeClient } from '../../home/client';
 import { icons } from '../../icons';
@@ -26,8 +27,7 @@ export class HomeScreen extends LitElement {
   declare blind: boolean;
   declare loading: boolean;
   private mirror?: Mirror;
-  private display?: LedDisplay;
-  private frame = 0;
+  private view?: MirrorView;
   private stop?: () => void;
   private inputs = new Map<string, string>();
 
@@ -42,13 +42,13 @@ export class HomeScreen extends LitElement {
     super.connectedCallback();
     this.stop = this.client.onChange(() => this.changed());
     this.changed();
+    this.view?.start();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop?.();
-    cancelAnimationFrame(this.frame);
-    this.frame = 0;
+    this.view?.stop();
   }
 
   private changed(): void {
@@ -64,10 +64,11 @@ export class HomeScreen extends LitElement {
       await this.updateComplete;
       const canvas = this.renderRoot.querySelector('canvas');
       if (!canvas) throw new Error('no canvas');
-      this.display = new LedDisplay(canvas, mirror.width, mirror.height, mirror.led);
+      this.view = new MirrorView(canvas, { known: (known) => { this.blind = !known; } });
+      this.view.show(mirror, mirror.led);
       this.mirror = mirror;
       this.feed();
-      this.frame = requestAnimationFrame(this.draw);
+      if (this.isConnected) this.view.start();
     } catch (e) {
       this.failed = `the display's mirror did not load (${e})`;
     } finally {
@@ -86,17 +87,6 @@ export class HomeScreen extends LitElement {
     }
     this.mirror.setState(state.display, state.text, this.client.receivedAt);
   }
-
-  private readonly draw = (): void => {
-    this.frame = requestAnimationFrame(this.draw);
-    const mirror = this.mirror;
-    if (!mirror || !this.display) return;
-    const pixels = mirror.render();
-    if (this.blind === mirror.frameKnown) this.blind = !mirror.frameKnown;
-    if (!pixels) return;
-    this.display.setBrightness(mirror.brightness);
-    this.display.draw(pixels);
-  };
 
   render() {
     const info = this.client.info, state = this.client.state;

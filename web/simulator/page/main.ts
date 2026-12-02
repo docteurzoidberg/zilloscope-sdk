@@ -4,6 +4,7 @@
 import { Mirror } from '../../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { LedDisplay } from '../../common/display.js';
+import { MirrorView } from '../../common/mirror-view.js';
 import { buildPanel } from './panel.js';
 
 const canvas = document.getElementById('display') as HTMLCanvasElement;
@@ -28,6 +29,18 @@ const differing: number[] = [];  // steps where the mirror differed (debugging: 
 const presentationDelayMs = Number(new URLSearchParams(location.search).get('delay') ?? 250);
 /* The device's frame hashes waiting for the mirror to render their step */
 const pending = new Map<number, number>();
+/* The mirror renders on the page's own clock, the same as the server's (one PC): step for step. Frames as they are
+   (no brightness), the relayed stream's instead while it lasts. */
+const view = new MirrorView(canvas, {
+  brightness: false,
+  override: () => {
+    if (!relayActive()) return undefined;
+    const frame = relayFrame;
+    relayFrame = undefined;
+    return frame ?? 'hold';
+  },
+  rendered: () => checkPending(),
+});
 
 function checkPending(): void {
   for (const [step, hash] of pending) {
@@ -99,6 +112,7 @@ function connect(): void {
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
         if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML or code (${m.fingerprint})`;
         mirror = m;
+        view.show(m, {}, display);
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
         for (const d of message.lab) m.lab(d.kind, d.name, d.type, d.params);
@@ -134,18 +148,5 @@ function connect(): void {
   };
 }
 
-/* The mirror renders on the page's own clock, the same as the server's (one PC): step for step */
-function frame(): void {
-  requestAnimationFrame(frame);
-  const pixels = mirror?.render();
-  if (relayActive()) {
-    if (relayFrame && display) display.draw(relayFrame);
-    relayFrame = undefined;
-  } else if (pixels && display) {
-    display.draw(pixels);
-  }
-  if (pixels) checkPending();
-}
-
 connect();
-requestAnimationFrame(frame);
+view.start();

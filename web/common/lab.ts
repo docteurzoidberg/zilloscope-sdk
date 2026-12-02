@@ -3,18 +3,13 @@
    and on every mirror connected to its simulator (sim/lab.h): the simulator page's, and the Home Assistant cards
    given its address (option simulator:). "Back to the YAML" restarts without them. Common to every project: the
    forms come from the catalog of config.json (components/zilloscope/registry.py, catalog). */
+import { el } from './dom.js';
 import { PATTERNS, type Catalog, type ClockShift, type LabDefinition, type OptionInfo, type PageMessage,
   type TypeInfo } from '../simulator/shared/messages.js';
 
 type Target = { kind: LabDefinition['kind']; name: string; label: string; types: Record<string, TypeInfo>;
                 current?: { type: string; params: Record<string, string> }; how: string };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {},
-                                                    ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
 
 /* How each slot is seen once defined */
 const SLOT_HOW: Record<string, string> = {

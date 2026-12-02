@@ -22,10 +22,11 @@
 
    The modes' Home Assistant values (weather…) are the ones of the device's YAML: the module names them. Device
    unavailable: the offline screen, in pixels like the device, since when. */
-import { LedDisplay } from '../common/display.js';
+import type { LedDisplay } from '../common/display.js';
 import { buildLab, type LabNode } from '../common/lab.js';
 import { displayFields, Field } from '../common/display-state.js';
 import { MIRROR_ABI, Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
+import { MirrorView } from '../common/mirror-view.js';
 import { NO_CLOCK_SHIFT, type Catalog } from '../simulator/shared/messages.js';
 import { Controls } from './controls.js';
 import { currentEntity, notificationEntity, offlineSince, readHeader, stubConfig, writeHeader, type CardConfig,
@@ -50,9 +51,8 @@ class ZilloscopeCard extends HTMLElement {
      copied): read again at most once a minute */
   private refreshedAt = 0;
   private mirror?: Mirror;
-  private display?: LedDisplay;
+  private view?: MirrorView;  // the screen: the mirror's frames, or the relay's
   private sources: InputSource[] = [];
-  private frameRequest = 0;
   private readonly seen = new Map<string, string>();
   private mode = '';
   private modeType = '';  // its type ("paint", "effects"...), from the mirror: the YAML may name it otherwise
@@ -79,18 +79,22 @@ class ZilloscopeCard extends HTMLElement {
     this.config = { delay: 500, frame: true, controls: false, module_url: '/local/zilloscope/{project}.js', ...config };
     this.reset();
     this.build();
-    if (this.isConnected) this.openLinks();
+    if (this.isConnected) {
+      this.openLinks();
+      this.view!.start();
+    }
     this.sync();
   }
 
   /* Everything learnt from the last configuration: another entity, relay or simulator starts from nothing */
   private reset(): void {
     this.closeLinks();
+    this.view?.stop();
+    this.view = undefined;
     const config = this.config!;
     this.entityId = this.notificationId = this.header = this.loading = this.failed = undefined;
     this.refreshedAt = 0;
     this.mirror = undefined;
-    this.display = undefined;
     this.sources = [];
     this.mode = this.modeType = this.effect = this.displayState = '';
     this.offline = false;
@@ -132,7 +136,7 @@ class ZilloscopeCard extends HTMLElement {
   }
 
   connectedCallback(): void {
-    if (!this.frameRequest) this.frameRequest = requestAnimationFrame(this.frame);
+    this.view?.start();
     this.observer ??= new IntersectionObserver((entries) => {
       this.visible = entries.some((e) => e.isIntersecting);
       this.updateWatch();
@@ -143,8 +147,7 @@ class ZilloscopeCard extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    cancelAnimationFrame(this.frameRequest);
-    this.frameRequest = 0;
+    this.view?.stop();
     this.observer?.disconnect();
     document.removeEventListener('visibilitychange', this.updateWatch);
     this.closeLinks();
@@ -173,9 +176,10 @@ class ZilloscopeCard extends HTMLElement {
     this.screen = root.querySelector('canvas')!;
     this.screen.setAttribute('role', 'img');
     this.describe();
+    this.view = new MirrorView(this.screen, { override: this.override });
     if (config.controls) {
       this.controls = new Controls(root.querySelector('.controls') as HTMLElement, () => this.config, () => this.hassState,
-        (on) => { if (this.display) this.display.raw = on; });
+        (on) => { const display = this.view?.screen as LedDisplay | undefined; if (display) display.raw = on; });
     }
   }
 
@@ -219,9 +223,8 @@ class ZilloscopeCard extends HTMLElement {
       this.failed = undefined;
       this.mirror = mirror;
       this.sources = mirror.inputs();
-      const canvas = this.screen!;
-      canvas.classList.remove('empty');
-      this.display = new LedDisplay(canvas, mirror.width, mirror.height, { ...mirror.led, ...this.config!.led });
+      this.screen!.classList.remove('empty');
+      this.view!.show(mirror, { ...mirror.led, ...this.config!.led });
       this.seen.clear();
       const lab = this.simulator?.lab ?? [];
       for (const d of lab) mirror.lab(d.kind, d.name, d.type, d.params);
@@ -340,43 +343,27 @@ class ZilloscopeCard extends HTMLElement {
     return true;
   }
 
-  private readonly frame = (): void => {
-    this.frameRequest = requestAnimationFrame(this.frame);
-    const mirror = this.mirror;
-    // Off screen (scrolled away, a tab or a kiosk's screen hidden): nothing computed nor drawn
-    if (!mirror || !this.display || !this.visible || document.hidden) return;
-    const pixels = mirror.render();
-    // Paint mode: the drawing is on the device only (its web page sends it there), not in the display state.
-    const blind = this.blind;
+  /* What the mirror cannot know, drawn instead of its frame: the paint mode's drawing that the relay brings (drawn
+     again only when it or the brightness changes), a stream's frames (the relay's, or a simulator's). A notification
+     shown over the stream is the mirror's (the relay only sees the stream). */
+  private readonly override = (mirror: Mirror): Uint8Array | 'hold' | undefined => {
     const known = mirror.frameKnown;
-    // The drawing itself when the relay has it (the mirror knows the frame again over a notification)
     const relay = this.relay;
     const painted = !known && !this.offline && this.modeType === 'paint' && !!relay?.paintLive && !!relay.paintFrame;
+    const blind = this.blind;
     if (blind && blind.hidden !== (known || painted)) blind.hidden = known || painted;
     if (painted) {
-      if (!this.paintDrawn || relay!.paintNew || this.paintBrightness !== mirror.brightness) {
-        this.display.setBrightness(mirror.brightness);
-        this.display.draw(relay!.paintFrame!);
-        this.paintDrawn = true;
-        relay!.paintNew = false;
-        this.paintBrightness = mirror.brightness;
-      }
-      return;
+      if (this.paintDrawn && !relay!.paintNew && this.paintBrightness === mirror.brightness) return 'hold';
+      this.paintDrawn = true;
+      relay!.paintNew = false;
+      this.paintBrightness = mirror.brightness;
+      return relay!.paintFrame;
     }
     this.paintDrawn = false;
-    // Stream mode with a relay: its frames (live) instead of the mirror's placeholder. A notification shown over
-    // the stream is the mirror's (the relay only sees the stream).
     if (!this.offline && this.mode === 'stream' && this.displayState === 'main' && this.stream.live) {
-      const frame = this.stream.take();
-      if (frame) {
-        this.display.setBrightness(mirror.brightness);
-        this.display.draw(frame);  // shown as sent, as the device does
-      }
-      return;
+      return this.stream.take() ?? 'hold';  // shown as sent, as the device does
     }
-    if (!pixels) return;
-    this.display.setBrightness(mirror.brightness);
-    this.display.draw(pixels);
+    return undefined;
   };
 
   /* The relay connects to the device (one of its few WebSocket places) only while a card shows its paint mode on

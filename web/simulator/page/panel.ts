@@ -1,17 +1,12 @@
 /* Control panel: the same services as Home Assistant, the simulated Home Assistant inputs, and display options. */
 import type { ClockShift, Description, PageMessage, Status } from '../shared/messages.js';
 import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
+import { el } from '../../common/dom.js';
 import { buildLab } from '../../common/lab.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
   'hail', 'lightning', 'lightning-rainy', 'fog', 'windy', 'windy-variant', 'exceptional'];
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {},
-                                                    ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
 
 function card(title: string, ...rows: HTMLElement[]): HTMLElement {
   return el('div', { className: 'card' }, el('h2', {}, title), ...rows);
