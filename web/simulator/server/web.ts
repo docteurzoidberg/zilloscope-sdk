@@ -19,7 +19,7 @@ const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
 const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
 const MAX_MESSAGE = 1024;  // protocol.h, kWebMaxMessage
-const HTTP_CLIENT = -2;  // the fallback's client, as zilloscope_web_esphome.h
+const HTTP_CLIENT = -2;  // the fallback's client, protocol.h kWebHttpClient
 const BROADCAST = -1;
 
 export interface WebOptions {
@@ -40,7 +40,7 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
   let nextClient = 1;
 
   /* What the channel sent: to the WebSocket clients; the HTTP fallback's answers, framed as on the device
-     (length u16, then the message) */
+     (protocol.h, web_http_frame: length u16, then the message) */
   function deliver(out: WebMessage[]): Uint8Array {
     const replies: number[] = [];
     for (const message of out) {
@@ -76,9 +76,7 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
       res.writeHead(204).end();
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ name: options.name, protocol: firmware().webProtocol, width: options.width, height: options.height,
-        ws_port: options.port, esphome_ui: false, ...(options.gallery ? { gallery: options.gallery } : {}),
-        features: ['home', ...options.features] }));
+      res.end(firmware().webInfo(options.name, options.port, options.gallery));
     } else if (path === '/zilloscope/mirror.js') {
       try {
         const module = readFileSync(options.mirror);
@@ -131,8 +129,8 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     ws.on('message', (data, binary) => {
       if (!binary) return;  // text frames are not the channel's (as on the device)
       const bytes = new Uint8Array(Array.isArray(data) ? Buffer.concat(data) : data as Buffer);
-      // Over the limit: the device answers TOO_LONG without reading it, then closes the connection
-      const message = bytes.length > MAX_MESSAGE ? Uint8Array.from([firmware().webProtocol, 0, ...new Uint8Array(MAX_MESSAGE)])
+      // Over the limit: the device answers TOO_LONG without reading it (type and request 0), then closes the connection
+      const message = bytes.length > MAX_MESSAGE ? Uint8Array.from([firmware().webProtocol, 0, 0, ...new Uint8Array(MAX_MESSAGE)])
         : bytes;
       deliver(firmware().web(id, message));
       if (bytes.length > MAX_MESSAGE) ws.close();

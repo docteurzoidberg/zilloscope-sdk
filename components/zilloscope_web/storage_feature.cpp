@@ -6,19 +6,6 @@ namespace zilloscope {
 
 namespace {
 
-uint32_t read_u32(const uint8_t *at) {
-  return uint32_t(at[0]) | uint32_t(at[1]) << 8 | uint32_t(at[2]) << 16 | uint32_t(at[3]) << 24;
-}
-
-// A text: its length u8, then its bytes.
-bool read_text(const uint8_t *&at, const uint8_t *end, std::string &out) {
-  if (at >= end || size_t(end - at) < size_t(1 + *at))
-    return false;
-  out.assign(reinterpret_cast<const char *>(at + 1), *at);
-  at += 1 + *at;
-  return true;
-}
-
 bool valid_id(const std::string &id) {
   if (id.empty() || id.size() > 16)
     return false;
@@ -30,13 +17,14 @@ bool valid_id(const std::string &id) {
 
 }  // namespace
 
-bool StorageFeature::attach(WebApi &api, ImageStore *store) {
+bool StorageFeature::attach(WebApi &api, ImageStore *store, std::function<uint32_t()> clock) {
   this->api_ = &api;
   this->store_ = store;
+  this->clock_ = std::move(clock);
   return api.add_feature(
       "storage", kList, kDelete,
-      [this](WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
-        return this->handle_(client, type, payload, length);
+      [this](const WebRequest &request, const uint8_t *payload, size_t length) {
+        return this->handle_(request, payload, length);
       },
       [this](WebClient client) {
         if (this->uploading_ && client == this->uploader_)  // its page closed during the upload: the file is dropped
@@ -45,20 +33,23 @@ bool StorageFeature::attach(WebApi &api, ImageStore *store) {
 }
 
 std::string StorageFeature::items() const {
+  const size_t size = this->image_size_();
   std::string json = "{\"images\":[";
   bool first = true;
   for (const auto &image : this->store_->list()) {
     json += std::string(first ? "" : ",") + "{\"id\":" + web_json_string(image.id) +
-            ",\"name\":" + web_json_string(image.name) + ",\"saved\":" + std::to_string(image.saved) + "}";
+            ",\"name\":" + web_json_string(image.name) + ",\"saved\":" + std::to_string(image.saved) +
+            (image.length != size ? ",\"other_size\":true}" : "}");
     first = false;
   }
   return json + "],\"used\":" + std::to_string(this->store_->used()) +
          ",\"total\":" + std::to_string(this->store_->total()) + "}";
 }
 
-void StorageFeature::send_next_(WebClient client, uint32_t offset) const {
-  const uint8_t payload[4] = {uint8_t(offset), uint8_t(offset >> 8), uint8_t(offset >> 16), uint8_t(offset >> 24)};
-  this->api_->send(client, WebApi::message(kNext, payload, sizeof(payload)));
+void StorageFeature::send_next_(const WebRequest &request, uint32_t offset) const {
+  auto message = WebApi::begin_message(kNext, 4);
+  ByteWriter(message).u32(offset);
+  this->api_->reply(request, std::move(message));
 }
 
 void StorageFeature::end_upload_() {
@@ -67,92 +58,92 @@ void StorageFeature::end_upload_() {
   this->uploading_ = false;
 }
 
-bool StorageFeature::handle_(WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
-  const uint8_t *at = payload, *end = payload + length;
-  const size_t image_size = size_t(this->api_->width()) * this->api_->height() * 3;
-  auto send_items = [this](WebClient to) {
-    const std::string json = this->items();
-    const auto message = WebApi::message(kItems, reinterpret_cast<const uint8_t *>(json.data()), json.size());
-    if (to == kBroadcast)
-      this->api_->broadcast(message);
-    else
-      this->api_->send(to, message);
-  };
-  switch (type) {
+ErrorCode StorageFeature::save_(const WebRequest &request, ByteReader &in) {
+  const uint32_t saved = in.u32();
+  const std::string name = in.text();
+  if (!in.done() || name.size() > kMaxName)
+    return ErrorCode::REFUSED;
+  if (this->uploading_ && request.client != this->uploader_ &&
+      (!this->clock_ || this->now_() - this->last_data_ms_ < kStaleMs))
+    return ErrorCode::BUSY;  // another page is sending its image
+  this->end_upload_();      // this client's own, or one left without data: dropped
+  // The id: the time, in hexadecimal, then a letter while it is taken
+  char text[16];
+  std::snprintf(text, sizeof(text), "%lx", static_cast<unsigned long>(saved));
+  std::string id = text;
+  for (char suffix = 'a'; this->store_->exists(id) && suffix <= 'z'; suffix++)
+    id = std::string(text) + suffix;
+  if (this->store_->exists(id) || !this->store_->begin(StoredImageInfo{id, name, saved}, this->image_size_()))
+    return ErrorCode::REFUSED;
+  this->uploading_ = true;
+  this->uploader_ = request.client;
+  this->received_ = 0;
+  this->last_data_ms_ = this->now_();
+  this->send_next_(request, 0);
+  return ErrorCode::NONE;
+}
+
+ErrorCode StorageFeature::data_(const WebRequest &request, ByteReader &in) {
+  if (!this->uploading_ || request.client != this->uploader_)
+    return ErrorCode::REFUSED;
+  const uint32_t offset = in.u32();
+  const size_t count = in.left();
+  const size_t image_size = this->image_size_();
+  if (!in.ok() || offset != this->received_ || this->received_ + count > image_size ||
+      !this->store_->append(in.rest(), count)) {
+    this->end_upload_();
+    return ErrorCode::REFUSED;
+  }
+  this->received_ += uint32_t(count);
+  this->last_data_ms_ = this->now_();
+  if (this->received_ < image_size) {
+    this->send_next_(request, this->received_);
+    return ErrorCode::NONE;
+  }
+  this->uploading_ = false;
+  if (!this->store_->commit()) {
+    this->store_->abort();
+    return ErrorCode::REFUSED;
+  }
+  this->send_next_(request, this->received_);
+  this->api_->broadcast(WebApi::message(kItems, this->items()));
+  return ErrorCode::NONE;
+}
+
+ErrorCode StorageFeature::handle_(const WebRequest &request, const uint8_t *payload, size_t length) {
+  ByteReader in(payload, length);
+  switch (request.type) {
     case kList:
-      send_items(client);
-      return true;
-    case kSave: {
-      std::string name;
-      if (length < 4)
-        return false;
-      const uint32_t saved = read_u32(at);
-      at += 4;
-      if (!read_text(at, end, name) || name.size() > kMaxName)
-        return false;
-      this->end_upload_();
-      // The id: the time, in hexadecimal, then a letter while it is taken
-      char text[16];
-      std::snprintf(text, sizeof(text), "%lx", static_cast<unsigned long>(saved));
-      std::string id = text;
-      for (char suffix = 'a'; this->store_->exists(id) && suffix <= 'z'; suffix++)
-        id = std::string(text) + suffix;
-      if (this->store_->exists(id) || !this->store_->begin(StoredImageInfo{id, name, saved}, image_size))
-        return false;
-      this->uploading_ = true;
-      this->uploader_ = client;
-      this->received_ = 0;
-      this->send_next_(client, 0);
-      return true;
-    }
-    case kData: {
-      if (!this->uploading_ || client != this->uploader_)
-        return false;
-      if (length < 4 || read_u32(at) != this->received_) {
-        this->end_upload_();
-        return false;
-      }
-      const size_t count = length - 4;
-      if (this->received_ + count > image_size || !this->store_->append(at + 4, count)) {
-        this->end_upload_();
-        return false;
-      }
-      this->received_ += uint32_t(count);
-      if (this->received_ < image_size) {
-        this->send_next_(client, this->received_);
-        return true;
-      }
-      this->uploading_ = false;
-      if (!this->store_->commit()) {
-        this->store_->abort();
-        return false;
-      }
-      this->send_next_(client, this->received_);
-      send_items(kBroadcast);
-      return true;
-    }
+      this->api_->reply(request, WebApi::message(kItems, this->items()));
+      return ErrorCode::NONE;
+    case kSave:
+      return this->save_(request, in);
+    case kData:
+      return this->data_(request, in);
     case kGet: {
-      std::string id;
-      std::vector<uint8_t> pixels;
-      if (!read_text(at, end, id) || !valid_id(id) || !this->store_->read(id, pixels))
-        return false;
-      std::vector<uint8_t> body;
-      body.reserve(1 + id.size() + pixels.size());
-      body.push_back(uint8_t(id.size()));
-      body.insert(body.end(), id.begin(), id.end());
-      body.insert(body.end(), pixels.begin(), pixels.end());
-      this->api_->send(client, WebApi::message(kImage, body.data(), body.size()));
-      return true;
+      const std::string id = in.text();
+      if (!in.done() || !valid_id(id))
+        return ErrorCode::REFUSED;
+      // Built in place: the pixels read from the store straight after the id
+      const size_t size = this->image_size_();
+      auto message = WebApi::begin_message(kImage, 1 + id.size() + size);
+      ByteWriter(message).text(id);
+      if (!this->store_->read(id, size, message))
+        return ErrorCode::REFUSED;
+      this->api_->reply(request, std::move(message));
+      return ErrorCode::NONE;
     }
     case kDelete: {
-      std::string id;
-      if (!read_text(at, end, id) || !valid_id(id) || !this->store_->remove(id))
-        return false;
-      send_items(kBroadcast);
-      return true;
+      const std::string id = in.text();
+      if (!in.done() || !valid_id(id) || !this->store_->remove(id))
+        return ErrorCode::REFUSED;
+      const std::string json = this->items();
+      this->api_->reply(request, WebApi::message(kItems, json));
+      this->api_->broadcast(WebApi::message(kItems, json), request.client);
+      return ErrorCode::NONE;
     }
     default:
-      return false;  // ITEMS, NEXT, IMAGE: the device's own
+      return ErrorCode::REFUSED;  // ITEMS, NEXT, IMAGE: the device's own
   }
 }
 

@@ -14,6 +14,7 @@ struct StoredImageInfo {
   std::string id;
   std::string name;
   uint32_t saved = 0;  // when, in seconds since the epoch (the page's clock)
+  size_t length = 0;   // its pixels' bytes: the display's size when it was saved, maybe not the current one
 };
 
 class ImageStore {
@@ -28,7 +29,9 @@ class ImageStore {
   virtual bool append(const uint8_t *data, size_t length) = 0;
   virtual bool commit() = 0;
   virtual void abort() = 0;
-  virtual bool read(const std::string &id, std::vector<uint8_t> &pixels) = 0;
+  // Appends the image's pixels to `out` (a message being built: no copy aside) if it has `length` bytes; false for an
+  // unknown id, or an image saved for another size (the display's size changed in its YAML since).
+  virtual bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) = 0;
   virtual bool remove(const std::string &id) = 0;
   // Bytes used and in all (0 in all: unknown).
   virtual size_t used() = 0;
@@ -45,7 +48,7 @@ class MemoryImageStore : public ImageStore {
   bool append(const uint8_t *data, size_t length) override;
   bool commit() override;
   void abort() override;
-  bool read(const std::string &id, std::vector<uint8_t> &pixels) override;
+  bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override { return this->images_.erase(id) != 0; }
   size_t used() override;
   size_t total() override { return this->capacity_; }

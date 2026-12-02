@@ -11,26 +11,11 @@ namespace zilloscope {
 
 namespace {
 
-
 std::string json_list(const std::vector<std::string> &items) {
   std::string out = "[";
   for (size_t i = 0; i < items.size(); i++)
     out += (i ? "," : "") + web_json_string(items[i]);
   return out + "]";
-}
-
-// A text read from a CALL: its length (u8 or u16), then its bytes. False past the end.
-bool read_text(const uint8_t *&at, const uint8_t *end, bool long_length, std::string &out) {
-  const size_t header = long_length ? 2 : 1;
-  if (size_t(end - at) < header)
-    return false;
-  const size_t length = long_length ? size_t(at[0] | (at[1] << 8)) : at[0];
-  at += header;
-  if (size_t(end - at) < length)
-    return false;
-  out.assign(reinterpret_cast<const char *>(at), length);
-  at += length;
-  return true;
 }
 
 }  // namespace
@@ -40,8 +25,8 @@ bool HomeFeature::attach(WebApi &api, std::function<Controller *()> controller, 
   this->controller_ = std::move(controller);
   this->hooks_ = std::move(hooks);
   return api.add_feature("home", kRequest, kBrightness,
-                         [this](WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
-                           return this->handle_(client, type, payload, length);
+                         [this](const WebRequest &request, const uint8_t *payload, size_t length) {
+                           return this->handle_(request, payload, length);
                          });
 }
 
@@ -86,9 +71,8 @@ std::string HomeFeature::state() const {
          ",\"effect\":" + web_json_string(c->effect()) + ",\"inputs\":" + inputs + "}";
 }
 
-void HomeFeature::send_state_(WebClient client) {
-  const std::string json = this->state();
-  this->api_->send(client, WebApi::message(kState, reinterpret_cast<const uint8_t *>(json.data()), json.size()));
+void HomeFeature::send_state_(const WebRequest &request) {
+  this->api_->reply(request, WebApi::message(kState, this->state()));
 }
 
 void HomeFeature::update() {
@@ -113,54 +97,49 @@ void HomeFeature::update() {
   if (json == this->last_state_)
     return;
   this->last_state_ = std::move(json);
-  this->api_->broadcast(WebApi::message(kState, reinterpret_cast<const uint8_t *>(this->last_state_.data()),
-                                        this->last_state_.size()));
+  this->api_->broadcast(WebApi::message(kState, this->last_state_));
 }
 
-bool HomeFeature::handle_(WebClient client, uint8_t type, const uint8_t *payload, size_t length) {
+ErrorCode HomeFeature::handle_(const WebRequest &request, const uint8_t *payload, size_t length) {
   Controller *c = this->controller_ ? this->controller_() : nullptr;
   if (c == nullptr)
-    return false;
+    return ErrorCode::REFUSED;
+  const uint8_t type = request.type;
   if (type == kRequest) {
-    const std::string json = this->info();
-    this->api_->send(client, WebApi::message(kInfo, reinterpret_cast<const uint8_t *>(json.data()), json.size()));
-    this->send_state_(client);
-    return true;
+    this->api_->reply(request, WebApi::message(kInfo, this->info()));
+    this->send_state_(request);
+    return ErrorCode::NONE;
   }
   if (type == kCall) {
-    const uint8_t *at = payload, *end = payload + length;
-    std::string service;
-    if (!read_text(at, end, false, service) || at == end)
-      return false;
-    const size_t count = *at++;
+    ByteReader in(payload, length);
+    const std::string service = in.text();
+    const size_t count = in.u8();
     ServiceArgs args;
-    for (size_t i = 0; i < count; i++) {
-      std::string name, value;
-      if (!read_text(at, end, false, name) || !read_text(at, end, true, value))
-        return false;
-      args[name] = value;
+    for (size_t i = 0; i < count && in.ok(); i++) {
+      std::string name = in.text();
+      args[name] = in.long_text();
     }
-    if (at != end || !c->call(service, args))
-      return false;
+    if (!in.done() || !c->call(service, args))
+      return ErrorCode::REFUSED;
   } else if (type == kPower) {
     if (length != 1 || payload[0] > 1)
-      return false;
+      return ErrorCode::REFUSED;
     if (this->hooks_.set_power)
       this->hooks_.set_power(payload[0] == 1);
     else
       c->set_display_on(payload[0] == 1);
   } else if (type == kBrightness) {
     if (length != 1 || payload[0] > 100)
-      return false;
+      return ErrorCode::REFUSED;
     if (this->hooks_.set_brightness)
       this->hooks_.set_brightness(payload[0]);
     else
       c->set_brightness_percent(payload[0]);
   } else {
-    return false;  // INFO and STATE are the device's
+    return ErrorCode::REFUSED;  // INFO and STATE are the device's
   }
-  this->send_state_(client);
-  return true;
+  this->send_state_(request);
+  return ErrorCode::NONE;
 }
 
 }  // namespace zilloscope

@@ -72,8 +72,8 @@ struct Device {
     configure(controller);
     controller.setup();
     controller.set_time(zilloscope_test::noon());
-    api.set_sender([this](WebClient to, WebClient except, const uint8_t *data, size_t length) {
-      sent.push_back({to, except, Bytes(data, data + length)});
+    api.set_sender([this](WebClient to, WebClient except, Bytes &&message) {
+      sent.push_back({to, except, std::move(message)});
     });
     PaintFeature::attach(api, [this] { return started ? &controller : nullptr; });
     tick(3);
@@ -125,30 +125,31 @@ void test_draw_and_switch() {
 }
 
 void test_same_state_everywhere() {
+  constexpr size_t kHead = zilloscope::kWebHeader;
   Device d;
   const auto a = stroke(Rgb(0, 255, 0), {{2, 2}, {12, 20}});
   const auto b = stroke(Rgb(0, 0, 255), {{30, 3}, {5, 15}}, 3);
   d.draw(1, 1, a);
   // A second browser draws what the first sent it (DRAWN), then its own batch.
   zilloscope::Canvas second(g_width, g_height);
-  paint::apply(second, d.sent[1].data.data() + 2, d.sent[1].data.size() - 2);
+  paint::apply(second, d.sent[1].data.data() + kHead, d.sent[1].data.size() - kHead);
   d.draw(2, 1, b);
   paint::apply(second, b.bytes().data(), b.bytes().size());
   // The first browser gets b as DRAWN.
   zilloscope::Canvas first(g_width, g_height);
   paint::apply(first, a.bytes().data(), a.bytes().size());
-  paint::apply(first, d.sent[1].data.data() + 2, d.sent[1].data.size() - 2);
+  paint::apply(first, d.sent[1].data.data() + kHead, d.sent[1].data.size() - kHead);
   // A third one connects and asks for the canvas.
   d.handle(3, PaintFeature::kCanvasRequest, {});
   check(d.sent.size() == 1 && d.sent[0].to == 3, "canvas: answered to the asker only");
   const Bytes &canvas = d.sent[0].data;
   const size_t pixels = size_t(g_width) * g_height * 3;
-  check(canvas.size() == 2 + 4 + pixels && canvas[2] == uint8_t(g_width) && canvas[3] == uint8_t(g_width >> 8) &&
-            canvas[4] == uint8_t(g_height) && canvas[5] == uint8_t(g_height >> 8),
+  check(canvas.size() == 3 + 4 + pixels && canvas[3] == uint8_t(g_width) && canvas[4] == uint8_t(g_width >> 8) &&
+            canvas[5] == uint8_t(g_height) && canvas[6] == uint8_t(g_height >> 8),
         "canvas: size header");
   d.tick();
   check(d.frame_equals(first) && d.frame_equals(second), "same state: both browsers show the display's frame");
-  check(canvas.size() == 6 + pixels && std::memcmp(canvas.data() + 6, d.controller.frame().data(), pixels) == 0,
+  check(canvas.size() == 7 + pixels && std::memcmp(canvas.data() + 7, d.controller.frame().data(), pixels) == 0,
         "same state: the third browser's canvas is the display's frame");
 }
 
@@ -187,14 +188,14 @@ void test_refused() {
   d.draw(1, 1, stroke(Rgb(255, 255, 255), {{5, 5}, {10, 10}}));
   d.tick();
   const uint32_t before = zilloscope_test::frame_hash(d.controller.frame());
-  const Bytes refused = {zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR),
+  const Bytes refused = {zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR), 0,
                          uint8_t(zilloscope::ErrorCode::REFUSED), PaintFeature::kOps};
   d.handle(1, PaintFeature::kOps, {1, 0, 2, 0, 255, 0, 0, 1, 0, 1, 0, 1});  // brush 0
   check(d.sent.size() == 1 && d.sent[0].data == refused, "refused: invalid batch answered ERROR, no ACK nor DRAWN");
   d.handle(1, PaintFeature::kOps, {1});
   check(d.sent.size() == 1 && d.sent[0].data == refused, "refused: no sequence number");
   d.handle(1, PaintFeature::kAck, {1, 0});
-  check(d.sent.size() == 1 && d.sent[0].data[3] == PaintFeature::kAck, "refused: ACK comes from the device only");
+  check(d.sent.size() == 1 && d.sent[0].data[4] == PaintFeature::kAck, "refused: ACK comes from the device only");
   d.tick();
   check(zilloscope_test::frame_hash(d.controller.frame()) == before, "refused: the drawing did not change");
 
@@ -212,11 +213,11 @@ void test_refused() {
   zilloscope_test::configure(plain);
   plain.setup();
   Bytes answer;
-  api.set_sender([&](WebClient, WebClient, const uint8_t *data, size_t length) { answer.assign(data, data + length); });
+  api.set_sender([&](WebClient, WebClient, Bytes &&message) { answer = std::move(message); });
   PaintFeature::attach(api, [&] { return &plain; });
   const Bytes message = WebApi::message(PaintFeature::kCanvasRequest);
   api.handle(1, message.data(), message.size());
-  check(answer == Bytes{zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR),
+  check(answer == Bytes{zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR), 0,
                         uint8_t(zilloscope::ErrorCode::REFUSED), PaintFeature::kCanvasRequest},
         "refused: no paint mode");
 }

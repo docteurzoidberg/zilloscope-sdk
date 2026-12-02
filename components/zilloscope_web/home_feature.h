@@ -11,8 +11,8 @@
 //   STATE       26  device -> clients: JSON {"display" (the encoded display state, controller.h), "text" (the shown
 //                   notification), "on", "brightness" (%), "mode", "effect", "inputs":{key: value} (the Home
 //                   Assistant values the modes read, for the page's mirror)}. Sent to every client when it changes
-//                   (checked once per step by update()), and to the client after each of its commands (the HTTP
-//                   fallback's clients get nothing else).
+//                   (checked once per step by update(), request 0), and to the client after each of its commands, as
+//                   their answer (the HTTP fallback's clients get nothing else).
 //   CALL        27  client -> device: a service of services() (services.h), as Home Assistant calls it: its name
 //                   (length u8, bytes), its argument count u8, then each argument: name (length u8, bytes) and value
 //                   as text (length u16, bytes). Refused if unknown or invalid.
@@ -53,8 +53,8 @@ class HomeFeature {
   std::string state() const;
 
  private:
-  bool handle_(WebClient client, uint8_t type, const uint8_t *payload, size_t length);
-  void send_state_(WebClient client);
+  ErrorCode handle_(const WebRequest &request, const uint8_t *payload, size_t length);
+  void send_state_(const WebRequest &request);
 
   WebApi *api_{nullptr};
   std::function<Controller *()> controller_;

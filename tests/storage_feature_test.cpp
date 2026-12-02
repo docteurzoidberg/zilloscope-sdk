@@ -1,6 +1,7 @@
 // Native tests of the web channel's storage feature (components/zilloscope_web/storage_feature.h) on the memory store:
-// an image sent in DATA pieces paced by NEXT, ITEMS to every client once kept, read back by GET, deleted; refused
-// messages (an upload out of order, another client's DATA, no room, unknown ids).
+// an image sent in DATA pieces paced by NEXT, ITEMS to every client once kept, read back by GET, deleted; answers
+// with their request's number; refused messages (an upload out of order, another client's DATA, no room, unknown ids);
+// another client's upload (BUSY, dropped once left without data); images of another size of the display.
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -32,22 +33,24 @@ struct Device {
   WebApi api{W, H};
   MemoryImageStore store;
   StorageFeature storage;
+  uint32_t now_ms = 0;
   struct Sent {
-    WebClient to;
-    uint8_t type;
+    WebClient to, except;
+    uint8_t type, request;
     Bytes payload;
   };
   std::vector<Sent> sent;
 
   explicit Device(size_t capacity = 10 * kSize) : store(capacity) {
-    api.set_sender([this](WebClient to, WebClient except, const uint8_t *data, size_t length) {
-      sent.push_back({to, data[1], Bytes(data + 2, data + length)});
+    api.set_sender([this](WebClient to, WebClient except, Bytes &&m) {
+      sent.push_back({to, except, m[1], m[2], Bytes(m.begin() + 3, m.end())});
     });
-    storage.attach(api, &store);
+    storage.attach(api, &store, [this] { return now_ms; });
   }
 
-  void receive(WebClient client, uint8_t type, const Bytes &payload) {
-    const Bytes message = WebApi::message(type, payload.data(), payload.size());
+  void receive(WebClient client, uint8_t type, const Bytes &payload, uint8_t request = 0) {
+    Bytes message = WebApi::message(type, payload.data(), payload.size());
+    message[2] = request;
     api.handle(client, message.data(), message.size());
   }
 
@@ -166,12 +169,74 @@ void test_uploader_leaves() {
   check(upload(d, 5, 500, "next", 3), "leaving: a new upload works");
 }
 
+// Answers carry their request's number; what goes to the other clients carries 0.
+void test_request_numbers() {
+  Device d;
+  check(upload(d, 1, 700, "a", 1), "numbers: an image kept");
+  d.sent.clear();
+  d.receive(2, StorageFeature::kList, {}, 11);
+  check(d.last()->type == StorageFeature::kItems && d.last()->request == 11, "numbers: ITEMS answers LIST");
+  d.receive(2, StorageFeature::kGet, text("2bc"), 12);
+  check(d.last()->type == StorageFeature::kImage && d.last()->request == 12, "numbers: IMAGE answers GET");
+  d.receive(2, StorageFeature::kGet, text("nothere"), 13);
+  check(d.last()->type == 5 && d.last()->request == 13, "numbers: an ERROR carries it too");
+  d.sent.clear();
+  d.receive(2, StorageFeature::kDelete, text("2bc"), 14);
+  check(d.sent.size() == 2 && d.sent[0].to == 2 && d.sent[0].request == 14 && d.sent[0].type == StorageFeature::kItems,
+        "numbers: ITEMS answers DELETE");
+  check(d.sent.size() == 2 && d.sent[1].to == zilloscope::kBroadcast && d.sent[1].except == 2 &&
+            d.sent[1].request == 0,
+        "numbers: and goes to the others on the device's own");
+  d.sent.clear();
+  d.receive(3, StorageFeature::kSave, cat(u32(800), text("b")), 20);
+  check(d.last()->type == StorageFeature::kNext && d.last()->request == 20, "numbers: NEXT answers SAVE");
+}
+
+// One upload at a time: another client is told BUSY while it goes on, and takes over once it is left without data.
+void test_busy() {
+  Device d;
+  d.receive(1, StorageFeature::kSave, cat(u32(900), text("first")));
+  d.receive(1, StorageFeature::kData, cat(u32(0), Bytes(10, 0)));
+  d.now_ms = StorageFeature::kStaleMs - 1;
+  d.receive(2, StorageFeature::kSave, cat(u32(901), text("second")), 4);
+  check(d.last()->type == 5 && d.last()->to == 2 && d.last()->request == 4 &&
+            d.last()->payload == Bytes{uint8_t(zilloscope::ErrorCode::BUSY), StorageFeature::kSave},
+        "busy: another client's SAVE during an upload");
+  d.receive(1, StorageFeature::kData, cat(u32(10), Bytes(10, 0)));
+  check(next_offset(d) == 20, "busy: the first upload goes on");
+  d.now_ms += StorageFeature::kStaleMs;  // no DATA since
+  check(upload(d, 2, 902, "second", 2), "busy: an upload left without data is dropped for the new one");
+  d.receive(1, StorageFeature::kData, cat(u32(20), Bytes(10, 0)));
+  check(d.last()->type == 5, "busy: the dropped upload's DATA refused");
+  check(d.store.list().size() == 1 && d.store.list()[0].name == "second", "busy: only the second image kept");
+}
+
+// An image saved before the display's size changed: listed as such, refused by GET, deletable.
+void test_other_size() {
+  Device d;
+  check(d.store.begin({"old", "before", 5}, 12) && d.store.append(Bytes(12, 1).data(), 12) && d.store.commit(),
+        "other size: an image of 2 x 2 pixels in the store");
+  check(upload(d, 1, 1000, "now", 3), "other size: an image of the display's size");
+  d.receive(1, StorageFeature::kList, {});
+  const std::string items = str(d.last()->payload);
+  check(items.find("{\"id\":\"old\",\"name\":\"before\",\"saved\":5,\"other_size\":true}") != std::string::npos,
+        "other size: flagged in ITEMS");
+  check(items.find("\"saved\":1000}") != std::string::npos, "other size: not the display's own size");
+  d.receive(1, StorageFeature::kGet, text("old"));
+  check(d.last()->type == 5, "other size: GET refused");
+  d.receive(1, StorageFeature::kDelete, text("old"));
+  check(d.last()->type == StorageFeature::kItems && d.store.list().size() == 1, "other size: deleted");
+}
+
 }  // namespace
 
 int main() {
   test_save_list_get_delete();
   test_refused();
   test_uploader_leaves();
+  test_request_numbers();
+  test_busy();
+  test_other_size();
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");
   return g_failures ? 1 : 0;
 }

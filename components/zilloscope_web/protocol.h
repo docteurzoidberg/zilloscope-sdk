@@ -6,6 +6,10 @@
 // A message, binary, little endian:
 //   byte 0  protocol version (kWebProtocolVersion)
 //   byte 1  type (MessageType; the features own the types from kFirstFeatureType)
+//   byte 2  request: a number the client gives a message whose answer it waits for (1 to 255; 0: none). The
+//           device's answers to that message, its errors included, carry it back; what the device sends on its own
+//           (a broadcast, a change another client made) carries 0. Two requests of a page in flight at once, or an
+//           answer and another client's broadcast of the same type, are told apart by it.
 //   then    the payload of the type
 //
 // Built-in types:
@@ -15,6 +19,8 @@
 //   PING   client -> device: a token u32; answered by PONG with the same token, once the device's loop handled it
 //          (what the bench of PLAN-WEB step W2 measured).
 //   ERROR  device -> client: a code (ErrorCode) u8, then the type it answers u8.
+// A message of another version is answered by ERROR VERSION in this version: a page that reads the version byte of
+// what comes back can tell it speaks another protocol (and /zilloscope/info gives the device's, web_info_json).
 //
 // Messages are handled in the device's loop, one at a time: a feature may change the controller from its handler.
 #include <cstddef>
@@ -25,7 +31,9 @@
 
 namespace zilloscope {
 
-constexpr uint8_t kWebProtocolVersion = 1;
+// 2: the request byte in the header (1: version and type only).
+constexpr uint8_t kWebProtocolVersion = 2;
+constexpr size_t kWebHeader = 3;
 // A message read from a client is at most this long (a WebSocket frame, a POST body); longer ones are refused.
 constexpr size_t kWebMaxMessage = 1024;
 
@@ -39,11 +47,13 @@ enum class MessageType : uint8_t {
 constexpr uint8_t kFirstFeatureType = 16;
 
 enum class ErrorCode : uint8_t {
+  NONE = 0,          // not an error: what a feature's handler returns for a message it took
   TRUNCATED = 1,     // shorter than a header, or than its type's payload
   VERSION = 2,       // another protocol version
   UNKNOWN_TYPE = 3,  // no built-in type nor feature owns it
   TOO_LONG = 4,      // over kWebMaxMessage
-  REFUSED = 5,       // a feature refused it (invalid payload, wrong mode...)
+  REFUSED = 5,       // a feature refused it (invalid payload, wrong mode, no room...)
+  BUSY = 6,          // another client's work holds what it asks for (an upload): to try again later
 };
 
 // Who a message comes from or goes to. The platform numbers its clients as it likes (the socket of a WebSocket
@@ -51,13 +61,111 @@ enum class ErrorCode : uint8_t {
 using WebClient = int;
 constexpr WebClient kBroadcast = -1;
 
+// The HTTP fallback (POST /zilloscope/message): one message in the body, the device's answers to it in the response,
+// each framed as its length u16, then its bytes (web_http_frame; read by the page's channel.ts and the simulator's
+// web.ts). Its clients have this number: not connected, they get no broadcast.
+constexpr WebClient kWebHttpClient = -2;
+// Appends a framed answer to `out`; false, and nothing appended, past 65535 bytes.
+bool web_http_frame(std::vector<uint8_t> &out, const uint8_t *data, size_t length);
+
+// A message being handled: who sent it, its type and its request number (0: none).
+struct WebRequest {
+  WebClient client;
+  uint8_t type;
+  uint8_t id;
+};
+
+// Reads a payload: little-endian numbers, texts (their length u8 or u16, then their bytes). A read past the end fails
+// once and for all: it gives 0 or an empty text, and ok() is false from then on, so that a handler reads every field
+// and checks once.
+class ByteReader {
+ public:
+  ByteReader(const uint8_t *data, size_t length) : at_(data), end_(data + length) {}
+  uint8_t u8() { return this->take_(1) ? this->at_[-1] : 0; }
+  uint16_t u16() { return this->take_(2) ? uint16_t(this->at_[-2] | this->at_[-1] << 8) : 0; }
+  uint32_t u32() {
+    if (!this->take_(4))
+      return 0;
+    const uint8_t *p = this->at_ - 4;
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+  }
+  std::string text() { return this->text_(this->u8()); }       // length u8
+  std::string long_text() { return this->text_(this->u16()); }  // length u16
+  // `count` bytes, nullptr past the end.
+  const uint8_t *bytes(size_t count) { return this->take_(count) ? this->at_ - count : nullptr; }
+  // What is left, not read.
+  const uint8_t *rest() const { return this->at_; }
+  size_t left() const { return size_t(this->end_ - this->at_); }
+  bool ok() const { return this->ok_; }
+  // Every byte read, none past the end.
+  bool done() const { return this->ok_ && this->at_ == this->end_; }
+
+ private:
+  bool take_(size_t count) {
+    if (!this->ok_ || this->left() < count) {
+      this->ok_ = false;
+      return false;
+    }
+    this->at_ += count;
+    return true;
+  }
+  std::string text_(size_t length) {
+    if (!this->ok_ || !this->take_(length))
+      return {};
+    return std::string(reinterpret_cast<const char *>(this->at_ - length), length);
+  }
+
+  const uint8_t *at_;
+  const uint8_t *end_;
+  bool ok_ = true;
+};
+
+// Appends a payload to a message (WebApi::begin_message), as ByteReader reads it.
+class ByteWriter {
+ public:
+  explicit ByteWriter(std::vector<uint8_t> &out) : out_(out) {}
+  ByteWriter &u8(uint8_t v) {
+    this->out_.push_back(v);
+    return *this;
+  }
+  ByteWriter &u16(uint16_t v) {
+    this->out_.push_back(uint8_t(v));
+    this->out_.push_back(uint8_t(v >> 8));
+    return *this;
+  }
+  ByteWriter &u32(uint32_t v) {
+    for (int i = 0; i < 4; i++)
+      this->out_.push_back(uint8_t(v >> (8 * i)));
+    return *this;
+  }
+  // Its first 255 bytes (long_text: 65535), after their length.
+  ByteWriter &text(const std::string &s) {
+    const size_t length = s.size() < 0xFF ? s.size() : 0xFF;
+    return this->u8(uint8_t(length)).bytes(s.data(), length);
+  }
+  ByteWriter &long_text(const std::string &s) {
+    const size_t length = s.size() < 0xFFFF ? s.size() : 0xFFFF;
+    return this->u16(uint16_t(length)).bytes(s.data(), length);
+  }
+  ByteWriter &bytes(const void *data, size_t length) {
+    const auto *p = static_cast<const uint8_t *>(data);
+    this->out_.insert(this->out_.end(), p, p + length);
+    return *this;
+  }
+
+ private:
+  std::vector<uint8_t> &out_;
+};
+
 class WebApi {
  public:
   // How the platform sends a message to a client, or to every client but `except` (client kBroadcast; except
-  // kBroadcast too: to every client).
-  using Sender = std::function<void(WebClient client, WebClient except, const uint8_t *data, size_t length)>;
-  // A feature's handler: the type and its payload. False refuses the message (an ERROR REFUSED is sent back).
-  using Handler = std::function<bool(WebClient client, uint8_t type, const uint8_t *payload, size_t length)>;
+  // kBroadcast too: to every client). The message is the platform's: it keeps it without a copy (one buffer for
+  // every client of a broadcast).
+  using Sender = std::function<void(WebClient client, WebClient except, std::vector<uint8_t> &&message)>;
+  // A feature's handler: the message and its payload. NONE takes it; another code refuses it, answered by an ERROR
+  // with that code (REFUSED, BUSY).
+  using Handler = std::function<ErrorCode(const WebRequest &request, const uint8_t *payload, size_t length)>;
   // What a feature does when a client leaves (what it kept for that client: an upload in progress).
   using Leaver = std::function<void(WebClient client)>;
 
@@ -84,19 +192,33 @@ class WebApi {
   // A connected client (a WebSocket) has sent a message and not left since: someone to send broadcasts to. The HTTP
   // fallback's clients (negative numbers) are not connected.
   bool has_clients() const { return !this->clients_.empty(); }
-  // Sends HELLO to a client (the answer to HELLO_REQUEST).
-  void greet(WebClient client) const;
+  // Sends HELLO to a client (what HELLO_REQUEST is answered with).
+  void greet(WebClient client) const { this->send(client, this->hello()); }
 
-  // Encoding, for the features and the tests.
-  static std::vector<uint8_t> message(MessageType type, const uint8_t *payload = nullptr, size_t length = 0);
+  // A message of a type, its header written (request 0) and room reserved for a payload of `reserve` bytes, to
+  // append in place (ByteWriter): a large payload is written once, not built aside and copied.
+  static std::vector<uint8_t> begin_message(uint8_t type, size_t reserve = 0);
+  static std::vector<uint8_t> begin_message(MessageType type, size_t reserve = 0) {
+    return begin_message(uint8_t(type), reserve);
+  }
+  // A whole message, from a payload.
   static std::vector<uint8_t> message(uint8_t type, const uint8_t *payload = nullptr, size_t length = 0);
-  void send(WebClient client, const std::vector<uint8_t> &message) const;
+  static std::vector<uint8_t> message(MessageType type, const uint8_t *payload = nullptr, size_t length = 0) {
+    return message(uint8_t(type), payload, length);
+  }
+  static std::vector<uint8_t> message(uint8_t type, const std::string &payload) {
+    return message(type, reinterpret_cast<const uint8_t *>(payload.data()), payload.size());
+  }
+  // To a client, on the device's own (request 0).
+  void send(WebClient client, std::vector<uint8_t> message) const;
+  // The answer to a request: to its client, with its request number.
+  void reply(const WebRequest &request, std::vector<uint8_t> message) const;
   // To every client but `except` (what one client drew, for the others: the same state in every browser).
-  void broadcast(const std::vector<uint8_t> &message, WebClient except = kBroadcast) const;
+  void broadcast(std::vector<uint8_t> message, WebClient except = kBroadcast) const;
   std::vector<uint8_t> hello() const;
 
  private:
-  void error_(WebClient client, ErrorCode code, uint8_t type) const;
+  void error_(const WebRequest &request, ErrorCode code) const;
 
   struct Feature {
     std::string name;
@@ -112,5 +234,17 @@ class WebApi {
 
 // A JSON string, for the features' JSON payloads: quotes, backslashes and control characters escaped.
 std::string web_json_string(const std::string &text);
+
+// What /zilloscope/info says of a display, the first thing its page reads (web/embed/src/channel.ts, Info): the
+// device's binding and the simulator serve the same document. The size, the protocol version and the features come
+// from the channel; the rest from the platform.
+struct WebInfo {
+  std::string name;
+  uint16_t ws_port = 81;
+  bool esphome_ui = false;           // ESPHome's interface served in the page
+  std::string gallery;               // the add-on's gallery of the display, empty: none
+  std::string home_entities = "[]";  // a JSON list of "domain/name": the entities the home tab drives
+};
+std::string web_info_json(const WebApi &api, const WebInfo &info);
 
 }  // namespace zilloscope

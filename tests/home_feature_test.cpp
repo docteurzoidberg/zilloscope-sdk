@@ -48,6 +48,7 @@ struct Device {
   struct Sent {
     WebClient to;
     uint8_t type;
+    uint8_t request;
     std::string text;
   };
   std::vector<Sent> sent;
@@ -60,9 +61,9 @@ struct Device {
     zilloscope_test::configure(controller);
     controller.setup();
     controller.set_time(zilloscope_test::noon());
-    api.set_sender([this](WebClient to, WebClient, const uint8_t *data, size_t length) {
-      sent.push_back({to, length > 1 ? data[1] : uint8_t(0),
-                      std::string(reinterpret_cast<const char *>(data) + 2, length > 2 ? length - 2 : 0)});
+    api.set_sender([this](WebClient to, WebClient, Bytes &&m) {
+      sent.push_back({to, m.size() > 1 ? m[1] : uint8_t(0), m.size() > 2 ? m[2] : uint8_t(0),
+                      std::string(m.begin() + (m.size() > 3 ? 3 : m.size()), m.end())});
     });
     HomeFeature::Hooks h;
     h.project = "test";
@@ -79,9 +80,11 @@ struct Device {
     for (uint32_t i = 0; i < steps; i++)
       controller.tick(++step);
   }
+  // Sent as a request numbered 7: the answers carry it back.
   void handle(WebClient client, uint8_t type, const Bytes &payload = {}) {
     sent.clear();
-    const Bytes message = WebApi::message(type, payload.data(), payload.size());
+    Bytes message = WebApi::message(type, payload.data(), payload.size());
+    message[2] = 7;
     api.handle(client, message.data(), message.size());
   }
   bool refused() const { return sent.size() == 1 && sent[0].type == uint8_t(zilloscope::MessageType::ERROR); }
@@ -112,6 +115,7 @@ void test_request() {
     return;
   const std::string &info = d.sent[0].text, &state = d.sent[1].text;
   check(d.sent[0].type == HomeFeature::kInfo && d.sent[1].type == HomeFeature::kState, "request: types");
+  check(d.sent[0].request == 7 && d.sent[1].request == 7, "request: both answers carry its number");
   check(has(info, "\"project\":\"test\""), "info: project");
   check(has(info, "{\"name\":\"time\",\"type\":\"clock\"}") && has(info, "{\"name\":\"meteo\",\"type\":\"weather\"}"),
         "info: modes with their type");
@@ -178,7 +182,8 @@ void test_update() {
   d.sent.clear();
   d.tick();
   d.home.update();
-  check(d.sent.size() == 1 && d.sent[0].to == zilloscope::kBroadcast, "update: the first state to everyone");
+  check(d.sent.size() == 1 && d.sent[0].to == zilloscope::kBroadcast && d.sent[0].request == 0,
+        "update: the first state to everyone, on the device's own (request 0)");
   d.sent.clear();
   d.home.update();
   d.tick();

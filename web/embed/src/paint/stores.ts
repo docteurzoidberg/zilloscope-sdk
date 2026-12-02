@@ -8,8 +8,10 @@ import { Gallery, toPixels, toPng } from './gallery';
 export interface StoredImage {
   id: string;
   name: string;
-  png: string;  // what an <img> shows: a data: URL, or the add-on's address of the PNG
+  png: string;  // what an <img> shows: a data: URL, or the add-on's address of the PNG; '' for none
   saved: number;
+  /* Saved on the display for another size of it (its YAML changed since): listed, to delete, not to show */
+  otherSize?: boolean;
 }
 
 export interface ImageStore {
@@ -104,10 +106,13 @@ const TIMEOUT_MS = 8000;
 
 /* The part of the channel the store uses */
 export interface StorageChannel {
-  send(type: number, payload?: Uint8Array): void;
-  on(type: number, listener: (payload: Uint8Array) => void): () => void;
-  onError(listener: (code: number, type: number) => void): () => void;
+  nextRequest(): number;
+  send(type: number, payload?: Uint8Array, request?: number): void;
+  on(type: number, listener: (payload: Uint8Array, request: number) => void): () => void;
+  onError(listener: (code: number, type: number, request: number) => void): () => void;
 }
+
+const BUSY = 6;  // channel.ts, ErrorCode.BUSY
 
 export interface DeviceRoom {
   used: number;
@@ -119,8 +124,8 @@ function text(value: string): Uint8Array {
   return new Uint8Array([bytes.length, ...bytes]);
 }
 
-/* The display's own storage: one request at a time (the answers carry no request number), a thumbnail drawn from the
-   pixels of each image, read once (an image never changes under its id) */
+/* The display's own storage: one request at a time (an upload's pieces follow each other), each answer known by its
+   request number; a thumbnail drawn from the pixels of each image, read once (an image never changes under its id) */
 export class DeviceStore implements ImageStore {
   readonly id = 'device';
   readonly label = 'Display';
@@ -160,15 +165,20 @@ export class DeviceStore implements ImageStore {
   }
 
   pixels(image: StoredImage): Promise<Uint8Array> {
+    if (image.otherSize) return Promise.reject(new Error('this image was saved for another size of the display'));
     return this.exclusive(() => this.read(image.id));
   }
 
   private async images(items: Uint8Array): Promise<StoredImage[]> {
     const parsed = JSON.parse(new TextDecoder().decode(items)) as
-      { images: { id: string; name: string; saved: number }[]; used: number; total: number };
+      { images: { id: string; name: string; saved: number; other_size?: boolean }[]; used: number; total: number };
     this.room = { used: parsed.used, total: parsed.total };
     const out: StoredImage[] = [];
     for (const image of parsed.images) {
+      if (image.other_size) {
+        out.push({ id: image.id, name: image.name, saved: image.saved * 1000, png: '', otherSize: true });
+        continue;
+      }
       let png = this.thumbnails.get(image.id);
       if (!png) {
         png = toPng(this.width, this.height, await this.read(image.id));
@@ -188,20 +198,27 @@ export class DeviceStore implements ImageStore {
     return new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0, true);
   }
 
-  /* One request: its answer, or the display's refusal */
+  /* One request: its answer, or the display's refusal (another browser's ITEMS, sent on the display's own, has
+     another number) */
   private ask(type: number, payload: Uint8Array, answer: number): Promise<Uint8Array> {
+    const request = this.channel.nextRequest();
     return new Promise((resolve, reject) => {
       const stops: (() => void)[] = [];
       const done = () => { stops.forEach((stop) => stop()); clearTimeout(timer); };
       const timer = setTimeout(() => { done(); reject(new Error('the display does not answer')); }, TIMEOUT_MS);
-      stops.push(this.channel.on(answer, (p) => { done(); resolve(p); }));
-      stops.push(this.channel.onError((_code, refused) => {
-        if (refused !== type) return;
+      stops.push(this.channel.on(answer, (p, number) => {
+        if (number !== request) return;
         done();
-        reject(new Error(type === StorageType.SAVE || type === StorageType.DATA
-          ? 'the display refused the image: no room left?' : 'the display refused: no such image?'));
+        resolve(p);
       }));
-      this.channel.send(type, payload);
+      stops.push(this.channel.onError((code, _type, number) => {
+        if (number !== request) return;
+        done();
+        if (code === BUSY) reject(new Error('the display is saving an image from another browser: try again in a moment'));
+        else if (type === StorageType.SAVE || type === StorageType.DATA) reject(new Error('the display refused the image: no room left?'));
+        else reject(new Error('the display refused: no such image?'));
+      }));
+      this.channel.send(type, payload, request);
     });
   }
 

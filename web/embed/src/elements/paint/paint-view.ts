@@ -121,10 +121,11 @@ export class PaintView extends LitElement {
       this.session.connected();
       void this.refresh();  // the display's list is asked through the channel: once it is there
     }));
-    // The display's images changed (another browser saved or deleted one): the list again, if it is shown
+    // The display's images changed (a save ended, another browser deleted one): the list again, if it is shown. Not
+    // for the answer to this page's own LIST (a request number): the list it gives is the one being shown
     let itemsTimer = 0;
-    this.unlisten.push(this.channel.on(StorageType.ITEMS, () => {
-      if (this.store !== 'device' || !this.filesOpen) return;
+    this.unlisten.push(this.channel.on(StorageType.ITEMS, (_payload, request) => {
+      if (request !== 0 || this.store !== 'device' || !this.filesOpen) return;
       clearTimeout(itemsTimer);
       itemsTimer = window.setTimeout(() => void this.refresh(), 300);
     }));

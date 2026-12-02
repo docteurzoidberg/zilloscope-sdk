@@ -86,6 +86,7 @@ void send_notification() {
 // [to i32][except i32][length u32][bytes] (little endian). Its features come from the YAML (zs_config web_features).
 // The home feature is always there, as on the device; its states are broadcast at each step (zs_tick), drained by the
 // server now and then (Firmware.webPending): unread, they are dropped past a bound.
+uint32_t g_now_ms = 0;
 zilloscope::WebApi g_web;
 zilloscope::HomeFeature g_home;
 std::string g_web_features;
@@ -103,13 +104,13 @@ void web_append_u32(uint32_t value) {
 
 void setup_web() {
   g_web.set_size(g_config.width, g_config.height);
-  g_web.set_sender([](zilloscope::WebClient to, zilloscope::WebClient except, const uint8_t *data, size_t length) {
+  g_web.set_sender([](zilloscope::WebClient to, zilloscope::WebClient except, std::vector<uint8_t> &&message) {
     if (g_web_out.size() > kWebOutLimit)
       g_web_out.clear();
     web_append_u32(uint32_t(to));
     web_append_u32(uint32_t(except));
-    web_append_u32(uint32_t(length));
-    g_web_out.insert(g_web_out.end(), data, data + length);
+    web_append_u32(uint32_t(message.size()));
+    g_web_out.insert(g_web_out.end(), message.begin(), message.end());
   });
   zilloscope::HomeFeature::Hooks hooks;
   hooks.project = zilloscope_config::kProject;
@@ -121,7 +122,7 @@ void setup_web() {
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
   if (g_web_storage > 0 && !g_store) {  // once: the images stay across a restart of the simulated device
     g_store.reset(new zilloscope::MemoryImageStore(g_web_storage));
-    g_storage.attach(g_web, g_store.get());
+    g_storage.attach(g_web, g_store.get(), [] { return g_now_ms; });
   }
 }
 
@@ -133,7 +134,6 @@ std::string object_id_of(const std::string &name) {
   return object_id;
 }
 
-uint32_t g_now_ms = 0;
 uint32_t g_frame_seq = 0;
 std::string g_json;
 std::string g_events;
@@ -469,6 +469,16 @@ EMSCRIPTEN_KEEPALIVE uint32_t zs_web_output_length() { return uint32_t(g_web_out
 EMSCRIPTEN_KEEPALIVE const uint8_t *zs_web_output() { return g_web_out.data(); }
 EMSCRIPTEN_KEEPALIVE void zs_web_sent() { g_web_out.clear(); }
 EMSCRIPTEN_KEEPALIVE int zs_web_protocol() { return zilloscope::kWebProtocolVersion; }
+// What /zilloscope/info says, as the device writes it (protocol.h, web_info_json): the server gives what the device
+// knows from ESPHome (its name, the WebSocket's port, the add-on's gallery). ESPHome's interface is not simulated.
+EMSCRIPTEN_KEEPALIVE const char *zs_web_info(const char *name, int ws_port, const char *gallery) {
+  zilloscope::WebInfo info;
+  info.name = name;
+  info.ws_port = uint16_t(ws_port);
+  info.gallery = gallery;
+  g_json = zilloscope::web_info_json(g_web, info);
+  return g_json.c_str();
+}
 
 EMSCRIPTEN_KEEPALIVE uint8_t *zs_api_buffer(uint32_t length) {
   g_api_buffer.resize(length);

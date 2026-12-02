@@ -50,14 +50,24 @@ void LittleFsImageStore::measure_() {
 
 std::string LittleFsImageStore::path_(const std::string &id) const { return std::string(BASE) + "/" + id + ".zsi"; }
 
-// The header of an image file: its time and name. False if not one.
+// The header of an image file: its time and name, and the length of its pixels (what follows the header). False if
+// not one; the file is left at its pixels.
 static bool read_header(FILE *file, ::zilloscope::StoredImageInfo &info) {
   uint8_t head[9];
   if (std::fread(head, 1, sizeof(head), file) != sizeof(head) || std::memcmp(head, MAGIC, 4) != 0)
     return false;
   info.saved = uint32_t(head[4]) | uint32_t(head[5]) << 8 | uint32_t(head[6]) << 16 | uint32_t(head[7]) << 24;
   info.name.resize(head[8]);
-  return head[8] == 0 || std::fread(&info.name[0], 1, head[8], file) == head[8];
+  if (head[8] != 0 && std::fread(&info.name[0], 1, head[8], file) != head[8])
+    return false;
+  const long start = std::ftell(file);
+  if (start < 0 || std::fseek(file, 0, SEEK_END) != 0)
+    return false;
+  const long end = std::ftell(file);
+  if (end < start || std::fseek(file, start, SEEK_SET) != 0)
+    return false;
+  info.length = size_t(end - start);
+  return true;
 }
 
 std::vector<::zilloscope::StoredImageInfo> LittleFsImageStore::list() { return this->index_; }
@@ -134,6 +144,7 @@ bool LittleFsImageStore::commit() {
     this->measure_();
     return false;
   }
+  this->writing_info_.length = this->expected_;
   this->index_.insert(std::upper_bound(this->index_.begin(), this->index_.end(), this->writing_info_, newer),
                       this->writing_info_);
   this->measure_();
@@ -149,19 +160,18 @@ void LittleFsImageStore::abort() {
   }
 }
 
-bool LittleFsImageStore::read(const std::string &id, std::vector<uint8_t> &pixels) {
+bool LittleFsImageStore::read(const std::string &id, size_t length, std::vector<uint8_t> &out) {
   FILE *file = std::fopen(this->path_(id).c_str(), "rb");
   if (file == nullptr)
     return false;
   ::zilloscope::StoredImageInfo info;
-  bool ok = read_header(file, info);
+  bool ok = read_header(file, info) && info.length == length;
   if (ok) {
-    const long start = std::ftell(file);
-    std::fseek(file, 0, SEEK_END);
-    const long end = std::ftell(file);
-    std::fseek(file, start, SEEK_SET);
-    pixels.resize(size_t(end - start));
-    ok = std::fread(pixels.data(), 1, pixels.size(), file) == pixels.size();
+    const size_t at = out.size();
+    out.resize(at + length);
+    ok = std::fread(out.data() + at, 1, length, file) == length;
+    if (!ok)
+      out.resize(at);
   }
   std::fclose(file);
   return ok;

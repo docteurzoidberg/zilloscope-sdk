@@ -4,8 +4,9 @@
 //
 // Message types, from 32 (payloads little endian; a text: its length u8, then its bytes):
 //   LIST    32  client -> device: no payload; answered by ITEMS
-//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved"}],"used","total"} (newest first); sent to
-//               every client after a change
+//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved"}],"used","total"} (newest first); an image
+//               saved for another size of the display (its YAML changed since) has "other_size":true, and GET
+//               refuses it. Sent to the other clients after a change (request 0)
 //   SAVE    34  client -> device: saved u32 (seconds since the epoch), name (text, 64 bytes at most): an image of
 //               the display's size (width x height RGB bytes, rows from the top) follows in DATA messages
 //   DATA    35  client -> device: offset u32, then bytes (in order, from 0)
@@ -13,10 +14,12 @@
 //               a time: the device queues few messages); the whole length once kept, then ITEMS to every client
 //   GET     37  client -> device: id (text); answered by IMAGE
 //   IMAGE   38  device -> client: id (text), then the image's RGB bytes
-//   DELETE  39  client -> device: id (text); answered by ITEMS to every client
+//   DELETE  39  client -> device: id (text); answered by ITEMS, also sent to the other clients
 // A refused message (no room, an unknown id, a DATA out of order) is answered by ERROR REFUSED (protocol.h); a
-// refused SAVE or DATA ends the upload.
+// refused SAVE or DATA ends the upload. One upload at a time: a SAVE while another client's upload goes on is
+// answered by ERROR BUSY, unless that upload got no DATA for kStaleMs (its page gone without closing): it is dropped.
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include "image_store.h"
@@ -29,20 +32,29 @@ class StorageFeature {
   static constexpr uint8_t kList = 32, kItems = 33, kSave = 34, kData = 35, kNext = 36, kGet = 37, kImage = 38,
                            kDelete = 39;
   static constexpr size_t kMaxName = 64;
+  static constexpr uint32_t kStaleMs = 10000;
 
-  bool attach(WebApi &api, ImageStore *store);
+  // `clock`: the platform's milliseconds, to drop an upload left without data (none: an upload holds until its
+  // client leaves).
+  bool attach(WebApi &api, ImageStore *store, std::function<uint32_t()> clock = nullptr);
   std::string items() const;
 
  private:
-  bool handle_(WebClient client, uint8_t type, const uint8_t *payload, size_t length);
-  void send_next_(WebClient client, uint32_t offset) const;
+  ErrorCode handle_(const WebRequest &request, const uint8_t *payload, size_t length);
+  ErrorCode save_(const WebRequest &request, ByteReader &in);
+  ErrorCode data_(const WebRequest &request, ByteReader &in);
+  void send_next_(const WebRequest &request, uint32_t offset) const;
   void end_upload_();
+  uint32_t now_() const { return this->clock_ ? this->clock_() : 0; }
+  size_t image_size_() const { return size_t(this->api_->width()) * this->api_->height() * 3; }
 
   WebApi *api_ = nullptr;
   ImageStore *store_ = nullptr;
+  std::function<uint32_t()> clock_;
   bool uploading_ = false;
   WebClient uploader_ = 0;
   uint32_t received_ = 0;
+  uint32_t last_data_ms_ = 0;  // the upload's last SAVE or DATA
 };
 
 }  // namespace zilloscope

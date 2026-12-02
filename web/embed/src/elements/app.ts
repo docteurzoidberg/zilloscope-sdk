@@ -93,6 +93,7 @@ export class ZilloscopeApp extends LitElement {
       <button class="btn theme" title=${this.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Theme"
         @click=${() => setTheme(this.theme === 'dark' ? 'light' : 'dark')}>${this.theme === 'dark' ? icons.sun : icons.moon}</button>
     </header>
+    ${this.channel.problem ? html`<p class="problem" role="alert">${this.channel.problem}</p>` : nothing}
     <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)}>
       ${this.features.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false))}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
@@ -134,6 +135,7 @@ export class ZilloscopeApp extends LitElement {
     .offline .heart { color: var(--warn); opacity: 0.6; }
     .theme { padding: 4px 6px; }
     .theme svg { width: 20px; height: 20px; }
+    .problem { flex: none; margin: 0; padding: 8px 16px; color: #0b0c12; background: #f85858; font-size: 13px; }
     main { flex: 1; min-height: 0; position: relative; }
     section { height: 100%; overflow: auto; }
     .none { padding: 24px; color: var(--dim); font-weight: 400; }

@@ -71,8 +71,11 @@ export class PaintFiles extends LitElement {
           ${kb(this.room.used)} of ${kb(this.room.total)}</p>` : nothing}
         ${this.loading ? html`<p class="empty">loading...</p>`
           : this.images.length ? nothing : html`<p class="empty">No image yet: save the drawing, or import a picture.</p>`}
-        <ul>${this.images.map((image) => html`<li title="Show it on the display" @click=${() => emit(this, 'image-show', image)}>
-          <img alt="" loading="lazy" src=${image.png}><span>${image.name}</span>
+        <ul>${this.images.map((image) => html`<li class=${image.otherSize ? 'other' : ''}
+          title=${image.otherSize ? 'Saved for another size of the display: it can only be deleted' : 'Show it on the display'}
+          @click=${() => { if (!image.otherSize) emit(this, 'image-show', image); }}>
+          ${image.otherSize ? html`<span class="size">another size</span>` : html`<img alt="" loading="lazy" src=${image.png}>`}
+          <span>${image.name}</span>
           <button class="del" title="Delete" aria-label="Delete" @click=${(e: Event) => this.deleteClicked(image, e)}>${icons.trash}</button>
         </li>`)}</ul>
       </div>
@@ -97,6 +100,9 @@ export class PaintFiles extends LitElement {
     li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 5px; cursor: pointer;
       background: var(--field); border: 3px solid transparent; }
     li:hover { border-color: var(--on); }
+    li.other { cursor: default; }
+    li.other:hover { border-color: transparent; }
+    .size { grid-column: 1 / -1; padding: 12px 0; text-align: center; color: var(--dim); background: #000; }
     img { grid-column: 1 / -1; width: 100%; image-rendering: pixelated; background: #000; display: block; }
     li span { font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .del { background: none; border: 0; cursor: pointer; color: var(--dim); padding: 2px; }

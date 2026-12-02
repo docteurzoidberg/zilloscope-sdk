@@ -25,7 +25,7 @@ class LittleFsImageStore : public ::zilloscope::ImageStore {
   bool append(const uint8_t *data, size_t length) override;
   bool commit() override;
   void abort() override;
-  bool read(const std::string &id, std::vector<uint8_t> &pixels) override;
+  bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override;
   size_t used() override;
   size_t total() override;

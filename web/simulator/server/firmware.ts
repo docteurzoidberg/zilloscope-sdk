@@ -194,6 +194,11 @@ export class Firmware {
     return this.wasm.ccall('zs_web_protocol', 'number', [], []) as number;
   }
 
+  /* The /zilloscope/info document, written by the channel as on the device (protocol.h, web_info_json) */
+  webInfo(name: string, wsPort: number, gallery: string): string {
+    return this.wasm.ccall('zs_web_info', 'string', ['string', 'number', 'string'], [name, wsPort, gallery]) as string;
+  }
+
   apiOpen(): number {
     return this.wasm.ccall('zs_api_open', 'number', [], []) as number;
   }

@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 
 #include <lwip/sockets.h>
 #include <unistd.h>
 
 #include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 // Written by __init__.py into main.cpp: our page, and the script of ESPHome's v3 interface (gzip).
@@ -36,19 +38,20 @@ static void set_nodelay(int fd) {
 }
 
 namespace {
-// A frame to send from the WebSocket server's task (httpd_queue_work).
+// A frame to send from the WebSocket server's task (httpd_queue_work). The clients of a broadcast share its buffer:
+// a CANVAS of Megazillo (36 KB) is not copied once per client.
 struct SendWork {
   httpd_handle_t server;
   int fd;
-  std::vector<uint8_t> data;
+  std::shared_ptr<std::vector<uint8_t>> data;
 };
 
 void send_work(void *arg) {
   auto *work = static_cast<SendWork *>(arg);
   httpd_ws_frame_t frame = {};
   frame.type = HTTPD_WS_TYPE_BINARY;
-  frame.payload = work->data.data();
-  frame.len = work->data.size();
+  frame.payload = work->data->data();
+  frame.len = work->data->size();
   httpd_ws_send_frame_async(work->server, work->fd, &frame);
   delete work;
 }
@@ -57,8 +60,8 @@ void send_work(void *arg) {
 void ZilloscopeWebComponent::setup() {
   this->queue_.reserve(QUEUE_LIMIT);
   this->http_done_ = xSemaphoreCreateBinary();
-  this->api_.set_sender([this](::zilloscope::WebClient client, ::zilloscope::WebClient except, const uint8_t *data,
-                               size_t length) { this->send_(client, except, data, length); });
+  this->api_.set_sender([this](::zilloscope::WebClient client, ::zilloscope::WebClient except,
+                               std::vector<uint8_t> &&message) { this->send_(client, except, std::move(message)); });
   ::zilloscope::HomeFeature::Hooks hooks;
   hooks.project = this->project_;
   hooks.mirror = this->mirror_;
@@ -79,7 +82,7 @@ void ZilloscopeWebComponent::setup() {
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
   // The images kept on the display: without the partition (a firmware sent by OTA), no storage feature
   if (this->store_.mount("zsimages"))
-    this->storage_.attach(this->api_, &this->store_);
+    this->storage_.attach(this->api_, &this->store_, [] { return millis(); });
 #endif
   this->base_->init();
   this->base_->add_handler(this);
@@ -138,9 +141,9 @@ void ZilloscopeWebComponent::loop() {
       this->api_.closed(item.client);
       continue;
     }
-    if (item.client == kHttpClient) {
+    if (item.client == ::zilloscope::kWebHttpClient) {
       this->http_collect_.clear();
-      this->api_.handle(kHttpClient, item.data.data(), item.data.size());
+      this->api_.handle(::zilloscope::kWebHttpClient, item.data.data(), item.data.size());
       bool waited = false;
       {
         std::lock_guard<std::mutex> lock(this->mutex_);
@@ -164,17 +167,11 @@ void ZilloscopeWebComponent::loop() {
 
 // Called in the loop, by the WebApi.
 void ZilloscopeWebComponent::send_(::zilloscope::WebClient client, ::zilloscope::WebClient except,
-                                   const uint8_t *data, size_t length) {
-  if (client == kHttpClient) {
-    // Framed for the POST's answer: length (u16, little endian), then the message (__init__.py refuses a display
-    // whose images would not fit).
-    if (length > 0xFFFF) {
-      ESP_LOGW(TAG, "A %u-byte answer does not fit the HTTP fallback: dropped", unsigned(length));
-      return;
-    }
-    this->http_collect_.push_back(uint8_t(length));
-    this->http_collect_.push_back(uint8_t(length >> 8));
-    this->http_collect_.insert(this->http_collect_.end(), data, data + length);
+                                   std::vector<uint8_t> &&message) {
+  if (client == ::zilloscope::kWebHttpClient) {
+    // Framed for the POST's answer (__init__.py refuses a display whose images would not fit)
+    if (!::zilloscope::web_http_frame(this->http_collect_, message.data(), message.size()))
+      ESP_LOGW(TAG, "A %u-byte answer does not fit the HTTP fallback: dropped", unsigned(message.size()));
     return;
   }
   if (this->ws_server_ == nullptr)
@@ -192,8 +189,9 @@ void ZilloscopeWebComponent::send_(::zilloscope::WebClient client, ::zilloscope:
   } else {
     fds[count++] = client;
   }
+  auto shared = std::make_shared<std::vector<uint8_t>>(std::move(message));
   for (size_t i = 0; i < count; i++) {
-    auto *work = new SendWork{this->ws_server_, fds[i], std::vector<uint8_t>(data, data + length)};
+    auto *work = new SendWork{this->ws_server_, fds[i], shared};
     if (httpd_queue_work(this->ws_server_, send_work, work) != ESP_OK)
       delete work;
   }
@@ -219,45 +217,17 @@ void ZilloscopeWebComponent::handleBody(AsyncWebServerRequest *request, uint8_t 
     this->body_.insert(this->body_.end(), data, data + len);
 }
 
-// A JSON string: quotes, backslashes and control characters escaped.
-static std::string json_string(const std::string &text) {
-  std::string out = "\"";
-  for (char c : text) {
-    if (c == '"' || c == '\\') {
-      out += '\\';
-      out += c;
-    } else if (static_cast<unsigned char>(c) < 0x20) {
-      char escaped[8];
-      snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-      out += escaped;
-    } else {
-      out += c;
-    }
-  }
-  return out + "\"";
-}
-
 void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
-  const std::string name = App.get_friendly_name().empty() ? App.get_name().str() : App.get_friendly_name().str();
-  std::string json = "{\"name\":" + json_string(name) +
-                     ",\"protocol\":" + std::to_string(::zilloscope::kWebProtocolVersion) +
-                     ",\"width\":" + std::to_string(this->api_.width()) +
-                     ",\"height\":" + std::to_string(this->api_.height()) +
-                     ",\"ws_port\":" + std::to_string(this->ws_port_) + ",\"esphome_ui\":" +
+  ::zilloscope::WebInfo info;
+  info.name = App.get_friendly_name().empty() ? App.get_name().str() : App.get_friendly_name().str();
+  info.ws_port = this->ws_port_;
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
-                     "true"
-#else
-                     "false"
+  info.esphome_ui = true;
 #endif
-                     + (this->gallery_.empty() ? "" : ",\"gallery\":" + json_string(this->gallery_)) +
-                     ",\"home_entities\":" + this->home_entities_ + ",\"features\":[";
-  bool first = true;
-  for (const auto &feature : this->api_.features()) {  // fixed after setup: safe from the server's task
-    json += (first ? "\"" : ",\"") + feature + "\"";
-    first = false;
-  }
-  json += "]}";
-  auto *response = request->beginResponse(200, "application/json", json);
+  info.gallery = this->gallery_;
+  info.home_entities = this->home_entities_;
+  // The features are fixed after setup: safe from the server's task
+  auto *response = request->beginResponse(200, "application/json", ::zilloscope::web_info_json(this->api_, info));
   response->addHeader("Cache-Control", "no-store");
   request->send(response);
 }
@@ -277,7 +247,7 @@ void ZilloscopeWebComponent::handle_message_post_(AsyncWebServerRequest *request
     this->http_replies_.clear();
   }
   xSemaphoreTake(this->http_done_, 0);  // a give left by a POST that gave up just as its answers came
-  Queued item{kHttpClient, std::move(this->body_)};
+  Queued item{::zilloscope::kWebHttpClient, std::move(this->body_)};
   item.http_seq = seq;
   this->enqueue_(std::move(item));
   this->body_.clear();
@@ -383,8 +353,8 @@ esp_err_t ZilloscopeWebComponent::ws_handler_(httpd_req_t *req) {
   if (frame.type != HTTPD_WS_TYPE_BINARY)
     return ESP_OK;  // control frames are answered by the server; text frames are not ours
   if (frame.len > ::zilloscope::kWebMaxMessage) {
-    // Not read: answered TOO_LONG (type unknown, 0) at once, before the server closes the connection (an answer
-    // queued for the loop would come after the closing).
+    // Not read: answered TOO_LONG (type and request unknown, 0) at once, before the server closes the connection
+    // (an answer queued for the loop would come after the closing).
     const uint8_t payload[] = {uint8_t(::zilloscope::ErrorCode::TOO_LONG), 0};
     auto error = ::zilloscope::WebApi::message(::zilloscope::MessageType::ERROR, payload, sizeof(payload));
     httpd_ws_frame_t answer = {};

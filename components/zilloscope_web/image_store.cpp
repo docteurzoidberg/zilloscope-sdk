@@ -6,8 +6,10 @@ namespace zilloscope {
 
 std::vector<StoredImageInfo> MemoryImageStore::list() {
   std::vector<StoredImageInfo> out;
-  for (const auto &entry : this->images_)
+  for (const auto &entry : this->images_) {
     out.push_back(entry.second.info);
+    out.back().length = entry.second.pixels.size();
+  }
   std::stable_sort(out.begin(), out.end(), [](const StoredImageInfo &a, const StoredImageInfo &b) {
     return a.saved != b.saved ? a.saved > b.saved : a.id > b.id;
   });
@@ -53,11 +55,11 @@ void MemoryImageStore::abort() {
   this->pending_ = Image{};
 }
 
-bool MemoryImageStore::read(const std::string &id, std::vector<uint8_t> &pixels) {
+bool MemoryImageStore::read(const std::string &id, size_t length, std::vector<uint8_t> &out) {
   auto found = this->images_.find(id);
-  if (found == this->images_.end())
+  if (found == this->images_.end() || found->second.pixels.size() != length)
     return false;
-  pixels = found->second.pixels;
+  out.insert(out.end(), found->second.pixels.begin(), found->second.pixels.end());
   return true;
 }
 

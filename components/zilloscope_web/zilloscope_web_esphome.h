@@ -67,19 +67,17 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   bool isRequestHandlerTrivial() const override { return false; }
 
  protected:
-  // A client of the HTTP fallback: its answers are gathered for the POST that sent the message.
-  static constexpr ::zilloscope::WebClient kHttpClient = -2;
   static constexpr uint8_t kMaxWsClients = 8;
 
   struct Queued {
     ::zilloscope::WebClient client;
     std::vector<uint8_t> data;
-    uint32_t http_seq{0};  // the POST it comes from (kHttpClient)
+    uint32_t http_seq{0};  // the POST it comes from (kWebHttpClient)
     bool closed{false};    // not a message: the client's socket closed (close_fn)
   };
 
   void enqueue_(Queued &&item);
-  void send_(::zilloscope::WebClient client, ::zilloscope::WebClient except, const uint8_t *data, size_t length);
+  void send_(::zilloscope::WebClient client, ::zilloscope::WebClient except, std::vector<uint8_t> &&message);
   void send_info_(AsyncWebServerRequest *request);
   void handle_message_post_(AsyncWebServerRequest *request);
   bool start_ws_();
