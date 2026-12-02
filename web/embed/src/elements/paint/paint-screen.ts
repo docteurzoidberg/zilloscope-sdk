@@ -1,7 +1,7 @@
 /* The display in the page: its pixels as LEDs (apart when `grid` is set), as big as its box allows, the brush
    outlined under the pointer; the pointer told in the display's pixels.
    Events: cell-down (detail: { cell, button }), cell-move (detail: { cell }), cell-up, cell-leave. */
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, type PropertyValues } from 'lit';
 
 import type { Point, Rgb } from '../../../../common/paint';
 import { emit } from '../../events';
@@ -35,6 +35,7 @@ export class PaintScreen extends LitElement {
   private cell = 8;  // in the screen's own pixels
   private frame = 0;
   private offscreen = document.createElement('canvas');
+  private image?: ImageData;  // the pixels, one per LED: kept while the size stays
   private resize = new ResizeObserver(() => this.layout());
   private last: Point | null = null;
 
@@ -50,6 +51,10 @@ export class PaintScreen extends LitElement {
   /* The pixels to show (RGB, rows from the top), drawn at the next frame */
   show(pixels: Uint8Array): void {
     this.pixels = pixels;
+    this.repaint();
+  }
+
+  private repaint(): void {
     if (!this.frame) this.frame = requestAnimationFrame(() => this.paint());
   }
 
@@ -63,8 +68,11 @@ export class PaintScreen extends LitElement {
     this.resize.disconnect();
   }
 
-  updated(): void {
-    this.layout();
+  /* A new size lays the canvas out again; the pointer or the grid only repaint it (the canvas is not resized: that
+     would reallocate it, at each cell the pointer crosses) */
+  updated(changed: PropertyValues<this>): void {
+    if (changed.has('width') || changed.has('height')) this.layout();
+    else this.repaint();
   }
 
   private get canvas(): HTMLCanvasElement {
@@ -80,26 +88,35 @@ export class PaintScreen extends LitElement {
     if (scale >= 2) scale = Math.floor(scale);
     scale = Math.max(0.5, scale);
     this.cell = Math.max(1, Math.round(scale * devicePixelRatio));
-    canvas.width = this.width * this.cell;
-    canvas.height = this.height * this.cell;
+    // Set only when it changes: setting it, even to the same value, reallocates and clears the canvas
+    if (canvas.width !== this.width * this.cell) canvas.width = this.width * this.cell;
+    if (canvas.height !== this.height * this.cell) canvas.height = this.height * this.cell;
     canvas.style.width = `${this.width * scale}px`;
     canvas.style.height = `${this.height * scale}px`;
     this.paint();
   }
 
   private paint(): void {
+    cancelAnimationFrame(this.frame);
     this.frame = 0;
     const { width, height, cell, pixels } = this;
     if (!pixels) return;
-    this.offscreen.width = width;
-    this.offscreen.height = height;
     const off = this.offscreen.getContext('2d')!;
-    const image = off.createImageData(width, height);
-    for (let i = 0; i < width * height; i++) {
-      const [r, g, b] = [pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2]];
-      image.data.set(r | g | b ? [r, g, b, 255] : [...UNLIT, 255], i * 4);
+    if (this.image?.width !== width || this.image.height !== height) {
+      this.offscreen.width = width;
+      this.offscreen.height = height;
+      this.image = off.createImageData(width, height);
     }
-    off.putImageData(image, 0, 0);
+    const data = this.image.data;
+    for (let i = 0, j = 0; i < width * height * 3; i += 3, j += 4) {
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const lit = (r | g | b) !== 0;
+      data[j] = lit ? r : UNLIT[0];
+      data[j + 1] = lit ? g : UNLIT[1];
+      data[j + 2] = lit ? b : UNLIT[2];
+      data[j + 3] = 255;
+    }
+    off.putImageData(this.image, 0, 0);
 
     const context = this.canvas.getContext('2d')!;
     context.imageSmoothingEnabled = false;
