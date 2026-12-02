@@ -3,15 +3,18 @@
    opens; then <esp-app> stays in the tab, hidden with it rather than removed (removed, it drops its listeners). In
    the light DOM: <esp-app> styles itself for the document. It follows the page's theme (its `scheme`, which it sets as
    `color-scheme` on <html>, as the page does): the tab takes the browser's colours for it (Canvas, CanvasText), as
-   ESPHome's own page does. Its own theme button is hidden: the page's is in the header. */
+   ESPHome's own page does. Its own theme button is hidden: the page's is in the header; its log panel too: the logs
+   have their tab (web_server's log: false would take their events away from it); its heartbeat as well. */
 import { LitElement, css, html } from 'lit';
 
 import { theme } from '../style';
 import { currentTheme, onTheme } from '../theme';
 
-/* Into <esp-app>'s shadow root: a rule of ours, to check against each new version of ESPHome's page (#scheme: its
-   theme button) */
-const HIDE_SCHEME = '#scheme { display: none !important; }';
+/* Into <esp-app>'s shadow root: rules of ours, to check against each new version of ESPHome's page (#scheme: its
+   theme button; #beat: its heartbeat; #col_logs: its log panel, the second column of .flex-grid-half, whose first column then takes the
+   middle, 900 px at most) */
+const HIDDEN = `#scheme, #beat, #col_logs { display: none !important; }
+  .flex-grid-half { grid-template-columns: minmax(0, 900px) !important; justify-content: center; }`;
 
 export class EsphomeTab extends LitElement {
   static properties = {
@@ -57,7 +60,7 @@ export class EsphomeTab extends LitElement {
       this.stopTheme = onTheme((theme) => (app.scheme = theme));
       if (app.shadowRoot) {
         const sheet = new CSSStyleSheet();
-        sheet.replaceSync(HIDE_SCHEME);
+        sheet.replaceSync(HIDDEN);
         app.shadowRoot.adoptedStyleSheets = [...app.shadowRoot.adoptedStyleSheets, sheet];
       }
       this.loaded = true;
