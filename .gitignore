@@ -30,6 +30,8 @@ __pycache__/
 # The skills /setup writes for this machine (from .claude/setup/templates/); only /setup itself is in git
 /.claude/skills/*
 !/.claude/skills/setup/
+# The review by domain is static and the same for every contributor: kept in git
+!/.claude/skills/zilloscope-review/
 # /setup: the user's answers and survey (tools/setup/render.py writes the skills from it)
 /.claude/setup/profile.json
 /.claude/setup/answers.json

@@ -42,6 +42,9 @@ can have its own `CLAUDE.md` (Megazillo has one).
   or `compile <yaml>`.
 - Skills produced by `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, depending on the machine):
   load them before the task they cover. Change them in their template, not in `.claude/skills/`.
+- `zilloscope-review` (`.claude/skills/zilloscope-review/`, in git, not produced by `/setup`): a read-only review
+  of the repository by domain, one file per domain and an overview in `plans/`, the previous ones archived. Its
+  section "Keeping the overview up to date while fixing" says how to mark a finding corrected.
 
 ## Documentation
 
