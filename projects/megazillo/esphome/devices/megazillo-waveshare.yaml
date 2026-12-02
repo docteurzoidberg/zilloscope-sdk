@@ -122,5 +122,14 @@ button:
   - platform: safe_mode
     name: Restart in Safe Mode
 
+# The page's home tab shows the display live (its mirror module embedded: built with Emscripten at compile time); the
+# add-on's gallery of the display (its gallery option); images kept on the display itself: 4 MB of LittleFS (about a
+# hundred 192 x 64 drawings), taken from the two app partitions (5.7 MB each). A new partition table: the first flash
+# over USB (the factory image). The brightness stays the core's number (no light here).
+zilloscope_web:
+  mirror: true
+  gallery: http://homeassistant.local:8771/gallery/megazillo
+  storage: 4MB
+
 packages:
   megazillo: !include megazillo.yaml
