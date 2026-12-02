@@ -405,6 +405,10 @@ void test_services() {
   for (const ServiceInfo &service : services())
     check(Controller::handles(service.name), std::string("services: ") + service.name + " handled");
   check(!Controller::handles("reboot"), "services: an unknown one");
+  Registry types;
+  register_all(types);
+  check(!types.effects().add("fill", nullptr) && types.effects().make("fill", {}, types) != nullptr,
+        "registry: a type registered twice keeps the first");
 
   Device device;
   device.tick(200);  // past the splash

@@ -29,7 +29,8 @@ template<class T> class Factories : public FactoriesBase {
  public:
   using Make = std::unique_ptr<T> (*)(const Params &params, Registry &registry);
 
-  void add(const std::string &type, Make make) { entries_[type] = make; }
+  // False if the type is already registered: the first one stays (two components bringing the same type name).
+  bool add(const std::string &type, Make make) { return entries_.emplace(type, make).second; }
   bool has(const std::string &type) const { return entries_.count(type) != 0; }
   // nullptr if the type is unknown.
   std::unique_ptr<T> make(const std::string &type, const Params &params, Registry &registry) const {

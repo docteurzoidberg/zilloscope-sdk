@@ -9,12 +9,19 @@ WeatherMode::WeatherMode(std::unique_ptr<WeatherView> view, const Params &params
       high_entity_(param_text(params, "high_entity")) {}
 
 void WeatherMode::render(Canvas &canvas, const ModeContext &ctx) {
-  const std::string &prefix = name();
+  if (keys_name_ != name()) {
+    keys_name_ = name();
+    keys_[CONDITION] = name() + ".condition";
+    keys_[TEMPERATURE] = name() + ".temperature";
+    keys_[LOW] = name() + ".low";
+    keys_[HIGH] = name() + ".high";
+  }
   WeatherData weather;
-  weather.condition = ctx.inputs.has(prefix + ".condition") ? ctx.inputs.text(prefix + ".condition") : std::string();
-  weather.temperature = ctx.inputs.number(prefix + ".temperature");
-  weather.low = ctx.inputs.number(prefix + ".low");
-  weather.high = ctx.inputs.number(prefix + ".high");
+  if (const std::string *condition = ctx.inputs.usable(keys_[CONDITION]))
+    weather.condition = *condition;
+  weather.temperature = ctx.inputs.number(keys_[TEMPERATURE]);
+  weather.low = ctx.inputs.number(keys_[LOW]);
+  weather.high = ctx.inputs.number(keys_[HIGH]);
   view_->render(canvas, weather, ViewContext{ctx.now_ms, ctx.dt_ms});
 }
 

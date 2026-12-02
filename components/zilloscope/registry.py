@@ -17,6 +17,7 @@ In the YAML a type is chosen by name, or by a mapping with `type:` and its optio
     waiting: { type: zillominee_waiting, speed: 2 }
 """
 from dataclasses import dataclass, field
+import functools
 import json
 from pathlib import Path
 import sys
@@ -108,6 +109,11 @@ def mode_params(platform, config):
     params = dict(info.params(config) if info.params else {})
     view = config.get("view")
     if view is not None:
+        shared = sorted(set(params) & (set(view["options"]) | {"view"}))
+        if shared:
+            # The controller gets one set of options: a view's would silently replace the platform's.
+            raise ValueError(f"zilloscope: mode platform '{platform}' and its view '{view['type']}' both have the "
+                             f"option(s) {', '.join(shared)}")
         params.update(view["options"])
         params["view"] = view["type"]
     return params
@@ -164,6 +170,9 @@ def names(kind):
 
 
 def _option_text(value):
+    """An option as the C++ reads it (params.h): text. Only scalars: a list or a mapping has no such text."""
+    if isinstance(value, (list, tuple, dict)):
+        raise cv.Invalid(f"an option is a single value, not {type(value).__name__} {value!r}")
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, float) and value.is_integer():
@@ -305,6 +314,7 @@ def code_dirs():
     return sorted(dirs, key=lambda path: path.name)
 
 
+@functools.lru_cache(maxsize=None)
 def code_digest():
     """Version of the code the pixels come from, in the fingerprint: a digest of the shared logic sources of the
     code_dirs (every C and C++ file but the ESPHome bindings, *_esphome.*), by component and file name, line endings
