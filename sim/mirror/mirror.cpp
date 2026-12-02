@@ -27,6 +27,11 @@ std::string g_text;
 
 extern "C" {
 
+// The version of these calls, as web/common/mirror.ts makes them (its MIRROR_ABI): raised when a call is added,
+// removed or changed, so that a card copied without the new modules refuses them with a message instead of failing
+// at each frame. A module older than this export is of version 1.
+EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 1; }
+
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
   zilloscope_config::register_types(g_registry);

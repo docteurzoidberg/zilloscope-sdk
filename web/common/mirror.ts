@@ -9,6 +9,11 @@ import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shar
 
 type ModuleFactory = () => Promise<unknown>;
 
+/* The version of the calls this code makes to a mirror module (sim/mirror/mirror.cpp, zsm_abi): raised with them. A
+   module older than zsm_abi is of version 1. The card puts it in the module's address too: a card of another version
+   reads its own module, not the browser's copy of another one. */
+export const MIRROR_ABI = 1;
+
 /* The display named by a "2;" display state: the module to load and the configuration it must be built from */
 export interface DisplayHeader {
   project: string;
@@ -69,6 +74,11 @@ export class Mirror {
 
   static async create(factory: ModuleFactory, delayMs = 250): Promise<Mirror> {
     const m = (await factory()) as MirrorModule;
+    const abi = typeof (m as unknown as Record<string, unknown>)._zsm_abi === 'function'
+      ? m.ccall('zsm_abi', 'number', [], []) as number : 1;
+    if (abi !== MIRROR_ABI)
+      throw new Error(`a mirror module of version ${abi}, this code calls version ${MIRROR_ABI}: copy the modules built ` +
+        `with it`);
     if ((m.ccall('zsm_init', 'number', [], []) as number) !== 1)
       throw new Error('mirror: the compiled configuration is refused');
     return new Mirror(m, delayMs);

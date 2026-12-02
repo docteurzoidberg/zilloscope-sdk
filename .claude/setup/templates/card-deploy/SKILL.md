@@ -11,7 +11,7 @@ What Home Assistant serves under `/local/zilloscope/` (the folder `/config/www/z
 | File | Source | Address loaded | After a change |
 |---|---|---|---|
 | `zilloscope-card.js` | `web/card/zilloscope-card.ts` (Vite) | the dashboard resource `/local/zilloscope/zilloscope-card.js?v=<n>` | copy **and raise `<n>`** |
-| `<project>.js` | `build/wasm/<project>_web.mjs` (the mirror, WebAssembly inlined) | by the card: `<project>.js?v=<fingerprint of the device>` | copy, nothing else |
+| `<project>.js` | `build/wasm/<project>_web.mjs` (the mirror, WebAssembly inlined) | by the card: `<project>.js?v=<fingerprint of the device>&abi=<version of the calls>` | copy, nothing else |
 
 The fingerprint changes with the YAML **and** with the code that draws (`registry.code_digest`): a module built again
 has a new address, the browser's cache does not hide it. Never `testbed.js` on Home Assistant.
@@ -116,7 +116,7 @@ async () => {
 }
 ```
 
-Expected: `<project>.js?v=<fingerprint shown by the script>` and no message. Then a screenshot, to see the display
+Expected: `<project>.js?v=<fingerprint shown by the script>&abi=…` and no message. Then a screenshot, to see the display
 drawn. Go back to the simulator's tab afterwards if a demonstration is going on.
 <!-- else -->
 Ask the user to reload the dashboard and to say what the card shows. Expected: the display drawn, and no message
@@ -128,7 +128,10 @@ under it. A message "built from another configuration or code": see the pitfalls
 - **Message "built from another configuration or code"** right after a copy: the device (or the simulator) still
   publishes the old fingerprint, or the browser loaded the old module under the new address before the copy.
   Restart the simulator; otherwise reload once without cache in the tab:
-  `await fetch('/local/zilloscope/<project>.js?v=<fingerprint>', {cache: 'reload'}); location.reload()`.
+  `await fetch('/local/zilloscope/<project>.js?v=<fingerprint>&abi=<n>', {cache: 'reload'}); location.reload()` (the
+  address the card loaded, step 3).
+- **Message "a mirror module of version N, this code calls version M"**: the card was copied without the modules
+  built with it (the version of their calls, `zsm_abi`, changed): copy the modules (`deploy_card.py` copies both).
 - **`sim/mirror/mirror.cpp` changed alone** (the module's glue, absent from the device): the fingerprint does not
   change, same reload without cache.
 - **A real device and a simulator of the same project**: one module `<project>.js`. If they publish different

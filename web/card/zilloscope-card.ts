@@ -25,7 +25,7 @@
 import { LedDisplay } from '../common/display.js';
 import { buildLab, type LabNode } from '../common/lab.js';
 import { displayFields, Field } from '../common/display-state.js';
-import { Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
+import { MIRROR_ABI, Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Catalog } from '../simulator/shared/messages.js';
 import { Controls } from './controls.js';
 import { currentEntity, notificationEntity, offlineSince, readHeader, stubConfig, writeHeader, type CardConfig,
@@ -186,11 +186,16 @@ class ZilloscopeCard extends HTMLElement {
 
   /* ---- mirror */
 
+  /* The module of the display's project and configuration, for this card's version of the calls */
+  private moduleUrl(header: DisplayHeader): string {
+    return `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}&abi=${MIRROR_ABI}`;
+  }
+
   /* Loads the project's module named by the display state (or the last one seen for this entity). One that failed is
      tried again when the display names another, or after 30 s, 60 s, 120 s… (each try of a refused one is a new
      WebAssembly instance; hass changes many times a second) */
   private loadMirror(header: DisplayHeader, again = false): void {
-    const url = `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}`;
+    const url = this.moduleUrl(header);
     if (this.loading === url && !again) return;
     const failed = this.failed;
     if (failed?.url === url && !again && performance.now() - failed.at < failed.wait) return;
@@ -232,7 +237,7 @@ class ZilloscopeCard extends HTMLElement {
   private refreshMirror(header: DisplayHeader): void {
     if (performance.now() - this.refreshedAt < 60_000 && this.refreshedAt) return;
     this.refreshedAt = performance.now();
-    const url = `${this.config!.module_url!.replace('{project}', header.project)}?v=${header.fingerprint}`;
+    const url = this.moduleUrl(header);
     fetch(url, { cache: 'reload' }).catch(() => undefined).finally(() => this.loadMirror(header, true));
   }
 

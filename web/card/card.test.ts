@@ -100,7 +100,7 @@ test('a module that does not load: said, with a retry button', async () => {
   const c = card({ device: 'Zillominee', module_url: '/nowhere/{project}.js' });
   c.hass = hass({ 'sensor.zillominee_display_state': STATE });
   for (let i = 0; i < 50 && message(c).hidden; i++) await new Promise((r) => setTimeout(r, 10));
-  assert.match(message(c).textContent!, /zillominee: mirror module not loaded \(\/nowhere\/zillominee\.js\?v=abc123\)/);
+  assert.match(message(c).textContent!, /zillominee: mirror module not loaded \(\/nowhere\/zillominee\.js\?v=abc123&abi=1\)/);
   assert.match(message(c).textContent!, /tried again in 30 s/);
   assert.ok(message(c).querySelector('button'), 'retry');
 });
