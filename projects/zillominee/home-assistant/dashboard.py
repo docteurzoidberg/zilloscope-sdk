@@ -15,15 +15,17 @@ sys.path.insert(0, str(HERE.parents[2] / "tools"))
 from zstool import dashboard  # noqa: E402
 
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "zillominee.yaml"
-SIMULATOR = dashboard.simulator_pages(HERE.parent / "esphome" / "devices" / "zillominee.simulator.json")
+SIMULATOR_JSON = HERE.parent / "esphome" / "devices" / "zillominee.simulator.json"
+SIMULATOR = dashboard.simulator_pages(SIMULATOR_JSON)
 
-# Each view: the card's device, the relay stream, the ESPHome service prefix, the entities.
+# Each view: the card's device, the relay stream, the ESPHome service prefix, the entities, the display's web page.
 VIEWS = [
     {
         "kind": "device",
         "device": "Zillominee",
         "stream": "zillominee",
         "services": "zillominee",
+        "web": dashboard.device_page("zillominee"),
         "display": "switch.zillominee_display",
         "brightness": "light.zillominee_matrix",  # the device's brightness is its light's
         "mode": "sensor.zillominee_mode",
@@ -36,6 +38,7 @@ VIEWS = [
         "stream": "zillominee_sim",
         "services": "zillominee_sim",
         "simulator": SIMULATOR,
+        "web": dashboard.simulator_web_page(SIMULATOR_JSON),
         "display": "switch.zillominee_simulator_display",
         "brightness": "number.zillominee_simulator_brightness",
         "mode": "sensor.zillominee_simulator_mode",

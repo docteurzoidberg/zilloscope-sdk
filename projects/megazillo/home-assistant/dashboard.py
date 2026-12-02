@@ -16,9 +16,10 @@ sys.path.insert(0, str(HERE.parents[2] / "tools"))
 from zstool import dashboard  # noqa: E402
 
 DEVICE_YAML = HERE.parent / "esphome" / "devices" / "megazillo.yaml"
-SIMULATOR = dashboard.simulator_pages(HERE.parent / "esphome" / "devices" / "megazillo.simulator.json")
+SIMULATOR_JSON = HERE.parent / "esphome" / "devices" / "megazillo.simulator.json"
+SIMULATOR = dashboard.simulator_pages(SIMULATOR_JSON)
 
-# Each view: the card's device, the relay stream, the ESPHome service prefix, the entities.
+# Each view: the card's device, the relay stream, the ESPHome service prefix, the entities, the display's web page.
 VIEWS = [
     {
         "kind": "simulator",
@@ -26,6 +27,7 @@ VIEWS = [
         "stream": "megazillo_sim",
         "services": "megazillo_sim",
         "simulator": SIMULATOR,
+        "web": dashboard.simulator_web_page(SIMULATOR_JSON),
         "display": "switch.megazillo_simulator_display",
         "brightness": "number.megazillo_simulator_brightness",
         "mode": "sensor.megazillo_simulator_current_display_mode",

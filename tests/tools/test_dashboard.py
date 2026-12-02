@@ -84,6 +84,11 @@ class Projects(unittest.TestCase):
             # No French label left in the English dashboard.
             leftovers = [label for label in names(configs["en"]) if label in french or "(simulateur)" in label]
             self.assertEqual(leftovers, [], project)
+            # A view that names the display's web page has a row opening it.
+            for view, spec in zip(configs["en"]["views"], load(project / "dashboard.py").VIEWS):
+                urls = [row["url"] for section in view["sections"] for card in section["cards"]
+                        for row in card.get("entities", []) if row.get("type") == "weblink"]
+                self.assertEqual(urls, [spec["web"]] if spec.get("web") else [], project)
             # Every mode button has a label in LABELS.
             for _, label, _ in load(project / "dashboard.py").MODES:
                 self.assertIn(label, dashboard.LABELS["en"])

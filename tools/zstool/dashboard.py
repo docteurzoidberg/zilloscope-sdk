@@ -19,12 +19,14 @@ LABELS = {
         "text": "Text", "send": "Send", "modes": "Modes", "mode": "Mode", "stream": "E1.31 stream", "start": "Start",
         "stop": "Stop", "effects": "Effects", "effect": "Effect", "simulator": "Simulator",
         "simulator_of": "{name} (simulator)", "clock": "Clock", "time": "Time", "weather": "Weather",
+        "web_page": "Web page",
     },
     "fr": {
         "display": "Afficheur", "brightness": "Luminosité", "notification": "Notification", "type": "Type",
         "text": "Texte", "send": "Envoyer", "modes": "Modes", "mode": "Mode", "stream": "Stream E1.31",
         "start": "Démarrer", "stop": "Arrêter", "effects": "Effets", "effect": "Effet", "simulator": "Simulateur",
         "simulator_of": "{name} (simulateur)", "clock": "Horloge", "time": "Heure", "weather": "Météo",
+        "web_page": "Page web",
     },
 }
 USAGE = "usage: dashboard.py [--json] [--lang en|fr]"
@@ -76,23 +78,25 @@ def tile(entity, name, icon):
 
 def view(project, v, effects, modes, icons, relay, t):
     """One view: v["kind"] is "device" (titled and headed by the project's name, path its name in lower case) or
-    "simulator" (path "simulator")."""
+    "simulator" (path "simulator"). v["web"], if any: the display's own web page (zilloscope_web), opened in a new
+    tab by a row of the display's controls."""
     if v["kind"] == "device":
         title, path, heading = project, project.lower(), project
     else:
         title, path, heading = t["simulator"], "simulator", t["simulator_of"].format(name=project)
     service = f"esphome.{v['services']}_"
     send = f"button.{v['notification']}_send_notification"
+    web = [web_row(v["web"], t)] if v.get("web") else []
     if v["brightness"].startswith("light."):
         brightness = {"type": "tile", "entity": v["brightness"], "name": t["brightness"],
                       "features_position": "inline", "features": [{"type": "light-brightness"}],
                       "grid_options": {"columns": "full"}}
-        controls = [{"type": "entities", "entities": [{"entity": v["display"], "name": t["display"]}],
+        controls = [{"type": "entities", "entities": [{"entity": v["display"], "name": t["display"]}, *web],
                      "show_header_toggle": False, "grid_options": {"columns": "full"}}, brightness]
     else:
         controls = [{"type": "entities", "show_header_toggle": False, "grid_options": {"columns": "full"},
                      "entities": [{"entity": v["display"], "name": t["display"]},
-                                  {"entity": v["brightness"], "name": t["brightness"]}]}]
+                                  {"entity": v["brightness"], "name": t["brightness"]}, *web]}]
     return {
         "title": title,
         "path": path,
@@ -140,6 +144,11 @@ def view(project, v, effects, modes, icons, relay, t):
     }
 
 
+def web_row(url, t):
+    """The row of the display's controls that opens its web page in a new tab."""
+    return {"type": "weblink", "name": t["web_page"], "url": url, "icon": "mdi:web", "new_tab": True}
+
+
 def effect_names(device_yaml: Path) -> list:
     import yaml
     config = yaml.safe_load(device_yaml.read_text(encoding="utf-8"))
@@ -158,6 +167,18 @@ def simulator_pages(simulator_json: Path, root: Path = ROOT) -> list:
     own browser (it does not reach WSL by the PC's address)."""
     port = json.loads(simulator_json.read_text(encoding="utf-8"))["port"]
     return [f"http://{env.require('ZS_PC_HOST', root=root)}:{port}", f"http://localhost:{port}"]
+
+
+def device_page(hostname: str) -> str:
+    """The web page of a real display: by its mDNS name (esphome: name: of its hardware YAML)."""
+    return f"http://{hostname}.local/"
+
+
+def simulator_web_page(simulator_json: Path, root: Path = ROOT) -> str:
+    """The web page of a simulator (zilloscope_web): its web_port (default: its port + 10), by the PC's address."""
+    settings = json.loads(simulator_json.read_text(encoding="utf-8"))
+    port = settings.get("web_port", settings["port"] + 10)
+    return f"http://{env.require('ZS_PC_HOST', root=root)}:{port}/"
 
 
 def main(project, views, modes, icons, device_yaml: Path, argv=None) -> None:
