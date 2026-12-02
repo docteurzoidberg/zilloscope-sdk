@@ -1,0 +1,170 @@
+/* The card's link to the relay of the add-on (option `relay:`): a WebSocket that brings the frames of a stream (E1.31:
+   no mirror can compute them) and, while the card shows the paint mode on screen, the device's drawing. The relay
+   says `{"t":"relay","name","width","height","active"}` at the connection and at each start or end of a stream,
+   `{"t":"paint","live"}` when it has the drawing or no longer has it; the card says `{"t":"watch","paint"}` when it
+   starts or stops showing the paint mode. Tested with a fake WebSocket (relay.test.ts). */
+
+export interface RelayHello {
+  name?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface RelayEvents {
+  /* Something the card shows changed: the hello, the connection refused, the paint state */
+  changed(): void;
+  /* The size of the card's display (its mirror's), once known: frames of another size are another display's */
+  size(): number | undefined;
+}
+
+const RETRY_MS = 3000;
+const FRESH_MS = 2000;
+
+/* The frames of a stream (E1.31) to draw instead of the mirror's placeholder: from the relay, or from a simulator's
+   page (a built-in source of its bench reaches no relay) */
+export class StreamFrames {
+  /* A stream is shown (the relay says so, or a frame came) */
+  active = false;
+  private frame?: Uint8Array;
+  private at = -Infinity;
+
+  constructor(private readonly now = () => performance.now()) {}
+
+  push(frame: Uint8Array): void {
+    this.frame = frame;
+    this.at = this.now();
+    this.active = true;
+  }
+
+  /* A frame came lately (at least one a second comes while a stream lasts) */
+  get live(): boolean {
+    return this.active && this.now() - this.at < FRESH_MS;
+  }
+
+  /* The frame not drawn yet */
+  take(): Uint8Array | undefined {
+    const frame = this.frame;
+    this.frame = undefined;
+    return frame;
+  }
+}
+
+export class RelayLink {
+  hello?: RelayHello;
+  /* Refused twice in a row (the browser does not tell a 404 from a relay down): said, tried again all the same */
+  refused = '';
+  /* The paint mode's drawing: the relay has it (live), and its last frame */
+  paintLive = false;
+  paintFrame?: Uint8Array;
+  /* A new drawing since the card last took it */
+  paintNew = false;
+
+  private socket?: WebSocket;
+  private retry?: ReturnType<typeof setTimeout>;
+  private failures = 0;
+  private watching = false;
+  private wanted = false;
+
+  constructor(readonly url: string, private readonly events: RelayEvents, readonly stream = new StreamFrames()) {}
+
+  /* Connects (again) if it is not */
+  open(): void {
+    if (this.socket) return;
+    clearTimeout(this.retry);
+    const socket = this.socket = new WebSocket(this.url);
+    socket.binaryType = 'arraybuffer';
+    let opened = false;
+    socket.onopen = () => {
+      opened = true;
+      this.failures = 0;
+      this.refused = '';
+      this.watching = false;
+      this.sendWatch();
+      this.events.changed();
+    };
+    socket.onmessage = (event) => this.receive(event.data);
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.socket = undefined;
+      this.watching = false;
+      this.dropPaint();
+      if (!opened && ++this.failures === 2) {
+        this.refused = `relay: ${this.url} does not answer: no such display at the relay (its name in lower case ` +
+          `after /ws/), or the add-on is not running`;
+        this.events.changed();
+      }
+      this.retry = setTimeout(() => this.open(), RETRY_MS);
+    };
+  }
+
+  /* Closed for good (the card left the page, or was configured again): no retry */
+  close(): void {
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    const socket = this.socket;
+    this.socket = undefined;
+    socket?.close();
+    this.watching = false;
+    this.dropPaint();
+  }
+
+  /* The card shows the paint mode on screen, or no longer does: the relay connects to the device only meanwhile */
+  watch(wanted: boolean): void {
+    this.wanted = wanted;
+    this.sendWatch();
+  }
+
+  private sendWatch(): void {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN || this.wanted === this.watching) return;
+    socket.send(JSON.stringify({ t: 'watch', paint: this.wanted }));
+    this.watching = this.wanted;
+    if (!this.wanted) this.dropPaint();
+  }
+
+  private dropPaint(): void {
+    this.paintLive = false;
+    this.paintFrame = undefined;
+  }
+
+  private receive(data: unknown): void {
+    if (!(data instanceof ArrayBuffer)) {
+      let message: { t?: unknown; active?: unknown; live?: unknown; name?: unknown; width?: unknown; height?: unknown };
+      try {
+        message = JSON.parse(String(data));
+      } catch {
+        return;  // not a relay message
+      }
+      if (message?.t === 'relay') {
+        this.stream.active = message.active === true;
+        this.hello = {
+          name: typeof message.name === 'string' ? message.name : undefined,
+          width: typeof message.width === 'number' ? message.width : undefined,
+          height: typeof message.height === 'number' ? message.height : undefined,
+        };
+        this.events.changed();
+      } else if (message?.t === 'paint') {
+        this.paintLive = message.live === true;
+        if (!this.paintLive) this.paintFrame = undefined;
+        this.events.changed();
+      }
+      return;
+    }
+    // A frame of another size: another display's (a relay of several, /ws without a name), not drawn
+    if (data.byteLength !== (this.events.size() ?? data.byteLength)) return;
+    if (this.watching && this.paintLive) {
+      this.paintFrame = new Uint8Array(data);
+      this.paintNew = true;
+      return;
+    }
+    this.stream.push(new Uint8Array(data));
+  }
+}
+
+/* The relay's display must be the card's: the same size (else its frames would be drawn shifted). The message to
+   show, or '' */
+export function relayMismatch(url: string, hello: RelayHello | undefined, width: number, height: number): string {
+  if (hello?.width === undefined || (hello.width === width && hello.height === height)) return '';
+  return `relay: ${url} serves a display of ${hello.width} × ${hello.height}${hello.name ? ` (${hello.name})` : ''}, ` +
+    `not this ${width} × ${height} one: its frames are not shown`;
+}
