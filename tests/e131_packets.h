@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "../components/zilloscope/e131.h"
@@ -18,6 +19,7 @@ struct PacketSpec {
   uint8_t options{0};
   int count_override{-1};  // property value count written in the packet, start code included
   uint8_t start_code{0};
+  std::string name{"test"};  // the source name: at most 63 bytes are written, cut on a character's boundary
 };
 
 inline void put16(std::vector<uint8_t> &p, size_t at, uint16_t v) {
@@ -41,7 +43,10 @@ inline std::vector<uint8_t> build_packet(const PacketSpec &s) {
   std::memcpy(&p[22], s.cid, sizeof(s.cid));
   put16(p, 38, uint16_t(0x7000 | (p.size() - 38)));
   put32(p, 40, 2);  // VECTOR_E131_DATA_PACKET
-  std::strcpy(reinterpret_cast<char *>(&p[44]), "test");
+  size_t name = std::min<size_t>(s.name.size(), zilloscope::kE131SourceNameSize - 1);
+  while (name > 0 && name < s.name.size() && (uint8_t(s.name[name]) & 0xC0) == 0x80)
+    name--;  // not inside a character
+  std::memcpy(&p[44], s.name.data(), name);
   p[108] = s.priority;
   p[111] = s.sequence;
   p[112] = s.options;

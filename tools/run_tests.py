@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Runs the unit tests of the tools (tests/tools/) and of the core's type registry (tests/registry/, with ESPHome's
 Python), then builds and runs the native tests of the shared code in
-build/native/: E1.31 packets, placement and the arbitration scenarios shared with the relay (tests/e131-arbitration/);
+build/native/: E1.31 packets (tests/e131-packets/packets.txt, written and read byte for byte by the cast, the
+simulator, the relay and the display), placement and the arbitration scenarios shared with the relay
+(tests/e131-arbitration/);
 the controller and its stream mode with the test project (tests/test_project.h), at 35 x 25 and 192 x 64; the
 Zillominee's effects (fire against its original, aquarium stateless); the web channel's protocol and its features,
 with the messages they share with the page and the relay (tests/web-channel/vectors.txt); the paint
@@ -143,7 +145,7 @@ def main(argv) -> None:
     def test(name, *args):
         run([build / (name + (".exe" if WINDOWS else "")), *args])
 
-    test("zs_e131_test", ROOT / "tests" / "e131-arbitration")
+    test("zs_e131_test", ROOT / "tests" / "e131-arbitration", ROOT / "tests" / "e131-packets" / "packets.txt")
     test("zs_controller_test")
     test("zs_stream_mode_test")
     test("zs_zillominee_effects_test")

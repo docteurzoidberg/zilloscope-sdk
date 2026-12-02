@@ -108,6 +108,25 @@ pub mod tests {
         priority: u8,
         options: u8,
     ) -> Vec<u8> {
+        named_packet(universe, data, sequence, count_override, cid, priority, options, "megazillo-test")
+    }
+
+    /// The same, with a source name: at most 63 bytes, cut on a character's boundary.
+    #[allow(clippy::too_many_arguments)]
+    pub fn named_packet(
+        universe: u16,
+        data: &[u8],
+        sequence: u8,
+        count_override: Option<u16>,
+        cid: &[u8; CID_SIZE],
+        priority: u8,
+        options: u8,
+        name: &str,
+    ) -> Vec<u8> {
+        let mut end = name.len().min(63);
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
         let length = 126 + data.len();
         let mut p = vec![0u8; length];
         p[0..2].copy_from_slice(&0x0010u16.to_be_bytes());
@@ -117,7 +136,7 @@ pub mod tests {
         p[38..40].copy_from_slice(&(0x7000 | (length - 38) as u16).to_be_bytes());
         p[40..44].copy_from_slice(&2u32.to_be_bytes());
         p[22..22 + CID_SIZE].copy_from_slice(cid);
-        p[44..58].copy_from_slice(b"megazillo-test");
+        p[44..44 + end].copy_from_slice(&name.as_bytes()[..end]);
         p[108] = priority;
         p[111] = sequence;
         p[112] = options;
@@ -129,6 +148,34 @@ pub mod tests {
         p[123..125].copy_from_slice(&count_override.unwrap_or(data.len() as u16 + 1).to_be_bytes());
         p[126..].copy_from_slice(data);
         p
+    }
+
+    fn hex(text: &str) -> Vec<u8> {
+        (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+    }
+
+    /// tests/e131-packets/packets.txt, shared with the cast and the display: the test packets are those bytes, and
+    /// the reader gives back what they carry.
+    #[test]
+    fn shared_packets() {
+        let text = include_str!("../../../tests/e131-packets/packets.txt");
+        let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).collect();
+        assert_eq!(lines.len(), 4);
+        for line in lines {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            let (universe, sequence, priority) = (f[1].parse().unwrap(), f[2].parse().unwrap(), f[4].parse().unwrap());
+            let options = u8::from_str_radix(f[3], 16).unwrap();
+            let cid: [u8; CID_SIZE] = hex(f[5]).try_into().unwrap();
+            let values: Vec<u8> = (0..f[8].parse::<usize>().unwrap()).map(|i| i as u8).collect();
+            let bytes = hex(f[9]);
+            let name = String::from_utf8(hex(f[6])).unwrap();
+            let written = named_packet(universe, &values, sequence, None, &cid, priority, options, &name);
+            assert_eq!(written, bytes, "{}: written", f[0]);
+            let data = parse(&bytes).unwrap_or_else(|| panic!("{}: refused", f[0]));
+            assert_eq!((data.universe, data.sequence, data.options, data.priority), (universe, sequence, options, priority));
+            assert_eq!((data.cid, data.values), (cid, &values[..]), "{}", f[0]);
+            assert_eq!(data.source.as_bytes(), hex(f[7]), "{}: the name sent", f[0]);
+        }
     }
 
     #[test]

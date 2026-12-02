@@ -234,12 +234,60 @@ void run_scenario(const std::filesystem::path &path) {
 
 }  // namespace
 
+// tests/e131-packets/packets.txt, shared with the cast, the simulator and the relay: the test packets are those bytes,
+// and parse_e131 gives back what they carry.
+std::vector<uint8_t> from_hex(const std::string &hex) {
+  std::vector<uint8_t> bytes;
+  for (size_t i = 0; i + 1 < hex.size(); i += 2)
+    bytes.push_back(uint8_t(std::stoul(hex.substr(i, 2), nullptr, 16)));
+  return bytes;
+}
+
+void test_shared_packets(const char *path) {
+  std::ifstream file(path);
+  int packets = 0;
+  for (std::string line; std::getline(file, line);) {
+    if (line.empty() || line[0] == '#')
+      continue;
+    std::istringstream f(line);
+    std::string name, options, cid, source, sent, bytes;
+    unsigned universe = 0, sequence = 0, priority = 0, count = 0;
+    f >> name >> universe >> sequence >> options >> priority >> cid >> source >> sent >> count >> bytes;
+    PacketSpec s;
+    s.universe = uint16_t(universe);
+    s.sequence = uint8_t(sequence);
+    s.options = uint8_t(std::stoul(options, nullptr, 16));
+    s.priority = uint8_t(priority);
+    const auto cid_bytes = from_hex(cid);
+    std::copy(cid_bytes.begin(), cid_bytes.end(), s.cid);
+    const auto source_bytes = from_hex(source);
+    s.name.assign(source_bytes.begin(), source_bytes.end());
+    for (unsigned i = 0; i < count; i++)
+      s.values.push_back(uint8_t(i));
+    const auto packet = from_hex(bytes);
+    check(build_packet(s) == packet, "shared packets: " + name + ": written");
+    E131Data d;
+    check(zilloscope::parse_e131(packet.data(), packet.size(), d), "shared packets: " + name + ": read");
+    const auto sent_bytes = from_hex(sent);
+    check(d.universe == universe && d.sequence == sequence && d.options == s.options && d.priority == priority &&
+              d.count == count && std::equal(s.values.begin(), s.values.end(), d.values) &&
+              std::memcmp(d.cid, s.cid, sizeof(s.cid)) == 0,
+          "shared packets: " + name + ": fields");
+    check(std::strlen(reinterpret_cast<const char *>(d.source_name)) == sent_bytes.size() &&
+              std::memcmp(d.source_name, sent_bytes.data(), sent_bytes.size()) == 0,
+          "shared packets: " + name + ": the name sent");
+    packets++;
+  }
+  check(packets == 4, "shared packets: 4 in " + std::string(path));
+}
+
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::printf("usage: %s <scenario directory>\n", argv[0]);
+  if (argc != 3) {
+    std::printf("usage: %s <scenario directory> <tests/e131-packets/packets.txt>\n", argv[0]);
     return 2;
   }
   test_parse();
+  test_shared_packets(argv[2]);
   test_apply();
   test_counts();
   std::vector<std::filesystem::path> files;

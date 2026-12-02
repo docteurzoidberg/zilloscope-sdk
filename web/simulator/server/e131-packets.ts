@@ -12,6 +12,15 @@ export const STREAM_TERMINATED = 0x40;  // options bit 6
 
 export interface Header { cid: Buffer; sourceName: string; priority: number }
 
+/* The source name's bytes: at most 63 (the field is 64 with its NUL), cut on a character's boundary. Cut by
+   characters instead, a name of accented letters overflowed the field onto the priority. */
+export function sourceName(name: string): Uint8Array {
+  const bytes = new TextEncoder().encode(name);
+  let end = Math.min(bytes.length, 63);
+  while (end > 0 && end < bytes.length && (bytes[end] & 0xc0) === 0x80) end--;
+  return bytes.subarray(0, end);
+}
+
 export function e131Packet(header: Header, universe: number, sequence: number, options: number, data: Uint8Array): Buffer {
   const length = 126 + data.length;
   const p = Buffer.alloc(length);
@@ -25,7 +34,7 @@ export function e131Packet(header: Header, universe: number, sequence: number, o
   // Framing layer
   p.writeUInt16BE(0x7000 | (length - 38), 38);
   p.writeUInt32BE(0x00000002, 40);                      // VECTOR_E131_DATA_PACKET
-  p.write(header.sourceName.slice(0, 63), 44, 'utf8');  // null-terminated: the buffer is zeroed
+  p.set(sourceName(header.sourceName), 44);             // null-terminated: the buffer is zeroed
   p.writeUInt8(header.priority, 108);
   p.writeUInt16BE(0, 109);                              // synchronization address
   p.writeUInt8(sequence & 0xff, 111);

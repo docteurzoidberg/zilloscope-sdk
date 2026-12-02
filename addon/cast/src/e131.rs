@@ -85,6 +85,31 @@ fn truncate_utf8(text: &str, max: usize) -> &str {
 mod tests {
     use super::*;
 
+    fn hex(text: &str) -> Vec<u8> {
+        (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+    }
+
+    /// The packets of tests/e131-packets/packets.txt, the other writers' and the readers' too: byte for byte.
+    #[test]
+    fn shared_packets() {
+        let text = include_str!("../../../tests/e131-packets/packets.txt");
+        let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).collect();
+        assert_eq!(lines.len(), 4);
+        for line in lines {
+            let f: Vec<&str> = line.split_whitespace().collect();
+            let source = Source {
+                cid: hex(f[5]).try_into().unwrap(),
+                name: String::from_utf8(hex(f[6])).unwrap(),
+                priority: f[4].parse().unwrap(),
+            };
+            let values: Vec<u8> = (0..f[8].parse::<usize>().unwrap()).map(|i| i as u8).collect();
+            let mut out = Vec::new();
+            let options = u8::from_str_radix(f[3], 16).unwrap();
+            data_packet(&mut out, &source, f[1].parse().unwrap(), f[2].parse().unwrap(), options, &values);
+            assert_eq!(out, hex(f[9]), "{}", f[0]);
+        }
+    }
+
     fn source() -> Source {
         let mut cid = [0u8; CID_SIZE];
         cid[0] = 0xab;
