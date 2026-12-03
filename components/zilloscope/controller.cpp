@@ -524,12 +524,24 @@ bool Controller::render_notification_() {
 }
 
 void Controller::measure_power_() {
+  if (config_.full_white_watts <= 0) {
+    power_w_ = 0;
+    return;
+  }
+  if (power_table_gamma_ != config_.power_gamma) {  // once: the light of each channel value after the driver's gamma
+    power_table_gamma_ = config_.power_gamma;
+    for (int v = 0; v < 256; v++)
+      power_table_[v] = uint16_t(std::lround(std::pow(v / 255.0, double(config_.power_gamma)) * 65535));
+  }
   const uint8_t *p = canvas_.data();
   const size_t count = size_t(canvas_.width()) * canvas_.height() * 3;
-  uint32_t sum = 0;
+  uint64_t sum = 0;
   for (size_t i = 0; i < count; i++)
-    sum += p[i];
-  power_w_ = config_.full_white_watts * (float(sum) / (255.0f * count)) * (brightness_ / 255.0f);
+    sum += power_table_[p[i]];
+  const float level = std::pow(brightness_ / 255.0f, config_.power_gamma);  // the core's brightness, before the gamma too
+  power_w_ = config_.full_white_watts * (float(sum) / (65535.0f * float(count))) * level;
+  if (config_.max_watts > 0 && power_w_ > config_.max_watts)
+    power_w_ = config_.max_watts;  // the driver dims the frame to its cap
 }
 
 void Controller::enter_mode_(const std::string &name) {

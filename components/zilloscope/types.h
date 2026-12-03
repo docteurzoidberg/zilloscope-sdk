@@ -62,6 +62,10 @@ struct ControllerConfig {
   uint8_t max_brightness{255};
   // Estimated power of a full white frame at full brightness, in watts (0: no estimate).
   float full_white_watts{0};
+  // The LED driver's gamma, applied before the power is drawn (1: none; the Zillominee's light, 1.8), and the most the
+  // driver lets the display draw, in watts (a current cap that dims bright frames; 0: none).
+  float power_gamma{1};
+  float max_watts{0};
   // Stream mode: first E1.31 universe (width x height lights, 170 per universe).
   uint16_t e131_universe{1};
 };

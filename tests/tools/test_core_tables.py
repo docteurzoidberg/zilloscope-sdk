@@ -175,10 +175,13 @@ class Settings(unittest.TestCase):
   zilloscope_zilloscope->set_seed(1297763407);
   zilloscope_zilloscope->set_e131_universe(1);
   zilloscope_zilloscope->set_full_white_watts(158.0f);
+  zilloscope_zilloscope->set_power_gamma(1.8f);
+  zilloscope_zilloscope->set_max_watts(59.0f);
   zilloscope_zilloscope->set_max_brightness(255);
 """
     SETTINGS = {"width": 35, "height": 25, "default_mode": "time", "splash": True, "waiting_min_ms": 3000,
-                "seed": 0x4D5A4C4F, "e131_universe": 1, "full_white_watts": 158.0, "max_brightness": 255}
+                "seed": 0x4D5A4C4F, "e131_universe": 1, "full_white_watts": 158.0, "power_gamma": 1.8,
+                "max_watts": 59.0, "max_brightness": 255}
 
     def test_same(self):
         self.assertEqual(settings_differences(self.MAIN, self.SETTINGS), [])

@@ -1,6 +1,7 @@
 // Native tests of the core controller with the test project (test_project.h), at 35 x 25 and 192 x 64:
 // configuration checks, lifecycle, modes and their views, effects, notifications, offline screen, and a mirror
 // drawing the same frames as the device, from the start or joining late.
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -27,12 +28,16 @@ constexpr uint32_t kStartSteps = 3000 / kStepMs + 2;  // the start (splash of th
 constexpr uint32_t kSplashSteps = 600 / kStepMs;  // the test project's splash (test_project.h)
 
 bool g_splash = true;  // the lifecycle under test: with a splash or without
+ControllerConfig g_power;  // the power estimate's settings under test (full_white_watts, power_gamma, max_watts)
 
 ControllerConfig make_config() {
   ControllerConfig c;
   c.width = g_width;
   c.height = g_height;
   c.splash = g_splash;
+  c.full_white_watts = g_power.full_white_watts;
+  c.power_gamma = g_power.power_gamma;
+  c.max_watts = g_power.max_watts;
   return c;
 }
 
@@ -537,6 +542,33 @@ void test_redefine() {
 
 }  // namespace
 
+// The power estimate: the frame's light after the driver's gamma, times full_white_watts, capped at max_watts.
+float power_of(uint32_t color, float watts, float gamma, float max_watts) {
+  g_power.full_white_watts = watts;
+  g_power.power_gamma = gamma;
+  g_power.max_watts = max_watts;
+  Device device;
+  g_power = ControllerConfig();
+  device.tick(kSplashSteps + 2);
+  char hex[16];
+  std::snprintf(hex, sizeof(hex), "0x%06x", unsigned(color));
+  device.controller.redefine_effect("fill", "fill", {{"color", hex}});
+  device.controller.call("start_effect", {{"name", "fill"}});
+  device.tick(2);
+  return device.controller.estimated_power_w();
+}
+
+void test_power() {
+  const auto near = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
+  check(power_of(0xffffff, 0, 1, 0) == 0, "power: no full_white_watts, no estimate");
+  check(near(power_of(0xffffff, 100, 1, 0), 100), "power: full white, full_white_watts");
+  check(near(power_of(0x808080, 100, 1, 0), 100 * 128 / 255.0f), "power: grey, linear without a gamma");
+  check(near(power_of(0x808080, 100, 2, 0), 100 * (128 / 255.0f) * (128 / 255.0f)), "power: grey, after the gamma");
+  check(near(power_of(0xff0000, 90, 1.8f, 0), 30), "power: one channel of three");
+  check(near(power_of(0xffffff, 158, 1.8f, 59), 59), "power: capped at max_watts");
+  check(near(power_of(0x202020, 158, 1.8f, 59), 158 * std::pow(32 / 255.0f, 1.8f)), "power: under the cap, untouched");
+}
+
 int main() {
   const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
   for (const auto &size : sizes) {
@@ -552,6 +584,7 @@ int main() {
     test_services();
     test_stepping();
     test_redefine();
+    test_power();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

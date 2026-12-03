@@ -151,6 +151,8 @@ SETTERS = {
     "set_seed": ("seed",),
     "set_e131_universe": ("e131_universe",),
     "set_full_white_watts": ("full_white_watts",),
+    "set_power_gamma": ("power_gamma",),
+    "set_max_watts": ("max_watts",),
     "set_max_brightness": ("max_brightness",),
 }
 
@@ -305,6 +307,8 @@ inline zilloscope::ControllerConfig controller_config() {{
   config.seed = 0x{settings['seed']:08X};
   config.max_brightness = {settings['max_brightness']};
   config.full_white_watts = {settings['full_white_watts']!r}f;
+  config.power_gamma = {settings['power_gamma']!r}f;
+  config.max_watts = {settings['max_watts']!r}f;
   config.e131_universe = {settings['e131_universe']};
   return config;
 }}

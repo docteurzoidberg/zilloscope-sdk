@@ -282,6 +282,9 @@ class Controller {
   float brightness_percent_{100};
   bool display_on_{true};
   float power_w_{0};
+  // measure_power_'s light per channel value after the driver's gamma (0..65535), built for power_table_gamma_.
+  uint16_t power_table_[256]{};
+  float power_table_gamma_{0};
 
   std::string mode_;
   float ota_progress_{0};

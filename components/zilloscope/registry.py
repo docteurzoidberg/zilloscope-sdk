@@ -291,6 +291,8 @@ def configuration(full):
         "seed": int(block["seed"]),
         "max_brightness": max(1, round(float(block["max_brightness"]) * 255)),
         "full_white_watts": float(block["full_white_watts"]),
+        "power_gamma": float(block.get("power_gamma", 1.0)),
+        "max_watts": float(block.get("max_watts", 0)),
         "e131_universe": int(block["e131_universe"]),
     }
     project = str(block["project"])
