@@ -15,6 +15,15 @@ if(EMSCRIPTEN)
   add_link_options(-Oz -flto)
 endif()
 
+# Warnings as errors in the Docker image and in CI (tools/run_tests.py turns it on there), where the compiler is the
+# one pinned; on a machine of its own, a newer compiler's new warning stays a warning.
+option(ZS_WERROR "Warnings of the repository's code as errors" OFF)
+if(ZS_WERROR)
+  set(ZS_WERROR_FLAG -Werror)
+else()
+  set(ZS_WERROR_FLAG "")
+endif()
+
 # AddressSanitizer and UndefinedBehaviorSanitizer on the native tests (tools/run_tests.py --sanitize, its own build
 # folder): an overflow or an undefined shift fails the test that meets it. vptr needs RTTI, which the code is built
 # without.
@@ -43,7 +52,7 @@ if(ZS_PROJECT_SOURCES)
   add_library(zs_projects STATIC ${ZS_PROJECT_SOURCES})
   target_include_directories(zs_projects PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/components/zilloscope)
   target_link_libraries(zs_projects PUBLIC zs_logic)
-  target_compile_options(zs_projects PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -fno-exceptions -fno-rtti
+  target_compile_options(zs_projects PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -fno-exceptions -fno-rtti
                                              -ffp-contract=off)
 endif()
 
@@ -53,7 +62,7 @@ if(NOT EMSCRIPTEN)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-    target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+    target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -ffp-contract=off)
   endforeach()
   # Each with its arguments: the list tools/run_tests.py runs (it reads it with ctest --show-only=json-v1).
   enable_testing()
@@ -80,12 +89,12 @@ if(NOT EMSCRIPTEN)
     target_link_libraries(zs_${name}_witness_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${name}_witness_test PRIVATE ${config_dir} ${CMAKE_CURRENT_SOURCE_DIR}/components
                                                                ${CMAKE_CURRENT_SOURCE_DIR}/tests)
-    target_compile_options(zs_${name}_witness_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+    target_compile_options(zs_${name}_witness_test PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -ffp-contract=off)
     # A mirror joining each effect of the configuration long after its start (tests/join_test.cpp).
     add_executable(zs_${name}_join_test tests/join_test.cpp)
     target_link_libraries(zs_${name}_join_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${name}_join_test PRIVATE ${config_dir} ${CMAKE_CURRENT_SOURCE_DIR}/components)
-    target_compile_options(zs_${name}_join_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
+    target_compile_options(zs_${name}_join_test PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -ffp-contract=off)
   endforeach()
 endif()
 

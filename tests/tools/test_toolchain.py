@@ -3,6 +3,7 @@
     python3 -m unittest discover -s tests/tools
 """
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -22,6 +23,7 @@ def repository() -> Path:
     (root / "web").mkdir()
     (root / "tools" / "toolchain.versions").write_text("NODE=22\n", encoding="utf-8")
     (root / "tools" / "requirements.txt").write_text("esphome==1\n", encoding="utf-8")
+    (root / "tools" / "requirements.lock").write_text("esphome==1 \\\n    --hash=sha256:00\n", encoding="utf-8")
     (root / "docker" / "toolchain" / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
     (root / ".env.example").write_text("ZS_TOOLCHAIN=local\n", encoding="utf-8")
     return root
@@ -46,13 +48,28 @@ class Paths(unittest.TestCase):
         self.assertIsNone(toolchain.relative_to_root("/home/A/repo", "/home/a/repo", windows=False))
 
 
+class Lock(unittest.TestCase):
+    """tools/requirements.lock, what the image installs, pins what tools/requirements.txt pins."""
+
+    def test_same_pins(self):
+        tools = Path(__file__).resolve().parents[2] / "tools"
+        pinned = dict(re.findall(r"^([a-z0-9_.-]+)==(\S+)", (tools / "requirements.txt").read_text(), re.M | re.I))
+        locked = dict(re.findall(r"^([a-z0-9_.-]+)==(\S+) ", (tools / "requirements.lock").read_text(), re.M | re.I))
+        self.assertTrue(pinned)
+        for name, version in pinned.items():
+            self.assertEqual(locked.get(name.lower()), version, f"{name}: generate requirements.lock again")
+        unpinned = re.findall(r"^([a-z][a-z0-9_.-]*)\s*$", (tools / "requirements.txt").read_text(), re.M | re.I)
+        for name in unpinned:
+            self.assertIn(name.lower(), locked, f"{name}: missing from requirements.lock")
+
+
 class Image(unittest.TestCase):
-    def test_tag_follows_the_three_files(self):
+    def test_tag_follows_the_files_it_is_built_from(self):
         root = repository()
         first = toolchain.image(root)
         self.assertTrue(first.startswith("zilloscope-toolchain:"))
         self.assertEqual(toolchain.image(root), first)
-        for file in ("tools/toolchain.versions", "tools/requirements.txt", "docker/toolchain/Dockerfile"):
+        for file in ("tools/toolchain.versions", "tools/requirements.lock", "docker/toolchain/Dockerfile"):
             path = root / file
             before = path.read_text(encoding="utf-8")
             path.write_text(before + "# changed\n", encoding="utf-8")

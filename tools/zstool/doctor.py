@@ -15,6 +15,7 @@ The JSON form (tools/doctor.py --json) is read by /setup; its shape:
      "env": {"file", "exposed", "from_example", "unset"}}     unset: keys left empty, the tools use their default;
                                                      exposed: a secret in a .env other accounts may read
 """
+import hashlib
 import importlib.metadata
 import json
 import os
@@ -202,7 +203,11 @@ def _node_modules(root: Path) -> dict:
     modules, lock = root / "web" / "node_modules", root / "web" / "package-lock.json"
     marker = modules / ".package-lock.json"  # npm writes it at each install
     present = marker.is_file()
-    stale = present and lock.is_file() and marker.stat().st_mtime < lock.stat().st_mtime
+    stamp = modules / ".zs-package-lock"  # the image's volume: the lock's digest at its last npm ci (toolchain.prepare)
+    if present and stamp.is_file() and lock.is_file():
+        stale = stamp.read_text(encoding="utf-8").strip() != hashlib.sha256(lock.read_bytes()).hexdigest()
+    else:
+        stale = present and lock.is_file() and marker.stat().st_mtime < lock.stat().st_mtime
     return {"found": present, "optional": False, "version": "stale" if stale else None,
             "path": str(modules) if present else None, "expected": None, "ok": False if stale else None,
             "hint": "cd web && npm ci" if not present else None,

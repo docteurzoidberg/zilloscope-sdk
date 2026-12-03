@@ -142,7 +142,8 @@ def main(argv) -> None:
             quiet=True)
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
     run(["cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Debug",
-         f"-DZS_SANITIZE={'ON' if sanitize else 'OFF'}"], quiet=True)
+         f"-DZS_SANITIZE={'ON' if sanitize else 'OFF'}",
+         f"-DZS_WERROR={'ON' if toolchain.inside() or strict else 'OFF'}"], quiet=True)
     run(["cmake", "--build", build])
 
     def test(name, *args):

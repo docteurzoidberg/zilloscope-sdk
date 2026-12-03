@@ -3,16 +3,21 @@
 #
 #     tools/toolchain.py build-image
 #
-# The versions come from tools/toolchain.versions (build arguments), tools/requirements.txt (the venv) and
-# addon/rust-toolchain.toml (Rust); the tag is a digest of these files and of this one. The repository is not in
+# The versions come from tools/toolchain.versions (build arguments: the base image by its digest, rustup's installer
+# by its checksum, emsdk by its tag), tools/requirements.lock (the venv, every package with its hashes) and
+# addon/rust-toolchain.toml (Rust); the tag is a digest of these files and of this one. Debian's packages follow the
+# base image's release (no versions: its point releases only fix). The repository is not in
 # the image: the relay mounts it, runs as this machine's user, and keeps the caches (npm, cargo, ESP-IDF) and
 # web/node_modules in volumes.
 
 ARG DEBIAN=trixie
-FROM debian:${DEBIAN}-slim
+ARG DEBIAN_DIGEST
+FROM debian:${DEBIAN}-slim@${DEBIAN_DIGEST}
 
 ARG EMSDK
 ARG NODE
+ARG RUSTUP
+ARG RUSTUP_SHA256
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -40,8 +45,13 @@ ENV PATH=/opt/node/bin:$PATH
 # time.
 ENV RUSTUP_HOME=/opt/rustup
 COPY addon/rust-toolchain.toml /opt/zs-rust/rust-toolchain.toml
-RUN curl -fsSL https://sh.rustup.rs \
-      | CARGO_HOME=/opt/cargo sh -s -- -y --no-modify-path --profile minimal --default-toolchain none \
+RUN test -n "$RUSTUP" && test -n "$RUSTUP_SHA256" \
+ && curl -fsSL -o /tmp/rustup-init \
+      "https://static.rust-lang.org/rustup/archive/${RUSTUP}/x86_64-unknown-linux-gnu/rustup-init" \
+ && echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c - \
+ && chmod +x /tmp/rustup-init \
+ && CARGO_HOME=/opt/cargo /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain none \
+ && rm /tmp/rustup-init \
  && cd /opt/zs-rust \
  && CARGO_HOME=/opt/cargo /opt/cargo/bin/rustup toolchain install \
  && version=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml) \
@@ -53,7 +63,7 @@ ENV PATH=/opt/cargo/bin:$PATH CARGO_HOME=/home/zs/.cargo
 # each command, so a library built at run time would be built again every time. The flags are the repository's
 # (CMakeLists.txt: Release, -fno-exceptions -fno-rtti, the sim and web link lines).
 RUN test -n "$EMSDK" \
- && git clone --quiet --depth 1 https://github.com/emscripten-core/emsdk.git /opt/emsdk \
+ && git clone --quiet --depth 1 --branch "$EMSDK" https://github.com/emscripten-core/emsdk.git /opt/emsdk \
  && cd /opt/emsdk \
  && ./emsdk install "$EMSDK" \
  && ./emsdk activate "$EMSDK" \
@@ -76,11 +86,10 @@ RUN test -n "$EMSDK" \
  && rm -f warm* \
  && chmod -R a+rwX /opt/emsdk/upstream/emscripten/cache
 
-# The tools' venv: the same tools/requirements.txt as on a machine with the local tools.
-COPY tools/requirements.txt /opt/zs-requirements.txt
+# The tools' venv: tools/requirements.txt as tools/requirements.lock resolves it, every package checked by its hash.
+COPY tools/requirements.lock /opt/zs-requirements.lock
 RUN python3 -m venv /opt/zs-venv \
- && /opt/zs-venv/bin/pip install --no-cache-dir --quiet --upgrade pip \
- && /opt/zs-venv/bin/pip install --no-cache-dir --quiet -r /opt/zs-requirements.txt
+ && /opt/zs-venv/bin/pip install --no-cache-dir --quiet --require-hashes -r /opt/zs-requirements.lock
 
 # Open to whatever user the relay runs as: the home volume takes these rights when it is created.
 RUN mkdir -p -m 1777 /home/zs

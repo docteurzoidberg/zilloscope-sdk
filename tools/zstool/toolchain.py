@@ -38,8 +38,9 @@ NOT_PASSED = frozenset({"ZS_PYTHON", "ESPHOME_PYTHON", "EMSDK_DIR", "ZS_TOOLCHAI
                         IMAGE_KEY})
 PASSED = ("SOURCE_DATE_EPOCH", "CI")  # CI: run_tests.py --strict
 # What the image is built from, besides its Dockerfile: the versions (toolchain.versions), the venv
-# (requirements.txt), Rust (the add-on's rust-toolchain.toml).
-IMAGE_FILES = ("tools/toolchain.versions", "tools/requirements.txt", "addon/rust-toolchain.toml")
+# (requirements.lock: requirements.txt resolved, with hashes; tests/tools check they agree), Rust (the add-on's
+# rust-toolchain.toml).
+IMAGE_FILES = ("tools/toolchain.versions", "tools/requirements.lock", "addon/rust-toolchain.toml")
 
 
 def or_local() -> str:
