@@ -112,6 +112,22 @@ Secrets: `python3 tools/setup/settings.py set ZS_HA_TOKEN=` (or `ZS_HA_SMB_PASSW
 ask the user to paste the value after the `=` in `.env` themselves and to say when it is done;
 `python3 tools/setup/settings.py show ZS_HA_TOKEN` checks it is set, without showing it.
 
+**Python's packages** (`tools/requirements.txt`), in a virtual environment: the system's `pip install` is refused on
+recent distributions and Homebrew (PEP 668).
+- This machine's tools (`ZS_TOOLCHAIN=local`) and no `esphome` in the survey: propose
+  ```bash
+  python3 -m venv ~/.venvs/zilloscope && ~/.venvs/zilloscope/bin/pip install -r tools/requirements.txt
+  python3 tools/setup/settings.py set ZS_PYTHON=~/.venvs/zilloscope/bin/python
+  ```
+  (on Windows, `py -m venv` and `Scripts\python.exe`). A venv found elsewhere than `~/esphome/venv` (the user names
+  it, or `esphome` is found in another one): `ZS_PYTHON` to its Python, else the tools do not see it.
+- The Docker image with the copy method `smb`: the copy scripts run on this machine, never in the image, so
+  `smbprotocol` is needed here; propose a small venv (`pip install smbprotocol psutil`) and `ZS_PYTHON` to it.
+- **emsdk** found elsewhere than `~/sdk/emsdk` and `~/emsdk` (the survey's `emsdk` path, or the user names it):
+  `python3 tools/setup/settings.py set EMSDK_DIR=<its folder>`.
+
+Run each command only on their agreement (the venv takes a few minutes: ESPHome is large).
+
 Docker chosen and the image absent (`toolchain.image.present`): propose
 `python3 tools/toolchain.py build-image`; start it (in the background, it takes long) only on their agreement.
 

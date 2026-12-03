@@ -26,16 +26,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT, env, ha, ha_api, locate, toolchain
+from . import MIN_PYTHON, ROOT, env, ha, ha_api, locate, toolchain
 
 HA_PORT = 8123
 
 
-def _output(args, timeout=20) -> str | None:
+def _output(args, timeout=20, cwd=None) -> str | None:
     """The standard output (or errors, when empty) of a command; None when it cannot run or fails."""
     try:
         result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True, encoding="utf-8",
-                                errors="replace", timeout=timeout)
+                                errors="replace", timeout=timeout, cwd=cwd)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if result.returncode != 0:
@@ -68,6 +68,12 @@ def expected_versions(root: Path = ROOT) -> dict:
     tools/requirements.txt, cargo from addon/rust-toolchain.toml, Node from web/package.json's engines (looser than
     NODE, the image's exact version)."""
     expected = {key.lower(): value for key, value in env.read_file(root / "tools" / "toolchain.versions").items()}
+    expected["python"] = ">=" + ".".join(map(str, MIN_PYTHON))
+    cmake = root / "CMakeLists.txt"
+    if cmake.is_file():
+        match = re.search(r"cmake_minimum_required\(VERSION ([\d.]+)", cmake.read_text(encoding="utf-8"))
+        if match:
+            expected["cmake"] = ">=" + match.group(1)
     rust = root / "addon" / "rust-toolchain.toml"
     if rust.is_file():
         match = re.search(r'^channel = "(.+)"$', rust.read_text(encoding="utf-8"), re.MULTILINE)
@@ -102,7 +108,8 @@ def _tool(name, path, version, expected, hint, optional=False) -> dict:
 
 # The build tools: in the image with ZS_TOOLCHAIN=docker. The others always stay on this machine.
 UNSUPPORTED = "ZS_TOOLCHAIN=docker (or empty): on this system only the Docker image is supported"
-BUILD = ("node", "npm", "cmake", "ninja", "cargo", "ffmpeg", "esphome", "emsdk", "rust_musl")
+BUILD = ("node", "npm", "node_modules", "cmake", "ninja", "c++", "bash", "cargo", "ffmpeg", "esphome", "emsdk",
+         "rust_musl")
 
 
 def tools(expected: dict, docker: bool = False, copy: str | None = None) -> dict:
@@ -124,13 +131,14 @@ def tools(expected: dict, docker: bool = False, copy: str | None = None) -> dict
                 found[name] = {"found": False, "optional": name in ("ninja", "cargo", "ffmpeg", "rust_musl"),
                                "version": None, "path": None, "expected": expected.get(name), "ok": False,
                                "hint": "tools/toolchain.py build-image", "where": "image"}
-    order = [*BUILD[:4], "git", "cargo", "ffmpeg", "ssh", "pixel-cast", "esphome", "emsdk", "rust_musl", "docker",
-             "smbprotocol"]
+    order = ["python", *BUILD[:7], "git", "cargo", "ffmpeg", "ssh", "pixel-cast", "esphome", "emsdk", "rust_musl",
+             "docker", "smbprotocol"]
     return {name: found[name] for name in order if name in found}
 
 
 def _host_tools(expected: dict, docker: bool, copy: str | None) -> dict:
-    found = {}
+    found = {"python": _tool("python", sys.executable, platform.python_version(), expected,
+                             "Python 3.10 or later")}
     for name, flag, optional, hint in (
             ("git", "--version", False, "install Git"),
             ("ssh", "-V", True, "install an OpenSSH client (copy to Home Assistant over SSH only)"),
@@ -161,7 +169,18 @@ def _build_tools(expected: dict) -> dict:
              "install Rust with rustup, then rustup toolchain install in addon/ (the add-on only)"),
             ("ffmpeg", "-version", True, "install ffmpeg (GIF and video streams only)")):
         path = shutil.which(name)
-        found[name] = _tool(name, path, _version(_output([path, flag])) if path else None, expected, hint, optional)
+        # cargo in addon/: rustup then picks addon/rust-toolchain.toml's channel, not the default one
+        version = _version(_output([path, flag], cwd=ROOT / "addon" if name == "cargo" else None)) if path else None
+        found[name] = _tool(name, path, version, expected, hint, optional)
+
+    compiler = next((found for found in map(shutil.which, ("c++", "g++", "clang++")) if found), None)
+    found["c++"] = _tool("c++", compiler, _version(_output([compiler, "--version"])) if compiler else None, expected,
+                         "install a C++17 compiler (g++ or clang++): the tests and the bench")
+    if os.name != "nt":  # emsdk's environment is read through bash (locate.emsdk_environment)
+        path = shutil.which("bash")
+        found["bash"] = _tool("bash", path, _version(_output([path, "--version"])) if path else None, expected,
+                              "install bash (emsdk's environment)", optional=True)
+    found["node_modules"] = _node_modules(ROOT)
 
     python = locate.esphome_python()
     output = _output([python, "-c", "import esphome.const as c; print(c.__version__)"]) if python else None
@@ -180,13 +199,25 @@ def _build_tools(expected: dict) -> dict:
                            "install emsdk (https://emscripten.org/docs/getting_started/), then EMSDK_DIR in .env")
 
     rustup = shutil.which("rustup")
-    targets = _output([rustup, "target", "list", "--installed"]) if rustup else None
+    targets = _output([rustup, "target", "list", "--installed"], cwd=ROOT / "addon") if rustup else None
     musl = "x86_64-unknown-linux-musl"
     has_musl = bool(targets and musl in targets.split())
     found["rust_musl"] = {"found": has_musl, "optional": True, "version": None, "path": None, "expected": None,
                           "ok": None, "hint": None if has_musl else f"rustup target add {musl} (the add-on only)"}
 
     return found
+
+
+def _node_modules(root: Path) -> dict:
+    """web/node_modules: installed (npm ci), and not older than web/package-lock.json"""
+    modules, lock = root / "web" / "node_modules", root / "web" / "package-lock.json"
+    marker = modules / ".package-lock.json"  # npm writes it at each install
+    present = marker.is_file()
+    stale = present and lock.is_file() and marker.stat().st_mtime < lock.stat().st_mtime
+    return {"found": present, "optional": False, "version": "stale" if stale else None,
+            "path": str(modules) if present else None, "expected": None, "ok": False if stale else None,
+            "hint": "cd web && npm ci" if not present else None,
+            **({"note": "older than package-lock.json: cd web && npm ci"} if stale else {})}
 
 
 def reachable(host: str, port: int, timeout: float = 2.0) -> bool:
@@ -224,16 +255,17 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
 
 def human(data: dict) -> str:
     platform_ = data["platform"]
-    lines = [f"platform    {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
+    lines = [f"platform     {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
              f"Python {platform_['python']}"]
     for name, tool in data["tools"].items():
         if tool["found"]:
             state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
             want = f" (expected {tool['expected']})" if tool["expected"] else ""
             where = "(in the image)" if tool.get("where") == "image" else tool["path"] or ""
-            lines.append(f"{name:<12}{state:<9}{tool['version'] or '':<12}{where}{want}")
+            note = f"; {tool['note']}" if tool.get("note") else ""
+            lines.append(f"{name:<13}{state:<9}{tool['version'] or '':<12}{where}{want}{note}")
         else:
-            lines.append(f"{name:<12}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
+            lines.append(f"{name:<13}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
     toolchain_ = data["toolchain"]
     docker = toolchain_["docker"]
     if not docker["found"]:
@@ -244,15 +276,15 @@ def human(data: dict) -> str:
         engine = (f"Docker {docker['version']}{' (Docker Desktop)' if docker['desktop'] else ''}, image "
                   f"{toolchain_['image']['expected']} {'present' if toolchain_['image']['present'] else 'absent'}")
     unsupported = "" if toolchain_.get("supported", True) else " (NOT SUPPORTED on this system: ZS_TOOLCHAIN=docker)"
-    lines.append(f"toolchain   {toolchain_['mode']}{unsupported}; {engine}")
+    lines.append(f"toolchain    {toolchain_['mode']}{unsupported}; {engine}")
     ha = data["ha"]
     state = {True: "reachable", False: "NOT REACHABLE", None: "not checked"}[ha["reachable"]]
-    lines.append(f"HA          {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
+    lines.append(f"HA           {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
                  f"(possible here: {', '.join(ha['copy_methods'])})")
     settings = data["env"]
-    lines.append(f".env        {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
+    lines.append(f".env         {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
                  + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
     if settings.get("exposed"):
-        lines.append("            WARNING: .env holds a secret and other accounts may read it: chmod 600 .env")
+        lines.append("             WARNING: .env holds a secret and other accounts may read it: chmod 600 .env")
     return "\n".join(lines)

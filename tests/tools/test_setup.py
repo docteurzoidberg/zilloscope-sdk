@@ -215,6 +215,26 @@ class Writing(unittest.TestCase):
         with self.assertRaises(SystemExit):
             render.context(changed)
 
+    def test_a_block_without_its_end_is_refused_plainly(self):
+        (self.folder / "CLAUDE.local.md").write_text(f"{render.BEGIN}\nhalf a block\n")
+        with self.assertRaises(SystemExit) as raised:
+            self.plan()
+        self.assertIn("without", str(raised.exception))
+
+    def test_an_interrupted_run_can_be_resumed(self):
+        # The files written, the profile not (a run stopped before its end): the next run does not refuse them
+        writes, _, _, _, _ = self.plan()
+        for path, (_, new) in writes.items():
+            (self.folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.folder / path).write_text(new, encoding="utf-8")
+        self.assertEqual(self.plan()[2], [])
+
+    def test_replace_text_leaves_no_temporary_file(self):
+        target = self.folder / "out.md"
+        render.replace_text(target, "one\n")
+        render.replace_text(target, "two\n")
+        self.assertEqual((target.read_text(), sorted(p.name for p in self.folder.iterdir())), ("two\n", ["out.md"]))
+
 
 
 class Settings(unittest.TestCase):

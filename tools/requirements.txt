@@ -2,9 +2,10 @@
 # file). This is the only place where ESPHome's version is set. ESPHome brings PyYAML and voluptuous (gen_config.py,
 # the components), aioesphomeapi (web/simulator/tools/api_check.py) and Pillow; Pillow is also named here because
 # tools/make_font.py and web/simulator/tools/make_gif.py import it directly. smbprotocol: the copy to Home
-# Assistant's Samba share with a user and a password (method smb, on Linux, macOS and in the Docker image, where
-# Windows cannot do the copy). psutil: the simulator names the process that holds a port already taken; without it,
-# it only says the port is taken.
+# Assistant's Samba share with a user and a password (method smb, on Linux and macOS). The copy scripts run on this
+# machine, never in the Docker image: with the image, this machine still needs smbprotocol for that method, in a venv
+# of its own (pip install smbprotocol psutil; ZS_PYTHON in .env). psutil: the simulator names the process that holds
+# a port already taken; without it, it only says the port is taken.
 #
 #   python3 -m venv <venv> && <venv>/bin/pip install -r tools/requirements.txt
 #

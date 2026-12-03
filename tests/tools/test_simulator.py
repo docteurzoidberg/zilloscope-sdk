@@ -21,7 +21,8 @@ class Settings(unittest.TestCase):
 
     def test_environment_first(self):
         values = simulator.settings("zillominee", {"ZS_PORT": "8790", "ZS_API_PORT": "7000", "ZS_E131_PORT": " "})
-        self.assertEqual((values["port"], values["api_port"], values["web_port"]), (8790, 7000, 8781))  # its JSON sets web_port
+        # The Zillominee's JSON sets its web_port: ZS_PORT does not move it, as in the server
+        self.assertEqual((values["port"], values["api_port"], values["web_port"]), (8790, 7000, 8781))
         self.assertEqual(values["e131_port"], simulator.settings("zillominee", {})["e131_port"])
 
     def test_not_a_port(self):

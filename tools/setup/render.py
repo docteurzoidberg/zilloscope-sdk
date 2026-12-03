@@ -38,6 +38,7 @@ import argparse
 import difflib
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -265,6 +266,9 @@ def managed_block(text: str) -> str | None:
     if BEGIN not in text:
         return None
     start = text.index(BEGIN)
+    if END not in text[start:]:
+        raise SystemExit(f"CLAUDE.local.md: the line {BEGIN!r} without {END!r} after it (edited by hand?): put the "
+                         f"end back, or remove the block, then /setup again")
     end = text.index(END, start) + len(END)
     return text[start:end]
 
@@ -294,7 +298,8 @@ def plan(profile: dict, root: Path, force: bool) -> tuple:
             mine = text.strip("\n")
         else:
             ours, new, mine = current, text, text
-        if ours is not None and not force:
+        # Already what /setup writes (a run stopped before the profile was saved): nothing to refuse
+        if ours is not None and not force and digest(ours) != digest(mine):
             if path not in recorded:
                 refused.append(f"{path}: not written by /setup")
             elif digest(ours) != recorded[path]["sha256"]:
@@ -356,7 +361,7 @@ def main() -> None:
     for path, (_, new) in writes.items():
         target = args.out / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(new, encoding="utf-8", newline="\n")
+        replace_text(target, new)
     for path in removals:
         (args.out / path).unlink()
         try:
@@ -364,7 +369,14 @@ def main() -> None:
         except OSError:
             pass
     profile["outputs"] = records
-    args.profile.write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    replace_text(args.profile, json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
+
+
+def replace_text(target: Path, text: str) -> None:
+    """Written whole or not at all: a temporary file next to it, then renamed over it."""
+    temporary = target.with_name(f".{target.name}.tmp")
+    temporary.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(temporary, target)
 
 
 if __name__ == "__main__":
