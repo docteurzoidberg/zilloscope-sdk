@@ -114,8 +114,9 @@ pub struct E131Data<'a> {
     pub universe: u16,
     /// DMX values, start code excluded.
     pub values: &'a [u8],
-    /// Source name of the sender.
-    pub source: String,
+    /// Source name of the sender, as the packet carries it (its bytes up to the first 0): read as text only when
+    /// shown, not for every packet.
+    pub source: &'a [u8],
     /// The sender's identity.
     pub cid: [u8; CID_SIZE],
     pub priority: u8,
@@ -147,12 +148,19 @@ pub fn parse(packet: &[u8]) -> Option<E131Data<'_>> {
     Some(E131Data {
         universe: be16(packet, 113),
         values: &packet[VALUES_AT..START_CODE_AT + count],
-        source: String::from_utf8_lossy(name).into_owned(),
+        source: name,
         cid: packet[22..22 + CID_SIZE].try_into().unwrap(),
         priority: packet[108],
         sequence: packet[111],
         options: packet[112],
     })
+}
+
+impl E131Data<'_> {
+    /// The source's name as text (a byte that is not UTF-8 shown as U+FFFD).
+    pub fn name(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(self.source)
+    }
 }
 
 /// Renumbers an E1.31 data packet (its framing layer's universe).
@@ -228,7 +236,7 @@ mod tests {
             let read = (data.universe, data.sequence, data.options, data.priority);
             assert_eq!(read, (universe, sequence, options, priority), "{}", f[0]);
             assert_eq!((data.cid, data.values), (source.cid, &values[..]), "{}", f[0]);
-            assert_eq!(data.source.as_bytes(), hex(f[7]), "{}: the name sent", f[0]);
+            assert_eq!(data.source, hex(f[7]), "{}: the name sent", f[0]);
         }
     }
 
@@ -242,7 +250,7 @@ mod tests {
             for index in 0..universe_count(lights) {
                 data_packet(&mut p, &source(), 101 + index as u16, index as u8, 0, universe_values(&rgb, index));
                 let data = parse(&p).expect("read back");
-                assert_eq!((data.priority, data.cid, data.source.as_str()), (150, source().cid, "Zilloscope cast"));
+                assert_eq!((data.priority, data.cid, data.source), (150, source().cid, &b"Zilloscope cast"[..]));
                 assert!(apply(&data, 101, &mut frame, true));
             }
             assert_eq!(frame, rgb, "{lights} lights");
@@ -261,7 +269,7 @@ mod tests {
         let p = packet(3, &values, 0, None);
         let data = parse(&p).unwrap();
         assert_eq!(data.universe, 3);
-        assert_eq!(data.source, "megazillo-test");
+        assert_eq!(data.name(), "megazillo-test");
         assert!(apply(&data, 1, &mut frame, false));
         let at = 2 * LIGHTS_PER_UNIVERSE * 3;
         assert_eq!(&frame[at..at + 510], &values[..]);

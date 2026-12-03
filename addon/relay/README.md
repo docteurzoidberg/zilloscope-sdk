@@ -52,7 +52,8 @@ flowchart LR
   files it does not list are listed again. Stored in `/data/gallery/<display>/` (`ZS_GALLERY_DIR` for another folder): PNG files and an
   `index.json`.
 - **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
-  packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates, sources (CID,
+  packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates (packets in;
+  `frames_per_second`: frames sent to the cards, 0 when none listens: a frame is copied only for them), sources (CID,
   address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `problem`, `web`).
 - **Bounds** (any machine of the network can send E1.31 or open a WebSocket):
   - sources: 64 remembered per display (the one heard longest ago is forgotten), forgotten after 60 s of silence;

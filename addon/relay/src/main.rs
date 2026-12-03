@@ -91,7 +91,8 @@ const RESOLVE_EVERY: Duration = Duration::from_secs(60);
 struct Source {
     cid: [u8; e131::CID_SIZE],
     address: IpAddr,
-    name: String,
+    /// As the packets carry it: copied only when it changes
+    name: Vec<u8>,
     priority: u8,
     last_at: Instant,
 }
@@ -418,7 +419,8 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                     inner.sources.remove(&oldest.expect("a source"));
                 }
                 if inner.new_source_logged.is_none_or(|at| now - at >= NEW_SOURCE_LOG_EVERY) {
-                    let shown = if data.source.is_empty() { "no name" } else { data.source.as_str() };
+                    let name = data.name();
+                    let shown = if name.is_empty() { "no name" } else { &name };
                     let untold = std::mem::take(&mut inner.new_sources_untold);
                     log(&format!(
                         "{}: stream from {} ({shown}, priority {}, CID {}){}",
@@ -432,12 +434,15 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                 } else {
                     inner.new_sources_untold += 1;
                 }
-                let source = Source { cid: data.cid, address: remote.ip(), name: String::new(), priority: 0, last_at: now };
+                let source = Source { cid: data.cid, address: remote.ip(), name: Vec::new(), priority: 0, last_at: now };
                 inner.sources.insert(data.cid, source);
             }
             let source = inner.sources.get_mut(&data.cid).expect("just inserted");
             source.address = remote.ip();
-            source.name.clone_from(&data.source);
+            if source.name != data.source {
+                source.name.clear();
+                source.name.extend_from_slice(data.source);
+            }
             source.priority = data.priority;
             source.last_at = now;
             match inner.arbiter.decide(&data, now_ms) {
@@ -465,7 +470,7 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                         log(&format!(
                             "{}: source {} (priority {}) is shown",
                             display.name,
-                            source_label(&data.source),
+                            source_label(&data.name()),
                             data.priority
                         ));
                     }
@@ -516,7 +521,8 @@ async fn serve_frames(shared: Arc<Shared>, index: usize) {
             log(&format!("{}: stream {}", lane.display.name, if active { "started" } else { "stopped" }));
             lane.active.send_replace(active);
         }
-        if !inner.dirty {
+        // Copied only for a card that listens: the frame stays to send (dirty) until one comes
+        if !inner.dirty || lane.frames.receiver_count() == 0 {
             continue;
         }
         inner.dirty = false;
@@ -759,7 +765,7 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "sources": inner.sources.iter().map(|(cid, s)| json!({
             "cid": hex(cid),
             "address": s.address.to_string(),
-            "name": s.name,
+            "name": String::from_utf8_lossy(&s.name),
             "priority": s.priority,
             "shown": inner.arbiter.shows(&s.cid, shared.now_ms()),
             "seconds_ago": s.last_at.elapsed().as_secs_f64().round() as u64,

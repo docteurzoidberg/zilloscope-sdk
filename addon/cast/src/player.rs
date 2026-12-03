@@ -115,9 +115,14 @@ pub fn is_web(url: &str) -> bool {
 /// file, nor ftp, udp, concat or subfile.
 const WEB_PROTOCOLS: &str = "http,https,tcp,tls,crypto";
 
-/// ffmpeg's and ffprobe's options before the input: a timeout for network reads, the protocols for a web URL.
+/// The largest picture decoded (4096 x 4096): a bigger one is refused by the decoder before it allocates it (a PNG
+/// of 30 000 x 30 000 would take gigabytes, on a small Home Assistant machine).
+const MAX_PIXELS: &str = "16777216";
+
+/// ffmpeg's and ffprobe's options before the input: the largest picture, a timeout for network reads, the protocols
+/// for a web URL.
 fn input_options(url: &str) -> Vec<String> {
-    let mut options = Vec::new();
+    let mut options = vec!["-max_pixels".to_string(), MAX_PIXELS.to_string()];
     if is_web(url) {
         options.extend(["-protocol_whitelist".into(), WEB_PROTOCOLS.into()]);
     }
@@ -205,7 +210,8 @@ pub fn ffmpeg_args(media: &Media, output: &Output, start: f64) -> Vec<String> {
     if one_frame {
         args.extend(["-vf".into(), fit, "-frames:v".into(), "1".into()]);
     } else {
-        args.extend(["-vf".into(), format!("{fit},fps={}", output.fps)]);
+        // The frames dropped first, then the others scaled: a camera at 60 frames a second is scaled 30 times
+        args.extend(["-vf".into(), format!("fps={},{fit}", output.fps)]);
     }
     args.extend(["-an", "-sn", "-dn", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"].map(String::from));
     args
@@ -361,12 +367,13 @@ mod tests {
         let out = Output { width: 192, height: 64, fps: 30, fit: Fit::Fill };
         let video = Media { url: "http://cam/stream.m3u8".into(), kind: Kind::Video, duration: Some(60.0) };
         let args = ffmpeg_args(&video, &out, 12.5).join(" ");
-        assert!(args.contains("-protocol_whitelist http,https,tcp,tls,crypto -rw_timeout 10000000 -ss 12.500 -i http://cam/stream.m3u8 -map 0:v:0"), "{args}");
-        assert!(args.contains("crop=192:64,fps=30 -an"), "{args}");
+        let input = "-max_pixels 16777216 -protocol_whitelist http,https,tcp,tls,crypto -rw_timeout 10000000 -ss 12.500 -i";
+        assert!(args.contains(&format!("{input} http://cam/stream.m3u8 -map 0:v:0")), "{args}");
+        assert!(args.contains("-vf fps=30,") && args.contains("crop=192:64 -an"), "{args}");
         assert!(args.ends_with("-f rawvideo -pix_fmt rgb24 pipe:1"));
         let gif = Media { url: "/a.gif".into(), kind: Kind::Animated, duration: None };
         let args = ffmpeg_args(&gif, &out, 3.0).join(" ");
-        assert!(args.contains("-nostdin -stream_loop -1 -i /a.gif") && !args.contains("-ss"), "{args}");
+        assert!(args.contains("-nostdin -max_pixels 16777216 -stream_loop -1 -i /a.gif") && !args.contains("-ss"), "{args}");
         assert!(!args.contains("-protocol_whitelist"), "a file of the PC (the play command): {args}");
         assert!(is_web("HTTPS://ha/x") && !is_web("file:///data/options.json") && !is_web("ftp://x") && !is_web("ht"));
         let still = Media { url: "/a.png".into(), kind: Kind::Still, duration: None };
