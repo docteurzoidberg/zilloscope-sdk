@@ -558,6 +558,22 @@ float power_of(uint32_t color, float watts, float gamma, float max_watts) {
   return device.controller.estimated_power_w();
 }
 
+// A notification longer than Home Assistant keeps a state is cut to 255 bytes, never inside a UTF-8 character.
+void test_long_notification() {
+  Device device;
+  device.tick(kSplashSteps + 2);
+  Controller &c = device.controller;
+  std::string text(254, 'a');
+  text += "\xc3\xa9tait";  // a 2-byte character on bytes 254 and 255: dropped whole
+  c.call("notify", {{"content", text}, {"type", "0"}});
+  device.tick(2);
+  check(c.notification_text().size() == 254 && c.notification_text() == std::string(254, 'a'),
+        "notification: cut before the character that crosses 255 bytes");
+  const std::string fits(255, 'b');
+  c.call("notify", {{"content", fits}});
+  check(c.pending_notifications() <= 1, "notification: queued");
+}
+
 void test_power() {
   const auto near = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
   check(power_of(0xffffff, 0, 1, 0) == 0, "power: no full_white_watts, no estimate");
@@ -585,6 +601,7 @@ int main() {
     test_stepping();
     test_redefine();
     test_power();
+    test_long_notification();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

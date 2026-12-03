@@ -12,6 +12,16 @@ namespace {
 constexpr uint32_t kMaxQueue = 16;
 constexpr uint32_t kMaxStepsPerTick = 30;  // a device late by more than ~1 s shifts its scenes instead
 
+// text cut to at most max bytes, before a UTF-8 character rather than inside it
+std::string cut_utf8(const std::string &text, size_t max) {
+  if (text.size() <= max)
+    return text;
+  size_t end = max;
+  while (end > 0 && (uint8_t(text[end]) & 0xC0) == 0x80)  // a continuation byte: back to its character's start
+    end--;
+  return text.substr(0, end);
+}
+
 
 uint32_t fnv1a(uint32_t hash, const void *data, size_t length) {
   const uint8_t *p = static_cast<const uint8_t *>(data);
@@ -597,7 +607,7 @@ void Controller::push_notification_(int type, const std::string &text, uint32_t 
     queue_.pop_front();
   Notification notification;
   notification.type = type;
-  notification.text = text;
+  notification.text = cut_utf8(text, kMaxNotificationBytes);
   notification.timeout_ms = timeout_ms;
   queue_.push_back(notification);
 }

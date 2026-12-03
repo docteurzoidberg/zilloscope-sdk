@@ -182,6 +182,10 @@ class Controller {
   float estimated_power_w() const { return power_w_; }
   size_t pending_notifications() const { return queue_.size(); }
 
+  // A notification's text, at most: Home Assistant keeps 255 characters of a state, and the text is published as the
+  // display_notification sensor that the card's mirror reads. Cut there on the device, so that it draws what the
+  // mirror receives.
+  static constexpr size_t kMaxNotificationBytes = 255;
   static constexpr uint32_t kMaxCatchUpSteps = 1820;  // ~60 s: what a mirror replays when it joins late
   static constexpr uint32_t kMaxAheadSteps = 300;     // ~10 s: a mirror's state further ahead is applied at once
 
