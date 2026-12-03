@@ -28,6 +28,9 @@ int32_t walk(Canvas *canvas, const uint8_t *ops, size_t length) {
       case Op::CLEAR: {
         if (left < 3)
           return -1;
+        work += kClearWork;
+        if (work > kMaxWork)
+          return -1;
         if (canvas != nullptr)
           canvas->clear(read_rgb(p));
         at += 1 + 3;

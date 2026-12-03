@@ -7,8 +7,10 @@
 export const Op = { CLEAR: 1, STROKE: 2, SPAN: 3 } as const;
 
 export const MAX_BRUSH = 16;
-/* Work of a batch at most, in pixel writes (a brush stamp counts size x size; a clear counts for nothing) */
+/* Work of a batch at most, in pixel writes (a brush stamp counts size x size) */
 export const MAX_WORK = 32768;
+/* A clear's work, whatever the canvas: two at most in a batch (paint.h, kClearWork) */
+export const CLEAR_WORK = MAX_WORK / 2;
 
 export type Rgb = [number, number, number];
 export type Point = [number, number];
@@ -90,6 +92,8 @@ function walk(canvas: Canvas | null, ops: Uint8Array): number {
     switch (ops[at]) {
       case Op.CLEAR:
         if (left < 3) return -1;
+        work += CLEAR_WORK;
+        if (work > MAX_WORK) return -1;
         canvas?.clear(rgb(ops, p));
         at += 4;
         break;

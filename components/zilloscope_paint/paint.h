@@ -27,8 +27,11 @@ namespace zilloscope::paint {
 enum class Op : uint8_t { CLEAR = 1, STROKE = 2, SPAN = 3 };
 
 constexpr uint8_t kMaxBrush = 16;
-// Work of a batch at most, in pixel writes (a clear counts for nothing: one pass over the canvas).
+// Work of a batch at most, in pixel writes.
 constexpr uint32_t kMaxWork = 32768;
+// A clear's work, whatever the canvas: two at most in a batch (each a pass over the canvas, 12 288 pixels on the
+// largest display), where 255 of them in one message held the device's loop for hundreds of milliseconds.
+constexpr uint32_t kClearWork = kMaxWork / 2;
 
 // The work of a batch, or -1 if it is invalid (unknown code, truncated, brush size out of 1..kMaxBrush, no point
 // or no pixel) or over kMaxWork.

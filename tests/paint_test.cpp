@@ -163,6 +163,10 @@ void test_refused() {
   check(paint::measure(heavy.data(), heavy.size()) == 32768, "work: at the limit");
   heavy.insert(heavy.end(), {2, 1, 255, 0, 0, 0, 0, 0, 0, 1});
   refused(heavy, "work over the limit");
+  // A clear counts half the limit: two in a batch, not three (255 of them held the device's loop).
+  const std::vector<uint8_t> two = {1, 1, 2, 3, 1, 4, 5, 6};
+  check(paint::measure(two.data(), two.size()) == int32_t(paint::kMaxWork), "work: two clears");
+  refused({1, 1, 2, 3, 1, 4, 5, 6, 1, 7, 8, 9}, "work: three clears");
 }
 
 // The shared vectors.

@@ -95,6 +95,8 @@ test('refused batches draw nothing', () => {
   }
   assert.ok(canvas.data.every((v) => v === 0));
   assert.equal(measure(Uint8Array.from([2, 16, 255, 0, 0, 0, 0, 0, 0, 2, 127, 0])), 32768);
+  assert.equal(measure(Uint8Array.from([1, 1, 2, 3, 1, 4, 5, 6])), 32768, 'two clears: half the limit each');
+  assert.equal(measure(Uint8Array.from([1, 1, 2, 3, 1, 4, 5, 6, 1, 7, 8, 9])), -1, 'three clears');
 });
 
 /* The W2 bench's gesture (PLAN-WEB: 15 strokes at 60 pointer events per second over 35 x 25), one batch per frame:
