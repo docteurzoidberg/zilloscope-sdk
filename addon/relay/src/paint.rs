@@ -278,16 +278,15 @@ async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, Failure> {
         let request = format!("GET /zilloscope/info HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n");
         stream.write_all(request.as_bytes()).await.map_err(|e| e.to_string())?;
         // Read up to the body's length: ESP-IDF's server keeps the connection open whatever the request asks.
-        let mut answer = Vec::new();
+        let mut answer = Answer::default();
         let mut buffer = [0u8; 1024];
         loop {
             let read = stream.read(&mut buffer).await.map_err(|e| e.to_string())?;
-            answer.extend_from_slice(&buffer[..read]);
-            if read == 0 || complete(&answer) {
+            if read == 0 || answer.push(&buffer[..read])? {
                 break;
             }
         }
-        Ok::<_, String>(answer)
+        Ok::<_, String>(answer.bytes)
     };
     let answer = timeout(Duration::from_secs(5), fetch).await.map_err(|_| "no answer".to_string()).and_then(|r| r);
     let answer = answer.map_err(|error| format!("http://{host}:{port}/zilloscope/info: {error}"))?;
@@ -309,12 +308,37 @@ fn info_ws_port(body: &str) -> Result<u16, Failure> {
     Ok(info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or_else(|| "no ws_port".to_string())?)
 }
 
-/// An HTTP answer holds its headers and as many body bytes as its Content-Length says.
-fn complete(answer: &[u8]) -> bool {
-    let Some(end) = answer.windows(4).position(|w| w == b"\r\n\r\n") else { return false };
-    let headers = String::from_utf8_lossy(&answer[..end]).to_ascii_lowercase();
-    let length = headers.lines().find_map(|line| line.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok());
-    length.is_some_and(|length| answer.len() >= end + 4 + length)
+/// The longest answer of /zilloscope/info read (it takes less than 1 KB): another server named by the `web` option (a
+/// camera, a stream) is not read for 5 s.
+const MAX_INFO: usize = 16 * 1024;
+
+/// An HTTP answer as it comes: complete when it holds its headers and as many body bytes as its Content-Length says.
+/// The end of the headers is looked for in what just came, not from the start each time.
+#[derive(Default)]
+struct Answer {
+    bytes: Vec<u8>,
+    body_at: Option<usize>,
+    length: Option<usize>,
+}
+
+impl Answer {
+    /// Whether the answer is complete with `data`; an error past MAX_INFO.
+    fn push(&mut self, data: &[u8]) -> Result<bool, String> {
+        let from = self.bytes.len().saturating_sub(3);
+        self.bytes.extend_from_slice(data);
+        if self.bytes.len() > MAX_INFO {
+            return Err(format!("an answer over {} KB: not the zilloscope_web info", MAX_INFO / 1024));
+        }
+        if self.body_at.is_none()
+            && let Some(end) = self.bytes[from..].windows(4).position(|w| w == b"\r\n\r\n")
+        {
+            let end = from + end;
+            self.body_at = Some(end + 4);
+            let headers = String::from_utf8_lossy(&self.bytes[..end]).to_ascii_lowercase();
+            self.length = headers.lines().find_map(|line| line.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok());
+        }
+        Ok(matches!((self.body_at, self.length), (Some(at), Some(length)) if self.bytes.len() >= at + length))
+    }
 }
 
 #[cfg(test)]
@@ -417,12 +441,46 @@ mod tests {
         assert_eq!(feature(&hello[..8], "paint"), None, "truncated");
     }
 
+    /// Whether an answer given in these pieces is complete.
+    fn complete(pieces: &[&[u8]]) -> Result<bool, String> {
+        let mut answer = Answer::default();
+        let mut done = false;
+        for piece in pieces {
+            done = answer.push(piece)?;
+        }
+        Ok(done)
+    }
+
     #[test]
     fn answer_complete_by_its_length() {
-        assert!(!complete(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}"));
-        assert!(complete(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}{}"));
-        assert!(!complete(b"HTTP/1.1 200 OK\r\nContent-Len"));
-        assert!(!complete(b"HTTP/1.0 200 OK\r\n\r\n{}"), "no length: read to the end");
+        assert_eq!(complete(&[b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}"]), Ok(false));
+        assert_eq!(complete(&[b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n{}{}"]), Ok(true));
+        assert_eq!(complete(&[b"HTTP/1.1 200 OK\r\nContent-Len"]), Ok(false));
+        assert_eq!(complete(&[b"HTTP/1.0 200 OK\r\n\r\n{}"]), Ok(false), "no length: read to the end");
+        // The end of the headers cut between two pieces
+        assert_eq!(complete(&[b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r", b"\n{}"]), Ok(true));
+        assert_eq!(complete(&[b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n", b"\r\n{", b"}"]), Ok(true));
+        let endless = vec![b'x'; 1024];
+        let pieces: Vec<&[u8]> = (0..17).map(|_| &endless[..]).collect();
+        assert!(complete(&pieces).unwrap_err().contains("over 16 KB"), "another server: given up");
+    }
+
+    /// A server that never stops talking (a camera's stream): given up after 16 KB, not after 5 s of reading.
+    #[tokio::test]
+    async fn a_talkative_server_is_given_up() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 512];
+            let _ = stream.read(&mut request).await;
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: video/mjpeg\r\n\r\n").await;
+            while stream.write_all(&[0u8; 4096]).await.is_ok() {}
+        });
+        let started = std::time::Instant::now();
+        let failure = ws_port(address, "127.0.0.1").await.unwrap_err();
+        assert!(failure.message.contains("over 16 KB"), "{}", failure.message);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

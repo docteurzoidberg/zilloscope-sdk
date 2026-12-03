@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::e131::{E131_PORT, MAX_PRIORITY, universe_count};
 pub use zilloscope_common::options::split_target;
+use zilloscope_common::options::host_port;
 use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, given, number, read as read_options, slug, text};
 use crate::player::Fit;
 
@@ -199,6 +200,9 @@ impl Config {
         }
         if self.priority > MAX_PRIORITY {
             return Err(format!("priority must be 0 to {MAX_PRIORITY}"));
+        }
+        if !self.target.is_empty() {
+            host_port(&self.target, E131_PORT).map_err(|why| format!("{}: target {}: {why}", self.name, self.target))?;
         }
         let last = self.universe as usize + universe_count(self.lights()) - 1;
         if last > MAX_UNIVERSE {

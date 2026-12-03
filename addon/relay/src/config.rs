@@ -14,7 +14,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
-pub use zilloscope_common::options::{slug, split_target};
+pub use zilloscope_common::options::{host_port, slug, split_target};
 use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, flag, number, text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,13 +47,12 @@ impl Display {
         (self.universe as usize + count - 1).min(u16::MAX as usize) as u16
     }
 
-    /// The device's web server, host and port.
+    /// The device's web server, host and port (`web` checked when the options are read).
     pub fn web_address(&self) -> Option<(String, u16)> {
-        let web = self.web.clone().or_else(|| self.targets.first().map(|t| split_target(t).0))?;
-        Some(match web.rsplit_once(':') {
-            Some((host, port)) if port.parse::<u16>().is_ok() => (host.to_string(), port.parse().unwrap()),
-            _ => (web, 80),
-        })
+        match &self.web {
+            Some(web) => host_port(web, 80).ok(),
+            None => self.targets.first().map(|t| (split_target(t).0, 80)),
+        }
     }
 
     pub fn has_universe(&self, universe: u16) -> bool {
@@ -159,6 +158,12 @@ impl Config {
             }
             if display.slug().is_empty() {
                 return Err(format!("displays[{index}]: a name with letters or digits is needed"));
+            }
+            for target in &display.targets {
+                host_port(target, E131_PORT).map_err(|why| format!("{}: target {target}: {why}", display.name))?;
+            }
+            if let Some(web) = &display.web {
+                host_port(web, 80).map_err(|why| format!("{}: web {web}: {why}", display.name))?;
             }
             let last = display.universe as usize + universe_count((display.width * display.height) as usize) - 1;
             if last > MAX_UNIVERSE {
@@ -326,6 +331,20 @@ mod tests {
             "device_univers": 2}]}"#);
         let error = Config::load(&misspelt, none).unwrap_err();
         assert!(error.contains("displays[0]: unknown option device_univers"), "{error}");
+    }
+
+    #[test]
+    fn targets_and_web_pages_checked() {
+        let good = options("hosts", r#"{"displays": [{"name": "Z", "universe": 1, "target": ["z.local", "[fe80::1]:5570"],
+            "web": "z.local:8080"}]}"#);
+        let config = Config::load(&good, none).unwrap();
+        assert_eq!(config.displays[0].web_address(), Some(("z.local".into(), 8080)));
+        for (key, value, said) in [("target", "z.local:5586x", "Z: target z.local:5586x: 5586x: not a port"),
+                                   ("web", "http://z.local", "Z: web http://z.local: a host or host:port, not a URL")] {
+            let file = options(&format!("wrong_{key}"), &format!(r#"{{"displays": [{{"name": "Z", "universe": 1, "{key}": "{value}"}}]}}"#));
+            let error = Config::load(&file, none).unwrap_err();
+            assert!(error.contains(said), "{error}");
+        }
     }
 
     #[test]

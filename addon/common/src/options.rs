@@ -56,12 +56,40 @@ pub fn slug(name: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
-/// A target "host[:port]", the port defaulting to the E1.31 port.
+/// A target "host[:port]", the port defaulting to the E1.31 port (checked when the options are read: host_port).
 pub fn split_target(target: &str) -> (String, u16) {
-    match target.rsplit_once(':') {
-        Some((host, port)) => (host.to_string(), port.parse().unwrap_or(E131_PORT)),
-        None => (target.to_string(), E131_PORT),
+    host_port(target, E131_PORT).unwrap_or_else(|_| (target.to_string(), E131_PORT))
+}
+
+/// "host[:port]": a name or an address (an IPv6 one within [ ] when a port follows), `default` without a port; why
+/// not, for a text that is not one (a URL, a port that is not a number).
+pub fn host_port(text: &str, default: u16) -> Result<(String, u16), String> {
+    let text = text.trim();
+    if text.contains("://") || text.contains('/') {
+        return Err("a host or host:port, not a URL (no http://, no path)".into());
     }
+    let (host, port) = if let Some(rest) = text.strip_prefix('[') {
+        let (host, after) = rest.split_once(']').ok_or("an IPv6 address without its closing ]")?;
+        match after {
+            "" => (host, None),
+            _ => (host, Some(after.strip_prefix(':').ok_or("after ], :port or nothing")?)),
+        }
+    } else if text.matches(':').count() > 1 {
+        (text, None) // an IPv6 address alone
+    } else {
+        match text.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (text, None),
+        }
+    };
+    if host.is_empty() || host.contains(char::is_whitespace) {
+        return Err("no host".into());
+    }
+    let port = match port {
+        Some(port) => port.parse::<u16>().ok().filter(|&p| p > 0).ok_or(format!("{port}: not a port (1 to 65535)"))?,
+        None => default,
+    };
+    Ok((host.to_string(), port))
 }
 
 /// The machines allowed to send E1.31 and to change things over HTTP (option `allowed_sources`: addresses and CIDR
@@ -217,6 +245,19 @@ mod tests {
         assert_eq!(slug("Écran"), "cran");
         assert_eq!(split_target("dev.local"), ("dev.local".into(), 5568));
         assert_eq!(split_target("10.0.0.5:6000"), ("10.0.0.5".into(), 6000));
+    }
+
+    #[test]
+    fn hosts_and_ports() {
+        assert_eq!(host_port("zillominee.local", 5568), Ok(("zillominee.local".into(), 5568)));
+        assert_eq!(host_port(" 10.0.0.5:6000 ", 5568), Ok(("10.0.0.5".into(), 6000)));
+        assert_eq!(host_port("[fe80::1]:81", 80), Ok(("fe80::1".into(), 81)));
+        assert_eq!(host_port("[fe80::1]", 80), Ok(("fe80::1".into(), 80)));
+        assert_eq!(host_port("fe80::1", 80), Ok(("fe80::1".into(), 80)));
+        for wrong in ["zillominee.local:5586x", "http://zillominee.local", "host/path", "", ":81", "h:0", "h:70000",
+                      "[fe80::1", "[fe80::1]x"] {
+            assert!(host_port(wrong, 80).is_err(), "{wrong}");
+        }
     }
 
     #[test]
