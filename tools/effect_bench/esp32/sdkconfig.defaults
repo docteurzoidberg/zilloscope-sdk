@@ -1,0 +1,8 @@
+# The displays' firmware settings that change how fast code runs (ESPHome's sdkconfig of the Zillominee): optimised
+# for size (-Os), the CPU at 240 MHz, the flash read in DIO at 40 MHz (code runs from it through the cache).
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

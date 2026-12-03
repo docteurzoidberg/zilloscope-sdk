@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""The effects' render times on the display itself, in its real loop (LED output, network): the last stage of
+components/zilloscope_fx/PERFORMANCE.md, after the bench (tools/bench_effects.py).
+
+    tools/measure_effects.py <device yaml> [effect ...] [--seconds N] [--device ADDRESS]
+
+The device runs a firmware built with `zilloscope: effect_timing: true` (a measurement build: compile and flash only
+with the user's agreement). By ESPHome's native API (its key: the YAML's `api: encryption: key: !secret <name>`, read
+in the secrets.yaml next to it), it switches the display to the effects mode, runs each effect (all those of the
+project's YAML when none is named) for N seconds (default 35), reads the `effect timing` lines of its log, then puts
+the mode back. Prints, per effect, the mean and the worst render time and the loop ticks that had to catch up steps
+(the image stutters). The address: --device, else <esphome name>.local. Runs with ESPHome's Python (aioesphomeapi)."""
+import asyncio
+import os
+import re
+import sys
+from pathlib import Path
+
+import zstool
+from zstool import effect_bench
+from zstool.addon_options import load_yaml
+from zstool.locate import esphome_python
+
+USAGE = __doc__.split("\n\n")[1]
+TIMING = re.compile(r"effect timing: (\S+) renders (\d+) avg (\d+) us max (\d+) us steps late (\d+)/(\d+)")
+
+
+def secret_key(yaml: Path) -> str:
+    text = yaml.read_text(encoding="utf-8")
+    match = re.search(r"^api:\s*\n(?:[ \t]+.*\n)*?[ \t]+key:\s*!secret\s+(\S+)", text, re.M)
+    if not match:
+        raise SystemExit(f"{yaml.name}: no `api: encryption: key: !secret <name>`")
+    secrets = load_yaml(yaml.parent / "secrets.yaml")
+    if match.group(1) not in secrets:
+        raise SystemExit(f"secrets.yaml: no {match.group(1)}")
+    return str(secrets[match.group(1)])
+
+
+def project_of(yaml: Path) -> str:
+    parts = yaml.resolve().relative_to(effect_bench.ROOT).parts
+    if len(parts) < 2 or parts[0] != "projects":
+        raise SystemExit(f"{yaml}: not a project's YAML (projects/<project>/esphome/devices/)")
+    return parts[1]
+
+
+async def measure(address: str, key: str, effects: list, seconds: int) -> dict:
+    from aioesphomeapi import APIClient, LogLevel, TextSensorInfo, TextSensorState
+
+    client = APIClient(address, 6053, None, noise_psk=key)
+    await client.connect(login=True)
+    entities, services = await client.list_entities_services()
+    service = {s.name: s for s in services}
+    for needed in ("mode", "start_effect"):
+        if needed not in service:
+            raise SystemExit(f"{address}: no {needed} service (custom_services: true in its api:)")
+    sensors = {e.key: e.object_id for e in entities if isinstance(e, TextSensorInfo)}
+    states, lines = {}, []
+    client.subscribe_states(lambda s: isinstance(s, TextSensorState) and states.__setitem__(sensors.get(s.key), s.state))
+    client.subscribe_logs(lambda m: lines.append(m.message.decode(errors="replace")), log_level=LogLevel.LOG_LEVEL_INFO)
+    await asyncio.sleep(2)
+    before = states.get("mode")
+    results = {}
+    try:
+        await client.execute_service(service["mode"], {"name": "effects"})
+        for name in effects:
+            await client.execute_service(service["start_effect"], {"name": name})
+            lines.clear()
+            await asyncio.sleep(seconds)
+            windows = [m.groups() for m in map(TIMING.search, lines) if m and m.group(1) == name]
+            windows = windows[1:]  # the first window began with the previous effect
+            if not windows:
+                print(f"{name}: no `effect timing` line (a firmware built with effect_timing: true?)", flush=True)
+                continue
+            renders = sum(int(w[1]) for w in windows)
+            avg = sum(int(w[1]) * int(w[2]) for w in windows) / max(1, renders)
+            results[name] = (avg, max(int(w[3]) for w in windows), sum(int(w[4]) for w in windows),
+                             sum(int(w[5]) for w in windows))
+            print(f"  {name}: {avg / 1000:.2f} ms", flush=True)
+    finally:
+        if before:
+            await client.execute_service(service["mode"], {"name": before})
+        await asyncio.sleep(1)
+        await client.disconnect()
+    return results
+
+
+def main(argv) -> None:
+    zstool.start(argv)
+    args = argv[1:]
+    if not args or args[0] in ("-h", "--help"):
+        raise SystemExit(USAGE)
+    try:
+        import aioesphomeapi  # noqa: F401
+    except ImportError:
+        python = esphome_python()
+        if python is None:
+            raise SystemExit("no Python with ESPHome (ESPHOME_PYTHON or ~/esphome/venv): it brings aioesphomeapi")
+        os.execv(str(python), [str(python), __file__, *args])
+    yaml, seconds, device, names = Path(args[0]), 35, None, []
+    it = iter(args[1:])
+    for arg in it:
+        if arg == "--seconds":
+            seconds = int(next(it, "35"))
+        elif arg == "--device":
+            device = next(it, None)
+        elif arg.startswith("-"):
+            raise SystemExit(USAGE)
+        else:
+            names.append(arg)
+    if seconds < 30:
+        raise SystemExit("--seconds: 30 at least (the device logs every 10 s; the first window, begun with the previous effect, is dropped)")
+    project = project_of(yaml)
+    _, _, effects = effect_bench.effects_of(effect_bench.project_yaml(project), names)
+    if device is None:
+        match = re.search(r"^esphome:\s*\n(?:[ \t]+.*\n)*?[ \t]+name:\s*(\S+)", yaml.read_text(encoding="utf-8"), re.M)
+        if not match:
+            raise SystemExit(f"{yaml.name}: no esphome name: give --device")
+        device = f"{match.group(1)}.local"
+    print(f"{device}: {len(effects)} effect(s), {seconds} s each", flush=True)
+    results = asyncio.run(measure(device, secret_key(yaml), [e[0] for e in effects], seconds))
+    print(f"{project} on {device}, in its loop (ms per render)")
+    rows = [(n, f"{r[0] / 1000:.2f}", f"{r[1] / 1000:.2f}", f"{r[2]}/{r[3]}") for n, r in results.items()]
+    widths = [max(len(row[i]) for row in [("effect", "avg", "max", "steps late"), *rows]) for i in range(4)]
+    for row in [("effect", "avg", "max", "steps late"), *rows]:
+        print("  ".join(c.ljust(w) if i == 0 else c.rjust(w) for i, (c, w) in enumerate(zip(row, widths))))
+
+
+if __name__ == "__main__":
+    main(sys.argv)

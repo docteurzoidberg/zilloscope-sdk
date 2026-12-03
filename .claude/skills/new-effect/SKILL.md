@@ -1,0 +1,223 @@
+---
+name: new-effect
+description: Write, port, mock up or speed up an effect of a zilloscope display project (projects/<name>/, the effects mode) — animated HTML mock-ups for the user to choose from first, then the C++ on the shared drawing kits (the core's fx.h and zilloscope_gfx, the Zillominee's kit.h, Megazillo's cycles.h and palette.h), the determinism and short-memory rules, the registration and the YAML entry, the ESP32's render budget and what makes an effect fast, the measurement in three stages (native bench, bench firmware, the device), then the tests, the simulator, the mirror and the documentation. Load it for "new effect", "add an effect", "port this animation", "mock up an effect", "the effect stutters / is slow on the device", "optimise an effect".
+---
+
+# A new effect
+
+An effect is a type of the `effects` mode, drawn by a display project for its size: a pair `<type>.cpp` / `<type>.h`
+in the project's `esphome/components/<project>_effects/`, a `register_<type>` function, an entry in the component's
+`__init__.py` and lines in the project's YAML. It runs on the device, in the simulator and in the card's WebAssembly
+mirror, which must draw **the same pixels at the same step**. The core's rules are in `CLAUDE.md` at the root; to
+create a whole display, the `new-display` skill.
+
+```
+1 ask ─► 2 mock-ups, the user chooses ─► 3 write it on the kits ─► 4 register, YAML ─► 5 make it fast, measure
+  ─► 6 tests, simulator, mirror ─► 7 illustrations, documentation
+```
+
+For an optimisation of an existing effect, go to section 5: the pixels must not change.
+
+## 1. Ask
+
+Which project (its size and chip), what the effect shows, and whether it ports something (an effect of another
+project, Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects folder:
+its existing effects are the models (Zillominee: `projects/zillominee/esphome/components/zillominee_effects/`,
+Megazillo: `projects/megazillo/esphome/components/megazillo_effects/`).
+
+## 2. Mock-ups before code
+
+Propose **an animated HTML page** before writing C++: the display at its size with its LED look, several variants
+side by side (the existing or original effect first when there is one, then proposals A, B, C...), pause, restart,
+speed, raw pixels. The user chooses one variant, or a mix that becomes options (`style`, booleans) of one effect type;
+earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
+
+- **Start from** `mockup-template.html` next to this file: set its `CONFIG` (size; `look` = the `"led"` of
+  `projects/<p>/esphome/devices/<p>.simulator.json`, `diffuser` for the Zillominee, `panel` for Megazillo; `cell` 12 for
+  35 x 25, 5 or 6 for 192 x 64), replace its two example variants. It already has the core's helpers in JavaScript
+  under their C++ names (`fx.isin`, `fx.wave`, `fx.sin_phase`, `fx.tmul`, `Rng` = the core's xorshift32, `kit.hashf`,
+  `kit.turn`, `kit.hsvf`, `hash32` / `rng_of` / `cycle_at`, a float `Frame` rounded once): write the variants with
+  them, as functions of the time since the start and of a seed drawn at the start, and the port will be line by line.
+  Older examples, more elaborate: `projects/zillominee/docs/mockups/*.html` (one per effect) and `plans/mockups-web/`
+  (web pages). These are out of git: open them by path, ripgrep skips them.
+- **Where**: `projects/<p>/docs/mockups/<effect>.html`, and the round noted in `projects/<p>/docs/mockups.md` (date,
+  file, the variants, the choice and the names it got in the YAML; this note is a document, in the user's language).
+  **Mock-ups stay out of git**: check with `git check-ignore -v <path>` before writing. Only the Zillominee's are
+  ignored today; for another project, ask the user to add `/projects/*/docs/mockups/` and `/projects/*/docs/mockups.md`
+  to `.gitignore` (or to choose another ignored folder) rather than writing into a tracked one.
+- **Code and page text in English** (the repository's rule for code); the notes and the conversation in the user's
+  language.
+- **Serve it** for the user, bound to this machine, in the background, and stop it once they have chosen:
+  `python3 -m http.server 8791 --bind 127.0.0.1` in the folder (any free port), then
+  `http://localhost:8791/<effect>.html`. From WSL, a Windows browser reaches it through `localhost`.
+- **Second rounds** are normal: keep the previous file (`<effect>-1.html`, `-2.html`) and note both rounds.
+
+**Porting the chosen variant to C++**: `Math.random` becomes the scene's `Rng` (in `start`, or `rng_of(seed, ...)` per
+cycle); the page's time becomes `render`'s `elapsed_ms`; `Math.sin(k * t)` becomes `fx::sin_phase(t, period)` or an
+angle on the table (`kit::turn`, `fx::isin`, `fx::wave`); `Math.floor` / `Math.round` become `fx::floor` /
+`fx::round_js`; `Math.atan2` becomes `kit::turn_of`; `Math.hypot` becomes `std::sqrt(dx * dx + dy * dy)` (or no root at
+all, section 5); `Math.exp`, `Math.pow`, `Math.log` become a table or a polynomial. JavaScript computes in double and
+the device in float: the C++ is close to the mock-up, not equal, and it is the reference from then on (the pixel
+witness).
+
+## 3. The drawing kits: use them, do not rewrite them
+
+| Kit | What it has | For |
+|---|---|---|
+| `components/zilloscope_gfx/` (namespace `zilloscope`) | `Canvas` (`set`, `get`, `clear`, `fill_rect`, `rect`, `hline`, `vline`, `line`, `circle`, `fill_circle`, `text` with a `Font` and `Align`, `text_width`); `Rgb` with `hsv`, `scale`, `mix` (0..255 integers, `color.h`); `Rng` (xorshift32: `next`, `below`, `range`); `raster.h`: `for_line`, `for_circle`, `for_disc` for any surface | plain shapes and text on the RGB888 canvas |
+| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`, the animation lab's kit) | maths: `floor` (exact, no library call), `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` (between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `below(rng, n)`, `rangef(rng, low, high)`; `gradient({Stop...}, n)`; sprites: `make_sprite(rows, keys)`, `make_palette`; `Fb` over a canvas or any buffer: `set`, `add` (saturating), `max`, `plot` with `Blend`, `fill`, `fill_rect`, `line`, `circle`, `fill_circle`, `blit`, `blit_scaled`, `text` (5 x 7 font); `mask_text`, `text_width` | integer pixel work, ports of the lab (Megazillo's effects use `Fb`, `below`, `isin`, `tmul`, `rangef`, `gradient`, sprites) |
+| Zillominee: `zillominee_effects/kit.h` (namespace `zillominee::kit`) | time as angles: `turn(now, period_ms)`, `kUnits` / `units(radians)`, `sine`, `cosine`, `wave`, `wrapf`, `wrapi`, `turn_of(x, y)` (an arctangent in turns); `hash(x, y)`, `hashf(x, y)` in [0, 1); float colours: `Color`, `rgb`, `mix`, `hsvf`; `Frame` over a member `std::vector<float>` (`put`, `set`, `mix`, `add`, `out(canvas)` rounds once); `Key` and `sprite(frame, rows, keys, x, y, left)` | the Zillominee's stateless style: soft blends in floats, supersampled scenes, hashes in place of random draws |
+| Megazillo: `megazillo_effects/cycles.h` and `palette.h` (namespace `megazillo`) | `mix32`, `hash32(seed, a, b, c)`, `rng_of(seed, a, b, c)`, `cycle_at(now, period, offset)` → `{index, at}`; `kLegacy[7][3]` (the legacy multicolour line) | effects with particles or events: one seed taken in `start`, every draw from a hash of that seed and of a cycle or a step |
+
+- Look at how the project's existing effects use them before inventing a helper (for instance `sunset.cpp`,
+  `plasma.cpp` and `aquarium.cpp` for `kit.h`; `bubbles.cpp`, `matrix.cpp` and `fire.cpp` for `cycles.h`).
+- A helper wanted by **two projects** belongs in the core's kit (`components/zilloscope_fx/`): C++17 without any
+  platform dependency, nothing specific to a resolution, with a native test. Never copy one project's kit into
+  another. A helper of one project stays in that project's kit (a shared file like `kit.h` is never filtered out of
+  the build).
+
+## 4. Write, register, YAML
+
+**The class** (`components/zilloscope/effect.h`): derive from `zilloscope::Effect`, return the type name from
+`type()`, take the options in the constructor from `const zilloscope::Params &` (`param_float`, `param_text`,
+`param_bool`, `param_int`, `param_color`, `components/zilloscope/params.h`). `start(canvas, rng)` once (draw the seed,
+fixed layouts, tables); `render(canvas, elapsed_ms, dt_ms, rng)` draws **the whole canvas** at every step.
+`elapsed_ms` is the time since the effect started, a multiple of 33 ms (Megazillo's headers call it `now_ms`, the same
+value). A `speed` option as the Zillominee does: `pace_` in thousandths, `now = uint64_t(elapsed_ms) * pace_ / 1000`.
+
+**The rules** (also in the docs' planned page `dev/custom/component-rules`):
+- **Determinism**: 33 ms steps numbered from the epoch, given by the controller; never `millis()`, a clock or a
+  static counter of one's own. Randomness only from the `Rng` the scene gets (or generators seeded from it).
+- **The same floats on the ESP32, natively and in WebAssembly** (all built with `-ffp-contract=off`): `+ - * /`,
+  `std::sqrt`, `std::fabs` and conversions are exactly rounded everywhere; library functions are not. No `std::sin`,
+  `std::cos`, `std::exp`, `std::pow`, `std::atan2`, `std::log`, `std::hypot`: the sine table (`fx::isin`, `fx::wave`,
+  `fx::sin_phase`), `kit::turn_of`, or a table of constants written out. A long time in float loses its fraction: an
+  integer phase (`sin_phase(now, period)`, `now % period`) instead of `now / 1500.0f`.
+- **Short memory**: a mirror that joins late replays only the last minute (`Controller::kMaxCatchUpSteps`, 1820
+  steps). A frame must depend only on (the seed drawn at the start, the time), or on the last seconds of a stepped
+  simulation (Megazillo's `fire`: step n draws from `rng_of(seed_, n)`). Nothing summed since the start, no next event
+  drawn when the previous one ends. Best: stateless, a frame drawn alone at any time equals the one drawn after all
+  the others (what the Zillominee's effects do, and what `tests/zillominee_effects_test.cpp` checks).
+- **Member buffers** (`std::vector` kept in the class and resized), no allocation per frame.
+- **Flat component**: the files at the root of `<project>_effects/` (ESPHome compiles only those), included as
+  `"../zilloscope/effect.h"`, `"../zilloscope_fx/fx.h"`. No ESPHome, ESP-IDF or Emscripten header in an effect.
+- **No lambdas in the YAML**: everything the effect needs is C++ and options.
+
+**Registration**, twice under the same type name:
+- C++: `void register_<type>(zilloscope::Registry &registry)` adds the factory:
+  `registry.effects().add("<type>", [](const zilloscope::Params &params, zilloscope::Registry &) { return
+  std::unique_ptr<zilloscope::Effect>(new <Type>Effect(params)); });`
+- Python, the component's `__init__.py`: one `_effect("<type>", cv.Schema({...}))` line, which calls
+  `registry.register_effect(name, "<project>::register_<type>", sizes=_SIZE, schema=schema,
+  sources=("<type>.cpp", "<type>.h"), component=__name__)`; `_SIZE = registry.exactly(w, h)`;
+  `FILTER_SOURCE_FILES = registry.source_filter(__name__)` keeps on the device only the effects its YAML names (the
+  simulator builds them all, for its test bench). Options as `cv.Optional("speed"): cv.float_range(0.25, 4)`,
+  `cv.Optional("style"): cv.one_of(..., lower=True)`, `cv.boolean`, with a comment above saying what each does. The
+  schema also gives the test bench its controls. The native build (`CMakeLists.txt`) globs the projects' `*.cpp`:
+  nothing to add there.
+
+**The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
+includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
+short comment; the list's order is the effects' order. A variant chosen in the mock-up is a line with its options.
+Firmware: `python3 tools/toolchain.py run esphome config <yaml>` only; **never compile nor flash without the user's
+explicit request**.
+
+## 5. Make it fast
+
+**Budget**: on the Zillominee (ESP32, 875 LEDs) aim **under 8 ms** per 33 ms step, in the device's loop (8 ms never
+missed a step; 14 ms missed 3 %, 24 ms all of them: the image stutters at about 13 frames per second). Megazillo's ESP32-S3 is faster but not measured yet, and it has 12 288 pixels:
+measure (section 5b).
+
+**First line of every effect source file**: `#include "../zilloscope_fx/hot.h"`, before any other include: the file
+is then compiled with `-O2` in ESPHome's `-Os` firmware (same pixels). Under `-Os` the small helpers of the inner
+loops stay calls: aurora took 11.9 ms, 7.6 ms with it.
+
+**Floats are the cost**. The same code runs about 50 times slower on the ESP32 than on a Ryzen PC when it is integer
+and table work, about 200 times slower when it is float-heavy. The ESP32's FPU is single precision only:
+- **never `double`** (software emulated): write float literals with `f` (`0.5f`; a bare `0.5` turns the expression
+  into double), no `std::` maths on doubles;
+- float division, `std::sqrt`, `std::floor` (a library call: use `fx::floor`, exact) and float/int conversions are
+  expensive; 64-bit integer division is a library call on a 32-bit CPU too (fine once per frame, not per pixel);
+- integer and table code is cheap: Megazillo's 192 x 64 plasma on an 8-bit sine table takes 0.5 ms.
+
+**Supersampling multiplies everything**: 3 x 3 samples per LED are 7 875 samples per frame on 35 x 25.
+
+**What worked, at identical pixels** (measured on the Zillominee, before → after):
+- compute once per row, per column or per frame what depends only on them (tables of waves of x, of y, of x + y; a
+  sample row's palette colours, depths, stripes), **keeping the very same float expressions in the same order** so
+  that the pixels do not change: `sunset` 24 ms → 5.5 ms, `plasma_neon` 16 ms → 4.8 ms (with `hot.h`) (`sample_row` in
+  `zillominee_effects/sunset.cpp`, the `columns_`, `rows_`, `diagonals_` of `plasma.h`);
+- `fx::floor` instead of `std::floor` everywhere: `plasma_arc_en_ciel` 4.7 → 3.7 ms, `aquarium` 8.6 → 6.8 ms;
+- skip a `sqrt` when the squared distance already decides (`if (q >= r * r) return ...;`);
+- member buffers instead of a vector allocated each frame.
+
+**Approximations change pixels** (the fast inverse square root, fixed point, a coarser table...): tried apart, the fast
+square root is invisible on the plasmas (1 or 2 levels, 15 at most) but visible on the edge of `sunset`'s sun (up to
+74 levels); aurora's inner loop in fixed point moved a third of the LEDs by one level for only 19 %. The user accepts
+a few pixels for a large gain, in the spirit of the original effect (the fire is all integers): measure the gain on
+the bench before proposing it, and only with the user's agreement, and then the project's pixel witness is recorded again (`python3 tools/run_tests.py --record-witness`),
+saying so in the commit.
+
+An optimisation must leave **every pixel witness identical** (`tests/witness_test.cpp`, run by
+`python3 tools/run_tests.py`). The detailed rules and the measurement tools: `components/zilloscope_fx/PERFORMANCE.md`.
+
+### 5b. Measure, cheapest first
+
+1. **Native bench on the PC** (seconds, no hardware): `python3 tools/bench_effects.py <project> [effect ...]`: the
+   working tree's effects against the last commit's, the same frames or not (a hash of every frame; exit 1 when they
+   changed), and the render times before → after. It does not give the device's milliseconds (the ratio PC / ESP32 depends on how much float work there
+   is), but it ranks the effects and proves the pixels unchanged.
+2. **The bench firmware on a dedicated test board** (see `PERFORMANCE.md`), optional: **offer it** with
+   `AskUserQuestion` (load it with `ToolSearch` if it is deferred), a yes / no question: "measure the effect's
+   performance on a test ESP of the same chip as the display?"; on "no", skip this stage. It is a plain ESP-IDF
+   firmware (`tools/effect_bench/`), not ESPHome, built from the effects' sources with the ESP-IDF ESPHome installs and
+   the displays' settings, on a spare board of the display's chip (ESP32 for the Zillominee; the bench targets the
+   ESP32 for now), flashed over USB: only the computation, no LEDs, no Wi-Fi. `python3 tools/bench_effects.py
+   <project> [effect ...] --port /dev/ttyUSB0` (on WSL, attach the board first: `usbipd attach --wsl --busid <id>`)
+   prints each effect's render times and whether the chip draws the same frames as the PC. The display itself is not
+   touched; the board's times are about 15 % under the display's loop. Compare with the budget above (about 8 ms on the ESP32, measured on the real
+   Zillominee, which stays the reference).
+3. **Final check on the real device**, only with the user's explicit agreement (it means compiling and flashing the
+   display): the real loop, with the LED output and the network.
+   - Add `effect_timing: true` to the `zilloscope:` block of the device's YAML, temporarily (or in a copy). The device
+     then logs every 10 s, at INFO, tag `zilloscope`:
+     `effect timing: <effect> renders <n> avg <us> us max <us> us steps late <late>/<ticks>` (the running effect's
+     render time per step, and how many loop ticks had to catch up more than one step). It costs a clock read per
+     step: for a measurement build only.
+   - Compile and upload: `python3 tools/toolchain.py run esphome compile <yaml>`, then
+     `python3 tools/toolchain.py run esphome upload <yaml> --device <address>`.
+   - `python3 tools/measure_effects.py <yaml of the device> [effect ...] [--seconds N] [--device ADDRESS]`: connects
+     by ESPHome's native API (the key from the YAML's secrets), switches to the effects mode, runs each effect (all of
+     the YAML's when none is given) for N seconds (30 by default), reads the `effect timing` lines, prints a table
+     (avg, max, steps late), and puts the previous mode back.
+   - Then remove the option and flash the firmware **built from the last commit**: in a `git worktree` of `HEAD` when
+     the working tree has uncommitted changes (copy the device's `secrets.yaml` and `.env` into it, never print them),
+     so that the fingerprint the card checks matches the deployed card module.
+
+## 6. Tests, simulator, mirror
+
+- **Native tests and witnesses**: `python3 tools/run_tests.py`. For the Zillominee, add a `stateless("<type> ...",
+  [] { return zillominee::<Type>Effect({...}); })` line per variant in `tests/zillominee_effects_test.cpp`. Adding the
+  effect to a YAML that a witness replays may change that witness: record it again deliberately
+  (`--record-witness`) and say why. The **late mirror** test (`tests/join_test.cpp`, the `JOINS` list of
+  `tools/run_tests.py`) runs each effect of the witness configurations for 4 000 steps, then compares a fresh mirror
+  for 60 steps: its list of diverging effects must stay empty.
+- **Simulator** (load the `simulator` skill if this machine has it): `python3 tools/simulator.py <p> build`, then
+  `python3 tools/simulator.py <p> test mirror` (the WebAssembly mirror replaying the simulator, `npm run test:mirror`
+  in `web/`): **0 differences**. Then `run` and try every option on the page's test bench; compare with the chosen
+  mock-up.
+- The card's mirror module on Home Assistant (`card-deploy` skill) only when the user asks: it is visible there.
+
+## 7. Illustrations and documentation
+
+- **Megazillo's pixels changed** (a new or changed Megazillo effect, or a core change that moves them): an entry
+  `effects/<name>: { effect_type: <type>, options: {...} }` in the documentation's `illustrations/megazillo.yaml` for
+  a new effect, then `npm run illustrate -- megazillo` in `web/` (through `python3 tools/toolchain.py run`), after
+  `tools/build_wasm.py`.
+- **The documentation**, in the separate repository `zilloscope-docs` (`../zilloscope-docs`, or `ZS_DOCS` of
+  `.env`), **in both languages** (`CLAUDE.md`, "Documentation"): the pages that list the project's effects and their
+  options (search an existing effect's name under `user/` and `fr/user/`: the project's page, `user/customize/effects`);
+  a page not written yet is updated through its description in `.vitepress/toc.ts` (English and French). Then
+  `npm test` there.
+- The mock-up round and the choice in `projects/<p>/docs/mockups.md` (out of git).
+- Commit only when the user asks, or as their own instructions say.

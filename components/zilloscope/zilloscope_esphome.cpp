@@ -70,6 +70,8 @@ void ZilloscopeComponent::setup() {
     this->mark_failed();
     return;
   }
+  if (this->effect_timing_)
+    this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
   this->controller_->set_state_listener([this](const char *key, const std::string &value) {
     if (this->publish_paused_)
       return;
@@ -310,6 +312,8 @@ void ZilloscopeComponent::loop() {
   const uint32_t step = this->current_step_();
   if (step == this->last_step_)
     return;
+  if (this->effect_timing_)
+    this->report_effect_timing_(step);
   this->last_step_ = step;
   this->update_time_();
   this->controller_->tick(step);
@@ -369,6 +373,29 @@ void ZilloscopeComponent::read_e131_() {
     this->controller_->e131(this->e131_buffer_, size_t(length));
   }
   this->report_e131_();
+}
+
+// effect_timing: counts the loop's ticks (a tick that moves more than one step catches up steps it missed: the
+// image stutters), and every 10 s logs them with the running effect's render times, then starts again.
+void ZilloscopeComponent::report_effect_timing_(uint32_t step) {
+  const uint32_t now = millis();
+  if (this->timing_since_ == 0) {
+    this->timing_since_ = now;
+    this->controller_->take_effect_timing();
+    return;
+  }
+  this->timing_ticks_++;
+  if (step - this->last_step_ > 1)
+    this->timing_late_++;
+  if (now - this->timing_since_ < 10000)
+    return;
+  const ::zilloscope::Controller::EffectTiming timing = this->controller_->take_effect_timing();
+  ESP_LOGI(TAG, "effect timing: %s renders %u avg %u us max %u us steps late %u/%u",
+           this->controller_->effect().c_str(), (unsigned) timing.renders,
+           timing.renders > 0 ? (unsigned) (timing.total_us / timing.renders) : 0u, (unsigned) timing.max_us,
+           (unsigned) this->timing_late_, (unsigned) this->timing_ticks_);
+  this->timing_ticks_ = this->timing_late_ = 0;
+  this->timing_since_ = now;
 }
 
 // Every 10 s while datagrams come in, what the link delivered over that time: datagrams read, packets shown, and

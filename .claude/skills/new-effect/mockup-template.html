@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up of an effect, from .claude/skills/new-effect/mockup-template.html. Copy it into the project's mock-up
+     folder (out of git), set the CONFIG block, replace the example VARIANTS, serve the folder
+     (python3 -m http.server <port> --bind 127.0.0.1) and open http://localhost:<port>/<file>.html. -->
+<title>EFFECT mock-up</title>
+<style>
+:root {
+  --bg: #0f1218; --panel: #181c24; --line: #2a303c; --frame: #66733a; --frame-dark: #3f4824;
+  --fg: #d9e2df; --dim: #8a9794; --accent: #b9d8ff;
+  --mono: ui-monospace, "IBM Plex Mono", Menlo, Consolas, monospace;
+  --body: system-ui, "IBM Plex Sans", sans-serif;
+  color-scheme: dark;
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); }
+.page { max-width: 1180px; margin: 0 auto; padding: 24px 16px 40px; display: grid; gap: 20px; }
+h1 { font: 600 26px/1.15 var(--mono); color: var(--accent); margin: 0; }
+header p { margin: 4px 0 0; color: var(--dim); max-width: 75ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font: 13px var(--mono); }
+.controls label { display: flex; gap: 8px; align-items: center; color: var(--dim); }
+.controls output { color: var(--fg); min-width: 5ch; font-variant-numeric: tabular-nums; }
+button { font: 500 13px var(--mono); color: var(--fg); background: var(--line); border: 1px solid #434b4d;
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--frame); }
+input[type=range], input[type=checkbox] { accent-color: var(--accent); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min-col, 300px)), 1fr)); gap: 24px 20px; }
+article { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.bezel { background: linear-gradient(160deg, var(--frame), var(--frame-dark)); padding: 12px; border-radius: 16px; }
+.bezel canvas { display: block; width: 100%; background: #000; border-radius: 4px; image-rendering: pixelated; }
+.title { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+h2 { font: 600 17px var(--mono); margin: 0; }
+.tag { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--bg);
+  background: var(--dim); padding: 1px 7px; border-radius: 4px; }
+.tag.new { background: var(--accent); }
+article p { margin: 0; color: var(--dim); }
+ul { margin: 0; padding-left: 18px; font-size: 14px; }
+footer { color: var(--dim); font: 12.5px/1.6 var(--mono); border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1 id="title"></h1>
+    <p id="intro"></p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Animation">
+    <button id="pause" type="button">Pause</button>
+    <button id="restart" type="button">Restart</button>
+    <button id="reseed" type="button">New seed</button>
+    <button id="skip" type="button">+1 min</button>
+    <label for="speed">speed <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1"><output id="speedOut">x1</output></label>
+    <label for="raw"><input id="raw" type="checkbox"> raw pixels</label>
+    <span>t <output id="clock">0:00.0</output></span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer id="footer">
+    Rendered as the simulator does: one frame per 33 ms step, the project's LED look. Every variant is a function of
+    the time since its start and of a seed drawn at its start, as the device and its mirrors will compute it.
+  </footer>
+</div>
+
+<script>
+/* ======================= CONFIG: the display ======================= */
+const CONFIG = {
+  title: 'EFFECT mock-up',
+  intro: 'What the effect shows, and what the variants try.',
+  width: 35, height: 25,  // the display's size (Zillominee 35 x 25, Megazillo 192 x 64)
+  look: 'diffuser',       // "led" of projects/<p>/esphome/devices/<p>.simulator.json: diffuser (Zillominee), panel (Megazillo)
+  cell: 12,               // canvas pixels per LED (12 for 35 x 25, 5 or 6 for 192 x 64)
+  minColumn: 300,         // narrowest column of the grid, in CSS pixels (520 or more for a wide display)
+};
+/* The simulator's presets (web/common/display.ts, LED_PRESETS). */
+const LOOKS = {
+  panel: { size: 0.75, grid: '#000000', surface: '#000000', glow: 0.45, smoke: 0.22 },
+  diffuser: { size: 0.9, grid: '#000000', surface: '#2b2b28', glow: 0.12, smoke: 0 },
+};
+const W = CONFIG.width, H = CONFIG.height, STEP_MS = 33;
+
+/* ======================= the core's helpers, in JavaScript =======================
+   The same names as in C++, so that the chosen variant ports line by line (the floats differ a little: JavaScript
+   computes in double, the device in float; the C++ is the reference once written). */
+const fx = {
+  // fx::isin / fx::icos: 256 steps per turn (the core's kSineTable, computed here).
+  table: Array.from({ length: 256 }, (_, i) => Math.fround(Math.sin(i * Math.PI * 2 / 256))),
+  isin(a) { return fx.table[a & 255]; },
+  icos(a) { return fx.table[(a + 64) & 255]; },
+  // fx::wave: the table read between its steps, at a fractional angle (256 per turn).
+  wave(a) { const a0 = Math.floor(a), i = a0 | 0; return fx.isin(i) + (fx.isin(i + 1) - fx.isin(i)) * (a - a0); },
+  // fx::sin_phase(phase, period): sine of phase / period of a turn, for an integer phase (a time in ms).
+  sin_phase(phase, period) { return fx.wave((phase % period) * 256 / period); },
+  cos_phase(phase, period) { return fx.wave((phase % period) * 256 / period + 64); },
+  // fx::tmul(now, num, den): now * num / den, whole.
+  tmul(now, num, den) { return Math.floor(now * num / den); },
+  floor: Math.floor,
+  round_js: Math.round,  // fx::round_js is Math.round (halves up)
+};
+/* zilloscope::Rng, xorshift32: the same sequence as on the device for the same seed. */
+class Rng {
+  constructor(seed = 0x6d7a6c6f) { this.s = (seed >>> 0) || 1; }
+  next() { let s = this.s; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; this.s = s >>> 0; return this.s; }
+  below(n) { return n ? this.next() % n : 0; }                      // Rng::below, fx::below
+  range(lo, hi) { return lo + this.below(hi - lo + 1); }             // Rng::range, both included
+  rangef(lo, hi) { return lo + this.next() / 4294967296 * (hi - lo); }  // fx::rangef
+}
+/* The Zillominee's kit.h (hash, hashf, turn, wrapf, mix, hsvf) and Megazillo's cycles.h (hash32, rng_of, cycle_at). */
+const kit = {
+  hash(x, y) {
+    let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
+  },
+  hashf(x, y) { return (kit.hash(x, y) >>> 8) / 16777216; },
+  turn(now, period) { return Math.floor((now % period) * 256 / period); },  // an angle on the sine table
+  wrapf(x, n) { return x - n * Math.floor(x / n); },
+  mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; },
+  hsvf(h, s, v) {  // hue in turns, saturation and value 0..1, to 0..255 floats
+    h -= Math.floor(h);
+    const i = Math.min(5, Math.floor(h * 6)), f = h * 6 - i, V = v * 255;
+    const p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
+    return [[V, t, p], [q, V, p], [p, V, t], [p, q, V], [t, p, V], [V, p, q]][i];
+  },
+};
+const mix32 = (h) => {
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+};
+const hash32 = (seed, a, b = 0, c = 0) =>
+  mix32(mix32(mix32(seed ^ mix32((a + 0x9e3779b9) >>> 0)) ^ ((Math.imul(b, 0x85ebca6b) + 1) >>> 0))
+        ^ ((Math.imul(c, 0xc2b2ae35) + 2) >>> 0));
+const rng_of = (seed, a, b = 0, c = 0) => new Rng((hash32(seed, a, b, c) | 1) >>> 0);
+const cycle_at = (now, period, offset) => ({ index: Math.floor((now + offset) / period), at: (now + offset) % period });
+
+/* A float RGB frame (kit::Frame): drawn in floats, rounded once into the 8-bit frame. */
+class Frame {
+  constructor() { this.d = new Float32Array(W * H * 3); }
+  fill(c) { for (let i = 0; i < W * H; i++) this.d.set(c, i * 3); }
+  put(x, y, c) { this.d.set(c, (y * W + x) * 3); }
+  mix(x, y, c, a) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || x >= W || y < 0 || y >= H || a <= 0) return;
+    const i = (y * W + x) * 3; a = Math.min(1, a);
+    for (let k = 0; k < 3; k++) this.d[i + k] += (c[k] - this.d[i + k]) * a;
+  }
+  set(x, y, c) { this.mix(x, y, c, 1); }
+  add(x, y, c, a = 1) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    const i = (y * W + x) * 3;
+    for (let k = 0; k < 3; k++) this.d[i + k] += c[k] * a;
+  }
+  out(frame) { for (let i = 0; i < frame.length; i++) frame[i] = Math.max(0, Math.min(255, Math.round(this.d[i]))); }
+}
+
+/* ======================= VARIANTS: replace these examples =======================
+   Each variant: make(rng) is the effect's start (draw the seed and any fixed layout from rng, nothing else is random);
+   render(frame, now) draws the whole frame for `now`, the ms since the start (always a multiple of 33). Write it
+   without memory of the previous frames when you can: the device's mirrors replay the last minute only. */
+
+/* Example 1, stateless: a plasma of waves on the sine table, coloured by hue. */
+function plasma(rng) {
+  const f = new Frame();
+  return {
+    render(frame, now) {
+      const t1 = kit.turn(now, 9000), t2 = kit.turn(now, 13000);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const v = fx.isin(x * 7 + t1) + fx.isin(y * 9 - t2) + fx.wave((x + y) * 4.5 + t1 * 2);
+          f.put(x, y, kit.hsvf(v / 6 + now / 40000, 0.8, 0.75));
+        }
+      f.out(frame);
+    },
+  };
+}
+
+/* Example 2, a seed per cycle: sparks, each coming back on a period of its own (Megazillo's cycles.h). */
+function sparks(rng) {
+  const seed = rng.next(), f = new Frame(), N = 24;
+  return {
+    render(frame, now) {
+      f.fill([4, 2, 10]);
+      for (let i = 0; i < N; i++) {
+        const period = 1500 + hash32(seed, i, 1) % 2500;
+        const c = cycle_at(now, period, hash32(seed, i, 2) % period);
+        const r = rng_of(seed, i, c.index);           // the draws of this spark in this cycle
+        const x = r.below(W), y0 = r.below(H), hue = r.next() / 4294967296;
+        const life = c.at / period;                   // 0 .. 1 through the cycle
+        f.add(x, y0 - life * 6, kit.hsvf(hue, 0.6, 1), 1 - life);
+      }
+      f.out(frame);
+    },
+  };
+}
+
+const VARIANTS = [
+  { name: 'Plasma', tag: 'example A', make: plasma,
+    text: 'Stateless: every frame is a function of the time only.',
+    points: ['waves on the 256-step sine table', 'hue drifting over 40 s'] },
+  { name: 'Sparks', tag: 'example B', make: sparks,
+    text: 'One seed at the start; each spark draws from a hash of that seed and of its cycle.',
+    points: ['no state carried from frame to frame', 'periods of 1.5 to 4 s'] },
+];
+
+/* ======================= LED rendering, as the simulator's (web/common/display.ts) ======================= */
+const LOOK = LOOKS[CONFIG.look] || LOOKS.panel, CELL = CONFIG.cell;
+class Led {
+  constructor(canvas) {
+    this.canvas = canvas; canvas.width = W * CELL; canvas.height = H * CELL;
+    this.ctx = canvas.getContext('2d');
+    this.small = document.createElement('canvas'); this.small.width = W; this.small.height = H;
+    this.sctx = this.small.getContext('2d'); this.image = this.sctx.createImageData(W, H);
+    const cell = document.createElement('canvas'); cell.width = cell.height = CELL;
+    const c = cell.getContext('2d'); c.fillStyle = LOOK.grid; c.fillRect(0, 0, CELL, CELL);
+    c.globalCompositeOperation = 'destination-out';
+    const side = LOOK.size * CELL, off = (CELL - side) / 2;
+    c.beginPath(); c.roundRect(off, off, side, side, side * 0.12); c.fill();
+    this.grid = this.ctx.createPattern(cell, 'repeat');
+  }
+  draw(frame, raw) {
+    const d = this.image.data;
+    for (let i = 0, j = 0; i < frame.length; i += 3, j += 4) {
+      d[j] = frame[i]; d[j + 1] = frame[i + 1]; d[j + 2] = frame[i + 2]; d[j + 3] = 255;
+    }
+    this.sctx.putImageData(this.image, 0, 0);
+    const { ctx } = this, w = this.canvas.width, h = this.canvas.height;
+    ctx.imageSmoothingEnabled = false; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    ctx.filter = 'none';
+    if (raw) { ctx.drawImage(this.small, 0, 0, w, h); return; }
+    ctx.fillStyle = LOOK.surface; ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(this.small, 0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = this.grid; ctx.fillRect(0, 0, w, h);
+    if (LOOK.smoke > 0) { ctx.fillStyle = `rgba(0,0,0,${LOOK.smoke})`; ctx.fillRect(0, 0, w, h); }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = LOOK.glow;
+    ctx.filter = `blur(${CELL * 0.6}px)`; ctx.imageSmoothingEnabled = true; ctx.drawImage(this.small, 0, 0, w, h);
+    ctx.restore();
+  }
+}
+
+/* ======================= the workbench ======================= */
+document.title = CONFIG.title;
+document.getElementById('title').textContent = CONFIG.title;
+document.getElementById('intro').textContent = CONFIG.intro;
+document.documentElement.style.setProperty('--min-col', CONFIG.minColumn + 'px');
+const grid = document.getElementById('grid');
+let seed = 0x6d7a6c6f;
+const items = VARIANTS.map((info, index) => {
+  const article = document.createElement('article');
+  article.innerHTML = `<div class="bezel"><canvas aria-label="Animation ${info.name}"></canvas></div>
+    <div class="title"><h2>${info.name}</h2><span class="tag${index ? ' new' : ''}">${info.tag}</span></div>
+    <p>${info.text}</p><ul>${info.points.map((p) => `<li>${p}</li>`).join('')}</ul>`;
+  article.querySelector('canvas').style.aspectRatio = `${W} / ${H}`;
+  grid.appendChild(article);
+  return { info, led: new Led(article.querySelector('canvas')), frame: new Uint8Array(W * H * 3) };
+});
+function start() { for (const i of items) i.effect = i.info.make(new Rng(seed)); }
+
+let step = 0, paused = false, speed = 1, raw = false, carry = 0, last = performance.now();
+const clock = document.getElementById('clock');
+function draw() {
+  const now = step * STEP_MS;
+  for (const i of items) { i.effect.render(i.frame, now); i.led.draw(i.frame, raw); }
+  const s = now / 1000;
+  clock.textContent = `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+}
+function loop(t) {
+  requestAnimationFrame(loop);
+  const elapsed = Math.min(250, t - last); last = t;
+  if (paused) return;
+  carry += elapsed * speed;
+  let ran = false;
+  while (carry >= STEP_MS) { carry -= STEP_MS; step++; ran = true; }
+  if (ran) draw();
+}
+start(); draw();
+const pauseButton = document.getElementById('pause');
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { paused = true; pauseButton.textContent = 'Play'; }
+requestAnimationFrame(loop);
+pauseButton.addEventListener('click', () => { paused = !paused; pauseButton.textContent = paused ? 'Play' : 'Pause'; });
+document.getElementById('restart').addEventListener('click', () => { step = 0; carry = 0; start(); draw(); });
+document.getElementById('reseed').addEventListener('click', () => {
+  seed = (Math.random() * 4294967296) >>> 0; step = 0; carry = 0; start(); draw();
+});
+document.getElementById('skip').addEventListener('click', () => { step += Math.round(60000 / STEP_MS); draw(); });
+document.getElementById('speed').addEventListener('input', (e) => {
+  speed = Number(e.target.value); document.getElementById('speedOut').textContent = 'x' + speed;
+});
+document.getElementById('raw').addEventListener('change', (e) => { raw = e.target.checked; draw(); });
+</script>
+</body>
+</html>

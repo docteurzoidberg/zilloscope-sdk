@@ -42,6 +42,7 @@ CONF_WAITING_MIN_MS = "waiting_min_ms"
 CONF_SEED = "seed"
 CONF_E131_UNIVERSE = "e131_universe"
 CONF_FULL_WHITE_WATTS = "full_white_watts"
+CONF_EFFECT_TIMING = "effect_timing"
 CONF_MODE_SENSOR = "mode_sensor"
 CONF_EFFECT_SENSOR = "effect_sensor"
 CONF_DISPLAY_STATE_SENSOR = "display_state_sensor"
@@ -158,6 +159,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_E131_UNIVERSE, default=1): cv.int_range(min=1, max=63999),
             # Estimated power of a full white frame at full brightness (0: no estimate).
             cv.Optional(CONF_FULL_WHITE_WATTS, default=0): cv.positive_float,
+            # A measurement build: the running effect's render times in the log every 10 s (tools/measure_effects.py).
+            # The device only: not a setting the mirrors share, so the fingerprint does not change.
+            cv.Optional(CONF_EFFECT_TIMING, default=False): cv.boolean,
             cv.Optional(CONF_MODE_SENSOR): text_sensor.text_sensor_schema(icon="mdi:view-carousel"),
             cv.Optional(CONF_EFFECT_SENSOR): text_sensor.text_sensor_schema(icon="mdi:auto-fix"),
             cv.Optional(CONF_DISPLAY_STATE_SENSOR): text_sensor.text_sensor_schema(
@@ -257,6 +261,8 @@ async def to_code(config):
     cg.add(var.set_full_white_watts(settings["full_white_watts"]))
     cg.add(var.set_max_brightness(settings["max_brightness"]))
     cg.add(var.set_identity(identity.project, identity.fingerprint))
+    if config[CONF_EFFECT_TIMING]:
+        cg.add(var.set_effect_timing(True))
     if "ota" in CORE.loaded_integrations:
         from esphome.components import ota
 

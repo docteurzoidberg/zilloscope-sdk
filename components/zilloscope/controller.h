@@ -105,6 +105,21 @@ class Controller {
   // Packets shown since the start, and the sequence counters of their sources (missing, late).
   uint32_t e131_packets() const { return e131_packets_; }
   const E131Counts &e131_counts() const { return arbiter_.counts(); }
+
+  // The running effect's render times, for a measurement build (the binding's effect_timing option): the binding
+  // gives a microsecond clock (wrapping), and takes the times now and then. Without a clock nothing is timed.
+  struct EffectTiming {
+    uint32_t renders{0};
+    uint64_t total_us{0};
+    uint32_t max_us{0};
+  };
+  void set_timing_clock(uint32_t (*clock_us)()) { timing_clock_ = clock_us; }
+  // The times since the last call, which starts them again from zero.
+  EffectTiming take_effect_timing() {
+    const EffectTiming timing = timing_;
+    timing_ = EffectTiming();
+    return timing;
+  }
   // A source sends (whatever the mode), and whether its stream is being ignored after stop_stream.
   bool stream_live() const { return arbiter_.live(now_ms_()); }
   bool stream_muted() const { return stream_muted_; }
@@ -277,6 +292,8 @@ class Controller {
   uint32_t effect_since_{0};
   std::unique_ptr<Effect> effect_;
   Rng effect_rng_;
+  uint32_t (*timing_clock_)(){nullptr};
+  EffectTiming timing_;
   // Splash and waiting: the running screen and its generator, alive only in their state.
   std::unique_ptr<Screen> stateful_screen_;
   Rng screen_rng_;

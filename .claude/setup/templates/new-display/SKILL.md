@@ -53,7 +53,9 @@ Required slots: `splash` (with `duration_ms() > 0`), `waiting`, `notification`, 
 `ctx.status`), `stream_waiting`, `stream_remote`, `offline` (mirrors only). Without one of them, the configuration is
 refused.
 
-**Effects**: a pair `<type>.cpp` / `<type>.h` and a function `register_<type>` per effect, declared by the
+**Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the
+render budget, the measurements. Here, only what the skeleton gives. A pair `<type>.cpp` / `<type>.h` and a function
+`register_<type>` per effect, declared by the
 skeleton's `_effect(name, schema)` (`sources=…`, `component=__name__`) with `FILTER_SOURCE_FILES =
 registry.source_filter(__name__)`: the device compiles only the effects its YAML names, the simulator all of them
 (test bench). A file shared by the effects (like the Zillominee's `kit.h`) is never filtered.

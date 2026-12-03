@@ -325,8 +325,16 @@ void Controller::advance_(uint32_t step) {
 // Effects run on every step of the effects mode, under a notification too: the device and its mirrors then
 // share the same effect state whatever was on screen.
 void Controller::advance_effect_() {
-  if (effect_ && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY))
-    effect_->render(effect_canvas_, elapsed_ms_(effect_since_), kStepMs, effect_rng_);
+  if (!effect_ || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
+    return;
+  const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
+  effect_->render(effect_canvas_, elapsed_ms_(effect_since_), kStepMs, effect_rng_);
+  if (timing_clock_ != nullptr) {
+    const uint32_t us = timing_clock_() - start;
+    timing_.renders++;
+    timing_.total_us += us;
+    timing_.max_us = std::max(timing_.max_us, us);
+  }
 }
 
 void Controller::run_step_(uint32_t step) {

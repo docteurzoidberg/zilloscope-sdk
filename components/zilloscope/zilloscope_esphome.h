@@ -132,6 +132,8 @@ class ZilloscopeComponent : public Component,
   void set_waiting_min_ms(uint32_t ms) { this->config_.waiting_min_ms = ms; }
   void set_seed(uint32_t seed) { this->config_.seed = seed; }
   void set_e131_universe(uint16_t universe) { this->config_.e131_universe = universe; }
+  // A measurement build: the running effect's render times logged every 10 s (tools/measure_effects.py reads them).
+  void set_effect_timing(bool on) { this->effect_timing_ = on; }
   void set_mode_sensor(text_sensor::TextSensor *sensor) { this->mode_sensor_ = sensor; }
   void set_effect_sensor(text_sensor::TextSensor *sensor) { this->effect_sensor_ = sensor; }
   void set_display_state_sensor(text_sensor::TextSensor *sensor) { this->display_state_sensor_ = sensor; }
@@ -223,6 +225,10 @@ class ZilloscopeComponent : public Component,
   bool epoch_valid_{false};
   uint64_t epoch_ms_{0};  // of the last current_step_() call
   uint32_t last_step_{0};
+  // effect_timing: loop ticks and those that caught up more than one step, since the last report (ms)
+  bool effect_timing_{false};
+  uint32_t timing_ticks_{0}, timing_late_{0}, timing_since_{0};
+  void report_effect_timing_(uint32_t step);
   text_sensor::TextSensor *mode_sensor_{nullptr};
   text_sensor::TextSensor *effect_sensor_{nullptr};
   text_sensor::TextSensor *display_state_sensor_{nullptr};

@@ -45,6 +45,8 @@ can have its own `CLAUDE.md` (Megazillo has one).
 - `zilloscope-review` (`.claude/skills/zilloscope-review/`, in git, not produced by `/setup`): a read-only review
   of the repository by domain, one file per domain and an overview in `plans/`, the previous ones archived. Its
   section "Keeping the overview up to date while fixing" says how to mark a finding corrected.
+- `new-effect` (`.claude/skills/new-effect/`, in git, not produced by `/setup`): load it before writing, porting,
+  mocking up or speeding up an effect: mock-ups first, the drawing kits, the rules, the ESP32's render budget.
 
 ## Documentation
 
