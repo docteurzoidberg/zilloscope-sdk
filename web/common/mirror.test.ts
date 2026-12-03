@@ -54,7 +54,7 @@ test('a module of another version: refused before any other call, with what to d
 });
 
 test('the display header of a display state', () => {
-  assert.deepEqual(Mirror.header('2;zillominee;35;25;abc;0;main;0;clock;;0;0;0;0;255;1;1'),
+  assert.deepEqual(Mirror.header('2;zillominee;35;25;abc;0;main;0;clock;none;0;-1;0;0;255;1;1'),
                    { project: 'zillominee', width: 35, height: 25, fingerprint: 'abc' });
   assert.equal(Mirror.header('1;main;clock'), undefined, 'an older display state');
   assert.equal(Mirror.header('2;zillominee;35'), undefined, 'cut');

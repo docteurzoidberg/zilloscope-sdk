@@ -276,6 +276,13 @@ void test_vectors(const zilloscope_test::WebVectors &v) {
   PaintFeature::attach(small, [&] { return &d.controller; });
   small.handle(1, v["canvas_request"].data(), v["canvas_request"].size());
   check(answer == v["canvas"], "vectors: canvas_request answered by canvas");
+  // OPS: ACK to its sender, DRAWN to the others
+  d.sent.clear();
+  d.api.handle(1, v["ops"].data(), v["ops"].size());
+  check(d.sent.size() == 2 && d.sent[0].to == 1 && d.sent[0].data == v["ack"], "vectors: ops answered by ack");
+  check(d.sent.size() == 2 && d.sent[1].to == zilloscope::kBroadcast && d.sent[1].except == 1 &&
+            d.sent[1].data == v["drawn"],
+        "vectors: ops sent to the others as drawn");
 }
 
 }  // namespace

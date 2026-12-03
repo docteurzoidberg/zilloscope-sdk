@@ -3,16 +3,21 @@
 # little endian. One line each: a name, then the message in hexadecimal (spaces only for reading). Each language
 # produces the ones it writes and reads the ones it receives, against these bytes: a change of the format in one of
 # them fails here, not on a display (the drift of the protocol's version 2 went through each language's own tests).
+# The JSON payloads (INFO, STATE, ITEMS, /zilloscope/info) are in payloads.txt, next to this file.
 #
-#   tests/web_protocol_test.cpp      the display: hello, pong, error_version, http_pong_hello (writes); hello_request,
-#                                    ping (reads)
-#   tests/paint_mode_test.cpp        the display: canvas (writes); canvas_request (reads)
-#   tests/home_feature_test.cpp      the display: call_notify (reads)
-#   tests/storage_feature_test.cpp   the display: save (reads)
-#   web/embed/src/vectors.test.ts    the page: hello_request, ping, canvas_request, call_notify, save (writes); hello,
-#                                    pong, error_version, canvas, http_pong_hello (reads)
+#   tests/web_protocol_test.cpp      the display: hello, pong, error_version, http_pong_hello, web_info (writes);
+#                                    hello_request, ping (reads)
+#   tests/paint_mode_test.cpp        the display: canvas, ack, drawn (writes); canvas_request, ops (reads)
+#   tests/home_feature_test.cpp      the display: info, state (writes); call_notify, home_request, power_off,
+#                                    brightness_40 (reads)
+#   tests/storage_feature_test.cpp   the display: next_0, next_6, items, image, items_empty (writes); save, data,
+#                                    list, get, delete (reads)
+#   web/embed/src/vectors.test.ts    the page: hello_request, ping, canvas_request, ops, call_notify, home_request,
+#                                    power_off, brightness_40, save, data, list, get, delete (writes); hello, pong,
+#                                    error_version, canvas, ack, drawn, http_pong_hello, info, state, next_0, next_6,
+#                                    items, image, items_empty, web_info (reads)
 #   addon/relay/src/paint.rs         the relay: hello_request, ping, canvas_request (writes); hello, error_version,
-#                                    canvas (reads)
+#                                    canvas, drawn, web_info (reads)
 
 # HELLO_REQUEST: no payload
 hello_request    02 02 00
@@ -34,3 +39,24 @@ call_notify      02 1b 05  06 6e6f74696679 02  04 74797065 0100 31  07 636f6e746
 save             02 22 09  2c010000 04 6c656674
 # The HTTP fallback's answer holding pong then hello: each message after its length u16
 http_pong_hello  0700 02040001020304  1700 0201002300190002 04686f6d65181d 057061696e741014
+# OPS: seq u16 (1), then a batch (zilloscope_paint/paint.h): a red pixel at 0,0. The display answers its sender
+# ACK with the seq, and sends the batch alone to the other clients as DRAWN (request 0)
+ops              02 10 00  0100  0201ff00000000000001
+ack              02 11 00  0100
+drawn            02 14 00  0201ff00000000000001
+# The home tab: REQUEST number 7 (answered by INFO then STATE, payloads.txt), POWER off number 8, BRIGHTNESS 40 %
+# number 9 (each answered by STATE)
+home_request     02 18 07
+power_off        02 1c 08  00
+brightness_40    02 1d 09  28
+# The display's storage, on a 2 x 1 display: SAVE number 9 (save, above) is answered by NEXT 0; DATA number 10 gives
+# the 6 bytes from offset 0, answered by NEXT 6 (kept: ITEMS to every client, payloads.txt's items). LIST number 11
+# is answered by ITEMS (items); GET number 12 of the image "12c" (its id: when it was saved, in hexadecimal) by IMAGE,
+# the id then its pixels; DELETE number 13 by ITEMS (items_empty)
+next_0           02 24 09  00000000
+data             02 23 0a  00000000  ff0000 00ff00
+next_6           02 24 0a  06000000
+list             02 20 0b
+get              02 25 0c  03 313263
+image            02 26 0c  03 313263  ff0000 00ff00
+delete           02 27 0d  03 313263

@@ -1104,6 +1104,66 @@ mod tests {
         assert!(matches!(unknown, Err(tungstenite::Error::Http(answer)) if answer.status() == 404));
     }
 
+    /// A line of tests/relay-card/vectors.txt, shared with the card's and the page's tests: its kind and message.
+    fn card_vector(name: &str) -> (String, String) {
+        let text = include_str!("../../../tests/relay-card/vectors.txt");
+        let line = text
+            .lines()
+            .find(|line| !line.starts_with('#') && line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("no {name} in tests/relay-card/vectors.txt"));
+        let rest = line[name.len()..].trim_start();
+        let (kind, message) = rest.split_once(char::is_whitespace).unwrap();
+        (kind.to_string(), message.trim().to_string())
+    }
+
+    fn card_json(name: &str) -> serde_json::Value {
+        let (kind, message) = card_vector(name);
+        assert_eq!(kind, "text", "{name}");
+        serde_json::from_str(&message).unwrap()
+    }
+
+    fn card_bytes(name: &str) -> Vec<u8> {
+        let (kind, message) = card_vector(name);
+        assert_eq!(kind, "binary", "{name}");
+        let hex: String = message.split_whitespace().collect();
+        (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
+    }
+
+    /// The same keys, values of the same kind (an array: each item like the other's first).
+    fn same_shape(value: &serde_json::Value, model: &serde_json::Value) -> bool {
+        use serde_json::Value;
+        match (value, model) {
+            (Value::Object(a), Value::Object(b)) => {
+                a.len() == b.len() && a.iter().all(|(key, v)| b.get(key).is_some_and(|m| same_shape(v, m)))
+            }
+            (Value::Array(a), Value::Array(b)) => b.first().is_none_or(|m| a.iter().all(|v| same_shape(v, m))),
+            (Value::Number(_), Value::Number(_)) | (Value::String(_), Value::String(_)) | (Value::Bool(_), Value::Bool(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// What the relay and the cards say to each other, as tests/relay-card/vectors.txt has it.
+    #[test]
+    fn card_messages() {
+        let parsed = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        let shared = relay("");
+        assert_eq!(parsed(shared.lanes[0].hello(false)), card_json("relay_hello"));
+        assert_eq!(parsed(paint_hello(true, "")), card_json("paint_live"));
+        assert_eq!(parsed(paint_hello(false, "protocol version 1")), card_json("paint_problem"));
+        assert!(frames_request(&card_vector("frames_tagged").1));
+        assert_eq!(watch_request(&card_vector("watch_paint").1), Some(true));
+        assert_eq!(watch_request(&card_vector("watch_stop").1), Some(false));
+        let frame = |kind, pixels: &'static [u8]| match binary(kind, &Bytes::from_static(pixels), true) {
+            Message::Binary(data) => data.to_vec(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(frame(STREAM_FRAME, &[255, 0, 0, 0, 255, 0]), card_bytes("stream_frame"));
+        assert_eq!(frame(PAINT_FRAME, &[0, 0, 255, 0, 0, 0]), card_bytes("paint_frame"));
+        let mut differs = card_json("gallery_list");
+        differs["images"][0]["saved"] = serde_json::json!("now");
+        assert!(!same_shape(&differs, &card_json("gallery_list")), "a value of another kind");
+    }
+
     #[tokio::test]
     async fn gallery_routes() {
         let folder = std::env::temp_dir().join(format!("zilloscope-relay-gallery-{}", std::process::id()));
@@ -1121,6 +1181,8 @@ mod tests {
         let id = saved.split(r#""id":""#).nth(1).unwrap().split('"').next().unwrap().to_string();
         let listed = request(address, "GET /gallery/mini HTTP/1.1", b"").await;
         assert!(listed.contains(&id) && listed.contains("Café") && listed.contains(r#""width":35"#), "{listed}");
+        let body: serde_json::Value = serde_json::from_str(listed.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert!(same_shape(&body, &card_json("gallery_list")), "the list the page reads: {body}");
         let image = request(address, &format!("GET /gallery/mini/{id} HTTP/1.1"), b"").await;
         assert!(image.starts_with("HTTP/1.1 200") && image.contains("image/png"), "{image}");
         // Another site's page may not change it; a picture of another size is refused; too big too

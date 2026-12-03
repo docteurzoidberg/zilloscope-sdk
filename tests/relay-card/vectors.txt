@@ -1,0 +1,32 @@
+# The messages between the add-on's relay (addon/relay/src/main.rs) and the Home Assistant card (web/card/relay.ts)
+# over the cards' WebSocket, and the list of the add-on's gallery (addon/relay/src/gallery.rs) as the display's page
+# reads it (web/embed/src/paint/stores.ts). One line each: a name, its kind, then the message:
+#   text     a WebSocket text message or an HTTP body, JSON: compared as JSON (whatever the order of the keys)
+#   binary   a WebSocket binary message in hexadecimal (spaces only for reading): a frame after the byte that says
+#            what it is (0 the stream, 1 the paint mode's drawing), for a card that asked for it (frames_tagged);
+#            here frames of a 2 x 1 display
+# Each side writes the ones it sends and reads the ones it receives against these lines: a field renamed on one side
+# fails here, not on a card. The gallery's ids and times change: the relay's test compares the shape of its list
+# (the same keys, values of the same kind).
+#
+#   addon/relay/src/main.rs              the relay: relay_hello, paint_live, paint_problem, stream_frame,
+#                                        paint_frame, gallery_list (its shape) (writes); frames_tagged, watch_paint,
+#                                        watch_stop (reads)
+#   web/card/relay.test.ts               the card: frames_tagged, watch_paint, watch_stop (writes); relay_hello,
+#                                        paint_live, paint_problem, stream_frame, paint_frame (reads)
+#   web/embed/src/paint/stores.test.ts   the display's page: gallery_list (reads)
+
+# The relay's hello, at the connection and at each start or end of a stream (display "Mini", 35 x 25)
+relay_hello     text    {"t":"relay","name":"Mini","width":35,"height":25,"active":false}
+# The paint mode's drawing: the relay has it; it has not, and why
+paint_live      text    {"t":"paint","live":true}
+paint_problem   text    {"t":"paint","live":false,"problem":"protocol version 1"}
+# The card: typed frames, asked at the connection; it starts, then stops, showing the paint mode
+frames_tagged   text    {"t":"frames","tagged":true}
+watch_paint     text    {"t":"watch","paint":true}
+watch_stop      text    {"t":"watch","paint":false}
+# A frame of the stream (red, green), and one of the drawing (blue, black)
+stream_frame    binary  00  ff0000 00ff00
+paint_frame     binary  01  0000ff 000000
+# GET /gallery/<display>: the display's size, its images (newest first; saved: milliseconds since the epoch)
+gallery_list    text    {"width":35,"height":25,"images":[{"id":"19d2a0c4f10","name":"Café","saved":1765000000000}]}

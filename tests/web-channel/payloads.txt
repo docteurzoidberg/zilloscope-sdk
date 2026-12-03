@@ -1,0 +1,16 @@
+# The JSON payloads of the web channel, shared like vectors.txt (next to this file): one line each, a name then the
+# JSON as the display writes it, byte for byte. The display's tests check that they write exactly this (a test that
+# fails prints what it wrote: copy it here after a deliberate change); the page and the relay read them with their
+# own parsers. A field renamed in the display's C++ then fails in the page's tests, not on a display.
+#
+#   info, state      HomeFeature (tests/home_feature_test.cpp): INFO and STATE of the test project, 35 x 25, answering
+#                    home_request
+#   items            StorageFeature (tests/storage_feature_test.cpp): ITEMS after the image of vectors.txt is saved,
+#                    on a 2 x 1 display and a store of 60 bytes; items_empty, after it is deleted
+#   web_info         web_info_json (tests/web_protocol_test.cpp): /zilloscope/info, home and paint, port 81
+
+info         {"project":"test","modes":[{"name":"time","type":"clock"},{"name":"meteo","type":"weather"},{"name":"effects","type":"effects"}],"effects":["sparks","fill"],"notification_types":[{"name":"info","value":0},{"name":"warning","value":1},{"name":"alert","value":2},{"name":"text","value":4}],"mirror":false}
+state        {"display":"2;test;35;25;0123abcd;1000001;main;1000001;time;none;0;-1;0;0;255;4d5a4c4f;0;1;0;0","text":"","on":true,"brightness":100,"mode":"time","effect":"none","inputs":{"meteo.condition":"","meteo.temperature":"","meteo.low":""}}
+items        {"images":[{"id":"12c","name":"left","saved":300}],"used":6,"total":60}
+items_empty  {"images":[],"used":0,"total":60}
+web_info     {"name":"Salon \"Z\"","protocol":2,"width":35,"height":25,"ws_port":81,"esphome_ui":false,"home_entities":[],"features":["home","paint"]}

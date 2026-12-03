@@ -31,6 +31,8 @@ using Bytes = std::vector<uint8_t>;
 
 ControllerConfig make_config() {
   ControllerConfig c;
+  c.project = "test";
+  c.fingerprint = "0123abcd";
   c.width = 35;
   c.height = 25;
   c.default_mode = "time";
@@ -245,8 +247,30 @@ void test_no_controller() {
   check(d.refused(), "STATE from a client: refused");
 }
 
-// CALL as tests/web-channel/vectors.txt has it, the bytes the page writes: notify, type 1, "Hello".
+// CALL as tests/web-channel/vectors.txt has it, the bytes the page writes: notify, type 1, "Hello". REQUEST answered
+// by INFO and STATE as payloads.txt has them (the page parses those); POWER and BRIGHTNESS answered by STATE.
 void test_vectors(const zilloscope_test::WebVectors &v) {
+  Device h;
+  h.sent.clear();
+  h.api.handle(1, v["home_request"].data(), v["home_request"].size());
+  check(h.sent.size() == 2 && h.sent[0].type == HomeFeature::kInfo && h.sent[1].type == HomeFeature::kState &&
+            h.sent[0].request == 7 && h.sent[1].request == 7,
+        "vectors: home_request answered by INFO and STATE");
+  if (h.sent.size() == 2) {
+    check(v.same_payload("info", h.sent[0].text), "vectors: info");
+    check(v.same_payload("state", h.sent[1].text), "vectors: state");
+  }
+  h.sent.clear();
+  h.api.handle(1, v["power_off"].data(), v["power_off"].size());
+  check(h.sent.size() == 1 && h.sent[0].type == HomeFeature::kState && h.sent[0].request == 8 &&
+            has(h.sent[0].text, "\"on\":false"),
+        "vectors: power_off answered by STATE");
+  h.sent.clear();
+  h.api.handle(1, v["brightness_40"].data(), v["brightness_40"].size());
+  check(h.sent.size() == 1 && h.sent[0].type == HomeFeature::kState && h.sent[0].request == 9 &&
+            has(h.sent[0].text, "\"brightness\":40"),
+        "vectors: brightness_40 answered by STATE");
+
   Device d;
   d.sent.clear();
   d.api.handle(1, v["call_notify"].data(), v["call_notify"].size());

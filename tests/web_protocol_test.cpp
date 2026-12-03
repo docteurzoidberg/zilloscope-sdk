@@ -19,6 +19,8 @@ using zilloscope::WebRequest;
 namespace {
 
 int g_failures = 0;
+// The shared messages (main sets it), for the tests that also write one
+const zilloscope_test::WebVectors *g_vectors = nullptr;
 
 void check(bool ok, const std::string &what) {
   if (!ok) {
@@ -201,6 +203,7 @@ void test_info() {
                     ",\"width\":35,\"height\":25,\"ws_port\":81,\"esphome_ui\":false,\"home_entities\":[],"
                     "\"features\":[\"home\",\"paint\"]}",
         "info: " + json);
+  check(g_vectors == nullptr || g_vectors->same_payload("web_info", json), "vectors: web_info");
   info.esphome_ui = true;
   info.gallery = "http://ha:8771/gallery/z";
   info.home_entities = "[\"light/z\"]";
@@ -259,6 +262,7 @@ void test_vectors(const zilloscope_test::WebVectors &v) {
 
 int main(int argc, char **argv) {
   const zilloscope_test::WebVectors vectors(argc, argv);
+  g_vectors = &vectors;
   test_hello();
   test_ping();
   test_errors();

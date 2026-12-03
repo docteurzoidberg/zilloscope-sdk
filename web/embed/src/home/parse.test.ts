@@ -6,7 +6,7 @@ import { parseInfo, parseState } from './client';
 
 const INFO = { project: 'zillominee', modes: [{ name: 'clock', type: 'clock' }], effects: ['fire'],
                notification_types: [{ name: 'info', value: 0 }], mirror: true };
-const STATE = { display: '2;zillominee', text: '', on: true, brightness: 80, mode: 'clock', effect: 'none',
+const STATE = { display: '2;zillominee;35;25;abc123;0;main;0;clock;none;0;-1;0;0;255;1;1', text: '', on: true, brightness: 80, mode: 'clock', effect: 'none',
                 inputs: { weather: 'sunny' } };
 
 test('INFO: read, or left out when a field is missing or of another type', () => {

@@ -238,6 +238,34 @@ void test_vectors(const zilloscope_test::WebVectors &v) {
   check(answer != nullptr && answer->to == 3 && answer->type == StorageFeature::kNext && answer->request == 9 &&
             answer->payload == u32(0),
         "vectors: save answered by NEXT 0");
+
+  // The whole exchange on a 2 x 1 display and a store of 60 bytes: what it writes is the file's.
+  WebApi api{2, 1};
+  MemoryImageStore store(60);
+  StorageFeature storage;
+  std::vector<Bytes> out;
+  api.set_sender([&](WebClient to, WebClient, Bytes &&m) { out.push_back(std::move(m)); });
+  storage.attach(api, &store);
+  auto handle = [&](const char *name) {
+    out.clear();
+    api.handle(3, v[name].data(), v[name].size());
+  };
+  auto json = [](const Bytes &m) { return std::string(m.begin() + 3, m.end()); };
+  handle("save");
+  check(out.size() == 1 && out[0] == v["next_0"], "vectors: save answered by next_0");
+  handle("data");
+  check(out.size() == 2 && out[0] == v["next_6"], "vectors: data answered by next_6");
+  check(out.size() == 2 && out[1][1] == StorageFeature::kItems && out[1][2] == 0 && v.same_payload("items", json(out[1])),
+        "vectors: kept, items to every client");
+  handle("list");
+  check(out.size() == 1 && out[0][1] == StorageFeature::kItems && out[0][2] == 11 && v.same_payload("items", json(out[0])),
+        "vectors: list answered by items");
+  handle("get");
+  check(out.size() == 1 && out[0] == v["image"], "vectors: get answered by image");
+  handle("delete");
+  check(out.size() == 2 && out[0][1] == StorageFeature::kItems && out[0][2] == 13 &&
+            v.same_payload("items_empty", json(out[0])),
+        "vectors: delete answered by items_empty (and the others told)");
 }
 
 }  // namespace

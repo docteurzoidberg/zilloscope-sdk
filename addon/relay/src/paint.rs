@@ -293,14 +293,20 @@ async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, Failure> {
     let answer = answer.map_err(|error| format!("http://{host}:{port}/zilloscope/info: {error}"))?;
     let text = String::from_utf8_lossy(&answer);
     let body = text.split_once("\r\n\r\n").map(|(_, body)| body).unwrap_or_default();
-    let info: serde_json::Value = serde_json::from_str(body)
-        .map_err(|_| format!("http://{host}:{port}/zilloscope/info: not the zilloscope_web info"))?;
+    info_ws_port(body).map_err(|failure| match failure.lasting {
+        true => failure,
+        false => format!("http://{host}:{port}/zilloscope/info: {}", failure.message).into(),
+    })
+}
+
+/// The WebSocket port /zilloscope/info gives (its body, web_info_json), if the device speaks this protocol.
+fn info_ws_port(body: &str) -> Result<u16, Failure> {
+    let info: serde_json::Value = serde_json::from_str(body).map_err(|_| "not the zilloscope_web info".to_string())?;
     if let Some(protocol) = info["protocol"].as_u64().filter(|&p| p != VERSION as u64) {
         return Err(lasting(format!("protocol version {protocol} on the device, {VERSION} in the relay: update the \
             device or the add-on")));
     }
-    Ok(info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok())
-        .ok_or_else(|| format!("http://{host}:{port}/zilloscope/info: no ws_port"))?)
+    Ok(info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or_else(|| "no ws_port".to_string())?)
 }
 
 /// An HTTP answer holds its headers and as many body bytes as its Content-Length says.
@@ -345,6 +351,20 @@ mod tests {
         assert_eq!((kind, id), (CANVAS, 7));
         assert_eq!(canvas(payload, 2, 1).as_deref(), Some(&[0u8; 6][..]));
         assert_eq!(canvas(payload, 2, 2), None, "another size");
+        let drawn = vector("drawn");
+        assert_eq!(parse(&drawn).map(|(kind, id, _)| (kind, id)), Some((DRAWN, 0)), "another client drew");
+        // /zilloscope/info (tests/web-channel/payloads.txt)
+        assert_eq!(info_ws_port(&payload_json("web_info")).ok(), Some(81));
+    }
+
+    /// A JSON payload of tests/web-channel/payloads.txt, as the display writes it.
+    fn payload_json(name: &str) -> String {
+        let text = include_str!("../../../tests/web-channel/payloads.txt");
+        let line = text
+            .lines()
+            .find(|line| !line.starts_with('#') && line.split_whitespace().next() == Some(name))
+            .unwrap_or_else(|| panic!("no {name} in tests/web-channel/payloads.txt"));
+        line[name.len()..].trim().to_string()
     }
 
     /// A device of another version, seen by its /zilloscope/info: a cause that lasts, told in words for the cards.

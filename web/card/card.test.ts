@@ -37,7 +37,7 @@ beforeEach(() => {
 
 type Card = HTMLElement & { setConfig(config: object): void; hass: Hass };
 
-const STATE = '2;zillominee;35;25;abc123;0;main;0;clock;;0;0;0;0;255;1;1';
+const STATE = '2;zillominee;35;25;abc123;0;main;0;clock;none;0;-1;0;0;255;1;1';
 
 function hass(states: Record<string, string>): Hass {
   return {

@@ -2,8 +2,24 @@
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
 
+import { readFileSync } from 'node:fs';
+
 import { FakeSocket } from './fake-socket';
 import { RelayLink, relayMismatch } from './relay';
+
+/* tests/relay-card/vectors.txt, shared with the relay's tests: a name, text (JSON) or binary (hexadecimal), the message */
+const VECTORS = new Map<string, string | Uint8Array>();
+for (const line of readFileSync(new globalThis.URL('../../tests/relay-card/vectors.txt', import.meta.url), 'utf8').split('\n')) {
+  const match = /^(\S+)\s+(text|binary)\s+(.*)$/.exec(line.trim());
+  if (!match || line.startsWith('#')) continue;
+  VECTORS.set(match[1], match[2] === 'text' ? match[3]
+    : Uint8Array.from(match[3].replace(/\s+/g, '').match(/../g) ?? [], (byte) => parseInt(byte, 16)));
+}
+const vector = <T extends string | Uint8Array>(name: string): T => {
+  assert.ok(VECTORS.has(name), `no ${name} in tests/relay-card/vectors.txt`);
+  return VECTORS.get(name) as T;
+};
+const asJson = (name: string): unknown => JSON.parse(vector<string>(name));
 
 const URL = 'ws://relay:8771/ws/zillominee';
 const SIZE = 35 * 25 * 3;
@@ -121,4 +137,25 @@ test('the relay\'s display must be the card\'s', () => {
   assert.equal(relayMismatch(URL, undefined, 35, 25), '');
   assert.match(relayMismatch(URL, { name: 'Megazillo', width: 192, height: 64 }, 35, 25),
                /serves a display of 192 × 64 \(Megazillo\), not this 35 × 25 one/);
+});
+
+test('the messages shared with the relay (tests/relay-card/vectors.txt)', () => {
+  const { relay, socket } = link(2 * 1 * 3);
+  socket.open();
+  assert.deepEqual(JSON.parse(socket.sent[0]), asJson('frames_tagged'), 'what the card writes');
+  relay.watch(true);
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_paint'));
+  socket.receive(vector<string>('relay_hello'));
+  assert.deepEqual(relay.hello, { name: 'Mini', width: 35, height: 25 }, 'what it reads');
+  socket.receive(vector<string>('paint_live'));
+  assert.equal(relay.paintLive, true);
+  socket.receive(vector<Uint8Array>('paint_frame'));
+  assert.deepEqual([...relay.paintFrame ?? []], [0, 0, 255, 0, 0, 0], 'the drawing, after its byte');
+  socket.receive(vector<Uint8Array>('stream_frame'));
+  assert.deepEqual([...relay.stream.take() ?? []], [255, 0, 0, 0, 255, 0], 'the stream, after its byte');
+  socket.receive(vector<string>('paint_problem'));
+  assert.equal(relay.paintLive, false);
+  assert.equal(relay.paintProblem, 'protocol version 1');
+  relay.watch(false);
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_stop'));
 });

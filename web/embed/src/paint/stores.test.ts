@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { AddonStore, DeviceStore, MAX_NAME, StorageType, imageName, imageStores, type StorageChannel } from './stores';
@@ -21,6 +22,16 @@ test('the add-on store lists with the PNG addresses', async () => {
   const { fetcher } = fakeAddon();
   const store = new AddonStore('http://ha:8771/gallery/zillominee', 35, 25, fetcher);
   assert.deepEqual(await store.list(), [{ id: 'a1', name: 'cat', saved: 1, png: 'http://ha:8771/gallery/zillominee/a1' }]);
+});
+
+test('the add-on store reads the gallery\'s list as the relay writes it (tests/relay-card/vectors.txt)', async () => {
+  const line = readFileSync(new URL('../../../../tests/relay-card/vectors.txt', import.meta.url), 'utf8').split('\n')
+    .find((l) => l.startsWith('gallery_list '));
+  assert.ok(line, 'no gallery_list in tests/relay-card/vectors.txt');
+  const body = line.replace(/^gallery_list\s+text\s+/, '');
+  const store = new AddonStore('http://ha:8771/gallery/mini', 35, 25, (async () => new Response(body)) as typeof fetch);
+  assert.deepEqual(await store.list(), [{ id: '19d2a0c4f10', name: 'Café', saved: 1765000000000,
+                                          png: 'http://ha:8771/gallery/mini/19d2a0c4f10' }]);
 });
 
 test('the add-on store deletes, and tells the refusals', async () => {
