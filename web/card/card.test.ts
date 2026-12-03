@@ -2,7 +2,11 @@
    updates, a module that does not load. The links it holds are tested on their own (relay.test.ts,
    simulator-link.test.ts); here, that the card opens and closes them when it should. */
 import assert from 'node:assert/strict';
-import { before, beforeEach, test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, beforeEach, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { Window } from 'happy-dom';
 
@@ -103,4 +107,37 @@ test('a module that does not load: said, with a retry button', async () => {
   assert.match(message(c).textContent!, /zillominee: mirror module not loaded \(\/nowhere\/zillominee\.js\?v=abc123&abi=\d+\)/);
   assert.match(message(c).textContent!, /tried again in 30 s/);
   assert.ok(message(c).querySelector('button'), 'retry');
+});
+
+/* A mirror module answering the calls of a card, counting its instances (globalThis.zsFakeMirrors) */
+const FAKE = `export default async () => {
+  globalThis.zsFakeMirrors = (globalThis.zsFakeMirrors ?? 0) + 1;
+  const answers = { zsm_abi: 2, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_inputs: '',
+    zsm_led: '{}', zsm_list: '', zsm_fingerprint: 'abc123', zsm_project: 'zillominee', zsm_mode_type: 'clock',
+    zsm_brightness: 255, zsm_frame_known: 1, zsm_frame_hash: 0, zsm_frame: 0 };
+  return { HEAPU8: new Uint8Array(35 * 25 * 3), _zsm_abi: () => 2, ccall: (name) => answers[name] };
+};
+`;
+const folder = mkdtempSync(join(tmpdir(), 'zs-card-test-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+test('cards of the same device, module and delay share one mirror; another delay or a simulator, their own', async () => {
+  writeFileSync(join(folder, 'zillominee.mjs'), FAKE);
+  const module_url = `${pathToFileURL(folder).href}/{project}.mjs`;
+  const loaded = () => (globalThis as { zsFakeMirrors?: number }).zsFakeMirrors ?? 0;
+  const before = loaded();
+  const states = hass({ 'sensor.zillominee_display_state': STATE });
+  const shown = (c: Card) => !c.shadowRoot!.querySelector('canvas')!.classList.contains('empty');
+  const cards = [card({ device: 'Zillominee', module_url }), card({ device: 'Zillominee', module_url }),
+                 card({ device: 'Zillominee', module_url, delay: 900 })];
+  for (const c of cards) c.hass = states;
+  for (let i = 0; i < 100 && !cards.every(shown); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(cards.every(shown), 'every card shows its mirror');
+  assert.equal(loaded() - before, 2, 'one instance for the first two cards, one for the third');
+  // Configured again with the third card's delay: it joins that mirror
+  cards[0].setConfig({ device: 'Zillominee', module_url, delay: 900 });
+  cards[0].hass = states;
+  for (let i = 0; i < 100 && !shown(cards[0]); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(shown(cards[0]));
+  assert.equal(loaded() - before, 2);
 });

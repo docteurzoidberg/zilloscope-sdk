@@ -25,7 +25,7 @@
 import type { LedDisplay } from '../common/display.js';
 import { buildLab, type LabNode } from '../common/lab.js';
 import { displayFields, Field } from '../common/display-state.js';
-import { MIRROR_ABI, Mirror, type DisplayHeader, type InputSource } from '../common/mirror.js';
+import { MIRROR_ABI, Mirror, MirrorPool, type DisplayHeader, type InputSource } from '../common/mirror.js';
 import { MirrorView } from '../common/mirror-view.js';
 import { NO_CLOCK_SHIFT, type Catalog } from '../simulator/shared/messages.js';
 import { Controls } from './controls.js';
@@ -37,6 +37,9 @@ import { STYLE } from './style.js';
 
 /* The card's life: its configuration, its place on the page, Home Assistant's updates, the drawing of each frame.
    What it talks to has its own file: entities.ts (Home Assistant), relay.ts, simulator-link.ts, controls.ts. */
+/* The mirrors shared by this page's cards */
+const POOL = new MirrorPool();
+
 class ZilloscopeCard extends HTMLElement {
   private config?: CardConfig;
   private hassState?: Hass;
@@ -51,6 +54,7 @@ class ZilloscopeCard extends HTMLElement {
      copied): read again at most once a minute */
   private refreshedAt = 0;
   private mirror?: Mirror;
+  private poolKey?: string;  // the shared mirror this card holds (POOL), released when it changes
   private view?: MirrorView;  // the screen: the mirror's frames, or the relay's
   private sources: InputSource[] = [];
   private readonly seen = new Map<string, string>();
@@ -94,6 +98,7 @@ class ZilloscopeCard extends HTMLElement {
     const config = this.config!;
     this.entityId = this.notificationId = this.header = this.loading = this.failed = undefined;
     this.refreshedAt = 0;
+    this.holdShared(undefined);
     this.mirror = undefined;
     this.sources = [];
     this.mode = this.modeType = this.effect = this.displayState = '';
@@ -215,11 +220,19 @@ class ZilloscopeCard extends HTMLElement {
     const failed = this.failed;
     if (failed?.url === url && !again && performance.now() - failed.at < failed.wait) return;
     this.loading = url;
-    // The browser imports a module once per address; each card runs its own instance (its own delay and inputs). A
-    // module read again gets another address (`again`): the first one keeps the copy it had.
+    // The browser imports a module once per address. Cards of the same device, module and delay share one instance
+    // (POOL); a card with a simulator's test bench runs its own, which the bench changes. A module read again gets
+    // another address (`again`), and an instance of its own: the first one keeps the copy it had.
     const address = again ? `${url}&r=${Date.now()}` : url;
-    Mirror.load(address, this.config!.delay).then((mirror) => {
-      if (this.loading !== url) return;
+    const delay = this.config!.delay;
+    const key = again || this.config!.simulator ? undefined : `${url} ${this.entityId} ${this.notificationId} ${delay}`;
+    const loading = key ? POOL.acquire(key, () => Mirror.load(address, delay)) : Mirror.load(address, delay);
+    loading.then((mirror) => {
+      if (this.loading !== url) {
+        if (key) POOL.release(key);
+        return;
+      }
+      this.holdShared(key);
       this.failed = undefined;
       this.mirror = mirror;
       this.sources = mirror.inputs();
@@ -244,6 +257,12 @@ class ZilloscopeCard extends HTMLElement {
         this.loadMirror(header, true);
       });
     });
+  }
+
+  /* The shared mirror the card now holds (undefined: none, or one of its own): the one it held before released */
+  private holdShared(key: string | undefined): void {
+    if (this.poolKey !== undefined) POOL.release(this.poolKey);
+    this.poolKey = key;
   }
 
   /* The module's fingerprint is not the device's although its address names the device's: the browser kept the

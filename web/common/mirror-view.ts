@@ -33,6 +33,7 @@ export class MirrorView {
   private visible = true;
   private observer?: IntersectionObserver;
   private known = true;
+  private drawnStep = -1;  // the mirror's step this view drew last
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly options: MirrorViewOptions = {},
               private readonly frames: Frames = BROWSER) {}
@@ -42,6 +43,7 @@ export class MirrorView {
     this.mirror = mirror;
     this.screen = screen ?? new LedDisplay(this.canvas, mirror.width, mirror.height, look);
     this.known = true;
+    this.drawnStep = -1;
     return this.screen;
   }
 
@@ -73,7 +75,11 @@ export class MirrorView {
     this.request = this.frames.request(this.frame);
     const mirror = this.mirror, screen = this.screen;
     if (!mirror || !screen || !this.showing) return;
-    const pixels = mirror.render();
+    // A shared mirror (MirrorPool) runs each step once: the first view to ask renders it, the others draw its frame.
+    const rendered = mirror.render();
+    const step = mirror.renderedStep;
+    const pixels = rendered ?? (step !== this.drawnStep ? mirror.frame : null);
+    this.drawnStep = step;
     const known = mirror.frameKnown;
     if (known !== this.known) {
       this.known = known;
@@ -87,7 +93,7 @@ export class MirrorView {
     } else if (pixels) {
       this.draw(pixels);
     }
-    if (pixels) this.options.rendered?.(mirror, pixels);
+    if (rendered) this.options.rendered?.(mirror, rendered);
   };
 
   private draw(frame: Uint8Array): void {

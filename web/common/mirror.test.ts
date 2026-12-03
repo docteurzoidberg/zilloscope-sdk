@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { MIRROR_ABI, Mirror } from './mirror';
+import { MIRROR_ABI, Mirror, MirrorPool } from './mirror';
 
 /* A module answering the calls the mirror makes; `abi`: its zsm_abi, none for an older module. Its tick goes to
    `step`, or runs `budget` steps from `reached` when `reached` is set (catching up). */
@@ -114,4 +114,38 @@ test('a viewer\'s clock ahead of the device\'s: one late state ignored, a series
   assert.equal(mirror.clockAhead, 0, 'on time again: nothing to say');
   for (let i = 0; i < 20; i++) receive(14850);
   assert.equal(mirror.clockAhead, 0, 'more than 10 s: not followed');
+});
+
+test('the last step rendered and its frame, for the views sharing the mirror', async () => {
+  const { factory } = module(MIRROR_ABI);
+  const mirror = await Mirror.create(factory, 0);
+  assert.equal(mirror.renderedStep, -1);
+  assert.equal(mirror.frame, null);
+  const at = Math.floor(1_764_800_000_000 / 33) * 33;
+  step = Math.floor(at / 33) >>> 0;
+  const frame = mirror.render(at);
+  assert.equal(mirror.renderedStep, step);
+  assert.equal(mirror.frame, frame);
+});
+
+test('the pool: one mirror per key while a view holds it, a failed load not kept', async () => {
+  const pool = new MirrorPool();
+  let loads = 0;
+  const { factory } = module(MIRROR_ABI);
+  const load = () => { loads++; return Mirror.create(factory, 0); };
+  const [a, b] = await Promise.all([pool.acquire('zillominee', load), pool.acquire('zillominee', load)]);
+  assert.equal(a, b);
+  assert.equal(loads, 1);
+  assert.equal(pool.users('zillominee'), 2);
+  await pool.acquire('megazillo', load);
+  assert.equal(loads, 2, 'another key, another mirror');
+  pool.release('zillominee');
+  pool.release('zillominee');
+  assert.equal(pool.users('zillominee'), 0);
+  await pool.acquire('zillominee', load);
+  assert.equal(loads, 3, 'released by every view: loaded again');
+  const refused = pool.acquire('broken', () => Promise.reject(new Error('refused')));
+  await assert.rejects(refused);
+  await Promise.resolve();
+  assert.equal(pool.users('broken'), 0, 'a failed load is forgotten: the next try loads again');
 });

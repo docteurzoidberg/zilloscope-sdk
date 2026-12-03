@@ -5,9 +5,23 @@ import { test } from 'node:test';
 import type { Mirror } from './mirror';
 import { MirrorView, type MirrorViewOptions } from './mirror-view';
 
+/* A mirror that renders `step` once, as Mirror does: the frame [step] */
+function stand_in() {
+  return {
+    frameKnown: true, brightness: 200, step: 0, renderedStep: -1, frame: null as Uint8Array | null, renders: 0,
+    render() {
+      if (!this.step || this.step === this.renderedStep) return null;
+      this.renders++;
+      this.renderedStep = this.step;
+      this.frame = Uint8Array.of(this.step);
+      return this.frame;
+    },
+  };
+}
+
 function setup(options: MirrorViewOptions = {}) {
   const drawn: string[] = [];
-  const mirror = { frameKnown: true, brightness: 200, step: 0, render() { return this.step ? Uint8Array.of(this.step) : null; } };
+  const mirror = stand_in();
   const screen = { setBrightness: (v: number) => drawn.push(`brightness ${v}`), draw: (f: Uint8Array) => drawn.push(`frame ${f[0]}`) };
   let scheduled = 0;
   const frames = { request: () => ++scheduled, cancel: () => { scheduled = -1; } };
@@ -60,4 +74,29 @@ test('the loop: started once, stopped', () => {
   assert.equal(scheduled(), 1);
   view.stop();
   assert.equal(scheduled(), -1);
+});
+
+test('views sharing a mirror: each step rendered once, drawn by every view', () => {
+  const mirror = stand_in();
+  const told: string[] = [];
+  const views = ['a', 'b'].map((name) => {
+    const drawn: string[] = [];
+    const view = new MirrorView({} as HTMLCanvasElement, { brightness: false, rendered: () => told.push(name) },
+      { request: () => 1, cancel: () => {} });
+    view.show(mirror as unknown as Mirror, {}, { setBrightness: () => {}, draw: (f) => drawn.push(`frame ${f[0]}`) });
+    return { view, drawn };
+  });
+  for (const step of [1, 2, 2, 3]) {
+    mirror.step = step;
+    for (const { view } of views) view.frame();
+  }
+  assert.equal(mirror.renders, 3);
+  for (const { drawn } of views) assert.deepEqual(drawn, ['frame 1', 'frame 2', 'frame 3']);
+  assert.deepEqual(told, ['a', 'a', 'a'], 'the step told by the view that rendered it');
+  // A view joining a running mirror draws its current frame at once
+  const late: string[] = [];
+  const view = new MirrorView({} as HTMLCanvasElement, { brightness: false }, { request: () => 1, cancel: () => {} });
+  view.show(mirror as unknown as Mirror, {}, { setBrightness: () => {}, draw: (f) => late.push(`frame ${f[0]}`) });
+  view.frame();
+  assert.deepEqual(late, ['frame 3']);
 });

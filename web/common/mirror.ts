@@ -50,6 +50,7 @@ export class Mirror {
   readonly height: number;
   private readonly stepMs: number;
   private lastStep = -1;
+  private lastFrame: Uint8Array | null = null;
   private state = '';
   private text = '';
   private offline = false;
@@ -230,6 +231,16 @@ export class Mirror {
     return (this.m.ccall('zsm_frame_known', 'number', [], []) as number) === 1;
   }
 
+  /* The last step rendered (-1 before the first) and its frame, valid until the next render: what the other views of
+     a shared mirror draw (MirrorPool), the first view of a step having rendered it */
+  get renderedStep(): number {
+    return this.lastStep;
+  }
+
+  get frame(): Uint8Array | null {
+    return this.lastFrame;
+  }
+
   /* Renders the step of `now` minus the delay; returns the frame if the step changed, else null. The step is the
      device's (types.h, step_of_epoch_ms: 32 bits): an unchanged one costs no call to the module (60 or 120 frames a
      second for 30 steps). Far behind (after a pause), a frame runs a part of the steps and returns null: the next
@@ -257,12 +268,46 @@ export class Mirror {
     if (this.frameKnown) this.hashes.set(step, (this.m.ccall('zsm_frame_hash', 'number', [], []) as number) >>> 0);
     if (this.hashes.size > 256) this.hashes.delete(this.hashes.keys().next().value as number);
     const pointer = this.m.ccall('zsm_frame', 'number', [], []) as number;
-    return this.m.HEAPU8.subarray(pointer, pointer + this.width * this.height * 3);
+    this.lastFrame = this.m.HEAPU8.subarray(pointer, pointer + this.width * this.height * 3);
+    return this.lastFrame;
   }
 
   /* true / false when this step was rendered here too, undefined otherwise */
   matches(step: number, hash: number): boolean | undefined {
     const own = this.hashes.get(step >>> 0);
     return own === undefined ? undefined : own === hash >>> 0;
+  }
+}
+
+/* Mirrors shared by the views that show the same device through the same module with the same delay (Home Assistant
+   cards on one or several dashboards): the mirror is deterministic, so fed the same display states and inputs it draws
+   the same frames, and one instance (2 MB of WebAssembly memory, its steps run once) serves them all. A view that
+   changes its mirror (a simulator's test bench: definitions, a shifted clock) keeps one of its own. */
+export class MirrorPool {
+  private readonly entries = new Map<string, { mirror: Promise<Mirror>; users: number }>();
+
+  /* The mirror of `key`, loaded by `load` if no view holds it; each acquire is released once */
+  acquire(key: string, load: () => Promise<Mirror>): Promise<Mirror> {
+    let entry = this.entries.get(key);
+    if (!entry) {
+      const mirror = load();
+      entry = { mirror, users: 0 };
+      this.entries.set(key, entry);
+      const own = entry;
+      // A module that fails is not kept: the next try loads it again
+      mirror.catch(() => { if (this.entries.get(key) === own) this.entries.delete(key); });
+    }
+    entry.users++;
+    return entry.mirror;
+  }
+
+  release(key: string): void {
+    const entry = this.entries.get(key);
+    if (entry && --entry.users <= 0) this.entries.delete(key);
+  }
+
+  /* Views holding the mirror of `key` (tests) */
+  users(key: string): number {
+    return this.entries.get(key)?.users ?? 0;
   }
 }
