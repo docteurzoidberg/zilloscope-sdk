@@ -90,7 +90,7 @@ WarpEffect::WarpEffect(const Params &params)
       tunnel_(param_bool(params, "tunnel", false)),
       colors_(param_bool(params, "colors", false)) {}
 
-void WarpEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
+void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);

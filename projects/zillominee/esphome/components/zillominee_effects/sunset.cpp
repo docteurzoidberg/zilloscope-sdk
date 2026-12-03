@@ -130,7 +130,7 @@ SunsetEffect::SunsetEffect(const Params &params)
       city_(param_text(params, "background", "mountains") == "city"),
       sea_(param_text(params, "foreground", "grid") == "sea") {}
 
-void SunsetEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
+void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;
   const int w = canvas.width(), h = canvas.height();
   light_.resize(size_t(w) * h * 3);

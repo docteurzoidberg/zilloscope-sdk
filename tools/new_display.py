@@ -219,7 +219,7 @@ class GradientEffect : public zilloscope::Effect {
  public:
   explicit GradientEffect(const zilloscope::Params &params);
   const char *type() const override { return "gradient"; }
-  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   uint32_t period_ms_;  // one turn of the colours
@@ -255,7 +255,7 @@ Rgb wheel(uint32_t h) {
 GradientEffect::GradientEffect(const Params &params)
     : period_ms_(uint32_t(60000.0f / param_float(params, "speed", 6.0f))) {}
 
-void GradientEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, Rng &rng) {
+void GradientEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, Rng &rng) {
   const uint32_t shift = uint32_t(uint64_t(elapsed_ms % period_ms_) * 768 / period_ms_);
   const int span = canvas.width() + canvas.height();
   for (int y = 0; y < canvas.height(); y++)

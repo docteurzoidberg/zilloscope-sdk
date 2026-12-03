@@ -28,7 +28,7 @@ void OtaScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     std::snprintf(percent, sizeof(percent), "%d %%", int(ctx.progress * 100));
     canvas.text(canvas.width() / 2, 50, fonts::PIXELMIX_8, percent, kKhaki, 1, Align::CENTER);
   } else {
-    const int x = int(ctx.elapsed_ms / 10) % (bar + 40) - 40;  // not started yet: a sweeping segment
+    const int x = int(ctx.elapsed_ms / 10 % uint32_t(bar + 40)) - 40;  // not started yet: a sweeping segment
     for (int i = std::max(0, x); i < std::min(bar, x + 40); i++)
       canvas.vline(kBarX + i, kBarY, kBarHeight, kKhaki);
   }
@@ -36,13 +36,13 @@ void OtaScreen::render(Canvas &canvas, const ScreenContext &ctx) {
 
 namespace {
 
-void draw_stream_placeholder(Canvas &canvas, uint32_t now_ms, bool waiting) {
+void draw_stream_placeholder(Canvas &canvas, uint64_t now_ms, bool waiting) {
   canvas.clear();
   canvas.text(canvas.width() / 2, 14, fonts::PRESS_START_8, "E1.31 STREAM", kAmber, 2, Align::CENTER);
   canvas.text(canvas.width() / 2, 42, fonts::PRESS_START_8, waiting ? "WAITING FOR SOURCE" : "LIVE ON THE DEVICE",
               kKhaki, 1, Align::CENTER);
   // A slow scan line, so that the placeholder is not mistaken for a frozen frame.
-  const int y = int(now_ms / 40) % canvas.height();
+  const int y = int(now_ms / 40 % uint32_t(canvas.height()));
   canvas.fill_rect(0, y, canvas.width(), 1, kKhaki);
 }
 

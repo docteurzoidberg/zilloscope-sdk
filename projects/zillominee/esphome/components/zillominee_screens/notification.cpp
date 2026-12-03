@@ -26,7 +26,7 @@ constexpr const char *kIcons[3][7] = {
 
 // The text in white at row y: still and centred if it fits, else scrolling through once at `speed` px/s from the
 // right edge. Returns whether it is still running.
-bool body(Canvas &canvas, const Notification &n, uint32_t elapsed, int y, int scale, int speed, bool may_stand) {
+bool body(Canvas &canvas, const Notification &n, uint64_t elapsed, int y, int scale, int speed, bool may_stand) {
   const char *text = n.text.c_str();
   const int width = text_width(fonts::HUD_5, text, scale);
   if (may_stand && width <= canvas.width() - 2) {
@@ -49,7 +49,7 @@ NotificationScreen::NotificationScreen(const Params &params)
 
 bool NotificationScreen::render(Canvas &canvas, const Notification &n, const ScreenContext &ctx) {
   canvas.clear();
-  const uint32_t e = ctx.elapsed_ms;
+  const uint64_t e = ctx.elapsed_ms;
   const int w = canvas.width(), h = canvas.height();
   const bool labelled = n.type != 4;
   const Rgb color = type_color(n.type);

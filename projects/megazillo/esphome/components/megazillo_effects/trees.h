@@ -14,7 +14,7 @@ class TreesEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "trees"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   int tree_(zilloscope::fx::Fb &bg, int cx, int h, int hw, int tiers, int trunk_h, float shade, zilloscope::Rng &rng);

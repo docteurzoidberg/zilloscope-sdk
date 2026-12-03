@@ -16,10 +16,10 @@ class SnowEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "snow"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  void sleigh_(zilloscope::fx::Fb &fb, uint32_t now_ms);
+  void sleigh_(zilloscope::fx::Fb &fb, uint64_t now_ms);
 
   static constexpr int kFlakes = 150, kStars = 36;
   static constexpr uint32_t kSleighCycle = 26000;  // ms: one crossing per cycle

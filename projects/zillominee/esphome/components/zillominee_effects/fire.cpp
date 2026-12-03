@@ -57,7 +57,7 @@ Rgb heat_color(int heat) {
 
 FireEffect::FireEffect(const Params &params) : speed_(int(param_int(params, "speed", 10))) {}
 
-void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void FireEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   const int width = canvas.width(), height = canvas.height();
 
   int swing = int(uint64_t(now_ms % kPeriodMs) * 1000 / kPeriodMs);

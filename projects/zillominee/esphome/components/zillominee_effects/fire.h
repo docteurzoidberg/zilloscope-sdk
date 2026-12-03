@@ -17,7 +17,7 @@ class FireEffect : public zilloscope::Effect {
  public:
   explicit FireEffect(const zilloscope::Params &params);
   const char *type() const override { return "fire"; }
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   int speed_;  // noise time units per second (the original's speed_, 10)

@@ -558,6 +558,21 @@ float power_of(uint32_t color, float watts, float gamma, float max_watts) {
   return device.controller.estimated_power_w();
 }
 
+// The step's time in 64 bits: past 2^32 ms (49.7 days of steps) the modes' time goes on instead of wrapping to 0.
+void test_time_past_32_bits() {
+  Device device;
+  device.tick(kSplashSteps + 2);
+  constexpr uint32_t kLast = uint32_t((uint64_t(1) << 32) / kStepMs);  // the last step below 2^32 ms
+  device.step = kLast - 3;
+  device.tick(3);
+  const Rgb before = device.pixel(1, 0);
+  device.tick();
+  const Rgb after = device.pixel(1, 0);
+  check(device.controller.mode() == "time", "time: the clock mode shown");
+  check(before.r == 255 && before.g == 0, "time: just below 2^32 ms");
+  check(after.r == 0 && after.g == 1, "time: past 2^32 ms, not back to 0");
+}
+
 // During an update the device publishes nothing: its mirrors show a placeholder, not an OTA screen stuck at 0 %.
 void test_ota_not_mirrored() {
   Device device;
@@ -618,6 +633,7 @@ int main() {
     test_power();
     test_long_notification();
     test_ota_not_mirrored();
+    test_time_past_32_bits();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

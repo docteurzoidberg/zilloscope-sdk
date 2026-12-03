@@ -18,7 +18,7 @@ constexpr const char *kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
 }  // namespace
 
 void ClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext &ctx) {
-  const uint32_t now_ms = ctx.now_ms;
+  const uint64_t now_ms = ctx.now_ms;
   canvas.clear();
   if (!clock.valid) {
     canvas.text(canvas.width() / 2, 24, fonts::PRESS_START_8, "--:--", kDimKhaki, 4, Align::CENTER);

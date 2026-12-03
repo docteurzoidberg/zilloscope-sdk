@@ -54,7 +54,7 @@ void WaitingScreen::start(Canvas &canvas, Rng &rng) {
 }
 
 void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
-  const uint32_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
+  const uint64_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
   Rng &rng = ctx.rng;
   const char *status = ctx.status;
   fx::Fb fb(canvas);

@@ -8,7 +8,7 @@ namespace megazillo {
 using namespace zilloscope;
 
 bool NotificationScreen::render(Canvas &canvas, const Notification &notification, const ScreenContext &ctx) {
-  const uint32_t elapsed_ms = ctx.elapsed_ms;
+  const uint64_t elapsed_ms = ctx.elapsed_ms;
   canvas.clear();
   const char *label = nullptr;
   Rgb color = kPalette[2];

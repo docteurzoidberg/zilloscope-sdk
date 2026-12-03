@@ -21,7 +21,7 @@ bool slot_from_name(const std::string &name, Slot &slot);
 constexpr const char *kNotificationSlot = "notification";
 
 struct ScreenContext {
-  uint32_t elapsed_ms;  // splash, waiting: since the screen started; others: the step's time (step x kStepMs)
+  uint64_t elapsed_ms;  // splash, waiting: since the screen started; others: the step's time (step x kStepMs)
   uint32_t dt_ms;       // kStepMs
   const WallClock &clock;
   Rng &rng;             // see above

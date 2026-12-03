@@ -90,7 +90,7 @@ void particle(Frame &f, uint32_t t, uint32_t born, float life, float x, float y,
 }  // namespace
 
 void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
-  const uint32_t t = ctx.elapsed_ms;
+  const uint32_t t = uint32_t(ctx.elapsed_ms);  // since the screen started: small
   const int w = canvas.width(), h = canvas.height();
   light_.assign(size_t(w) * h * 3, 0.0f);
   Frame f(light_, w, h);

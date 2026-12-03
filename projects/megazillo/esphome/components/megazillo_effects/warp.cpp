@@ -16,7 +16,7 @@ constexpr float kCruise = 0.18f, kJump = 2.2f;
 float smoothstep(float u) { return u * u * (3 - 2 * u); }
 
 // Depth speed (z/s) along the 14 s cycle: cruise 7 s, 1.8 s ramp up, 2 s hold, 1.8 s ramp down.
-float speed_at(uint32_t now_ms) {
+float speed_at(uint64_t now_ms) {
   const uint32_t c = now_ms % 14000;
   if (c < 7000)
     return kCruise;
@@ -46,7 +46,7 @@ double flown_in_cycle(uint32_t c) {
 }
 
 // Depth flown since the effect's start.
-double flown(uint32_t now_ms) { return now_ms / 14000 * flown_in_cycle(14000) + flown_in_cycle(now_ms % 14000); }
+double flown(uint64_t now_ms) { return now_ms / 14000 * flown_in_cycle(14000) + flown_in_cycle(now_ms % 14000); }
 
 }  // namespace
 
@@ -61,7 +61,7 @@ void WarpEffect::start(Canvas &canvas, Rng &rng) {
   fx::Fb(canvas).fill(0);
 }
 
-void WarpEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void WarpEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   const float sp = speed_at(now_ms), jump = (sp - kCruise) / (kJump - kCruise);

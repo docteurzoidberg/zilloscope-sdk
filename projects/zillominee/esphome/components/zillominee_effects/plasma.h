@@ -24,7 +24,7 @@ class PlasmaEffect : public zilloscope::Effect {
 
   explicit PlasmaEffect(const zilloscope::Params &params);
   const char *type() const override { return "plasma"; }
-  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   void megazillo_(zilloscope::Canvas &canvas, uint64_t now);

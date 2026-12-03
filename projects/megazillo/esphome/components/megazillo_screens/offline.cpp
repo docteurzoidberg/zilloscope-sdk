@@ -12,7 +12,7 @@ namespace megazillo {
 using namespace zilloscope;
 
 void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
-  const uint32_t now_ms = ctx.elapsed_ms;
+  const uint64_t now_ms = ctx.elapsed_ms;
   const char *since = ctx.status;
   canvas.clear();
   // Lattice radio mast on the left.
@@ -58,7 +58,7 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     canvas.text(kTextX, 40, fonts::PIXELMIX_8, since, kDimKhaki, 1, Align::CENTER);
   // The Zillominee line, unlit, with a slow sweep: the card is alive, the device is not.
   constexpr int kPixelsPerColor = 8;
-  const int sweep = int(now_ms / 12) % (canvas.width() + 48) - 24;
+  const int sweep = int(now_ms / 12 % uint32_t(canvas.width() + 48)) - 24;
   for (int x = 0; x < canvas.width(); x++) {
     const int distance = std::abs(x - sweep);
     const uint8_t level = uint8_t(distance < 24 ? 40 + (24 - distance) * 6 : 40);

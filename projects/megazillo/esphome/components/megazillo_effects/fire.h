@@ -18,7 +18,7 @@ class FireEffect : public zilloscope::Effect {
   explicit FireEffect(int block_size = 2) : block_(block_size == 1 || block_size == 4 ? block_size : 2) {}
   const char *type() const override { return "fire"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   void step_(uint32_t n);
@@ -33,7 +33,7 @@ class FireEffect : public zilloscope::Effect {
   std::vector<uint8_t> heat_;
   std::vector<uint8_t> lut_;
   int8_t drift_[4]{};
-  uint32_t now_ms_{0};  // the frame's time, for the sparks
+  uint64_t now_ms_{0};  // the frame's time, for the sparks
 };
 
 // Adds the "fire" effect type to the registry (called by the generated configuration when the YAML uses it).

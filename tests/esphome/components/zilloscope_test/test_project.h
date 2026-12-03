@@ -56,7 +56,8 @@ class TestNotification : public NotificationScreen {
   }
 };
 
-// The time as the first pixel: red = hour, green = minute, blue = second.
+// The time as the first pixel: red = hour, green = minute, blue = second; the step's time as the second: red = its
+// bits 24 to 31, green = 32 to 39 (a time that wraps at 2^32 ms shows here).
 class TestClockView : public ClockView {
  public:
   void render(Canvas &canvas, const WallClock &clock, const ViewContext &ctx) override {
@@ -65,6 +66,7 @@ class TestClockView : public ClockView {
     std::snprintf(text, sizeof(text), "%02d:%02d:%02d", clock.hour, clock.minute, clock.second);
     label(canvas, "CLOCK", clock.valid ? text : "--:--:--");
     canvas.set(0, 0, Rgb(uint8_t(clock.hour), uint8_t(clock.minute), uint8_t(clock.second)));
+    canvas.set(1, 0, Rgb(uint8_t(ctx.now_ms >> 24), uint8_t(ctx.now_ms >> 32), 0));
   }
 };
 
@@ -87,7 +89,7 @@ class TestWeatherView : public WeatherView {
 class SparksEffect : public Effect {
  public:
   const char *type() const override { return "sparks"; }
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override {
+  void render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) override {
     canvas.set(int(rng.next() % uint32_t(canvas.width())), int(rng.next() % uint32_t(canvas.height())),
                Rgb(uint8_t(rng.next()), uint8_t(rng.next()), uint8_t(rng.next())));
   }
@@ -97,7 +99,7 @@ class FillEffect : public Effect {
  public:
   explicit FillEffect(const Params &params) : color_(Rgb::hex(param_color(params, "color", 0x404040))) {}
   const char *type() const override { return "fill"; }
-  void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) override { canvas.clear(color_); }
+  void render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) override { canvas.clear(color_); }
 
  private:
   Rgb color_;

@@ -67,7 +67,7 @@ PlasmaEffect::PlasmaEffect(const Params &params)
                                                                                                   : Style::MEGAZILLO;
 }
 
-void PlasmaEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
+void PlasmaEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;
   switch (style_) {
     case Style::MEGAZILLO:

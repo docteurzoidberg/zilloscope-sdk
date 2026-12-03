@@ -14,7 +14,7 @@ namespace megazillo {
 using namespace zilloscope;
 
 void WeatherView::render(Canvas &canvas, const WeatherData &weather, const ViewContext &ctx) {
-  const uint32_t now_ms = ctx.now_ms;
+  const uint64_t now_ms = ctx.now_ms;
   canvas.clear();
   const std::string &condition = weather.condition;
   draw_weather_icon(canvas, 32, 30, condition, now_ms);

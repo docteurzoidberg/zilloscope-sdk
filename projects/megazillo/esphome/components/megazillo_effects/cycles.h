@@ -36,7 +36,7 @@ struct CycleAt {
   uint32_t index;
   uint32_t at;
 };
-inline CycleAt cycle_at(uint32_t now_ms, uint32_t period, uint32_t offset) {
+inline CycleAt cycle_at(uint64_t now_ms, uint32_t period, uint32_t offset) {
   const uint64_t t = uint64_t(now_ms) + offset;
   return {uint32_t(t / period), uint32_t(t % period)};
 }

@@ -12,7 +12,7 @@ void PlasmaEffect::start(Canvas &canvas, Rng &rng) {
     sine_[i] = uint8_t(127.5f + 127.5f * fx::isin(i));  // the core's table, the same on every platform
 }
 
-void PlasmaEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+void PlasmaEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) {
   const uint32_t t = now_ms / 16;
   for (int y = 0; y < canvas.height(); y++) {
     const uint8_t row = sine_[uint8_t(y * 4 + t)];

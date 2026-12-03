@@ -53,7 +53,7 @@ void SplashScreen::spawn_(float x, float y, float vx, float vy, float life_ms, u
 }
 
 void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
-  const uint32_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
+  const uint64_t now_ms = ctx.elapsed_ms, dt_ms = ctx.dt_ms;
   Rng &rng = ctx.rng;
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();

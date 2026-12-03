@@ -170,7 +170,7 @@ float AliensEffect::krik_spot_(int i, uint32_t cycle) const {
   return float(10 + i * 90 + int(hash32(seed_, 10 + i, cycle) % 71));
 }
 
-void AliensEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void AliensEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   const AlienSprites &sp = sprites();

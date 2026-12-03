@@ -115,7 +115,7 @@ void FireEffect::draw_(fx::Fb &fb) {
   }
 }
 
-void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void FireEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   // The steps due by now; after a gap (a mirror joining), only the last ones: the heat comes from them alone.
   const int64_t due = int64_t(now_ms) * rate_ / 1000;
   if (due - last_step_ > fh_ + 2)

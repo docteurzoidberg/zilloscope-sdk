@@ -25,7 +25,7 @@ class MatrixEffect : public zilloscope::Effect {
 
   explicit MatrixEffect(const zilloscope::Params &params);
   const char *type() const override { return "matrix"; }
-  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   static constexpr int kGlyphs = 48;

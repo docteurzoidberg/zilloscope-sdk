@@ -39,11 +39,11 @@ inline float wave(float a) {
 // the 256 steps of the table (error under 1e-4). Unlike std::sin, the same float on the device and in WebAssembly;
 // and exact however long a time phase grows, where a float of milliseconds (now_ms / 1500.0f) loses its fraction.
 // E.g. sin(now_ms / 1500.0f), a period of 2 pi x 1500 ms: sin_phase(now_ms, 9425).
-float sin_phase(uint32_t phase, uint32_t period);
-float cos_phase(uint32_t phase, uint32_t period);
+float sin_phase(uint64_t phase, uint32_t period);  // a 64-bit time: no wrap
+float cos_phase(uint64_t phase, uint32_t period);
 
 // The lab's (now * num / den) | 0 on a millisecond time, exact for any uptime (no float rounding of large times).
-inline uint32_t tmul(uint32_t now_ms, uint32_t num, uint32_t den) { return uint32_t(uint64_t(now_ms) * num / den); }
+inline uint32_t tmul(uint64_t now_ms, uint32_t num, uint32_t den) { return uint32_t(now_ms * num / den); }
 
 // The lab's Math.round: halves round up (toward +infinity), also for negative values.
 inline int round_js(float v) { return int(floor(v + 0.5f)); }

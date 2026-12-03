@@ -97,7 +97,7 @@ int radius_of(float h, int max_radius) {
 AquariumEffect::AquariumEffect(const Params &params)
     : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
 
-void AquariumEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
+void AquariumEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
   const uint64_t now_ms = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();

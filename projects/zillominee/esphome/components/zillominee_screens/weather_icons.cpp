@@ -22,7 +22,7 @@ constexpr Rgb kSnow = Rgb::hex(0xf0f8ff);
 constexpr Rgb kBolt = Rgb::hex(0xfff060);
 
 // A disc of radius r and eight rays turning around it.
-void sun(Canvas &c, int cx, int cy, int r, uint32_t now_ms) {
+void sun(Canvas &c, int cx, int cy, int r, uint64_t now_ms) {
   for (int i = 0; i < 8; i++) {
     const uint32_t phase = now_ms % 4000 + uint32_t(i) * 500;  // a turn in 4 s, rays an eighth of a turn apart
     const float ca = fx::cos_phase(phase, 4000), sa = fx::sin_phase(phase, 4000);
@@ -44,7 +44,7 @@ void cloud(Canvas &c, int cx, int cy, Rgb color) {
 }
 
 // Drops (or flakes) falling under a cloud: `count` columns across 13 pixels, over 9 pixels from `top`.
-void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int pixels_per_s, Rgb color, bool flakes) {
+void drops(Canvas &c, int cx, int top, uint64_t now_ms, int count, int pixels_per_s, Rgb color, bool flakes) {
   for (int i = 0; i < count; i++) {
     const int x = cx - 6 + (i * 5) % 13;
     const int y = top + int((uint64_t(now_ms) * pixels_per_s / 1000 + i * 4) % 9);
@@ -57,7 +57,7 @@ void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int pixels_pe
 
 }  // namespace
 
-void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint32_t now_ms) {
+void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint64_t now_ms) {
   const int drift = int(std::lround(fx::sin_phase(now_ms, 9425) * 1.4f));  // sin(now_ms / 1500): clouds sway by a pixel
   const WeatherCondition kind = weather_condition_from_name(condition);
   switch (kind) {

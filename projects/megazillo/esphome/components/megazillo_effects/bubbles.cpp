@@ -38,7 +38,7 @@ void BubblesEffect::start(Canvas &canvas, Rng &rng) {
   }
 }
 
-void BubblesEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void BubblesEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   uint8_t *p = fb.data();

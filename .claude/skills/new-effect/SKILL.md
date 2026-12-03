@@ -82,7 +82,9 @@ witness).
 `param_bool`, `param_int`, `param_color`, `components/zilloscope/params.h`). `start(canvas, rng)` once (draw the seed,
 fixed layouts, tables); `render(canvas, elapsed_ms, dt_ms, rng)` draws **the whole canvas** at every step.
 `elapsed_ms` is the time since the effect started, a multiple of 33 ms (Megazillo's headers call it `now_ms`, the same
-value). A `speed` option as the Zillominee does: `pace_` in thousandths, `now = uint64_t(elapsed_ms) * pace_ / 1000`.
+value), in 64 bits: keep it in 64 bits through every product (`fx::tmul`, `fx::sin_phase` take it), and reduce
+it modulo a period before an `int` (`int(t / 12 % w)`, not `int(t / 12) % w`). A `speed` option as the Zillominee
+does: `pace_` in thousandths, `now = elapsed_ms * pace_ / 1000`.
 
 **The rules** (also in the docs' planned page `dev/custom/component-rules`):
 - **Determinism**: 33 ms steps numbered from the epoch, given by the controller; never `millis()`, a clock or a

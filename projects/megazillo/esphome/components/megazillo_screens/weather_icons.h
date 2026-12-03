@@ -7,6 +7,6 @@
 
 namespace megazillo {
 
-void draw_weather_icon(zilloscope::Canvas &canvas, int cx, int cy, const std::string &condition, uint32_t now_ms);
+void draw_weather_icon(zilloscope::Canvas &canvas, int cx, int cy, const std::string &condition, uint64_t now_ms);
 
 }  // namespace megazillo

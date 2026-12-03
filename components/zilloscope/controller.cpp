@@ -279,7 +279,7 @@ void Controller::start_screen_() {
 
 // Stateless screens (OTA, stream, offline): a generator of their own at each step, so that what they draw depends
 // on the step only.
-void Controller::render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const char *status) {
+void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status) {
   Screen *screen = screens_[size_t(slot)].get();
   if (screen == nullptr) {
     canvas.clear();
@@ -295,7 +295,7 @@ void Controller::render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const 
 void Controller::tick(uint32_t step) {
   advance_(step);
   if (offline_)
-    render_slot_(Slot::OFFLINE, offline_canvas_, step_ * kStepMs, offline_since_.c_str());
+    render_slot_(Slot::OFFLINE, offline_canvas_, step_ms_(), offline_since_.c_str());
 }
 
 void Controller::advance_(uint32_t step) {
@@ -419,7 +419,7 @@ bool Controller::e131(const uint8_t *packet, size_t length) {
 
 // Lifecycle changes decided at this step, applied before drawing it (see display_state()).
 void Controller::advance_lifecycle_() {
-  const uint32_t elapsed = elapsed_ms_(state_since_);
+  const uint64_t elapsed = elapsed_ms_(state_since_);
   switch (state_) {
     case State::SPLASH:
       // Played whole, then the wait if the time (Wi-Fi, Home Assistant) is not there yet.
@@ -459,7 +459,7 @@ void Controller::advance_lifecycle_() {
 }
 
 void Controller::render_state_() {
-  const uint32_t elapsed = elapsed_ms_(state_since_);
+  const uint64_t elapsed = elapsed_ms_(state_since_);
   switch (state_) {
     case State::SPLASH:
     case State::WAITING:
@@ -477,7 +477,7 @@ void Controller::render_state_() {
       notification_done_ = !render_notification_();  // a blank frame at its end
       break;
     case State::OTA:
-      render_slot_(Slot::OTA, canvas_, step_ * kStepMs, ota_status_);
+      render_slot_(Slot::OTA, canvas_, step_ms_(), ota_status_);
       break;
     case State::SHUTDOWN:
       canvas_.clear();
@@ -500,7 +500,7 @@ std::string Controller::start_mode_() {
 }
 
 void Controller::render_mode_() {
-  const uint32_t now_ms = step_ * kStepMs;
+  const uint64_t now_ms = step_ms_();
   if (mode_ == kStreamMode) {
     if (!published_live_)
       render_slot_(Slot::STREAM_WAITING, canvas_, now_ms, "");

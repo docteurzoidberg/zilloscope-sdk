@@ -28,7 +28,7 @@ void arcs(Canvas &canvas, int cx, int cy, float radius, int step, Rgb color) {
   }
 }
 
-void mast(Canvas &canvas, uint32_t t) {
+void mast(Canvas &canvas, uint64_t t) {
   constexpr int kX = 8, kTop = 6, kBase = 20;
   for (int y = kTop; y <= kBase; y++) {
     const int half = fx::round_js(5.0f * float(y - kTop) / float(kBase - kTop));
@@ -51,7 +51,7 @@ void mast(Canvas &canvas, uint32_t t) {
   canvas.text(25, 8, fonts::HUD_5, "OFF", kAmber, 1, Align::CENTER);
 }
 
-void unplugged(Canvas &canvas, uint32_t t) {
+void unplugged(Canvas &canvas, uint64_t t) {
   constexpr uint32_t kSwayMs = 4398;  // a sway every 700 ms x 2 pi
   const int sway = fx::round_js(kit::wave(float(t % kSwayMs) * 256 / kSwayMs));
   canvas.hline(0, 10, 7, kDimKhaki);  // the cable
@@ -73,9 +73,10 @@ void unplugged(Canvas &canvas, uint32_t t) {
     canvas.text(17, 16, fonts::HUD_5, "OFF", kRed, 1, Align::CENTER);
 }
 
-void no_signal(Canvas &canvas, uint32_t t) {
+void no_signal(Canvas &canvas, uint64_t t) {
   const int w = canvas.width(), h = canvas.height();
-  const int step = int(uint64_t(t) * 30 / 1000), band = int(t / 70) % (h + 8) - 4;
+  // The step's time since the epoch (64 bits): reduced before int
+  const int step = int(uint32_t(t * 30 / 1000) & 0x7fffffff), band = int(t / 70 % uint32_t(h + 8)) - 4;
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
       const float v = kit::hashf(x * 131 + y, step) * (std::abs(y - band) < 3 ? 25 : 70);
@@ -97,14 +98,14 @@ OfflineScreen::OfflineScreen(const Params &params)
 
 void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   canvas.clear();
-  const uint32_t t = ctx.elapsed_ms;
+  const uint64_t t = ctx.elapsed_ms;
   switch (style_) {
     case Style::MAST: mast(canvas, t); break;
     case Style::UNPLUGGED: unplugged(canvas, t); break;
     case Style::NO_SIGNAL: no_signal(canvas, t); break;
   }
   if (scroller_) {  // the colour line, unlit, a slow sweep crossing it: the card is alive, the device is not
-    const int w = canvas.width(), sweep = int(t / 12) % (w + 24) - 12;
+    const int w = canvas.width(), sweep = int(t / 12 % uint32_t(w + 24)) - 12;
     for (int x = 0; x < w; x++) {
       const int d = std::abs(x - sweep);
       canvas.set(x, canvas.height() - 1, scale(style::kPalette[(x / 5) % style::kPaletteSize], level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f)));

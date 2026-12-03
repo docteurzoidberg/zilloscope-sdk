@@ -14,7 +14,7 @@ class Effect {
   virtual ~Effect() = default;
   virtual const char *type() const = 0;
   virtual void start(Canvas &canvas, Rng &rng) {}
-  virtual void render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) = 0;
+  virtual void render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) = 0;
 };
 
 }  // namespace zilloscope

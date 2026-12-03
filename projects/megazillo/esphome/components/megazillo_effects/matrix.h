@@ -15,7 +15,7 @@ class MatrixEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "matrix"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   // One fall of a column: where its head starts (rows, above the top), its speed (rows/s), its fade (brightness

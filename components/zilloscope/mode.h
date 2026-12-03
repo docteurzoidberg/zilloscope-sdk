@@ -18,7 +18,7 @@ namespace zilloscope {
 
 // A mode draws on a cleared canvas, at each step, from these alone.
 struct ModeContext {
-  uint32_t now_ms;  // the step's time (step x kStepMs)
+  uint64_t now_ms;  // the step's time (step x kStepMs)
   uint32_t dt_ms;   // kStepMs
   const WallClock &clock;
   const Inputs &inputs;  // a mode reads its own under its name: "<name>.<field>"
@@ -27,7 +27,7 @@ struct ModeContext {
 
 // What a view receives besides its mode's data. A view keeps no state from one step to the next.
 struct ViewContext {
-  uint32_t now_ms;
+  uint64_t now_ms;
   uint32_t dt_ms;
 };
 

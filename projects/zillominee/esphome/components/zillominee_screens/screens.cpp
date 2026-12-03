@@ -42,7 +42,7 @@ class WeatherView : public zilloscope::WeatherView {
   void render(Canvas &canvas, const WeatherData &weather, const ViewContext &ctx) override {
     canvas.clear();
     draw_weather_icon(canvas, kIconX, kIconY, weather.condition,
-                      uint32_t(uint64_t(ctx.now_ms) * speed_permille_ / 1000));
+                      ctx.now_ms * speed_permille_ / 1000);
     char text[12];
     Rgb color = kUnknown;
     if (std::isnan(weather.temperature)) {

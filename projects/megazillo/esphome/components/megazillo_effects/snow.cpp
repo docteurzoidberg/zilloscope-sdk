@@ -149,7 +149,7 @@ void SnowEffect::start(Canvas &canvas, Rng &rng) {
 }
 
 // The sleigh crosses once per cycle, from a time of its cycle (the first at 2.5 s), with its trail of sparkles.
-void SnowEffect::sleigh_(fx::Fb &fb, uint32_t now_ms) {
+void SnowEffect::sleigh_(fx::Fb &fb, uint64_t now_ms) {
   constexpr float kFrom = -96, kSpeed = 34;  // px, px/s
   constexpr uint32_t kCrossing = 8800, kEmitMs = 25, kTrailLife = 1300;
   const uint32_t cycle = now_ms / kSleighCycle, in = now_ms % kSleighCycle;
@@ -159,8 +159,8 @@ void SnowEffect::sleigh_(fx::Fb &fb, uint32_t now_ms) {
   if (in < start)
     return;
   const uint32_t t = in - start;  // ms since the sleigh appeared
-  auto x_at = [&](uint32_t ms) { return kFrom + kSpeed * float(ms) / 1000; };
-  auto y_at = [&](uint32_t ms) {
+  auto x_at = [&](uint64_t ms) { return kFrom + kSpeed * float(ms) / 1000; };
+  auto y_at = [&](uint64_t ms) {
     return fx::round_js(base_y + fx::isin(int(fx::tmul(ms, 25, 100)) - 40) * 1.2f);
   };
   const bool on = x_at(t) <= 200;
@@ -199,7 +199,7 @@ void SnowEffect::sleigh_(fx::Fb &fb, uint32_t now_ms) {
   }
 }
 
-void SnowEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void SnowEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   std::memcpy(fb.data(), bg_.data(), bg_.size());

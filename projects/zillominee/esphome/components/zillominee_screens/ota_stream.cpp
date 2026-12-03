@@ -48,7 +48,7 @@ void OtaScreen::render(Canvas &canvas, const ScreenContext &ctx) {
 
 void StreamWaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   const int w = canvas.width(), h = canvas.height();
-  const int scan = int(ctx.elapsed_ms / 60) % (h + 10);
+  const int scan = int(ctx.elapsed_ms / 60 % uint32_t(h + 10));
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++)
       canvas.set(x, y, scale(style::kPalette[(x / 5) % style::kPaletteSize], y == scan ? 153 : 46));
@@ -60,7 +60,7 @@ void StreamWaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
 
 void StreamRemoteScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   canvas.clear();
-  const uint32_t t = ctx.elapsed_ms;
+  const uint64_t t = ctx.elapsed_ms;
   constexpr int kX = 17, kTop = 2;
   // The antenna: a lattice of three levels under a white tip.
   for (int y = kTop + 2; y <= kTop + 10; y++) {
@@ -72,7 +72,7 @@ void StreamRemoteScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   }
   canvas.fill_rect(kX - 1, kTop, 3, 2, kWhite);
   // Three waves on each side, lit in turn every 150 ms.
-  const int lit = int(t / 150) % 3;
+  const int lit = int(t / 150 % 3);
   for (int k = 0; k < 3; k++) {
     const float r = float(4 + 3 * k);
     const Rgb c = scale(kKhaki, k == lit ? 255 : 64);

@@ -179,7 +179,7 @@ int main() {
   OriginalFire original;
   zilloscope::Rng rng;
   int compared = 0, different = 0;
-  auto compare = [&](uint32_t now_ms) {
+  auto compare = [&](uint64_t now_ms) {
     fire.render(ours, now_ms, 33, rng);
     original.apply(theirs, now_ms);
     compared++;
@@ -214,7 +214,7 @@ int main() {
     zilloscope::Canvas a(35, 25), b(35, 25);
     int frames = 0, different = 0, lit = 0;
     for (uint32_t step = 0; step < 30 * 180; step++) {
-      const uint32_t now_ms = step * 1000 / 30;
+      const uint64_t now_ms = step * 1000 / 30;
       running.render(a, now_ms, 33, rng);
       if (step % 97 == 0) {
         auto fresh = make();
@@ -224,7 +224,7 @@ int main() {
           different++;
       }
     }
-    for (uint32_t now_ms : {3600000u, 36000000u, 360000000u, 2592000000u}) {  // up to 30 days
+    for (uint64_t now_ms : {3600000u, 36000000u, 360000000u, 2592000000u}) {  // up to 30 days
       running.render(a, now_ms, 33, rng);
       alone.render(b, now_ms, 33, rng);
       frames++;
@@ -271,7 +271,7 @@ int main() {
     OriginalMatrix original;
     zilloscope::Canvas ours(35, 25);
     int compared = 0, different = 0;
-    auto compare = [&](uint32_t now_ms) {
+    auto compare = [&](uint64_t now_ms) {
       matrix.render(ours, now_ms, 33, rng);
       for (int y = 0; y < 25; y++)
         for (int x = 0; x < 35; x++) {

@@ -66,7 +66,7 @@ MatrixEffect::Fall MatrixEffect::fall_(int c, uint32_t cycle) const {
   return f;
 }
 
-void MatrixEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
+void MatrixEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   const int C = kCols, R = kRows;
   fx::Fb fb(canvas);
   fb.fill(0);

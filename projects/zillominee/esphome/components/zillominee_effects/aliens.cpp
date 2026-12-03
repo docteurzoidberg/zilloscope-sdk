@@ -166,7 +166,7 @@ constexpr Stop kSky[] = {{0, rgb(6, 2, 22)}, {0.6f, rgb(26, 10, 50)}, {0.85f, rg
 AliensEffect::AliensEffect(const Params &params)
     : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
 
-void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
+void AliensEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   // The whole scene runs at `speed` times the mock-up's pace.
   const uint64_t now = uint64_t(elapsed_ms) * pace_ / 1000;  // 64 bits: `speed` times the time
   const int w = canvas.width(), h = canvas.height();

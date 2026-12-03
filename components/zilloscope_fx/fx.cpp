@@ -116,13 +116,13 @@ float interpolated_sin(uint32_t u) {
   const float fraction = float(u & 0xffff) / 65536.0f;
   return kSineTable[i] + (kSineTable[(i + 1) & 255] - kSineTable[i]) * fraction;
 }
-uint32_t phase_steps(uint32_t phase, uint32_t period) {
-  return period == 0 ? 0 : uint32_t(uint64_t(phase % period) * (256u << 16) / period);
+uint32_t phase_steps(uint64_t phase, uint32_t period) {
+  return period == 0 ? 0 : uint32_t(phase % period * (256u << 16) / period);
 }
 }  // namespace
 
-float sin_phase(uint32_t phase, uint32_t period) { return interpolated_sin(phase_steps(phase, period)); }
-float cos_phase(uint32_t phase, uint32_t period) {
+float sin_phase(uint64_t phase, uint32_t period) { return interpolated_sin(phase_steps(phase, period)); }
+float cos_phase(uint64_t phase, uint32_t period) {
   return interpolated_sin((phase_steps(phase, period) + (64u << 16)) % (256u << 16));
 }
 

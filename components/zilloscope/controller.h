@@ -214,7 +214,7 @@ class Controller {
   std::string default_mode_() const;
   Mode *current_mode_() const;
   bool effects_mode_() const;
-  void render_slot_(Slot slot, Canvas &canvas, uint32_t now_ms, const char *status);
+  void render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status);
   // Services (call()), one handler each.
   struct ServiceHandler {
     const char *name;
@@ -245,7 +245,9 @@ class Controller {
   bool render_notification_();
   void measure_power_();
   void update_brightness_();
-  uint32_t elapsed_ms_(uint32_t since) const { return (step_ - since) * kStepMs; }
+  // In 64 bits: 32 would wrap after 49.7 days (a jump in every animation); the step itself wraps after 4.5 years.
+  uint64_t elapsed_ms_(uint32_t since) const { return uint64_t(step_ - since) * kStepMs; }
+  uint64_t step_ms_() const { return uint64_t(step_) * kStepMs; }  // the step's time, for modes and screens
   Rng scene_rng_(const char *scene, uint32_t since) const;
 
   struct Configured {

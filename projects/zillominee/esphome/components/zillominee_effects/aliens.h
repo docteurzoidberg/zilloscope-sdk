@@ -19,7 +19,7 @@ class AliensEffect : public zilloscope::Effect {
  public:
   explicit AliensEffect(const zilloscope::Params &params);
   const char *type() const override { return "aliens"; }
-  void render(zilloscope::Canvas &canvas, uint32_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)

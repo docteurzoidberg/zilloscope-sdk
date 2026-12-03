@@ -12,7 +12,7 @@ class SunsetEffect : public zilloscope::Effect {
  public:
   const char *type() const override { return "sunset"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
-  void render(zilloscope::Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
   static constexpr int kStars = 40;

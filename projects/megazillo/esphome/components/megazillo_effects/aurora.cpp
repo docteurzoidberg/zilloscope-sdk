@@ -83,7 +83,7 @@ void AuroraEffect::start(Canvas &canvas, Rng &rng) {
   fx::Fb(canvas).fill(0);
 }
 
-void AuroraEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t dt_ms, Rng &rng) {
+void AuroraEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) {
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   uint8_t *p = fb.data();
