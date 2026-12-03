@@ -18,8 +18,9 @@ __pycache__/
 /CLAUDE.local.md
 /plans/
 /projects/zillominee/docs/zillominee.md
-/projects/zillominee/docs/mockups.md
-/projects/zillominee/docs/mockups/
+# Effect mock-ups of every project (the new-effect skill): working documents, out of git
+/projects/*/docs/mockups.md
+/projects/*/docs/mockups/
 /upstream/
 # GIFs of the effects, recorded from the simulator to show around (record.ts, make_gif.py)
 /projects/*/gifs/

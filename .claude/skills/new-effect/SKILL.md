@@ -42,9 +42,8 @@ earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
   (web pages). These are out of git: open them by path, ripgrep skips them.
 - **Where**: `projects/<p>/docs/mockups/<effect>.html`, and the round noted in `projects/<p>/docs/mockups.md` (date,
   file, the variants, the choice and the names it got in the YAML; this note is a document, in the user's language).
-  **Mock-ups stay out of git**: check with `git check-ignore -v <path>` before writing. Only the Zillominee's are
-  ignored today; for another project, ask the user to add `/projects/*/docs/mockups/` and `/projects/*/docs/mockups.md`
-  to `.gitignore` (or to choose another ignored folder) rather than writing into a tracked one.
+  **Mock-ups stay out of git**: every project's `docs/mockups/` and `docs/mockups.md` are ignored (`.gitignore`);
+  check with `git check-ignore -v <path>` before writing elsewhere.
 - **Code and page text in English** (the repository's rule for code); the notes and the conversation in the user's
   language.
 - **Serve it** for the user, bound to this machine, in the background, and stop it once they have chosen:
