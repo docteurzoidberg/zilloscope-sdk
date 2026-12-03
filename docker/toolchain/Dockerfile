@@ -40,8 +40,8 @@ RUN test -n "$NODE" \
  && rm "node-v${NODE}-linux-x64.tar.xz"
 ENV PATH=/opt/node/bin:$PATH
 
-# Rust as addon/rust-toolchain.toml gives it (version, clippy, the musl target), also the default toolchain. The
-# toolchains stay in /opt/rustup; the registry and the build caches go to CARGO_HOME in the home volume, at run
+# Rust as addon/rust-toolchain.toml gives it (version, clippy, rustfmt, the musl target), also the default toolchain.
+# The toolchains stay in /opt/rustup; the registry and the build caches go to CARGO_HOME in the home volume, at run
 # time.
 ENV RUSTUP_HOME=/opt/rustup
 COPY addon/rust-toolchain.toml /opt/zs-rust/rust-toolchain.toml

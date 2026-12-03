@@ -458,7 +458,10 @@ mod tests {
         let master = [("Channel", "Master")];
         assert!(rc(&mut r, call("SetVolume", &[("Channel", "Master"), ("DesiredVolume", "30")])).is_ok());
         assert_eq!(rc(&mut r, call("GetVolume", &master)).unwrap().out, [("CurrentVolume", "30".into())]);
-        assert_eq!(rc(&mut r, call("SetVolume", &[("Channel", "Master"), ("DesiredVolume", "101")])), Err(INVALID_ARGS));
+        assert_eq!(
+            rc(&mut r, call("SetVolume", &[("Channel", "Master"), ("DesiredVolume", "101")])),
+            Err(INVALID_ARGS)
+        );
         assert!(rc(&mut r, call("SetMute", &[("Channel", "Master"), ("DesiredMute", "1")])).is_ok());
         assert_eq!(r.rendering_variables()[1], ("Mute", "1".into()));
         assert_eq!(rc(&mut r, call("GetVolume", &[("Channel", "LF")])), Err(INVALID_ARGS));

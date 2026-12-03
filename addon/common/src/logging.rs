@@ -83,7 +83,8 @@ mod tests {
 
     #[test]
     fn signed_urls_lose_their_query() {
-        let line = "media http://ha:8123/media/a%20b.mkv?authSig=eyJ.x.y (Film), https://x/y?t=1: refused, http://plain/z";
+        let line =
+            "media http://ha:8123/media/a%20b.mkv?authSig=eyJ.x.y (Film), https://x/y?t=1: refused, http://plain/z";
         let clean = "media http://ha:8123/media/a%20b.mkv?… (Film), https://x/y?…: refused, http://plain/z";
         assert_eq!(without_queries(line), clean);
         assert_eq!(without_queries("no url here"), "no url here");

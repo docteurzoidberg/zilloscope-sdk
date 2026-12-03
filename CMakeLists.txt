@@ -39,7 +39,8 @@ list(FILTER ZS_LOGIC_SOURCES EXCLUDE REGEX ".*_esphome\\.cpp$")
 
 add_library(zs_logic STATIC ${ZS_LOGIC_SOURCES})
 # No fused multiply-add: the device, the simulator and the mirrors must compute the same floats.
-target_compile_options(zs_logic PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-exceptions -fno-rtti -ffp-contract=off)
+target_compile_options(zs_logic PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -fno-exceptions -fno-rtti
+                                         -ffp-contract=off)
 
 # Components of the projects (projects/*/esphome/components/) and of the test project (tests/esphome/components/),
 # built against the core. ESPHome puts every component

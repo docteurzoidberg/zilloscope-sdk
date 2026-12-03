@@ -45,11 +45,11 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Bytes;
+use axum::extract::DefaultBodyLimit;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
-use axum::extract::DefaultBodyLimit;
 use axum::routing::{any, get};
 use serde_json::json;
 use socket2::{Domain, Protocol, Socket, Type};
@@ -197,7 +197,8 @@ impl Lane {
 
     fn hello(&self, active: bool) -> String {
         json!({"t": "relay", "name": self.display.name, "width": self.display.width, "height": self.display.height,
-            "active": active}).to_string()
+            "active": active})
+        .to_string()
     }
 }
 
@@ -275,7 +276,11 @@ async fn main() {
     };
     let names: Vec<String> = shared.lanes.iter().map(|lane| format!("/ws/{}", lane.display.slug())).collect();
     let version = zilloscope_common::VERSION;
-    log(&format!("version {version}: WebSocket ws://0.0.0.0:{} {} (/ws: the first), status /status", shared.config.ws_port, names.join(" ")));
+    log(&format!(
+        "version {version}: WebSocket ws://0.0.0.0:{} {} (/ws: the first), status /status",
+        shared.config.ws_port,
+        names.join(" ")
+    ));
 
     tokio::spawn(receive(shared.clone(), udp, out));
     for index in 0..shared.lanes.len() {
@@ -292,7 +297,6 @@ async fn main() {
         _ = shutdown_signal() => log("stopping"),
     }
 }
-
 
 /// The HTTP routes: the cards' WebSocket, the status, the galleries.
 fn app(shared: Arc<Shared>) -> Router {
@@ -461,7 +465,7 @@ fn handle_packet<'a>(
     renumbered: &'a mut Vec<u8>,
     destinations: &mut Vec<(usize, SocketAddr)>,
 ) -> Option<(usize, &'a [u8])> {
-destinations.clear();
+    destinations.clear();
     if !shared.config.allowed_sources.permits(remote.ip()) {
         let refused = shared.refused.fetch_add(1, Ordering::Relaxed) + 1;
         let mut logged = shared.refused_logged.lock().unwrap();
@@ -629,7 +633,8 @@ async fn display_websocket(
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> axum::response::Response {
-    let Some(index) = shared.lane(Some(&name)).map(|lane| shared.lanes.iter().position(|l| std::ptr::eq(l, lane)).unwrap())
+    let Some(index) =
+        shared.lane(Some(&name)).map(|lane| shared.lanes.iter().position(|l| std::ptr::eq(l, lane)).unwrap())
     else {
         return (axum::http::StatusCode::NOT_FOUND, format!("no display named {name}\n")).into_response();
     };
@@ -647,7 +652,10 @@ async fn accept_card(
     if let Some(origin) = refused_page(&shared.lanes[index], &shared.config.host_names, headers).await {
         let mut logged = shared.pages_refused.lock().unwrap();
         if !logged.contains(&origin) && logged.len() < MAX_PAGES_LOGGED {
-            log(&format!("{}: a card of the page {origin} refused (another machine's page)", shared.lanes[index].display.name));
+            log(&format!(
+                "{}: a card of the page {origin} refused (another machine's page)",
+                shared.lanes[index].display.name
+            ));
             logged.push(origin);
         }
         return (axum::http::StatusCode::FORBIDDEN, "a page of another machine\n").into_response();
@@ -671,7 +679,10 @@ async fn accept_card(
 async fn refused_page(lane: &Lane, hosts: &Hosts, headers: &HeaderMap) -> Option<String> {
     let origin = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok())?;
     let host = gallery::origin_host(origin);
-    let asked = headers.get(header::HOST).and_then(|value| value.to_str().ok()).and_then(|h| gallery::origin_host(&format!("http://{h}")));
+    let asked = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|h| gallery::origin_host(&format!("http://{h}")));
     let allowed = match (host, asked) {
         (Some(host), _) if gallery::page_hosts(lane).contains(&host) => true,
         (Some(host), Some(asked)) => host == asked || (hosts.knows(&host) && same_machine(&host, &asked).await),
@@ -916,7 +927,11 @@ mod tests {
         let frame = Bytes::from_static(&[7, 8, 9]);
         assert_eq!(binary(PAINT_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[1, 7, 8, 9])));
         assert_eq!(binary(STREAM_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[0, 7, 8, 9])));
-        assert_eq!(binary(PAINT_FRAME, &frame, false), Message::Binary(frame.clone()), "an older card: the frame alone");
+        assert_eq!(
+            binary(PAINT_FRAME, &frame, false),
+            Message::Binary(frame.clone()),
+            "an older card: the frame alone"
+        );
     }
 
     #[tokio::test]
@@ -950,14 +965,23 @@ mod tests {
 
     #[test]
     fn send_failures_logged_when_they_start_and_end() {
-        let mut target =
-            Target { host: "dev.local".into(), port: 5568, address: None, failing: None, send_failures: 0, send_failing: 0 };
+        let mut target = Target {
+            host: "dev.local".into(),
+            port: 5568,
+            address: None,
+            failing: None,
+            send_failures: 0,
+            send_failing: 0,
+        };
         let unreachable = || Some(std::io::Error::from(std::io::ErrorKind::HostUnreachable));
         assert_eq!(send_outcome(&mut target, None), None);
         let first = send_outcome(&mut target, unreachable()).expect("the first failure is logged");
         assert!(first.starts_with("cannot send to dev.local:5568: "), "{first}");
         assert_eq!(send_outcome(&mut target, unreachable()), None, "not the next ones");
-        assert_eq!(send_outcome(&mut target, None).as_deref(), Some("dev.local:5568 reached again, after 2 packet(s) not sent"));
+        assert_eq!(
+            send_outcome(&mut target, None).as_deref(),
+            Some("dev.local:5568 reached again, after 2 packet(s) not sent")
+        );
         assert_eq!(send_outcome(&mut target, None), None);
         assert_eq!((target.send_failures, target.send_failing), (2, 0));
     }
@@ -987,8 +1011,14 @@ mod tests {
         static FILES: AtomicUsize = AtomicUsize::new(0); // one file per call: the tests run at once
         let number = FILES.fetch_add(1, Ordering::SeqCst);
         let file = std::env::temp_dir().join(format!("zilloscope-relay-test-{}-{number}", std::process::id()));
-        std::fs::write(&file, format!(r#"{{"displays": [{{"name": "Mini", "target": "127.0.0.1:6568", "width": 35,
-            "height": 25, "universe": 101, "device_universe": 1, "gallery": true}}] {options}}}"#)).unwrap();
+        std::fs::write(
+            &file,
+            format!(
+                r#"{{"displays": [{{"name": "Mini", "target": "127.0.0.1:6568", "width": 35,
+            "height": 25, "universe": 101, "device_universe": 1, "gallery": true}}] {options}}}"#
+            ),
+        )
+        .unwrap();
         let shared = Arc::new(Shared::new(Config::load(&file, |_| None).unwrap()));
         shared.lanes[0].inner.lock().unwrap().targets[0].address = Some(TARGET);
         shared
@@ -1137,7 +1167,9 @@ mod tests {
                 a.len() == b.len() && a.iter().all(|(key, v)| b.get(key).is_some_and(|m| same_shape(v, m)))
             }
             (Value::Array(a), Value::Array(b)) => b.first().is_none_or(|m| a.iter().all(|v| same_shape(v, m))),
-            (Value::Number(_), Value::Number(_)) | (Value::String(_), Value::String(_)) | (Value::Bool(_), Value::Bool(_)) => true,
+            (Value::Number(_), Value::Number(_))
+            | (Value::String(_), Value::String(_))
+            | (Value::Bool(_), Value::Bool(_)) => true,
             _ => false,
         }
     }
@@ -1174,7 +1206,8 @@ mod tests {
         png.extend(35u32.to_be_bytes());
         png.extend(25u32.to_be_bytes());
         png.extend([0; 8]);
-        let post = "POST /gallery/mini?name=Caf%C3%A9 HTTP/1.1\r\nContent-Type: image/png\r\nOrigin: http://127.0.0.1:8080";
+        let post =
+            "POST /gallery/mini?name=Caf%C3%A9 HTTP/1.1\r\nContent-Type: image/png\r\nOrigin: http://127.0.0.1:8080";
         let saved = request(address, post, &png).await;
         assert!(saved.starts_with("HTTP/1.1 201"), "{saved}");
         assert!(saved.contains("access-control-allow-origin: http://127.0.0.1:8080"), "the display's page: {saved}");

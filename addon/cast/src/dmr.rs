@@ -173,7 +173,8 @@ async fn control(
         dmr.engine.apply(command).await;
     }
     dmr.changed.notify_one();
-    let arguments: String = reply.out.iter().map(|(name, value)| format!("<{name}>{}</{name}>", escape(value))).collect();
+    let arguments: String =
+        reply.out.iter().map(|(name, value)| format!("<{name}>{}</{name}>", escape(value))).collect();
     let body = format!(
         r#"<u:{action}Response xmlns:u="{urn}">{arguments}</u:{action}Response>"#,
         action = call.action,
@@ -362,9 +363,11 @@ mod tests {
         assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "no SOAPACTION: {fault}");
         let (status, _) = request(at, &control("Stop"), &soap("Play")).await;
         assert_eq!(status, 500, "SOAPACTION of another action");
-        let other = "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:RenderingControl:1#Play";
+        let other =
+            "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:RenderingControl:1#Play";
         assert_eq!(request(at, other, &soap("Play")).await.0, 500, "another service's");
-        let unquoted = "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:AVTransport:2#Stop";
+        let unquoted =
+            "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:AVTransport:2#Stop";
         assert_eq!(request(at, unquoted, &soap("Stop")).await.0, 200, "unquoted, another version: accepted");
         assert_eq!(request(at, &control("Stop"), &soap("Stop")).await.0, 200, "a control point's call");
         let subscribe = "SUBSCRIBE /AVTransport/event HTTP/1.1\r\nCALLBACK: <http://127.0.0.1:9/events>\r\n\
@@ -378,9 +381,15 @@ mod tests {
         let event = "/AVTransport/event HTTP/1.1";
         let callback = "CALLBACK: <http://127.0.0.1:9/events>";
         // A new subscription: a SID and the timeout asked
-        let (status, answer) = request(at, &format!("SUBSCRIBE {event}\r\n{callback}\r\nNT: upnp:event\r\nTIMEOUT: Second-300"), "").await;
+        let (status, answer) =
+            request(at, &format!("SUBSCRIBE {event}\r\n{callback}\r\nNT: upnp:event\r\nTIMEOUT: Second-300"), "").await;
         assert!(status == 200 && answer.to_ascii_lowercase().contains("timeout: second-300"), "{answer}");
-        let sid = answer.lines().find_map(|l| l.strip_prefix("sid: ").or_else(|| l.strip_prefix("SID: "))).unwrap().trim().to_string();
+        let sid = answer
+            .lines()
+            .find_map(|l| l.strip_prefix("sid: ").or_else(|| l.strip_prefix("SID: ")))
+            .unwrap()
+            .trim()
+            .to_string();
         // Renewed by its SID alone; a SID with a callback or NT is a bad request; an unknown SID fails
         assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: {sid}"), "").await.0, 200);
         assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: {sid}\r\n{callback}"), "").await.0, 400);

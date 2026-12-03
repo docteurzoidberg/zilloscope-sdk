@@ -14,10 +14,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::{Method, StatusCode};
 use axum::extract::State;
+use axum::extract::{ConnectInfo, Request};
 use axum::http::header;
+use axum::http::{Method, StatusCode};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -41,7 +41,7 @@ pub async fn serve(listener: TcpListener, app: Router, sources: Sources, hosts: 
 
 struct HostGuard {
     hosts: Hosts,
-    logged: Mutex<Option<Instant>>,  // the last refusal logged: one a minute at most
+    logged: Mutex<Option<Instant>>, // the last refusal logged: one a minute at most
 }
 
 /// A request for a name that is not this machine's (a browser always sends Host): 421. Without Host, not a browser.
@@ -66,7 +66,12 @@ async fn read_only(request: Request, next: Next) -> Response {
         return next.run(request).await;
     }
     let from = request.extensions().get::<ConnectInfo<SocketAddr>>().map(|info| info.0.ip().to_string());
-    log(&format!("http: {} {} from {} refused (allowed_sources)", request.method(), request.uri().path(), from.unwrap_or_default()));
+    log(&format!(
+        "http: {} {} from {} refused (allowed_sources)",
+        request.method(),
+        request.uri().path(),
+        from.unwrap_or_default()
+    ));
     (StatusCode::FORBIDDEN, "not from this address (allowed_sources)\n").into_response()
 }
 
@@ -119,7 +124,8 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let app = Router::new().route(
             "/who",
-            get(|ConnectInfo(remote): ConnectInfo<SocketAddr>| async move { remote.ip().to_string() }).post(|| async { "changed" }),
+            get(|ConnectInfo(remote): ConnectInfo<SocketAddr>| async move { remote.ip().to_string() })
+                .post(|| async { "changed" }),
         );
         tokio::spawn(serve_within(listener, app, move |_, _| permitted, SHORT));
         address

@@ -147,7 +147,6 @@ impl Subscriptions {
     fn known(&self, sid: &str) -> bool {
         self.all.lock().unwrap().contains_key(sid)
     }
-
 }
 
 /// The notifications of one subscription, in order, each to the first callback that takes it.
@@ -209,7 +208,9 @@ async fn send(url: &str, sid: &str, seq: u32, body: &str) -> Result<(), String> 
 
 /// The body of a notification carrying `variables` themselves.
 pub fn property_set(variables: &[(&str, String)]) -> String {
-    let mut body = String::from(r#"<?xml version="1.0" encoding="utf-8"?><e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0">"#);
+    let mut body = String::from(
+        r#"<?xml version="1.0" encoding="utf-8"?><e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0">"#,
+    );
     for (name, value) in variables {
         body.push_str(&format!("<e:property><{name}>{}</{name}></e:property>", escape(value)));
     }
@@ -260,7 +261,10 @@ mod tests {
 
     #[test]
     fn last_change_is_escaped_inside_the_property() {
-        let body = last_change(Service::AvTransport, &[("TransportState", "PLAYING".into()), ("AVTransportURI", "http://a/b?x=1&y=2".into())]);
+        let body = last_change(
+            Service::AvTransport,
+            &[("TransportState", "PLAYING".into()), ("AVTransportURI", "http://a/b?x=1&y=2".into())],
+        );
         let set = xml::parse(&body).unwrap();
         let inner = &set.child("property").unwrap().child("LastChange").unwrap().text;
         let event = xml::parse(inner).unwrap();
@@ -310,7 +314,12 @@ mod tests {
         let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let silent = format!("http://{}/notify", dead.local_addr().unwrap()); // accepts, never answers
         let other = subscriptions.subscribe(Service::AvTransport, vec![silent], MAX_TIMEOUT, "lost".into());
-        let sid = subscriptions.subscribe(Service::AvTransport, vec!["http://127.0.0.1:1/dead".into(), url], MAX_TIMEOUT, "first".into());
+        let sid = subscriptions.subscribe(
+            Service::AvTransport,
+            vec!["http://127.0.0.1:1/dead".into(), url],
+            MAX_TIMEOUT,
+            "first".into(),
+        );
         assert!(sid.starts_with("uuid:") && sid.len() == 41);
         assert_eq!(received.recv().await.unwrap(), (sid.clone(), "0".into(), "first".into()));
         subscriptions.publish(Service::AvTransport, "second");

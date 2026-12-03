@@ -14,8 +14,8 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
-pub use zilloscope_common::options::{host_port, slug, split_target};
 use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, flag, number, text};
+pub use zilloscope_common::options::{host_port, slug, split_target};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
@@ -62,7 +62,16 @@ impl Display {
 
 impl Default for Display {
     fn default() -> Self {
-        Self { name: "display".into(), width: 192, height: 64, universe: 1, device_universe: 1, targets: Vec::new(), web: None, gallery: false }
+        Self {
+            name: "display".into(),
+            width: 192,
+            height: 64,
+            universe: 1,
+            device_universe: 1,
+            targets: Vec::new(),
+            web: None,
+            gallery: false,
+        }
     }
 }
 
@@ -85,14 +94,21 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { displays: vec![Display::default()], listen_port: E131_PORT, multicast: false, ws_port: 8771, max_fps: 30, allowed_sources: Sources::default(), host_names: Hosts::default() }
+        Self {
+            displays: vec![Display::default()],
+            listen_port: E131_PORT,
+            multicast: false,
+            ws_port: 8771,
+            max_fps: 30,
+            allowed_sources: Sources::default(),
+            host_names: Hosts::default(),
+        }
     }
 }
 
 /// Options of the single display form, and the shared ones.
 const SINGLE: [&str; 4] = ["width", "height", "universe", "targets"];
 const SHARED: [&str; 6] = ["listen_port", "multicast", "ws_port", "max_fps", "allowed_sources", "host_names"];
-
 
 impl Config {
     /// Reads `options_file` (if present) and the environment, given as a lookup function for the tests.
@@ -239,10 +255,6 @@ fn set_display(display: &mut Display, name: &str, value: &Value) -> Result<(), S
     Ok(())
 }
 
-
-
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,7 +279,10 @@ mod tests {
 
     #[test]
     fn single_display_options_then_environment() {
-        let file = options("single", r#"{"targets": ["10.0.0.5", " dev.local:6000 "], "multicast": true, "max_fps": 20, "universe": ""}"#);
+        let file = options(
+            "single",
+            r#"{"targets": ["10.0.0.5", " dev.local:6000 "], "multicast": true, "max_fps": 20, "universe": ""}"#,
+        );
         let config = Config::load(&file, |name| match name {
             "ZS_RELAY_MAX_FPS" => Some("25".into()),
             _ => None,
@@ -285,15 +300,24 @@ mod tests {
 
     #[test]
     fn several_displays() {
-        let file = options("several", r#"{"displays": [
+        let file = options(
+            "several",
+            r#"{"displays": [
             {"name": "Megazillo", "target": "10.0.0.5", "width": 192, "height": 64, "universe": 1, "fit": "fill"},
             {"name": "Zillominee", "target": "zillominee.local, pc:5570", "width": 35, "height": 25,
-             "universe": 101, "device_universe": 1, "web": "pc:8781", "gallery": true}], "ws_port": 9000}"#);
+             "universe": 101, "device_universe": 1, "web": "pc:8781", "gallery": true}], "ws_port": 9000}"#,
+        );
         let config = Config::load(&file, none).unwrap();
         assert_eq!(config.ws_port, 9000);
         let [mega, mini] = &config.displays[..] else { panic!() };
-        assert_eq!((mega.slug(), mega.universe, mega.last_universe(), mega.device_universe), ("megazillo".into(), 1, 73, 1));
-        assert_eq!((mini.slug(), mini.universe, mini.last_universe(), mini.device_universe), ("zillominee".into(), 101, 106, 1));
+        assert_eq!(
+            (mega.slug(), mega.universe, mega.last_universe(), mega.device_universe),
+            ("megazillo".into(), 1, 73, 1)
+        );
+        assert_eq!(
+            (mini.slug(), mini.universe, mini.last_universe(), mini.device_universe),
+            ("zillominee".into(), 101, 106, 1)
+        );
         assert_eq!(mini.targets, vec!["zillominee.local", "pc:5570"]);
         assert_eq!(mega.web_address(), Some(("10.0.0.5".into(), 80)), "the web server: the first target's host");
         assert_eq!(mini.web_address(), Some(("pc".into(), 8781)));
@@ -304,17 +328,24 @@ mod tests {
 
     #[test]
     fn overlapping_or_twin_displays_are_refused() {
-        let overlap = options("overlap", r#"{"displays": [{"name": "A", "width": 192, "height": 64, "universe": 1},
-            {"name": "B", "width": 35, "height": 25, "universe": 70}]}"#);
+        let overlap = options(
+            "overlap",
+            r#"{"displays": [{"name": "A", "width": 192, "height": 64, "universe": 1},
+            {"name": "B", "width": 35, "height": 25, "universe": 70}]}"#,
+        );
         let error = Config::load(&overlap, none).unwrap_err();
         assert!(error.contains("overlap"), "{error}");
-        let twins = options("twins", r#"{"displays": [{"name": "Zillo", "universe": 1}, {"name": "zillo", "universe": 200}]}"#);
+        let twins =
+            options("twins", r#"{"displays": [{"name": "Zillo", "universe": 1}, {"name": "zillo", "universe": 200}]}"#);
         assert!(Config::load(&twins, none).unwrap_err().contains("two displays"));
     }
 
     #[test]
     fn allowed_sources_read() {
-        let file = options("sources", r#"{"allowed_sources": ["192.168.77.0/24"], "displays": [{"name": "A", "universe": 1}]}"#);
+        let file = options(
+            "sources",
+            r#"{"allowed_sources": ["192.168.77.0/24"], "displays": [{"name": "A", "universe": 1}]}"#,
+        );
         let config = Config::load(&file, none).unwrap();
         assert!(config.allowed_sources.permits("192.168.77.9".parse().unwrap()));
         assert!(!config.allowed_sources.permits("192.168.78.9".parse().unwrap()));
@@ -324,24 +355,38 @@ mod tests {
 
     #[test]
     fn unknown_keys_of_a_display_refused() {
-        let cast = options("cast_keys", r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
-            "cast": false, "priority": 120, "fps": 25, "fit": "fill"}]}"#);
+        let cast = options(
+            "cast_keys",
+            r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
+            "cast": false, "priority": 120, "fps": 25, "fit": "fill"}]}"#,
+        );
         assert!(Config::load(&cast, none).is_ok(), "the cast's own options");
-        let misspelt = options("misspelt", r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
-            "device_univers": 2}]}"#);
+        let misspelt = options(
+            "misspelt",
+            r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
+            "device_univers": 2}]}"#,
+        );
         let error = Config::load(&misspelt, none).unwrap_err();
         assert!(error.contains("displays[0]: unknown option device_univers"), "{error}");
     }
 
     #[test]
     fn targets_and_web_pages_checked() {
-        let good = options("hosts", r#"{"displays": [{"name": "Z", "universe": 1, "target": ["z.local", "[fe80::1]:5570"],
-            "web": "z.local:8080"}]}"#);
+        let good = options(
+            "hosts",
+            r#"{"displays": [{"name": "Z", "universe": 1, "target": ["z.local", "[fe80::1]:5570"],
+            "web": "z.local:8080"}]}"#,
+        );
         let config = Config::load(&good, none).unwrap();
         assert_eq!(config.displays[0].web_address(), Some(("z.local".into(), 8080)));
-        for (key, value, said) in [("target", "z.local:5586x", "Z: target z.local:5586x: 5586x: not a port"),
-                                   ("web", "http://z.local", "Z: web http://z.local: a host or host:port, not a URL")] {
-            let file = options(&format!("wrong_{key}"), &format!(r#"{{"displays": [{{"name": "Z", "universe": 1, "{key}": "{value}"}}]}}"#));
+        for (key, value, said) in [
+            ("target", "z.local:5586x", "Z: target z.local:5586x: 5586x: not a port"),
+            ("web", "http://z.local", "Z: web http://z.local: a host or host:port, not a URL"),
+        ] {
+            let file = options(
+                &format!("wrong_{key}"),
+                &format!(r#"{{"displays": [{{"name": "Z", "universe": 1, "{key}": "{value}"}}]}}"#),
+            );
             let error = Config::load(&file, none).unwrap_err();
             assert!(error.contains(said), "{error}");
         }
@@ -352,7 +397,8 @@ mod tests {
         // Megazillo needs 73 universes: from 63927 it ends on 63999, from 63990 beyond
         let fits = options("fits", r#"{"displays": [{"name": "M", "width": 192, "height": 64, "universe": 63927}]}"#);
         assert!(Config::load(&fits, none).is_ok());
-        let beyond = options("beyond", r#"{"displays": [{"name": "M", "width": 192, "height": 64, "universe": 63990}]}"#);
+        let beyond =
+            options("beyond", r#"{"displays": [{"name": "M", "width": 192, "height": 64, "universe": 63990}]}"#);
         let error = Config::load(&beyond, none).unwrap_err();
         assert!(error.contains("beyond 63999"), "{error}");
     }

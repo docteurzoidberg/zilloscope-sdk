@@ -25,7 +25,11 @@ use crate::sender::{Sender, Stats};
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     /// Play `url` from `start` seconds; `art`: the picture to show for a sound without one.
-    Play { url: String, art: Option<String>, start: f64 },
+    Play {
+        url: String,
+        art: Option<String>,
+        start: f64,
+    },
     Pause,
     Resume,
     /// To this many seconds, for a video of known length.
@@ -235,7 +239,8 @@ impl Engine {
                 self.probing = Some(Box::pin(what_to_show(url, art)));
                 self.set_clock(0.0, false);
                 self.status.send_modify(|s| {
-                    *s = Status { phase: Phase::Loading, kind: None, duration: None, seekable: false, error: None, ..*s }
+                    *s =
+                        Status { phase: Phase::Loading, kind: None, duration: None, seekable: false, error: None, ..*s }
                 });
             }
             Command::Pause if status.phase == Phase::Playing && status.pausable() => {

@@ -41,9 +41,9 @@ impl Fit {
                 "scale={width}:{height}:force_original_aspect_ratio=decrease:flags=area,\
                  pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black"
             ),
-            Self::Fill => format!(
-                "scale={width}:{height}:force_original_aspect_ratio=increase:flags=area,crop={width}:{height}"
-            ),
+            Self::Fill => {
+                format!("scale={width}:{height}:force_original_aspect_ratio=increase:flags=area,crop={width}:{height}")
+            }
             Self::Stretch => format!("scale={width}:{height}:flags=area"),
         }
     }
@@ -352,7 +352,8 @@ mod tests {
         assert_eq!(classify("a.png", &report("png_pipe", None, png.clone())).unwrap().kind, Kind::Still);
         let jpg = classify("a.jpg", &report("image2", Some("0.040000"), png)).unwrap();
         assert_eq!((jpg.kind, jpg.duration), (Kind::Still, None));
-        let gif = |frames: &str| json!([{"codec_type": "video", "nb_frames": frames, "disposition": {"attached_pic": 0}}]);
+        let gif =
+            |frames: &str| json!([{"codec_type": "video", "nb_frames": frames, "disposition": {"attached_pic": 0}}]);
         assert_eq!(classify("a.gif", &report("gif", Some("6.05"), gif("121"))).unwrap().kind, Kind::Animated);
         assert_eq!(classify("b.gif", &report("gif", Some("0.04"), gif("1"))).unwrap().kind, Kind::Still);
         let cover = json!([{"codec_type": "audio"}, {"codec_type": "video", "disposition": {"attached_pic": 1}}]);
@@ -368,13 +369,17 @@ mod tests {
         let out = Output { width: 192, height: 64, fps: 30, fit: Fit::Fill };
         let video = Media { url: "http://cam/stream.m3u8".into(), kind: Kind::Video, duration: Some(60.0) };
         let args = ffmpeg_args(&video, &out, 12.5).join(" ");
-        let input = "-max_pixels 16777216 -protocol_whitelist http,https,tcp,tls,crypto -rw_timeout 10000000 -ss 12.500 -i";
+        let input =
+            "-max_pixels 16777216 -protocol_whitelist http,https,tcp,tls,crypto -rw_timeout 10000000 -ss 12.500 -i";
         assert!(args.contains(&format!("{input} http://cam/stream.m3u8 -map 0:v:0")), "{args}");
         assert!(args.contains("-vf fps=30,") && args.contains("crop=192:64 -an"), "{args}");
         assert!(args.ends_with("-f rawvideo -pix_fmt rgb24 pipe:1"));
         let gif = Media { url: "/a.gif".into(), kind: Kind::Animated, duration: None };
         let args = ffmpeg_args(&gif, &out, 3.0).join(" ");
-        assert!(args.contains("-nostdin -max_pixels 16777216 -stream_loop -1 -i /a.gif") && !args.contains("-ss"), "{args}");
+        assert!(
+            args.contains("-nostdin -max_pixels 16777216 -stream_loop -1 -i /a.gif") && !args.contains("-ss"),
+            "{args}"
+        );
         assert!(!args.contains("-protocol_whitelist"), "a file of the PC (the play command): {args}");
         assert!(is_web("HTTPS://ha/x") && !is_web("file:///data/options.json") && !is_web("ftp://x") && !is_web("ht"));
         let still = Media { url: "/a.png".into(), kind: Kind::Still, duration: None };

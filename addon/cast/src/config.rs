@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::e131::{E131_PORT, MAX_PRIORITY, universe_count};
-pub use zilloscope_common::options::split_target;
-use zilloscope_common::options::host_port;
-use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, given, number, read as read_options, slug, text};
 use crate::player::Fit;
+use zilloscope_common::options::host_port;
+pub use zilloscope_common::options::split_target;
+use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, given, number, read as read_options, slug, text};
 
 /// The relay's WebSocket port when the options do not give one (relay/src/config.rs).
 const RELAY_WS_PORT: u16 = 8771;
@@ -77,7 +77,17 @@ fn default_data_dir() -> PathBuf {
 }
 
 const NAMES: [&str; 12] = [
-    "name", "target", "universe", "width", "height", "priority", "fps", "fit", "data_dir", "http_port", "allowed_sources",
+    "name",
+    "target",
+    "universe",
+    "width",
+    "height",
+    "priority",
+    "fps",
+    "fit",
+    "data_dir",
+    "http_port",
+    "allowed_sources",
     "host_names",
 ];
 
@@ -86,14 +96,12 @@ const DISPLAY_NAMES: [&str; 7] = ["name", "universe", "width", "height", "priori
 /// Shared options of the several displays form (the others belong to the relay, or to each display).
 const SHARED_NAMES: [&str; 7] = ["priority", "fps", "fit", "data_dir", "http_port", "allowed_sources", "host_names"];
 
-
 fn displays(options: &serde_json::Map<String, Value>) -> &[Value] {
     match options.get("displays") {
         Some(Value::Array(entries)) => entries,
         _ => &[],
     }
 }
-
 
 /// The renderers `serve` runs: None for the single display form (no list); else the index of each display whose
 /// `cast` is not false, none at all when the shared `cast` is false.
@@ -115,7 +123,6 @@ pub fn renderers(options_file: &Path) -> Result<Option<Vec<usize>>, String> {
             .collect(),
     ))
 }
-
 
 impl Config {
     /// Reads `options_file` (if present) and the environment, given as a lookup function for the tests.
@@ -202,7 +209,8 @@ impl Config {
             return Err(format!("priority must be 0 to {MAX_PRIORITY}"));
         }
         if !self.target.is_empty() {
-            host_port(&self.target, E131_PORT).map_err(|why| format!("{}: target {}: {why}", self.name, self.target))?;
+            host_port(&self.target, E131_PORT)
+                .map_err(|why| format!("{}: target {}: {why}", self.name, self.target))?;
         }
         let last = self.universe as usize + universe_count(self.lights()) - 1;
         if last > MAX_UNIVERSE {
@@ -218,9 +226,6 @@ impl Config {
         (self.width * self.height) as usize
     }
 }
-
-
-
 
 #[cfg(test)]
 mod tests {
@@ -250,17 +255,24 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zilloscope-cast-displays-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("options.json");
-        std::fs::write(&file, r#"{"displays": [
+        std::fs::write(
+            &file,
+            r#"{"displays": [
             {"name": "Megazillo", "target": "10.0.0.5", "width": 192, "height": 64, "universe": 1},
             {"name": "Zillominee", "target": "zillominee.local", "width": 35, "height": 25, "universe": 101,
              "device_universe": 1, "fit": "fill", "priority": 120},
             {"name": "Off", "universe": 200, "cast": false}],
-            "listen_port": 5570, "fps": 25, "http_port": 9000, "data_dir": "/tmp/zs"}"#).unwrap();
+            "listen_port": 5570, "fps": 25, "http_port": 9000, "data_dir": "/tmp/zs"}"#,
+        )
+        .unwrap();
         assert_eq!(renderers(&file).unwrap(), Some(vec![0, 1]));
         assert!(Config::load(&file, |_| None).is_err(), "several displays need ZS_CAST_DISPLAY");
         let mini = Config::load(&file, |name| (name == "ZS_CAST_DISPLAY").then(|| "1".into())).unwrap();
         assert_eq!((mini.name.as_str(), mini.target.as_str()), ("Zillominee", "127.0.0.1:5570"));
-        assert_eq!((mini.universe, mini.lights(), mini.fps, mini.priority, mini.fit), (101, 35 * 25, 25, 120, Fit::Fill));
+        assert_eq!(
+            (mini.universe, mini.lights(), mini.fps, mini.priority, mini.fit),
+            (101, 35 * 25, 25, 120, Fit::Fill)
+        );
         assert_eq!((mini.http_port, mini.data_dir.clone()), (9001, PathBuf::from("/tmp/zs/zillominee")));
         let mega = Config::load(&file, |name| (name == "ZS_CAST_DISPLAY").then(|| "0".into())).unwrap();
         assert_eq!((mega.http_port, mega.priority, mega.fit), (9000, 150, Fit::Contain));
@@ -279,7 +291,9 @@ mod tests {
             Config::load(&file, move |name| (name == "ZS_CAST_DISPLAY").then(|| index.clone()))
         };
         // Megazillo needs 73 universes: from 63927 it ends on 63999, from 63990 beyond
-        let mega = |universe: u32| format!(r#"{{"displays": [{{"name": "M", "width": 192, "height": 64, "universe": {universe}}}]}}"#);
+        let mega = |universe: u32| {
+            format!(r#"{{"displays": [{{"name": "M", "width": 192, "height": 64, "universe": {universe}}}]}}"#)
+        };
         assert!(load(&mega(63927), "0").is_ok());
         assert!(load(&mega(63990), "0").unwrap_err().contains("beyond 63999"));
         // A second renderer on http_port + 1 = ws_port
@@ -287,7 +301,8 @@ mod tests {
                       "http_port": 8770, "ws_port": 8771}"#;
         assert!(load(two, "0").is_ok());
         assert!(load(two, "1").unwrap_err().contains("is the relay's"));
-        let default_ws = r#"{"displays": [{"name": "A", "universe": 1}, {"name": "B", "universe": 200}], "http_port": 8770}"#;
+        let default_ws =
+            r#"{"displays": [{"name": "A", "universe": 1}, {"name": "B", "universe": 200}], "http_port": 8770}"#;
         assert!(load(default_ws, "1").is_err(), "ws_port 8771 by default");
         std::fs::remove_dir_all(&dir).unwrap();
     }

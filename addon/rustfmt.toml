@@ -1,0 +1,4 @@
+# The add-on's Rust format (cargo fmt; tools/run_tests.py checks it): the repository's width of 120 columns, and
+# what fits on a line stays on one.
+max_width = 120
+use_small_heuristics = "Max"

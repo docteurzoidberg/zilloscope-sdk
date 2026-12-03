@@ -297,7 +297,8 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     tokio::spawn(ssdp.clone().answer());
     tokio::spawn(ssdp.clone().advertise());
     // With the address of each client: an event subscription calls back to it only (gena::callbacks)
-    let http = http::serve(listener, dmr::router(dmr.clone()), config.allowed_sources.clone(), config.host_names.clone());
+    let http =
+        http::serve(listener, dmr::router(dmr.clone()), config.allowed_sources.clone(), config.host_names.clone());
     let here = ssdp::local_address_toward(ssdp::MULTICAST).unwrap_or(Ipv4Addr::LOCALHOST);
     log(&format!(
         "renderer \"{}\" ({udn}) at http://{here}:{}{}, casting to {to}",
@@ -377,7 +378,11 @@ async fn serve_all(args: &[String], indices: &[usize]) -> ExitCode {
                 };
                 if let Some(status) = ended {
                     let wait = restart_wait(renderer.wait, now - renderer.started);
-                    log(&format!("renderer {} ended by itself ({status}): started again in {} s", renderer.index, wait.as_secs()));
+                    log(&format!(
+                        "renderer {} ended by itself ({status}): started again in {} s",
+                        renderer.index,
+                        wait.as_secs()
+                    ));
                     renderer.child = None;
                     renderer.wait = Some(wait);
                     renderer.restart_at = now + wait;
@@ -430,7 +435,6 @@ fn restart_wait(last: Option<Duration>, ran: Duration) -> Duration {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,10 +454,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("zilloscope-cast-ids-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let options = dir.join("options.json");
-        std::fs::write(&options, format!(r#"{{"data_dir": "{}", "displays": [
+        std::fs::write(
+            &options,
+            format!(
+                r#"{{"data_dir": "{}", "displays": [
             {{"name": "Megazillo", "width": 192, "height": 64, "universe": 1}},
             {{"name": "Off", "width": 8, "height": 8, "universe": 50, "cast": false}},
-            {{"name": "Zillominee", "width": 35, "height": 25, "universe": 101}}]}}"#, dir.display())).unwrap();
+            {{"name": "Zillominee", "width": 35, "height": 25, "universe": 101}}]}}"#,
+                dir.display()
+            ),
+        )
+        .unwrap();
         assert_eq!(ids(&options, |_| None), ExitCode::SUCCESS);
         let megazillo = std::fs::read_to_string(dir.join("megazillo/cid")).unwrap();
         assert!(cid::parse(megazillo.trim()).is_some());

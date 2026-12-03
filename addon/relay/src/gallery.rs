@@ -219,7 +219,9 @@ pub async fn images(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some(lane) = lane(&shared, &display) else { return error(StatusCode::NOT_FOUND, "no gallery for this display", None) };
+    let Some(lane) = lane(&shared, &display) else {
+        return error(StatusCode::NOT_FOUND, "no gallery for this display", None);
+    };
     let origin = match page_origin(lane, &headers, &method) {
         Ok(origin) => origin,
         Err(()) => return refused(),
@@ -234,20 +236,32 @@ pub async fn images(
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("the gallery cannot be read: {e}"), origin),
     };
     match method {
-        Method::GET => cors(axum::Json(json!({
-            "width": lane.display.width, "height": lane.display.height, "images": list,
-        })).into_response(), origin),
+        Method::GET => cors(
+            axum::Json(json!({
+                "width": lane.display.width, "height": lane.display.height, "images": list,
+            }))
+            .into_response(),
+            origin,
+        ),
         Method::POST => {
             let png = headers.get(header::CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"image/png"));
             if !png || !body.starts_with(PNG_SIGNATURE) {
-                return error(StatusCode::UNSUPPORTED_MEDIA_TYPE, "a PNG (Content-Type: image/png) is expected", origin);
+                return error(
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    "a PNG (Content-Type: image/png) is expected",
+                    origin,
+                );
             }
             if body.len() > MAX_PNG {
                 return error(StatusCode::PAYLOAD_TOO_LARGE, "512 KB at most", origin);
             }
             let (width, height) = (lane.display.width, lane.display.height);
             if png_size(&body) != Some((width, height)) {
-                return error(StatusCode::UNPROCESSABLE_ENTITY, &format!("a picture of {width} x {height} is expected"), origin);
+                return error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    &format!("a picture of {width} x {height} is expected"),
+                    origin,
+                );
             }
             if list.len() >= MAX_IMAGES {
                 return error(StatusCode::INSUFFICIENT_STORAGE, "500 images at most: delete some", origin);
@@ -266,7 +280,10 @@ pub async fn images(
             let written = async {
                 tokio::fs::create_dir_all(&folder).await?;
                 tokio::fs::write(&file, &body).await?;
-                list.insert(0, json!({"id": id, "name": if name.is_empty() { "image".to_string() } else { name }, "saved": saved}));
+                list.insert(
+                    0,
+                    json!({"id": id, "name": if name.is_empty() { "image".to_string() } else { name }, "saved": saved}),
+                );
                 write_index(&folder, &list).await
             };
             match written.await {
@@ -291,7 +308,9 @@ pub async fn image(
     State(shared): State<Arc<Shared>>,
     headers: HeaderMap,
 ) -> Response {
-    let Some(lane) = lane(&shared, &display) else { return error(StatusCode::NOT_FOUND, "no gallery for this display", None) };
+    let Some(lane) = lane(&shared, &display) else {
+        return error(StatusCode::NOT_FOUND, "no gallery for this display", None);
+    };
     let origin = match page_origin(lane, &headers, &method) {
         Ok(origin) => origin,
         Err(()) => return refused(),
@@ -306,15 +325,24 @@ pub async fn image(
     let folder = folder(lane);
     match method {
         Method::GET => match tokio::fs::read(folder.join(format!("{id}.png"))).await {
-            Ok(png) => cors(([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=31536000, immutable")], png)
-                .into_response(), origin),
+            Ok(png) => cors(
+                ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "max-age=31536000, immutable")], png)
+                    .into_response(),
+                origin,
+            ),
             Err(_) => error(StatusCode::NOT_FOUND, "no such image", origin),
         },
         Method::DELETE => {
             let _lock = LOCK.lock().await;
             let mut list = match index(&folder).await {
                 Ok(list) => list,
-                Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, &format!("the gallery cannot be read: {e}"), origin),
+                Err(e) => {
+                    return error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        &format!("the gallery cannot be read: {e}"),
+                        origin,
+                    );
+                }
             };
             let before = list.len();
             list.retain(|image| image["id"] != id);
@@ -419,7 +447,9 @@ mod tests {
         std::fs::write(folder.join("index.json"), "not json").unwrap();
         let list = index(&folder).await.unwrap();
         assert_eq!(list.len(), 2, "rebuilt from the files");
-        let aside = std::fs::read_dir(&folder).unwrap().filter_map(Result::ok)
+        let aside = std::fs::read_dir(&folder)
+            .unwrap()
+            .filter_map(Result::ok)
             .any(|e| e.file_name().to_string_lossy().starts_with("index.json.unreadable-"));
         assert!(aside, "the unreadable index is kept aside");
         // A file the index does not list (a save cut short) is listed again

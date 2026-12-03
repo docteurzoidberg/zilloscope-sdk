@@ -92,7 +92,12 @@ pub async fn run(shared: Arc<Shared>, index: usize) {
                 address = None; // resolved again (the device may have another address)
                 lane.paint_problem.send_replace(failure.message.clone());
                 wait = if failure.lasting { (wait * 2).min(RETRY_MAX) } else { RETRY };
-                log(&format!("{}: paint: {} (tried again in {} s)", lane.display.name, failure.message, wait.as_secs()));
+                log(&format!(
+                    "{}: paint: {} (tried again in {} s)",
+                    lane.display.name,
+                    failure.message,
+                    wait.as_secs()
+                ));
                 tokio::time::sleep(wait).await;
             }
         }
@@ -302,8 +307,10 @@ async fn ws_port(web: SocketAddr, host: &str) -> Result<u16, Failure> {
 fn info_ws_port(body: &str) -> Result<u16, Failure> {
     let info: serde_json::Value = serde_json::from_str(body).map_err(|_| "not the zilloscope_web info".to_string())?;
     if let Some(protocol) = info["protocol"].as_u64().filter(|&p| p != VERSION as u64) {
-        return Err(lasting(format!("protocol version {protocol} on the device, {VERSION} in the relay: update the \
-            device or the add-on")));
+        return Err(lasting(format!(
+            "protocol version {protocol} on the device, {VERSION} in the relay: update the \
+            device or the add-on"
+        )));
     }
     Ok(info["ws_port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or_else(|| "no ws_port".to_string())?)
 }
@@ -335,7 +342,10 @@ impl Answer {
             let end = from + end;
             self.body_at = Some(end + 4);
             let headers = String::from_utf8_lossy(&self.bytes[..end]).to_ascii_lowercase();
-            self.length = headers.lines().find_map(|line| line.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok());
+            self.length = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse().ok());
         }
         Ok(matches!((self.body_at, self.length), (Some(at), Some(length)) if self.bytes.len() >= at + length))
     }
@@ -406,7 +416,10 @@ mod tests {
         });
         let failure = ws_port(address, "127.0.0.1").await.unwrap_err();
         assert!(failure.lasting);
-        assert_eq!(failure.message, "protocol version 1 on the device, 2 in the relay: update the device or the add-on");
+        assert_eq!(
+            failure.message,
+            "protocol version 1 on the device, 2 in the relay: update the device or the add-on"
+        );
         let failure: Failure = format!("{address}: no answer").into();
         assert!(!failure.lasting, "a network failure may pass");
     }
@@ -519,9 +532,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let port = address.port();
-        let info = move || async move {
-            axum::Json(serde_json::json!({"protocol": device.protocol, "ws_port": port}))
-        };
+        let info = move || async move { axum::Json(serde_json::json!({"protocol": device.protocol, "ws_port": port})) };
         let channel = move |upgrade: WebSocketUpgrade| async move {
             upgrade.on_upgrade(move |mut socket| async move {
                 let mut drawn_sent = false;
@@ -567,7 +578,9 @@ mod tests {
     /// The relay of one 35 x 25 display whose web page is `web`, with one card watching its paint mode.
     fn watched(web: SocketAddr) -> Arc<Shared> {
         let file = std::env::temp_dir().join(format!("zilloscope-paint-test-{}-{}", std::process::id(), web.port()));
-        let entry = format!(r#"{{"displays": [{{"name": "Mini", "width": 35, "height": 25, "universe": 1, "web": "{web}"}}]}}"#);
+        let entry = format!(
+            r#"{{"displays": [{{"name": "Mini", "width": 35, "height": 25, "universe": 1, "web": "{web}"}}]}}"#
+        );
         std::fs::write(&file, entry).unwrap();
         let shared = Arc::new(Shared::new(crate::config::Config::load(&file, |_| None).unwrap()));
         shared.lanes[0].paint_watchers.send_replace(1);

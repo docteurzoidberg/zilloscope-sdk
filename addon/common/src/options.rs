@@ -110,7 +110,8 @@ impl Sources {
                 Some((address, bits)) => (address, Some(bits)),
                 None => (item, None),
             };
-            let address: IpAddr = address.trim().parse().map_err(|_| format!("{item}: not an address or a CIDR block"))?;
+            let address: IpAddr =
+                address.trim().parse().map_err(|_| format!("{item}: not an address or a CIDR block"))?;
             let most = if address.is_ipv4() { 32 } else { 128 };
             let bits = match bits {
                 Some(bits) => bits.trim().parse::<u8>().ok().filter(|b| *b <= most),
@@ -150,9 +151,9 @@ impl Hosts {
         };
         let mut names = Vec::new();
         for item in items.iter().map(|item| item.trim().to_ascii_lowercase()).filter(|item| !item.is_empty()) {
-            let valid = item.split('.').all(|label| {
-                !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            });
+            let valid = item
+                .split('.')
+                .all(|label| !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
             if !valid {
                 return Err(format!("{item}: not a host name"));
             }
@@ -215,8 +216,16 @@ mod tests {
     #[test]
     fn host_names() {
         let none = Hosts::default();
-        for known in ["192.168.77.66", "192.168.77.66:8771", "[fe80::1]:8772", "fe80::1", "localhost:8771",
-                      "homeassistant.local:8771", "HomeAssistant.Local", "homeassistant.local."] {
+        for known in [
+            "192.168.77.66",
+            "192.168.77.66:8771",
+            "[fe80::1]:8772",
+            "fe80::1",
+            "localhost:8771",
+            "homeassistant.local:8771",
+            "HomeAssistant.Local",
+            "homeassistant.local.",
+        ] {
             assert!(none.knows(known), "{known}");
         }
         for unknown in ["rebind.example:8771", "local", ".local", "homeassistant", "ha.lan", ""] {
@@ -254,8 +263,17 @@ mod tests {
         assert_eq!(host_port("[fe80::1]:81", 80), Ok(("fe80::1".into(), 81)));
         assert_eq!(host_port("[fe80::1]", 80), Ok(("fe80::1".into(), 80)));
         assert_eq!(host_port("fe80::1", 80), Ok(("fe80::1".into(), 80)));
-        for wrong in ["zillominee.local:5586x", "http://zillominee.local", "host/path", "", ":81", "h:0", "h:70000",
-                      "[fe80::1", "[fe80::1]x"] {
+        for wrong in [
+            "zillominee.local:5586x",
+            "http://zillominee.local",
+            "host/path",
+            "",
+            ":81",
+            "h:0",
+            "h:70000",
+            "[fe80::1",
+            "[fe80::1]x",
+        ] {
             assert!(host_port(wrong, 80).is_err(), "{wrong}");
         }
     }

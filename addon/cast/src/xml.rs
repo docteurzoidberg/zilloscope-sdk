@@ -288,7 +288,9 @@ mod tests {
         assert_eq!(parse("<a>&nope; R&B &amp;</a>").unwrap().text, "&nope; R&B &");
         assert!(parse("<a>").is_err());
         assert_eq!(parse_didl("not xml"), Didl::default());
-        let art = parse_didl(r#"<DIDL-Lite><item><dc:title>T</dc:title><upnp:albumArtURI dlna:profileID="JPEG_TN">http://x/c.jpg</upnp:albumArtURI></item></DIDL-Lite>"#);
+        let art = parse_didl(
+            r#"<DIDL-Lite><item><dc:title>T</dc:title><upnp:albumArtURI dlna:profileID="JPEG_TN">http://x/c.jpg</upnp:albumArtURI></item></DIDL-Lite>"#,
+        );
         assert_eq!(art.art.as_deref(), Some("http://x/c.jpg"));
         assert_eq!(escape(r#"<a href="x">&'"#), "&lt;a href=&quot;x&quot;&gt;&amp;&apos;");
     }

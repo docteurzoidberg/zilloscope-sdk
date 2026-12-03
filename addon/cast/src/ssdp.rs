@@ -110,7 +110,11 @@ pub fn response(st: &str, usn: &str, location: &str) -> String {
 }
 
 pub fn notify(nt: &str, usn: &str, nts: &str, location: &str) -> String {
-    let location = if nts == "ssdp:alive" { format!("CACHE-CONTROL: max-age={MAX_AGE}\r\nLOCATION: {location}\r\n") } else { String::new() };
+    let location = if nts == "ssdp:alive" {
+        format!("CACHE-CONTROL: max-age={MAX_AGE}\r\nLOCATION: {location}\r\n")
+    } else {
+        String::new()
+    };
     let server = SERVER.as_str();
     format!(
         "NOTIFY * HTTP/1.1\r\nHOST: {MULTICAST}:{PORT}\r\n{location}NT: {nt}\r\nNTS: {nts}\r\nSERVER: {server}\r\n\

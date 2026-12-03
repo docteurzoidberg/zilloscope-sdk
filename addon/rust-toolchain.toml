@@ -1,8 +1,8 @@
 # The Rust of the add-on, the same on every machine and in the Docker image (docker/toolchain/Dockerfile installs
-# it from this file): rustup reads it in addon/ and installs this version, with clippy and the musl target, when it
-# is missing. tools/doctor.py compares cargo with it.
+# it from this file): rustup reads it in addon/ and installs this version, with clippy, rustfmt and the musl target,
+# when it is missing. tools/doctor.py compares cargo with it.
 [toolchain]
 channel = "1.100.1"
-components = ["clippy"]
+components = ["clippy", "rustfmt"]
 targets = ["x86_64-unknown-linux-musl"]
 profile = "minimal"

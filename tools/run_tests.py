@@ -12,7 +12,8 @@ operations (tests/paint/vectors.txt); the drawing kit (text decoding, alignment 
 generator, gradient); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
 witnesses after a deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel
 client against the same shared messages, the messages it exchanges with the cards and its gallery's list
-(tests/relay-card/vectors.txt), the same arbitration scenarios; the cast), and in web/ the TypeScript tests (npm test:
+(tests/relay-card/vectors.txt), the same arbitration scenarios; the cast; then clippy and cargo fmt --check), and in
+web/ the TypeScript tests (npm test:
 the page's paint operations and its web channel messages against the same vectors, the card's relay link and the
 page's gallery against the relay's) and the type check (npm run check: the card, the page, the simulator).
 
@@ -91,13 +92,18 @@ def quiet(suite: str, args, cwd) -> subprocess.CompletedProcess:
 
 
 def rust_tests() -> None:
-    """cargo test in addon/ (the relay, the cast, what they share): one line when they pass; skipped without cargo."""
+    """cargo test in addon/ (the relay, the cast, what they share), then clippy and the format (addon/rustfmt.toml), as
+    build_addon.py before a deployment: a warning fails here, not when deploying. One line when they pass; skipped
+    without cargo."""
     if shutil.which("cargo") is None:
         skip("rust", "no cargo: the Rust of addon/rust-toolchain.toml, or the toolchain's image")
         return
     result = quiet("rust", ["cargo", "test", "--locked"], ROOT / "addon")
     counts = [line.split()[3] for line in result.stdout.splitlines() if line.startswith("test result: ok.")]
-    print(f"rust: {sum(int(count) for count in counts)} tests, 0 failure(s)", flush=True)
+    quiet("rust (clippy)", ["cargo", "clippy", "--quiet", "--locked", "--all-targets", "--", "-D", "warnings"],
+          ROOT / "addon")
+    quiet("rust (cargo fmt --check: run cargo fmt in addon/)", ["cargo", "fmt", "--check"], ROOT / "addon")
+    print(f"rust: {sum(int(count) for count in counts)} tests, 0 failure(s), clippy and format clean", flush=True)
 
 
 def web_tests() -> None:
