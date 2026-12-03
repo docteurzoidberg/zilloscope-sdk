@@ -54,7 +54,8 @@ flowchart LR
 - **Status**: `GET /status`: foreign packets (`ignored`: not E1.31, or outside the displays' universes); per display,
   packets shown (`packets`), forwarded (`forwarded`), kept out by the arbitration (`kept_out`), rates (packets in;
   `frames_per_second`: frames sent to the cards, 0 when none listens: a frame is copied only for them), sources (CID,
-  address, name, priority, `shown`), targets, connected cards, paint (`watchers`, `live`, `problem`, `web`).
+  address, name, priority, `shown`), targets (`send_failures`: packets that could not be sent to it; the log says
+  when sends start failing and when the target is reached again), connected cards, paint (`watchers`, `live`, `problem`, `web`).
 - **Bounds** (any machine of the network can send E1.31 or open a WebSocket):
   - sources: 64 remembered per display (the one heard longest ago is forgotten), forgotten after 60 s of silence;
     a new source is logged once a second at most, the others counted in the next line; a source kept out is

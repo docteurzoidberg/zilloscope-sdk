@@ -66,6 +66,10 @@ struct Target {
     address: Option<SocketAddr>,
     /// The last resolution failed with this error (logged once, until it resolves again).
     failing: Option<String>,
+    /// Packets that could not be sent to it (an unreachable host, a network down), in all.
+    send_failures: u64,
+    /// The sends fail since this many packets: logged at the first, and when one goes through again.
+    send_failing: u64,
 }
 
 /// A source kept out is forwarded at most this often per universe.
@@ -155,7 +159,7 @@ impl Lane {
             .iter()
             .map(|t| {
                 let (host, port) = split_target(t);
-                Target { host, port, address: None, failing: None }
+                Target { host, port, address: None, failing: None, send_failures: 0, send_failing: 0 }
             })
             .collect();
         Self {
@@ -389,7 +393,7 @@ fn bind_udp(shared: &Shared) -> std::io::Result<UdpSocket> {
 async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
     let mut buffer = [0u8; 1500];
     let mut renumbered = Vec::with_capacity(1500);
-    let mut destinations: Vec<SocketAddr> = Vec::new();
+    let mut destinations: Vec<(usize, SocketAddr)> = Vec::new(); // target index, address
     loop {
         let (length, remote) = match udp.recv_from(&mut buffer).await {
             Ok(received) => received,
@@ -476,7 +480,7 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                     }
                 }
             }
-            destinations.extend(inner.targets.iter().filter_map(|t| t.address));
+            destinations.extend(inner.targets.iter().enumerate().filter_map(|(i, t)| t.address.map(|a| (i, a))));
         }
         // Renumbered from the device's own universe when it differs from the display's input range.
         let outgoing = if display.device_universe == display.universe {
@@ -488,11 +492,35 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
             e131::set_universe(&mut renumbered, universe);
             &renumbered[..]
         };
-        for destination in &destinations {
-            if out.send_to(outgoing, destination).await.is_ok() {
-                lane.inner.lock().unwrap().stats.forwarded += 1;
+        for &(target, destination) in &destinations {
+            let sent = out.send_to(outgoing, destination).await;
+            let mut inner = lane.inner.lock().unwrap();
+            if sent.is_ok() {
+                inner.stats.forwarded += 1;
+            }
+            if let Some(target) = inner.targets.get_mut(target)
+                && let Some(line) = send_outcome(target, sent.err())
+            {
+                log(&format!("{}: {line}", display.name));
             }
         }
+    }
+}
+
+/// Counts a send to `target`; the line to log when its sends start failing, or go through again.
+fn send_outcome(target: &mut Target, error: Option<std::io::Error>) -> Option<String> {
+    let name = format!("{}:{}", target.host, target.port);
+    match error {
+        Some(error) => {
+            target.send_failures += 1;
+            target.send_failing += 1;
+            (target.send_failing == 1).then(|| format!("cannot send to {name}: {error}"))
+        }
+        None if target.send_failing > 0 => {
+            let failed = std::mem::take(&mut target.send_failing);
+            Some(format!("{name} reached again, after {failed} packet(s) not sent"))
+        }
+        None => None,
     }
 }
 
@@ -773,6 +801,7 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "targets": inner.targets.iter().map(|t| json!({
             "target": format!("{}:{}", t.host, t.port),
             "address": t.address.map(|a| a.ip().to_string()),
+            "send_failures": t.send_failures,
         })).collect::<Vec<_>>(),
         "cards": lane.cards.load(Ordering::SeqCst),
     })
@@ -792,6 +821,20 @@ mod tests {
         assert_eq!(binary(PAINT_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[1, 7, 8, 9])));
         assert_eq!(binary(STREAM_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[0, 7, 8, 9])));
         assert_eq!(binary(PAINT_FRAME, &frame, false), Message::Binary(frame.clone()), "an older card: the frame alone");
+    }
+
+    #[test]
+    fn send_failures_logged_when_they_start_and_end() {
+        let mut target =
+            Target { host: "dev.local".into(), port: 5568, address: None, failing: None, send_failures: 0, send_failing: 0 };
+        let unreachable = || Some(std::io::Error::from(std::io::ErrorKind::HostUnreachable));
+        assert_eq!(send_outcome(&mut target, None), None);
+        let first = send_outcome(&mut target, unreachable()).expect("the first failure is logged");
+        assert!(first.starts_with("cannot send to dev.local:5568: "), "{first}");
+        assert_eq!(send_outcome(&mut target, unreachable()), None, "not the next ones");
+        assert_eq!(send_outcome(&mut target, None).as_deref(), Some("dev.local:5568 reached again, after 2 packet(s) not sent"));
+        assert_eq!(send_outcome(&mut target, None), None);
+        assert_eq!((target.send_failures, target.send_failing), (2, 0));
     }
 
     #[test]
