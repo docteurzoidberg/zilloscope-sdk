@@ -441,15 +441,26 @@ EMSCRIPTEN_KEEPALIVE int zs_lab(const char *kind, const char *name, const char *
   return zilloscope::apply_lab(*g_controller, kind, name, type, params) ? 1 : 0;
 }
 
-// args: "name=value" lines.
+// args: "name=value" lines, the values escaped (firmware.ts, service): \\ for a backslash, \n and \r for the line
+// breaks a value holds (a notification's text, as Home Assistant sends it to the device).
 EMSCRIPTEN_KEEPALIVE int zs_service(const char *name, const char *args) {
   zilloscope::ServiceArgs parsed;
   std::string line;
   for (const char *p = args;; p++) {
     if (*p == '\n' || *p == 0) {
       const size_t eq = line.find('=');
-      if (eq != std::string::npos)
-        parsed[line.substr(0, eq)] = line.substr(eq + 1);
+      if (eq != std::string::npos) {
+        std::string value;
+        for (size_t i = eq + 1; i < line.size(); i++) {
+          if (line[i] == '\\' && i + 1 < line.size()) {
+            const char next = line[++i];
+            value += next == 'n' ? '\n' : next == 'r' ? '\r' : next;
+          } else {
+            value += line[i];
+          }
+        }
+        parsed[line.substr(0, eq)] = value;
+      }
       line.clear();
       if (*p == 0)
         break;

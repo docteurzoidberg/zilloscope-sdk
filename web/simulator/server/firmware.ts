@@ -1,4 +1,5 @@
 /* The display's logic compiled to WebAssembly (tools/build_wasm.py, project.ts), as the server sees it. */
+import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import type { Description } from '../shared/messages.js';
@@ -26,7 +27,11 @@ export class Firmware {
   /* settings: identity, entity names and kept states (sim.cpp, zs_config); the display's configuration itself is
      compiled in */
   static async load(settings: Record<string, string>): Promise<Firmware> {
-    const factory = (await import(`${pathToFileURL(SIM_MODULE).href}?v=${Date.now()}`)).default as (options: object) => Promise<WasmModule>;
+    // A new URL only when the module was built again: Node keeps every module it imported, so one URL per restart
+    // grew the server at each; the factory reads the .wasm again at each call anyway.
+    const version = Math.trunc(statSync(SIM_MODULE).mtimeMs);
+    const factory = (await import(`${pathToFileURL(SIM_MODULE).href}?v=${version}`)).default as
+      (options: object) => Promise<WasmModule>;
     const firmware = new Firmware(await factory({ zsCrypto: firmwareCrypto() }));
     for (const [key, value] of Object.entries(settings)) {
       if ((firmware.wasm.ccall('zs_config', 'number', ['string', 'string'], [key, value]) as number) !== 1)
@@ -124,8 +129,11 @@ export class Firmware {
       [definition.kind, definition.name, definition.type, text]) as number) === 1;
   }
 
+  /* The arguments as "name=value" lines; a value's backslashes and line breaks escaped (sim.cpp, zs_service), so a
+     notification's text arrives whole, as on the device */
   service(name: string, args: Record<string, string>): boolean {
-    const text = Object.entries(args).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    const escape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/\r/g, '\\r');
+    const text = Object.entries(args).map(([k, v]) => `${k}=${escape(v)}`).join('\n');
     return (this.wasm.ccall('zs_service', 'number', ['string', 'string'], [name, text]) as number) === 1;
   }
 

@@ -51,7 +51,9 @@ function keepDisplay(status: { brightness_percent: number; display_on: boolean }
 
 /* The encryption key Home Assistant set, kept across restarts as the device keeps it in flash */
 const KEY_FILE = join(STATE_DIR, 'api_key');
-const storedKey = () => (existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '');
+/* Read once, then kept with what the server writes: the status (every 250 ms) no longer reads the disk */
+let keyKept = existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '';
+const storedKey = () => keyKept;
 
 let inputs: Record<string, string> = {};
 /* Test bench definitions, applied again after each restart (until lab_reset) */
@@ -233,11 +235,16 @@ function describeMessage(): ServerMessage {
            display: firmware.display(), lab, clock };
 }
 
-/* As the restart button and the device's reboot after an OTA: splash and waiting again */
-async function restart(): Promise<void> {
-  api.reset();
-  await boot();
-  broadcast(describeMessage());
+/* As the restart button and the device's reboot after an OTA: splash and waiting again. One after the other: two
+   asked together (two pages, a button and an OTA) would run two boot() at once, each replacing the firmware. */
+let restarting: Promise<void> = Promise.resolve();
+function restart(): Promise<void> {
+  restarting = restarting.catch(() => undefined).then(async () => {
+    api.reset();
+    await boot();
+    broadcast(describeMessage());
+  });
+  return restarting;
 }
 
 /* A simulated OTA (page, Device card): the progress as the device smooths it, then the outcome shown, then a reboot
@@ -307,8 +314,10 @@ setInterval(() => {
   if (key.startsWith('set:')) {
     mkdirSync(join(KEY_FILE, '..'), { recursive: true });
     writeFileSync(KEY_FILE, key.slice(4) + '\n', { mode: 0o600 });
+    keyKept = key.slice(4).trim();
   } else if (key === 'clear:') {
     rmSync(KEY_FILE, { force: true });
+    keyKept = '';
   }
   api.flush();
   for (const line of firmware.logs()) apiLog(line);
