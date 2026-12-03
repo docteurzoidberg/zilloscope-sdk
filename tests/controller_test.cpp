@@ -402,13 +402,15 @@ void test_display_state() {
   s.live = false;
   s.clock = false;
   s.shift = 100000;
+  s.utc_offset = -300;
   DisplayState d;
   const std::string text = encode_display_state(s);
   check(decode_display_state(text, d) && d.project == s.project && d.width == 192 && d.height == 64 &&
             d.fingerprint == s.fingerprint && d.at == s.at && d.state == "notify" && d.since == 123 &&
             d.mode == "effects" && d.effect == "sparks" && d.effect_since == 456 && d.notification_type == 3 &&
             d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
-            d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000,
+            d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000 && d.utc_offset_known &&
+            d.utc_offset == -300,
         "display state: every field back (" + text + ")");
   s.notification_type = -1;
   check(decode_display_state(encode_display_state(s), d) && d.notification_type == -1,
@@ -425,13 +427,18 @@ void test_display_state() {
   big.since = big.effect_since = big.notification_since = big.notification_timeout_ms = big.shift = 4294967295u;
   big.notification_type = -1;
   big.width = big.height = 65535;
+  big.utc_offset = -32768;
   const size_t length = encode_display_state(big).size();
   check(length <= kMaxDisplayState, "display state: the longest is " + std::to_string(length) + " characters, under " +
                                         std::to_string(kMaxDisplayState));
 
   // A device before the stream, clock and shift fields: live, with the time, no shift.
   const std::string old = text.substr(0, text.find(";0;0;100000"));
-  check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0, "display state: an older device's");
+  check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0 && !d.utc_offset_known,
+        "display state: an older device's");
+  const std::string before_offset = text.substr(0, text.rfind(';'));
+  check(decode_display_state(before_offset, d) && d.shift == 100000 && !d.utc_offset_known,
+        "display state: a device before the offset from UTC, its mirrors in their own zone");
   check(!decode_display_state("1;5;main;0;time;none;0;-1;0;0;255;4d5a4c4f", d), "display state: version 1 refused");
   check(!decode_display_state("2;megazillo;192", d), "display state: a truncated one refused");
 
@@ -573,6 +580,25 @@ void test_time_past_32_bits() {
   check(after.r == 0 && after.g == 1, "time: past 2^32 ms, not back to 0");
 }
 
+// The offset from UTC of the time shown is published once the time is there, and again when it changes (summer
+// time): a new display state, from the step of the change.
+void test_utc_offset() {
+  Device device;
+  Controller &c = device.controller;
+  WallClock clock = noon();
+  clock.utc_offset_min = 60;
+  c.set_time(clock);
+  device.tick(kSplashSteps + 2);
+  DisplayState d;
+  check(decode_display_state(c.display_state(), d) && d.utc_offset == 60, "utc offset: published");
+  const uint32_t at = d.at;
+  clock.utc_offset_min = 120;
+  c.set_time(clock);
+  device.tick();
+  check(decode_display_state(c.display_state(), d) && d.utc_offset == 120 && d.at != at,
+        "utc offset: a change of summer time, a new display state");
+}
+
 // During an update the device publishes nothing: its mirrors show a placeholder, not an OTA screen stuck at 0 %.
 void test_ota_not_mirrored() {
   Device device;
@@ -633,6 +659,7 @@ int main() {
     test_power();
     test_long_notification();
     test_ota_not_mirrored();
+    test_utc_offset();
     test_time_past_32_bits();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }

@@ -2,7 +2,7 @@
    components/zilloscope/display_state.h writes them. Only the mirror module (WebAssembly) decodes it whole; the web
    code reads a few fields through these names.
    "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-    seed;live;clock;shift" */
+    seed;live;clock;shift;utc_offset" */
 
 export const DISPLAY_STATE_VERSION = '2';
 
@@ -26,10 +26,35 @@ export const Field = {
   LIVE: 16,  // optional from here (an older device)
   CLOCK: 17,
   SHIFT: 18,
+  UTC_OFFSET: 19,
 } as const;
 
 /* The fields of a display state of this version, undefined for another or a truncated one */
 export function displayFields(state: string | undefined): string[] | undefined {
   const f = state?.split(';');
   return f && f.length >= Field.LIVE && f[Field.VERSION] === DISPLAY_STATE_VERSION ? f : undefined;
+}
+
+/* The device's offset from UTC in minutes (the time it shows); undefined for a device older than the field */
+export function utcOffset(fields: string[]): number | undefined {
+  const text = fields[Field.UTC_OFFSET];
+  const minutes = text ? Number(text) : NaN;
+  return Number.isInteger(minutes) ? minutes : undefined;
+}
+
+export interface WallTime {
+  year: number; month: number; day: number; weekday: number; hour: number; minute: number; second: number;
+}
+
+/* The time shown at epochMs: in the device's zone (its offset from UTC, in minutes), or in this browser's when it is
+   unknown. month: 1 to 12; weekday: 0 = Sunday. */
+export function wallTime(epochMs: number, offsetMin?: number): WallTime {
+  if (offsetMin === undefined) {
+    const d = new Date(epochMs);
+    return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate(), weekday: d.getDay(),
+             hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds() };
+  }
+  const d = new Date(epochMs + offsetMin * 60_000);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay(),
+           hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() };
 }

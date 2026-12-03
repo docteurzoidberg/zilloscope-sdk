@@ -4,7 +4,7 @@
    /local/zilloscope/<project>.js (Home Assistant). */
 
 import type { LedSettings } from './display.js';
-import { displayFields, Field } from './display-state.js';
+import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
 import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
 
 type ModuleFactory = () => Promise<unknown>;
@@ -66,6 +66,9 @@ export class Mirror {
   private delayMs: number;
   /* Time shown shifted (a simulator's test bench), as the simulated device shifts it */
   private clock: ClockShift = NO_CLOCK_SHIFT;
+  /* The device's offset from UTC (the time it shows), from step `at` on; `before` until then (a change of summer
+     time arrives ahead of its step); undefined: a device older than the field, this browser's zone instead */
+  private zone: { at: number; minutes?: number; before?: number } = { at: 0 };
   /* Steps run by one frame while catching up */
   private budget = 120;
 
@@ -124,6 +127,10 @@ export class Mirror {
     this.text = text;
     if (!state) return;
     this.m.ccall('zsm_mirror', 'number', ['string', 'string'], [state, text]);
+    const fields = displayFields(state);
+    const minutes = fields && utcOffset(fields);
+    if (fields && minutes !== this.zone.minutes)
+      this.zone = { at: Number(fields[Field.AT]) >>> 0, minutes, before: this.zone.minutes };
     // The first state is a snapshot: it applies from its last change, maybe long ago, and tells nothing of the lag.
     if (changed && this.statesSeen++ > 0) this.followClock(state, receivedAt);
   }
@@ -220,6 +227,11 @@ export class Mirror {
     return this.m.ccall('zsm_brightness', 'number', [], []) as number;
   }
 
+  /* The device's offset from UTC, in minutes, as its last display state gave it (undefined: not given) */
+  get utcOffset(): number | undefined {
+    return this.zone.minutes;
+  }
+
   /* The simulated device shows another time (test bench, ServerMessage clock): the same shift, from the same step */
   setClock(clock: ClockShift): void {
     this.clock = clock;
@@ -251,9 +263,10 @@ export class Mirror {
     if (target === this.lastStep) return null;
     // The time at the start of the step, as the device shows it for the same step (types.h, step_start_ms)
     const start = epochMs - (epochMs % this.stepMs);
-    const d = new Date(start + clockShiftAt(this.clock, start));
+    const zone = ((target - this.zone.at) | 0) >= 0 ? this.zone.minutes : this.zone.before;  // steps wrap at 2^32
+    const t = wallTime(start + clockShiftAt(this.clock, start), zone);
     this.m.ccall('zsm_set_time', null, Array(7).fill('number'), [
-      d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getDay(), d.getHours(), d.getMinutes(), d.getSeconds(),
+      t.year, t.month, t.day, t.weekday, t.hour, t.minute, t.second,
     ]);
     const started = performance.now();
     const step = (this.m.ccall('zsm_tick_budget', 'number', ['number', 'number'], [epochMs, this.budget]) as number) >>> 0;

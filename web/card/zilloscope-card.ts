@@ -329,7 +329,7 @@ class ZilloscopeCard extends HTMLElement {
       this.describe();
     }
     this.updateWatch();
-    mirror.setOffline(this.offline, this.offline ? offlineSince(entity) : '');
+    mirror.setOffline(this.offline, this.offline ? offlineSince(entity, new Date(), mirror.utcOffset) : '');
     const text = hass.states[this.notificationId!]?.state ?? '';
     if (header && this.changed('state', state + '\n' + text)) {
       mirror.setState(state!, text);

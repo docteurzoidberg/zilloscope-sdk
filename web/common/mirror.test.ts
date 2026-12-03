@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { utcOffset, wallTime } from './display-state';
 import { MIRROR_ABI, Mirror, MirrorPool } from './mirror';
 
 /* A module answering the calls the mirror makes; `abi`: its zsm_abi, none for an older module. Its tick goes to
@@ -11,6 +12,7 @@ import { MIRROR_ABI, Mirror, MirrorPool } from './mirror';
 let step = 0;
 let reached: number | undefined;
 const budgets: number[] = [];
+const times: number[][] = [];
 
 function module(abi?: number) {
   const calls: string[] = [];
@@ -18,6 +20,7 @@ function module(abi?: number) {
     HEAPU8: new Uint8Array(0),
     ccall: (name: string, _ret: unknown, _types: unknown, args: unknown[] = []) => {
       calls.push(name);
+      if (name === 'zsm_set_time') times.push(args as number[]);
       if (name === 'zsm_tick_budget') {
         const budget = args[1] as number;
         budgets.push(budget);
@@ -170,4 +173,33 @@ test('a state that arrives late raises the delay at once; it comes down when the
   assert.equal(mirror.delay, 575);
   for (let i = 0; i < 12; i++) receive(99);
   assert.equal(mirror.delay, 575, 'down only by a clear margin (each change jumps the animation)');
+});
+
+test('the time shown: the device\'s offset from UTC, or this browser\'s zone for an older device', () => {
+  assert.deepEqual(wallTime(Date.UTC(2026, 2, 29, 0, 59, 30), 60),
+                   { year: 2026, month: 3, day: 29, weekday: 0, hour: 1, minute: 59, second: 30 });
+  assert.deepEqual(wallTime(Date.UTC(2026, 0, 1, 2, 0), -300),
+                   { year: 2025, month: 12, day: 31, weekday: 3, hour: 21, minute: 0, second: 0 }, 'west: the day before');
+  const local = new Date(2026, 5, 1, 12, 34, 56);
+  assert.equal(wallTime(local.getTime()).hour, 12, 'no offset: this browser\'s zone');
+  assert.equal(utcOffset('2;z;35;25;f;0;main;0;time;none;0;-1;0;0;255;1;1;1;0;-300'.split(';')), -300);
+  assert.equal(utcOffset('2;z;35;25;f;0;main;0;time;none;0;-1;0;0;255;1;1;1;0'.split(';')), undefined, 'older');
+});
+
+test('the mirror shows the device\'s time, the new offset from its step on', async () => {
+  const stepMs = 33, delay = 500;
+  const state = (at: number, offset: number) => `2;zillominee;35;25;f;${at};main;0;time;none;0;-1;0;0;255;1;1;1;0;${offset}`;
+  const mirror = await Mirror.create(module(MIRROR_ABI).factory, delay);
+  const at = 1_000_000;  // the step of the change of summer time
+  const hourOf = (step: number) => {
+    times.length = 0;
+    mirror.render(step * stepMs + delay);
+    return times[0][4];
+  };
+  mirror.setState(state(10, 60));
+  const winter = hourOf(at - 1);
+  mirror.setState(state(at, 120));
+  assert.equal(hourOf(at - 1), winter, 'before its step: the offset of before');
+  assert.equal(hourOf(at), (new Date(at * stepMs).getUTCHours() + 2) % 24, 'from its step: UTC + 2');
+  assert.equal(mirror.utcOffset, 120);
 });

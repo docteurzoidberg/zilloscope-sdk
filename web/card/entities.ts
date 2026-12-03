@@ -3,6 +3,7 @@
    browser, to show an offline display at once). Pure functions, tested without a page (entities.test.ts). */
 import type { LedSettings } from '../common/display.js';
 import { Mirror, type DisplayHeader } from '../common/mirror.js';
+import { wallTime } from '../common/display-state.js';
 
 export interface HassEntity {
   state: string;
@@ -65,13 +66,15 @@ export function notificationEntity(config: CardConfig, entityId: string): string
   return config.notification_entity ?? entityId.replace(DISPLAY_STATE, '_display_notification$1');
 }
 
-/* Last line of the offline screen: when the sensor became unavailable, as the device writes dates */
-export function offlineSince(entity: HassEntity | undefined, now = new Date()): string {
-  const at = entity?.last_changed ? new Date(entity.last_changed) : undefined;
-  if (!at || Number.isNaN(at.getTime())) return '';
-  const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  return at.toDateString() === now.toDateString() ? `SINCE ${time}`
-    : `SINCE ${at.getDate()} ${MONTHS[at.getMonth()]} ${time}`;
+/* Last line of the offline screen: when the sensor became unavailable, as the device writes dates, in its time zone
+   (offsetMin: its offset from UTC, the last one it published; undefined: this browser's zone) */
+export function offlineSince(entity: HassEntity | undefined, now = new Date(), offsetMin?: number): string {
+  const ms = entity?.last_changed ? new Date(entity.last_changed).getTime() : NaN;
+  if (Number.isNaN(ms)) return '';
+  const at = wallTime(ms, offsetMin), today = wallTime(now.getTime(), offsetMin);
+  const time = `${String(at.hour).padStart(2, '0')}:${String(at.minute).padStart(2, '0')}`;
+  return at.year === today.year && at.month === today.month && at.day === today.day ? `SINCE ${time}`
+    : `SINCE ${at.day} ${MONTHS[at.month - 1]} ${time}`;
 }
 
 /* A card added from the dashboard's picker: the first display found */

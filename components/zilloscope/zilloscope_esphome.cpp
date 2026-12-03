@@ -427,12 +427,16 @@ void ZilloscopeComponent::update_time_() {
   if (this->time_ == nullptr)
     return;
   // The time at the start of the step (types.h, step_start_ms), as the mirrors show it for the same step.
-  const ESPTime t = this->epoch_valid_ && this->time_->now().is_valid()
-                        ? ESPTime::from_epoch_local(time_t(::zilloscope::step_start_ms(this->epoch_ms_) / 1000))
-                        : ESPTime{};
+  const time_t epoch = time_t(::zilloscope::step_start_ms(this->epoch_ms_) / 1000);
+  const ESPTime t = this->epoch_valid_ && this->time_->now().is_valid() ? ESPTime::from_epoch_local(epoch) : ESPTime{};
   ::zilloscope::WallClock clock;
   clock.valid = t.is_valid();
   if (clock.valid) {
+    // The offset of this step's local time: its fields read as UTC, minus the epoch (exact at a change of summer
+    // time, unlike ESPTime::timezone_offset(), which takes the present moment).
+    ESPTime local = t;
+    local.recalc_timestamp_utc();
+    clock.utc_offset_min = int16_t((int64_t(local.timestamp) - int64_t(epoch)) / 60);
     clock.year = t.year;
     clock.month = t.month;
     clock.day = t.day_of_month;

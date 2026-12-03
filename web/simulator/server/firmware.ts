@@ -43,10 +43,11 @@ export class Firmware {
     return firmware;
   }
 
+  /* The PC's local time at `date`, with its offset from UTC (published to the mirrors) */
   setTime(date: Date): void {
-    this.wasm.ccall('zs_set_time', null, Array(7).fill('number'), [
+    this.wasm.ccall('zs_set_time', null, Array(8).fill('number'), [
       date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getDay(),
-      date.getHours(), date.getMinutes(), date.getSeconds(),
+      date.getHours(), date.getMinutes(), date.getSeconds(), -date.getTimezoneOffset(),
     ]);
   }
 

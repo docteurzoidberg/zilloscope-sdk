@@ -20,6 +20,9 @@ struct WallClock {
   int8_t hour{0};
   int8_t minute{0};
   int8_t second{0};
+  // Its offset from UTC at this time, in minutes (east of Greenwich positive): published to the mirrors, which show
+  // the device's time whatever their own time zone.
+  int16_t utc_offset_min{0};
 };
 
 // The notification types as Home Assistant lists them (notification type select), and their numbers for notify.

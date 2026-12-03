@@ -28,6 +28,7 @@ enum Field : size_t {
   LIVE,   // optional from here
   CLOCK,
   SHIFT,
+  UTC_OFFSET,
   COUNT,
 };
 constexpr char kVersion[] = "2";
@@ -88,6 +89,7 @@ std::string encode_display_state(const DisplayState &s) {
   field(s.live ? "1" : "0");
   field(s.clock ? "1" : "0");
   field(std::to_string(s.shift));
+  field(std::to_string(s.utc_offset));
   return out;
 }
 
@@ -113,6 +115,8 @@ bool decode_display_state(const std::string &text, DisplayState &s) {
   s.live = f.size() <= LIVE || f[LIVE] == "1";
   s.clock = f.size() <= CLOCK || f[CLOCK] == "1";
   s.shift = f.size() > SHIFT ? number(f[SHIFT]) : 0;
+  s.utc_offset_known = f.size() > UTC_OFFSET && !f[UTC_OFFSET].empty();
+  s.utc_offset = s.utc_offset_known ? int16_t(std::atoi(f[UTC_OFFSET].c_str())) : 0;
   return true;
 }
 

@@ -370,8 +370,11 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   return ready ? 1 : 0;
 }
 
-EMSCRIPTEN_KEEPALIVE void zs_set_time(int year, int month, int day, int weekday, int hour, int minute, int second) {
+// The PC's local time, and its offset from UTC in minutes (published to the mirrors).
+EMSCRIPTEN_KEEPALIVE void zs_set_time(int year, int month, int day, int weekday, int hour, int minute, int second,
+                                      int utc_offset_min) {
   zilloscope::WallClock clock;
+  clock.utc_offset_min = int16_t(utc_offset_min);
   clock.valid = true;
   clock.year = int16_t(year);
   clock.month = int8_t(month);

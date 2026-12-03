@@ -355,9 +355,12 @@ void Controller::run_step_(uint32_t step) {
   step_ = step;
   in_step_ = true;
   if (!mirror_) {
-    // The waiting screen tells whether the time is there (render_state_): a mirror learns it from the display state.
-    if (clock_.valid != clock_published_) {
+    // The waiting screen tells whether the time is there (render_state_): a mirror learns it from the display state,
+    // with the offset from UTC of the time shown (a new one at a change of summer time).
+    if (clock_.valid != clock_published_ || (clock_.valid && clock_.utc_offset_min != utc_offset_published_)) {
       clock_published_ = clock_.valid;
+      if (clock_.valid)
+        utc_offset_published_ = clock_.utc_offset_min;
       changed_();
     }
     advance_lifecycle_();
@@ -647,6 +650,7 @@ std::string Controller::display_state() const {
   s.live = published_live_;
   s.clock = clock_published_;
   s.shift = seed_shift_;
+  s.utc_offset = utc_offset_published_;
   return encode_display_state(s);
 }
 
@@ -715,6 +719,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   brightness_ = d.brightness;
   published_live_ = d.live;
   clock_published_ = d.clock;
+  utc_offset_published_ = d.utc_offset;
 
   State state = state_;
   for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)

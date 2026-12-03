@@ -320,6 +320,7 @@ class Controller {
   bool published_live_{false};
   // Whether the device has the time (published: the waiting screen shows it, a mirror's own clock is always set).
   bool clock_published_{false};
+  int16_t utc_offset_published_{0};
   std::string mode_before_stream_;
 
   std::deque<Notification> queue_;

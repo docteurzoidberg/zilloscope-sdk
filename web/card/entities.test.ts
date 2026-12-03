@@ -51,6 +51,13 @@ test('offline since: the time today, the date before', () => {
   assert.equal(offlineSince(undefined, now), '');
 });
 
+test('offline since: in the device\'s time zone, whatever the browser\'s', () => {
+  const now = new Date(Date.UTC(2026, 11, 2, 18, 0));
+  const gone = { state: 'unavailable', attributes: {}, last_changed: '2026-12-02T08:05:00Z' };
+  assert.equal(offlineSince(gone, now, 60), 'SINCE 09:05', 'Paris in winter');
+  assert.equal(offlineSince(gone, now, -600), 'SINCE 1 DEC 22:05', 'Hawaii: the day before there');
+});
+
 test('the header kept in the browser: what is unreadable is ignored, a refusal does not throw', () => {
   const items = new Map<string, string>();
   const storage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) };
