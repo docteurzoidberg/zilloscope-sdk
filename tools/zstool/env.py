@@ -16,6 +16,10 @@ from . import ROOT
 # toolchain's containers (zstool.toolchain), which need none of them.
 SECRETS = ("ZS_HA_TOKEN", "ZS_HA_SMB_PASSWORD")
 
+# The keys whose value in .env.example only shows the form (an address kept for documentation): a tool that needs
+# one refuses it, rather than writing it, silently, where this machine's was expected.
+EXAMPLE_ONLY = ("ZS_PC_HOST",)
+
 
 def read_file(path: Path) -> dict:
     """The KEY=value pairs of one file, empty values included; {} when the file does not exist."""
@@ -47,10 +51,14 @@ def get(key: str, default: str | None = None, root: Path = ROOT, environ=None) -
 
 
 def require(key: str, root: Path = ROOT, environ=None) -> str:
-    """The value of key, or exits with the message the shell tools give."""
+    """The value of key, or exits with the message the shell tools give; also when it is .env.example's value of a
+    key of EXAMPLE_ONLY."""
     value = get(key, root=root, environ=environ)
     if value is None:
         raise SystemExit(f"{key} is not set (see .env.example)")
+    if key in EXAMPLE_ONLY and origin(key, root=root, environ=environ) == ".env.example":
+        raise SystemExit(f"{key}: {value} is .env.example's example, not this machine's: set yours in .env "
+                         f"(tools/setup/settings.py set {key}=<value>, or /setup)")
     return value
 
 

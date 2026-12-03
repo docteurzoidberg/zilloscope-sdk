@@ -51,6 +51,16 @@ class Env(unittest.TestCase):
         self.assertEqual(env.origin("B", root=self.root, environ={}), ".env")
         self.assertEqual(env.origin("B", root=self.root, environ={"B": "x"}), "environment")
 
+    def test_an_example_only_key_is_refused_from_the_example(self):
+        (self.root / ".env.example").write_text("ZS_PC_HOST=192.0.2.21\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as refused:
+            env.require("ZS_PC_HOST", root=self.root, environ={})
+        self.assertIn("example", str(refused.exception))
+        self.assertEqual(env.get("ZS_PC_HOST", root=self.root, environ={}), "192.0.2.21")  # still shown as it is
+        self.assertEqual(env.require("ZS_PC_HOST", root=self.root, environ={"ZS_PC_HOST": "10.0.0.5"}), "10.0.0.5")
+        (self.root / ".env").write_text("ZS_PC_HOST=10.0.0.6\n", encoding="utf-8")
+        self.assertEqual(env.require("ZS_PC_HOST", root=self.root, environ={}), "10.0.0.6")
+
 
 class Displays(unittest.TestCase):
     def test_projects_then_testbed(self):

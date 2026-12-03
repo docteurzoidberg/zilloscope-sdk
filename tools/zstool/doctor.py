@@ -282,8 +282,10 @@ def human(data: dict) -> str:
     lines.append(f"HA           {ha['host']}:{ha['port']} {state}; copy: {ha['copy']} "
                  f"(possible here: {', '.join(ha['copy_methods'])})")
     settings = data["env"]
+    examples = [key for key in settings["from_example"] if key in env.EXAMPLE_ONLY]
     lines.append(f".env         {'present' if settings['file'] else 'MISSING (copy .env.example to .env)'}"
                  + (f"; from .env.example: {' '.join(settings['from_example'])}" if settings["from_example"] else "")
+                 + (f"; example only, to set: {' '.join(examples)}" if examples else "")
                  + (f"; tools' defaults: {' '.join(settings['unset'])}" if settings["unset"] else ""))
     if settings.get("exposed"):
         lines.append("             WARNING: .env holds a secret and other accounts may read it: chmod 600 .env")
