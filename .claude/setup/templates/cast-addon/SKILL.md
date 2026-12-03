@@ -227,9 +227,10 @@ Go back to the simulator's tab afterwards if a demonstration is going on.
 
 ## Pitfalls
 
-<!-- if windows -->
-- **No DLNA renderer started on the PC at the same time** (`build/rust/.../zilloscope-cast`): two players of the
-  same name on the network. `tasklist /FI "IMAGENAME eq zilloscope-cast.exe"`; stop it by its name.
+<!-- if docker -->
+- **No DLNA renderer started on the PC at the same time** (`build/rust/.../zilloscope-cast`, a Linux program: run by
+  hand, it runs in a container of the image): two players of the same name on the network. `docker ps` shows it;
+  stop it with `docker stop <container>`.
 <!-- else -->
 - **No DLNA renderer started on the PC at the same time** (`build/rust/.../zilloscope-cast`): two players of the
   same name on the network. `pgrep -x zilloscope-cast`; stop it with `pkill -x` (never `pkill -f`).

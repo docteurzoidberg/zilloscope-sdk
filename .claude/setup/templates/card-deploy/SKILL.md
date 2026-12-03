@@ -127,7 +127,8 @@ under it. A message "built from another configuration or code": see the pitfalls
 
 - **Message "built from another configuration or code"** right after a copy: the device (or the simulator) still
   publishes the old fingerprint, or the browser loaded the old module under the new address before the copy.
-  Restart the simulator; otherwise reload once without cache in the tab:
+  Restart the simulator. The card reads the module again by itself, without cache, at most once a minute while the
+  fingerprints differ: wait a minute. Still there: reload once without cache in the tab:
   `await fetch('/local/zilloscope/<project>.js?v=<fingerprint>&abi=<n>', {cache: 'reload'}); location.reload()` (the
   address the card loaded, step 3).
 - **Message "a mirror module of version N, this code calls version M"**: the card was copied without the modules

@@ -139,7 +139,8 @@ and table work, about 200 times slower when it is float-heavy. The ESP32's FPU i
   into double), no `std::` maths on doubles;
 - float division, `std::sqrt`, `std::floor` (a library call: use `fx::floor`, exact) and float/int conversions are
   expensive; 64-bit integer division is a library call on a 32-bit CPU too (fine once per frame, not per pixel);
-- integer and table code is cheap: Megazillo's 192 x 64 plasma on an 8-bit sine table takes 0.5 ms.
+- integer and table code is cheap: Megazillo's plasma on an 8-bit sine table takes 0.4 ms on the Zillominee's 875
+  LEDs (ESP32, `PERFORMANCE.md`); 192 x 64 is 14 times as many pixels, and Megazillo's ESP32-S3 is not measured yet.
 
 **Supersampling multiplies everything**: 3 x 3 samples per LED are 7 875 samples per frame on 35 x 25.
 

@@ -141,9 +141,11 @@ longer hides it.
 <!-- if ha -->
 - A card still reports "built from another configuration or code" after copying `<project>.js`: the browser keeps
   the old module under the same address (`?v=<fingerprint of the device>`, cached 31 days) if it loaded it before the
-  copy, the device restarted with the new fingerprint. Reload it once without cache
+  copy, the device restarted with the new fingerprint. The card reads it again by itself, without cache, at most
+  once a minute while the fingerprints differ; if the message stays, reload it once without cache
   (`fetch(url, {cache: 'reload'})` in the page, or Ctrl+F5). Only `sim/mirror/mirror.cpp` (the module's glue, absent
-  from the device) escapes the fingerprint: after a change of that file alone, the same reload.
+  from the device) escapes the fingerprint, and the card's own check with it: after a change of that file alone, the
+  same reload, by hand.
 <!-- end -->
 <!-- if wsl -->
 - Transient differences `mirror ≠ device` in the page when the mode changes: the clock drift between WSL and
