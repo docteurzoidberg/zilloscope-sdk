@@ -61,9 +61,10 @@ def _storage_size(value):
         raise cv.Invalid(f"{value}: a multiple of 4KB, 64KB at least")
     return size
 ROOT = Path(__file__).resolve().parents[2]  # the repository: components/zilloscope_web/__init__.py
-# WebSocket clients at once: a page each (two browsers, a phone), plus one to spare (8 at most:
+# WebSocket clients at once: a page each (two browsers, a phone), the add-on's relay (the card's paint mode, a client
+# like the pages, which receives every STATE and ITEMS too), plus one to spare (8 at most:
 # ZilloscopeWebComponent::kMaxWsClients).
-WS_CLIENTS = 4
+WS_CLIENTS = 5
 # The web channel's numbers (protocol.json, the source of protocol_types.h and of the page's and the relay's).
 PROTOCOL = json.loads((Path(__file__).parent / "protocol.json").read_text(encoding="utf-8"))
 # The bytes of an image message besides its pixels: header (kWebHeader, protocol.h), then IMAGE's id (a text: its
