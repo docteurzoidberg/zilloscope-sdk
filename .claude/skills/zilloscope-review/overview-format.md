@@ -63,6 +63,8 @@ Corrected: 0 findings out of <N>.
 - **State column**: "done: <n> findings (<first id> to <last id>), <v> verified, <t> confirmed by a trial". Later,
   while fixing: "; corrected: …" and "(… partly)".
 - **Counts** come from the summary tables of the review files; check that each row has its section and the reverse.
+  A grouped heading (`### TL4, TL5. …`) counts once for each of its ids. "Confirmed by a trial" counts the findings
+  with a **Trial** bullet (the label translated), nothing else.
   Report any mismatch to the main session instead of fixing a review file.
 - **High-priority table**: every finding whose priority is high or "high if confirmed", with "(to be verified)"
   when it is not `✓`.

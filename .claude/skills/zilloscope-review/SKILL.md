@@ -30,13 +30,14 @@ Rules for the whole skill, and for every agent it starts (repeat them in each br
 
 ```bash
 ls plans/REVIEWS.md plans/REVIEW-*.md plans/PLAN-REVIEW-FIXES*.md 2>/dev/null
-grep -nE '^### [A-Z]+[0-9]+[a-z]?\. ' plans/REVIEW-*.md
+grep -nE '^### [A-Z]+[0-9]+[a-z]?(, [A-Z]+[0-9]+[a-z]?)*\. ' plans/REVIEW-*.md
 ```
 
 If none of these exist, say there is no previous review and go to step 3.
 
 Otherwise read `plans/REVIEWS.md` (its reviews table, its progress table, its "Corrected: N out of M" line) and
-count, for each review file, from its finding headings (`### <PREFIX><n>. <title> …`):
+count, for each review file, from its finding headings (`### <PREFIX><n>. <title> …`, or a grouped heading
+`### <PREFIX><n>, <PREFIX><m>. …` that counts once for each of its ids, its mark valid for all of them):
 - **corrected**: the heading ends with ` — <word> (`<hash>`…)`, the word meaning *corrected* in the file's language;
 - **partly**: same, the word meaning *partly*;
 - **open**: no such suffix. `✓` alone only means *verified*, not corrected.
@@ -53,6 +54,10 @@ date while fixing") before going on:
 Report to the user: one line per review (file, findings, corrected, partly, open), then the progress table of the
 overview as it stands. If any finding is open or partly corrected, ask: **abandon** (stop here, change nothing) or
 **continue**. If everything is corrected, say so and continue.
+
+Keep, for step 5's brief: the ids still open or partly corrected in the archive, and those set aside by a decision
+of the user, with the decision (the reviewer would otherwise read the marks again, and could take a decision for an
+open finding).
 
 ## 2. Warn about the archive
 
@@ -83,14 +88,16 @@ final table again only if it changed.
 
 ## 4. Archive
 
+First check that `git check-ignore -q plans/REVIEWS.md` succeeds: if `plans/` is not ignored in this clone, stop
+and ask the user before moving or writing anything there. Then:
+
 ```bash
 date=<date of the reviews being archived: the overview's header, or the files' modification date>
 dest=plans/history/reviews-$date        # then reviews-$date-2, -3 … if it exists
 mkdir -p "$dest" && mv plans/REVIEWS.md plans/REVIEW-*.md <fix plan> "$dest"/
 ```
 
-Plain `mv`, never `git mv` nor `git add`; nothing deleted. Check that `git check-ignore -q plans/REVIEWS.md`
-succeeds: if `plans/` is not ignored in this clone, stop and ask the user before writing anything there.
+Plain `mv`, never `git mv` nor `git add`; nothing deleted.
 
 ## 5. Reviews: one background agent, in series
 
@@ -132,7 +139,9 @@ exactly these marks, so keep them exact. After each fix commit:
 1. **The review**: append to the finding's heading ` — corrected (`<hash>`)`, or ` — partly (`<hash>`: what was
    done; what remains)`, the word in the review's language. A later commit for the rest rewrites the whole mark
    as ` — corrected (`<first hash>`, `<last hash>`: what each did)`: one mark per heading, never a second one
-   appended after the first. A finding confirmed or refuted on the way says so before the mark (e.g.
+   appended after the first. A grouped heading (`### TL4, TL5. …`) whose findings are not corrected together
+   is split first into one heading per finding, each with its own mark. A finding confirmed or refuted on the way
+   says so before the mark (e.g.
    ` — confirmed by a trial, corrected (`<hash>`)`).
 2. **The overview** (`plans/REVIEWS.md`):
    - add or update the lot's row of the progress table (lot, findings, commit and documentation commit, delivered

@@ -39,7 +39,8 @@ heading, or step 1 of a later run would count it as an open finding.>
 
 - **Where**: `path/file.ext:12-30` (<function>), `other/file:88`.
 - **Mechanism** / **Scenario**: <what happens, step by step, in a concrete case the user could meet>.
-- **Trial**: <optional: the throwaway test, its command and its result>.
+- **Trial**: <only when one was made for this review: the throwaway test or the measurement, its command and its
+  result. This bullet is what "confirmed by a trial" counts>.
 - **Fix**: <the change proposed, precise enough to implement; the test that would have caught it>.
 
 ### XX2. <Short title> (to be verified, 70 % sure)
@@ -71,6 +72,8 @@ heading, or step 1 of a later run would count it as an open finding.>
   confirm it (an existing unit test, a script in a scratch folder outside the repository). Verified: `✓` after the
   title and after the id in the summary. Not verified: "(to be verified, N % sure)" in the title, and the reason in
   the text (depends on Home Assistant, Windows, the hardware…).
+- **Confirmed by a trial**: a finding is, when it has a **Trial** bullet (a test run or a measurement made for this
+  review, with its result); a trial cited elsewhere in the text does not count. The overview counts these bullets.
 - **Where** names files and lines that exist at the reviewed commit; **Mechanism** or **Scenario** says how it
   happens, with numbers measured when there are some; **Fix** says what to change and which test to add.
 - **Cross references**: a finding already reported by an earlier review of the same series is not repeated; name

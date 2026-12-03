@@ -17,6 +17,8 @@ State: commit <hash>; working tree <clean / with changes in …: review what is 
 Archived previous reviews, for reference: <plans/history/reviews-<date>/ or "none">. Read the archived review of a
 domain after your own pass on it: a finding still open there and still present in the code is reported again, with
 a new id and "(was <old id>)"; a corrected one is not repeated unless it came back.
+Still open or partly corrected in the archive: <ids from step 1, or "none">. Set aside by the user's decision:
+<ids, and the decision>; do not report these again without a new reason.
 
 First read: CLAUDE.md (the repository's rules), README.md, the READMEs of the domain's folders, and the format of a
 review file: .claude/skills/zilloscope-review/review-format.md. Follow that format exactly.
