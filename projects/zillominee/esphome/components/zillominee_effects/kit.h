@@ -30,7 +30,7 @@ inline float cosine(int a) { return fx::icos(a); }
 // The sine at a fractional angle: the table, read between its steps.
 inline float wave(float a) { return fx::wave(a); }
 // x - n * floor(x / n): a position in the looping world.
-inline float wrapf(float x, float n) { return x - n * std::floor(x / n); }
+inline float wrapf(float x, float n) { return x - n * fx::floor(x / n); }
 inline int wrapi(int x, int n) { return ((x % n) + n) % n; }
 
 // Direction of (x, y) in turns, [0, 1): an arctangent by a polynomial (within 0.001 turn), plain float operations.
@@ -70,7 +70,7 @@ inline Color mix(const Color &a, const Color &b, float f) {
 
 // Hue (turns), saturation and value (0 to 1) to a colour, in floats.
 inline Color hsvf(float h, float s, float v) {
-  h -= std::floor(h);
+  h -= fx::floor(h);
   const float h6 = h * 6;
   const int i = std::min(5, int(h6));
   const float f = h6 - float(i), V = v * 255, p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
@@ -128,7 +128,7 @@ struct Key {
 };
 inline void sprite(Frame &f, std::initializer_list<const char *> rows, std::initializer_list<Key> keys, float x, float y,
             bool left = false) {
-  const int x0 = int(std::floor(x)), y0 = int(std::floor(y));
+  const int x0 = int(fx::floor(x)), y0 = int(fx::floor(y));
   int row = 0;
   for (const char *r : rows) {
     const int w = int(std::strlen(r));

@@ -22,7 +22,11 @@ class AuroraEffect : public zilloscope::Effect {
  private:
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
-  std::vector<float> curtains_;  // per sample column: both hems and both rays' strengths (kept between frames)
+  // One sample column of the curtains: where each hem is (Megazillo rows) and how strong its rays are.
+  struct Curtains {
+    float hem1, rays1, hem2, rays2;
+  };
+  std::vector<Curtains> curtains_;  // per sample column, computed again each frame (a buffer kept to avoid allocations)
 };
 
 // Adds the "aurora" effect type to the registry (called by the generated configuration when the YAML uses it).

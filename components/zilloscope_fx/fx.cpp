@@ -9,12 +9,10 @@
 namespace zilloscope {
 namespace fx {
 
-namespace {
-
 // sin(i * pi / 128) for i in 0..255, as float and as int8 (x 127), written out rather than computed at start-up:
 // std::sin is not bit-exact across platforms, and the ESP32 and the WebAssembly mirrors must draw the same pixels.
 // Generated once with Python (math.sin in double, rounded to float).
-constexpr float kSin[256] = {
+const float kSineTable[256] = {
     0.0f, 0.024541229f, 0.0490676761f, 0.0735645667f, 0.0980171412f, 0.122410677f, 0.146730468f, 0.170961887f,
     0.195090324f, 0.219101235f, 0.242980182f, 0.266712755f, 0.290284663f, 0.313681751f, 0.336889863f, 0.359895051f,
     0.382683426f, 0.405241311f, 0.427555084f, 0.449611336f, 0.471396744f, 0.492898196f, 0.514102757f, 0.534997642f,
@@ -48,6 +46,8 @@ constexpr float kSin[256] = {
     -0.382683426f, -0.359895051f, -0.336889863f, -0.313681751f, -0.290284663f, -0.266712755f, -0.242980182f, -0.219101235f,
     -0.195090324f, -0.170961887f, -0.146730468f, -0.122410677f, -0.0980171412f, -0.0735645667f, -0.0490676761f, -0.024541229f,
 };
+
+namespace {
 constexpr int8_t kSin8[256] = {
     0, 3, 6, 9, 12, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46,
     49, 51, 54, 57, 60, 63, 65, 68, 71, 73, 76, 78, 81, 83, 85, 88,
@@ -107,8 +107,6 @@ template<typename Put> int draw_text(float x, float y, const char *str, int sx, 
 
 }  // namespace
 
-float isin(int a) { return kSin[a & 255]; }
-float icos(int a) { return kSin[(a + 64) & 255]; }
 int8_t isin8(int a) { return kSin8[a & 255]; }
 
 namespace {
@@ -116,7 +114,7 @@ namespace {
 float interpolated_sin(uint32_t u) {
   const int i = int(u >> 16);
   const float fraction = float(u & 0xffff) / 65536.0f;
-  return kSin[i] + (kSin[(i + 1) & 255] - kSin[i]) * fraction;
+  return kSineTable[i] + (kSineTable[(i + 1) & 255] - kSineTable[i]) * fraction;
 }
 uint32_t phase_steps(uint32_t phase, uint32_t period) {
   return period == 0 ? 0 : uint32_t(uint64_t(phase % period) * (256u << 16) / period);

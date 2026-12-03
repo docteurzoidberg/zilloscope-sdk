@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "plasma.h"
 
 #include <algorithm>
@@ -153,13 +154,31 @@ void PlasmaEffect::neon_(Canvas &canvas, uint64_t now) {
   const float drift = float(now % 5000) / 5000.0f;  // the lines move up one level every 5 s
   const float hue_phase = phase(now, 6112);
   constexpr float kSub[2] = {0.25f, 0.75f};  // 2 x 2 samples per LED
+  // Field::at, its terms computed once each: the waves of x, of y and of x + y (sample positions are exact in a
+  // float, x + y is a whole number of halves), and the squared distances to the centre. Same floats, same pixels.
+  columns_.resize(size_t(w) * 2);
+  rows_.resize(size_t(h) * 2);
+  diagonals_.resize(size_t(w + h) * 2);
+  for (int i = 0; i < w * 2; i++) {
+    const float x = float(i / 2) + kSub[i % 2], dx = x - field.cx;
+    columns_[i] = {wave(x * 8.5562f + field.p1), dx * dx};
+  }
+  for (int i = 0; i < h * 2; i++) {
+    const float y = float(i / 2) + kSub[i % 2], dy = y - field.cy;
+    rows_[i] = {wave(y * 11.0008f - field.p2), dy * dy};
+  }
+  for (int i = 0; i < (w + h) * 2; i++)
+    diagonals_[i] = wave(float(i) * 0.5f * 6.1115f + field.p3);  // x + y = i / 2
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
       float line = 0;
-      for (float sy : kSub)
-        for (float sx : kSub) {
-          const float v = field.at(float(x) + sx, float(y) + sy) * 0.55f + drift;
-          line += std::max(0.0f, 1 - std::fabs(v - std::floor(v) - 0.5f) * 3.2f) / 4;
+      for (int j = 0; j < 2; j++)
+        for (int i = 0; i < 2; i++) {
+          const Term &column = columns_[x * 2 + i], &row = rows_[y * 2 + j];
+          const float at = column.wave + row.wave + diagonals_[(x + y) * 2 + i + j + 1] +
+                           wave(std::sqrt(column.square + row.square) * 13.4454f - field.p4);
+          const float v = at * 0.55f + drift;
+          line += std::max(0.0f, 1 - std::fabs(v - fx::floor(v) - 0.5f) * 3.2f) / 4;
         }
       const Color c = hsvf(0.83f + 0.2f * wave(float(x) * 3.2595f + float(y) * 2.0372f + hue_phase), 0.75f, 1);
       const float k = line * line;

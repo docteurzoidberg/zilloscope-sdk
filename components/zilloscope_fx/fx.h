@@ -14,13 +14,24 @@
 namespace zilloscope {
 namespace fx {
 
+// std::floor without its library call, slow on the ESP32 (the effects call it for every sample): the same float for
+// every input. A float of magnitude 2^23 or more is already whole, and comes back as it is, as do NaN and infinities;
+// a whole float too, which keeps the sign of a zero.
+inline float floor(float v) {
+  if (!(std::fabs(v) < 8388608.0f))
+    return v;
+  const float t = float(int(v));  // toward zero
+  return t == v ? v : t > v ? t - 1 : t;
+}
+
 // 256 steps per turn, as isin()/icos() of the lab.
-float isin(int a);
-float icos(int a);
+extern const float kSineTable[256];
+inline float isin(int a) { return kSineTable[a & 255]; }
+inline float icos(int a) { return kSineTable[(a + 64) & 255]; }
 int8_t isin8(int a);  // -127..127
 // The sine at a fractional angle in table steps (256 per turn): the table read between its steps, in float.
 inline float wave(float a) {
-  const float a0 = std::floor(a);
+  const float a0 = floor(a);
   const int i = int(a0);
   return isin(i) + (isin(i + 1) - isin(i)) * (a - a0);
 }
@@ -35,7 +46,7 @@ float cos_phase(uint32_t phase, uint32_t period);
 inline uint32_t tmul(uint32_t now_ms, uint32_t num, uint32_t den) { return uint32_t(uint64_t(now_ms) * num / den); }
 
 // The lab's Math.round: halves round up (toward +infinity), also for negative values.
-inline int round_js(float v) { return int(std::floor(v + 0.5f)); }
+inline int round_js(float v) { return int(floor(v + 0.5f)); }
 
 // Integer in [0, n) as an int (the lab's rng.below, for signed arithmetic).
 inline int below(Rng &rng, int n) { return int(rng.below(uint32_t(n))); }

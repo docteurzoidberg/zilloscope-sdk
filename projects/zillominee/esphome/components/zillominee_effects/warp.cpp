@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "warp.h"
 
 #include <algorithm>
@@ -57,7 +58,7 @@ float travel_in(uint32_t c) {
 
 // Additive, spread over the 2 x 2 LED around (x, y).
 void soft_add(Frame &f, float x, float y, const Color &c, float a) {
-  const float gx = x - 0.5f, gy = y - 0.5f, x0 = std::floor(gx), y0 = std::floor(gy), fx = gx - x0, fy = gy - y0;
+  const float gx = x - 0.5f, gy = y - 0.5f, x0 = fx::floor(gx), y0 = fx::floor(gy), fx = gx - x0, fy = gy - y0;
   f.add(x0, y0, c, a * (1 - fx) * (1 - fy));
   f.add(x0 + 1, y0, c, a * fx * (1 - fy));
   f.add(x0, y0 + 1, c, a * (1 - fx) * fy);
@@ -96,7 +97,7 @@ void WarpEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   Frame f(light_, w, h);
   const uint32_t c = uint32_t(now % kCycle);
   const float sp = speed_at(c), jump = (sp - kCruise) / (kJump - kCruise);
-  const uint64_t travel = now / kCycle * kPerCycle + uint64_t(std::floor(travel_in(c) * float(kMicro) + 0.5f));
+  const uint64_t travel = now / kCycle * kPerCycle + uint64_t(fx::floor(travel_in(c) * float(kMicro) + 0.5f));
   constexpr float F = 12;  // focal length, in LED
   const float cx = float(w) / 2, cy = float(h) / 2;
 

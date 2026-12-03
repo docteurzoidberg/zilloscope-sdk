@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "aurora.h"
 
 #include <algorithm>
@@ -107,12 +108,6 @@ Color sky(float v) {  // Megazillo's sky gradient, 0 at its top, 1 at its horizo
   return v <= 0.7f ? mix(rgb(0, 2, 10), rgb(3, 10, 26), v / 0.7f) : mix(rgb(3, 10, 26), rgb(10, 24, 40), (v - 0.7f) / 0.3f);
 }
 
-// One sample column of the curtains: where each hem is (Megazillo rows) and how strong its rays are.
-struct Curtains {
-  float hem1, rays1, hem2, rays2;
-};
-static_assert(sizeof(Curtains) == 4 * sizeof(float), "Curtains is stored as 4 floats");
-
 }  // namespace
 
 AuroraEffect::AuroraEffect(const Params &params)
@@ -131,8 +126,8 @@ void AuroraEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
   const float glow = 0.75f + 0.25f * sine(int(now / 250));
   const float scale = kHorizon / float(h);  // Megazillo pixels per LED
 
-  curtains_.resize(size_t(w) * kSamples * 4);
-  Curtains *cols = reinterpret_cast<Curtains *>(curtains_.data());
+  curtains_.resize(size_t(w) * kSamples);
+  Curtains *cols = curtains_.data();
   for (int x = 0; x < w; x++)
     for (int s = 0; s < kSamples; s++) {
       const float xm = kX0 + (float(x) + kSub[s]) * scale;
@@ -142,16 +137,23 @@ void AuroraEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
                                         (0.4f + 0.4f * wave(xm * 7 - tC08 + 40)) * glow};
     }
 
-  for (int y = 0; y < h; y++)
+  for (int y = 0; y < h; y++) {
+    // The sample rows of this row: their height (Megazillo rows) and their sky, the same for every column
+    float rows[kSamples];
+    Color bases[kSamples];
+    for (int sy = 0; sy < kSamples; sy++) {
+      rows[sy] = kHorizon - (float(h) - float(y) - kSub[sy]) * scale;
+      bases[sy] = sky(rows[sy] / kHorizon);
+    }
     for (int x = 0; x < w; x++) {
       float acc[3] = {0, 0, 0};
       for (int sy = 0; sy < kSamples; sy++) {
-        const float ym = kHorizon - (float(h) - float(y) - kSub[sy]) * scale;
-        const Color base = sky(ym / kHorizon);
+        const float ym = rows[sy];
+        const Color &base = bases[sy];
         for (int sx = 0; sx < kSamples; sx++) {
           const Curtains &c = cols[size_t(x) * kSamples + sx];
           float px[3] = {base.r, base.g, base.b};
-          const int d1 = int(std::floor(c.hem1 - ym + 4)), d2 = int(std::floor(c.hem2 - ym + 4));
+          const int d1 = int(fx::floor(c.hem1 - ym + 4)), d2 = int(fx::floor(c.hem2 - ym + 4));
           if (d1 >= 0 && d1 < 40)
             for (int i = 0; i < 3; i++)
               px[i] += kCurtain1[d1][i] * c.rays1;
@@ -164,12 +166,13 @@ void AuroraEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
       }
       f.put(x, y, {acc[0] / 9, acc[1] / 9, acc[2] / 9});
     }
+  }
 
   // Stars, twinkling.
   const int twinkle = int(now * 8 / 100 % 256);
   for (int i = 0; i < 14; i++) {
     const float v = 70 + 60 * sine(int(hashf(i, 3) * 256) + twinkle);
-    f.add(std::floor(hashf(i, 1) * float(w)), std::floor(hashf(i, 2) * float(h - 4)), {v, v, v * 1.1f}, 0.8f);
+    f.add(fx::floor(hashf(i, 1) * float(w)), fx::floor(hashf(i, 2) * float(h - 4)), {v, v, v * 1.1f}, 0.8f);
   }
 
   // Pines in shadow along the bottom, one every 3 columns, 3 to 5 LED tall.

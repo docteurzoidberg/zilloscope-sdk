@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "sunset.h"
 
 #include <algorithm>
@@ -45,28 +46,91 @@ int near_top(int x) {
   return kHorizon - std::max(0, fx::round_js(e * (4.5f + sine(x * 12 + 140) + 0.7f * sine(x * 26 + 77))));
 }
 
-// The grid at a point below the horizon: depth z = 40 / rows below it; `roll` is how far it has come, 0 to 3.
-Color grid_at(float px, float py, float roll) {
-  const float z = 40 / (py - float(kHorizon)), wx = (px - kCX) * z / 8;
-  // Far away the lines would merge: they fade out, down to a dim haze rather than black. At 0, the two rows under the
-  // horizon were the background alone, (6, 0, 16), which a screen shows but the LEDs do not.
-  const float fade = std::clamp(1.3f - z / 12, 0.15f, 1.0f);
-  const float lz = wrapf(z + roll, 3), lx = wrapf(wx, 3);
-  const bool line = fade > 0 && (std::min(lz, 3 - lz) < z * z / 80 || std::min(lx, 3 - lx) < z / 16);  // half a LED
-  return line ? Color{255 * fade, 50 * fade, 10 + 200 * fade} : rgb(6, 0, 16);
+// What a sample row (its height py) gives every column, computed once per row: its sky and the sun's body and
+// stripes above the horizon; below it, the grid's depth and colours, or the sea's colour and reflection. The samples
+// then do only what depends on their column (the same expressions as before, so the same floats and pixels).
+struct SampleRow {
+  bool sky;
+  // above the horizon
+  Color color, body;  // the sky's colour; the sun's, at this height
+  float dy2;          // the squared height above or below the sun's centre
+  bool gap;           // a stripe across the sun
+  // below it, the grid: depth z = 40 / rows below the horizon; `roll` is how far it has come, 0 to 3
+  float z, lx_half;   // z, and half a LED of a line along the depth (z / 16)
+  bool lines, across; // lines drawn (faded, not gone); on a line across the depth
+  Color line, ground; // dimmed
+  // or the sea, the sun's reflection broken into streaks (`glint`: 1 by day, 0 by night)
+  Color base, streak;  // the sea's colour; the streak's
+  float half, swing, depth;  // a streak's half width, its sideways sway, r * 0.3
+  bool plain;          // no streak on this row (night, or its flicker)
+};
+
+SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, float roll, float shimmer, float sway,
+                     uint64_t flicker, float dim) {
+  SampleRow row{};
+  row.sky = py < float(kHorizon);
+  if (row.sky) {
+    const float v = py / float(kHorizon);
+    row.color = mix(palette(kSky, v), palette(kNight, v), dusk);
+    row.body = palette(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
+    const float dy = py - sun_y;
+    row.dy2 = dy * dy;
+    const float o = py - (sun_y - 1);  // stripes from just above the middle down, thicker lower down
+    row.gap = o >= 0 && wrapf(o - drift, 2.5f) < std::min(1.3f, 0.5f + o / 6);
+  } else if (sea) {
+    const float glint = 1 - dusk;
+    const float r = (py - float(kHorizon)) / float(25 - kHorizon);
+    row.base = palette(kSea, r);
+    const int line = int(fx::floor(py * 2));
+    row.half = 6 * (1 - r * 0.5f) * (0.6f + 0.4f * wave(float(line * 37) + shimmer));
+    row.swing = 1.2f * wave(float(line * 53) + sway);
+    row.plain = glint <= 0 || (uint64_t(line) + flicker) % 3 == 0;
+    row.streak = palette(kBody, 0.3f + r * 0.7f);
+    row.depth = r * 0.3f;
+  } else {
+    const float z = 40 / (py - float(kHorizon));
+    // Far away the lines would merge: they fade out, down to a dim haze rather than black. At 0, the two rows under
+    // the horizon were the background alone, (6, 0, 16), which a screen shows but the LEDs do not.
+    const float fade = std::clamp(1.3f - z / 12, 0.15f, 1.0f);
+    const float lz = wrapf(z + roll, 3);
+    row.z = z;
+    row.lines = fade > 0;
+    row.across = std::min(lz, 3 - lz) < z * z / 80;  // half a LED
+    row.lx_half = z / 16;
+    const Color line{255 * fade, 50 * fade, 10 + 200 * fade}, ground = rgb(6, 0, 16);
+    row.line = {line.r * dim, line.g * dim, line.b * dim};
+    row.ground = {ground.r * dim, ground.g * dim, ground.b * dim};
+  }
+  return row;
 }
 
-// The sea at a point below the horizon, the sun's reflection broken into streaks (`glint`: 1 by day, 0 by night).
-Color sea_at(float px, float py, float shimmer, float sway, uint64_t flicker, float glint) {
-  const float r = (py - float(kHorizon)) / float(25 - kHorizon);
-  const Color base = palette(kSea, r);
-  const int row = int(std::floor(py * 2));
-  const float half = 6 * (1 - r * 0.5f) * (0.6f + 0.4f * wave(float(row * 37) + shimmer));
-  const float dx = std::fabs(px - kCX - 1.2f * wave(float(row * 53) + sway));
-  if (glint <= 0 || dx >= half || (uint64_t(row) + flicker) % 3 == 0)
-    return base;
-  const Color streak = mix(palette(kBody, 0.3f + r * 0.7f), base, std::clamp(dx / half, 0.0f, 1.0f) * 0.7f + r * 0.3f);
-  return mix(base, streak, glint);
+// The colour of a sample: its row, and its column as px - kCX.
+Color sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
+  if (row.sky) {
+    Color c = row.color;
+    const float q = dx * dx + row.dy2;
+    if (q >= (kRadius + 4) * (kRadius + 4))  // 10.5 squared, exact: the sun and its glow are within
+      return c;
+    const float d = std::sqrt(q);
+    if (d <= kRadius && !row.gap) {
+      c = row.body;
+    } else if (d > kRadius && d < kRadius + 4) {
+      const float k = 1 - (d - kRadius) / 4, glow = 70 * k * k * (1 - dusk);
+      c = {c.r + glow, c.g + glow * 0.35f, c.b + glow * 0.4f};
+    }
+    return c;
+  }
+  if (sea) {
+    Color c = row.base;
+    const float from = std::fabs(dx - row.swing);
+    if (!(row.plain || from >= row.half)) {
+      const Color streak = mix(row.streak, row.base, std::clamp(from / row.half, 0.0f, 1.0f) * 0.7f + row.depth);
+      c = mix(row.base, streak, 1 - dusk);
+    }
+    return {c.r * dim, c.g * dim, c.b * dim};
+  }
+  const float lx = wrapf(dx * row.z / 8, 3);
+  return row.lines && (row.across || std::min(lx, 3 - lx) < row.lx_half) ? row.line : row.ground;
 }
 
 }  // namespace
@@ -91,42 +155,30 @@ void SunsetEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
   const uint64_t flicker = now * 3 / 1000;
   const float dim = 1 - 0.6f * dusk;
 
-  for (int y = 0; y < h; y++)
+  columns_.resize(size_t(w) * kSamples);  // each sample column's px - kCX
+  for (int x = 0; x < w; x++)
+    for (int i = 0; i < kSamples; i++)
+      columns_[size_t(x) * kSamples + i] = float(x) + kSub[i] - kCX;
+  for (int y = 0; y < h; y++) {
+    SampleRow rows[kSamples];
+    for (int j = 0; j < kSamples; j++)
+      rows[j] = sample_row(float(y) + kSub[j], sea_, dusk, sun_y, drift, roll, shimmer, sway, flicker, dim);
     for (int x = 0; x < w; x++) {
       float acc[3] = {0, 0, 0};
-      for (float sy : kSub)
-        for (float sx : kSub) {
-          const float px = float(x) + sx, py = float(y) + sy;
-          Color c;
-          if (py < float(kHorizon)) {
-            const float v = py / float(kHorizon);
-            c = mix(palette(kSky, v), palette(kNight, v), dusk);
-            const float dx = px - kCX, dy = py - sun_y, d = std::sqrt(dx * dx + dy * dy);
-            const float o = py - (sun_y - 1);  // stripes from just above the middle down, thicker lower down
-            const bool gap = o >= 0 && wrapf(o - drift, 2.5f) < std::min(1.3f, 0.5f + o / 6);
-            if (d <= kRadius && !gap) {
-              c = palette(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
-            } else if (d > kRadius && d < kRadius + 4) {
-              const float k = 1 - (d - kRadius) / 4, glow = 70 * k * k * (1 - dusk);
-              c = {c.r + glow, c.g + glow * 0.35f, c.b + glow * 0.4f};
-            }
-          } else if (sea_) {
-            c = sea_at(px, py, shimmer, sway, flicker, 1 - dusk);
-            c = {c.r * dim, c.g * dim, c.b * dim};
-          } else {
-            c = grid_at(px, py, roll);
-            c = {c.r * dim, c.g * dim, c.b * dim};
-          }
+      for (const SampleRow &row : rows)
+        for (int i = 0; i < kSamples; i++) {
+          const Color c = sample(row, columns_[size_t(x) * kSamples + i], sea_, dusk, dim);
           acc[0] += std::min(255.0f, c.r), acc[1] += std::min(255.0f, c.g), acc[2] += std::min(255.0f, c.b);
         }
       f.put(x, y, {acc[0] / 9, acc[1] / 9, acc[2] / 9});
     }
+  }
 
   // Stars, twinkling, brighter at night.
   const float twinkle = float(now * 90 % 256000) / 1000;
   for (int i = 0; i < 16; i++) {
     const float v = (60 + 50 * wave(hashf(i, 3) * 256 + twinkle)) * (0.6f + dusk);
-    f.add(std::floor(hashf(i, 1) * float(w)), std::floor(hashf(i, 2) * 8), {v, v * 0.85f, v}, 1);
+    f.add(fx::floor(hashf(i, 1) * float(w)), fx::floor(hashf(i, 2) * 8), {v, v * 0.85f, v}, 1);
   }
 
   if (city_) {

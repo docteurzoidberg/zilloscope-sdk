@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 // The fire effect algorithm is Liemmerle's; see fire.h.
 #include "fire.h"
 

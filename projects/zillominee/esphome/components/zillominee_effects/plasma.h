@@ -35,6 +35,13 @@ class PlasmaEffect : public zilloscope::Effect {
   Style style_;
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
+  // The neon style's terms of the field, per sample column and row: a wave and a squared distance to the centre; and
+  // per sum x + y (buffers kept to avoid allocations).
+  struct Term {
+    float wave, square;
+  };
+  std::vector<Term> columns_, rows_;
+  std::vector<float> diagonals_;
 };
 
 // Adds the "plasma" effect type to the registry (called by the generated configuration when the YAML uses it).

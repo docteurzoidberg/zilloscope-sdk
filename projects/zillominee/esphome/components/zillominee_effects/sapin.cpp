@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "sapin.h"
 
 #include "kit.h"
@@ -40,8 +41,8 @@ void sleigh(Frame &f, uint64_t now_ms) {
   if (x > f.width() + 2)
     return;
   const int bob = fx::round_js(sine(int(uint64_t(local_ms) * 162975 / 1000000)) * 0.6f);  // 4 radians per second
-  const int y = int(std::floor(hashf(int(lap), 77) * 2)) + bob;
-  const int x0 = int(std::floor(x));
+  const int y = int(fx::floor(hashf(int(lap), 77) * 2)) + bob;
+  const int x0 = int(fx::floor(x));
   for (int n = 0; n < kReindeerCount; n++)
     draw_rows(f, kReindeer, x0 + 4 + kReindeerCount * 6 - n * 6, y + n % 2, 0.9f);
   draw_rows(f, kSanta, x0, y, 0.9f);
@@ -92,7 +93,7 @@ void SapinEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
 
   // The fir, in tiers: each tier widens, then narrows back a little where the next one starts.
   for (int j = 0; j < 17; j++) {
-    const int half = int(std::floor(float(j % 6) * 0.9f + float(j) / 3)) + 1;
+    const int half = int(fx::floor(float(j % 6) * 0.9f + float(j) / 3)) + 1;
     for (int dx = -half; dx <= half; dx++)
       f.set(float(kTreeX + dx), float(4 + j), (dx + j) % 3 == 0 ? rgb(30, 130, 55) : rgb(18, 96, 40));
   }
@@ -104,7 +105,7 @@ void SapinEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
   const int colour_shift = int(uint64_t(now_ms) * 3 / 2000);  // a colour on to the next 1.5 times per second
   int k = 0;
   for (int j = 2; j < 17; j += 2) {
-    const int half = int(std::floor(float(j) / 2.1f)) + 1;
+    const int half = int(fx::floor(float(j) / 2.1f)) + 1;
     for (int dx = -half; dx <= half; dx += 3, k++) {
       const float on = 0.5f + 0.5f * sine(wave_turn - units(k * 0.7f));
       const Color c = kPalette[(k + colour_shift) % kPaletteSize];

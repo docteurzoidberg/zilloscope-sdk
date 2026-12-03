@@ -27,6 +27,7 @@ class SunsetEffect : public zilloscope::Effect {
   uint32_t pace_;             // thousandths of the mock-up's pace (option "speed", 1 = 1000)
   bool cycle_, city_, sea_;
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
+  std::vector<float> columns_;  // per sample column, px - kCX (a buffer kept to avoid allocations)
 };
 
 // Adds the "sunset" effect type to the registry (called by the generated configuration when the YAML uses it).

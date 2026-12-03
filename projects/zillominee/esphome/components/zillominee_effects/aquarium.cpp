@@ -1,3 +1,4 @@
+#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "aquarium.h"
 
 #include <algorithm>
@@ -34,7 +35,7 @@ Drift drift(uint64_t now_ms, int per_ks) {
 
 // Value noise, repeating every `period` cells along x; `y_cells` shifts the lattice along y.
 float noise(float x, float y, int y_cells, int period) {
-  const float x0 = std::floor(x), y0 = std::floor(y);
+  const float x0 = fx::floor(x), y0 = fx::floor(y);
   const float fx = x - x0, fy = y - y0;
   const float u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
   const int ix = wrapi(int(x0), period), ix1 = wrapi(int(x0) + 1, period), iy = int(y0) + y_cells;
@@ -142,7 +143,7 @@ void AquariumEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &
     if (noise(wx * 0.36f, 9, 0, 54) > 0.58f)
       f.set(float(sx), 23, mix(sand_dark, sand_light, 0.4f));
     if (hashf(wx, plankton_shift + wx) < 0.07f * d)
-      f.add(float(sx), std::floor(hashf(wx, 7) * 22), rgb(120, 200, 255),
+      f.add(float(sx), fx::floor(hashf(wx, 7) * 22), rgb(120, 200, 255),
             0.5f * d * (0.5f + 0.5f * sine(twinkle_turn + wx * 41)));
   }
 
