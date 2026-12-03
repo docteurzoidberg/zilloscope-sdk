@@ -10,6 +10,7 @@ export interface StoredImage {
   id: string;
   name: string;
   png: string;  // what an <img> shows: a data: URL, or the add-on's address of the PNG; '' for none
+  // milliseconds since the epoch, whatever the store (the display's ITEMS give seconds: its list() converts)
   saved: number;
   /* The png is read when shown, by the store's thumbnail() (the display's images: their pixels, one by one) */
   lazy?: boolean;
@@ -73,6 +74,7 @@ export class AddonStore implements ImageStore {
 
   async list(): Promise<StoredImage[]> {
     const answer = await this.call(this.url);
+    // saved: milliseconds since the epoch already (addon/relay/src/gallery.rs)
     const { images } = await answer.json() as { images: { id: string; name: string; saved: number }[] };
     return images.map((image) => ({ ...image, png: `${this.url}/${image.id}` }));
   }

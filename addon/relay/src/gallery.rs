@@ -3,7 +3,8 @@
 //! add-on, kept by Home Assistant's backups; ZS_GALLERY_DIR for another), with an index.json of their names.
 //!
 //! HTTP, on the cards' port, for the display's web page (another origin: CORS headers, and the preflight):
-//!   GET    /gallery/<display>              {"width","height","images":[{"id","name","saved"}]} (newest first)
+//!   GET    /gallery/<display>              {"width","height","images":[{"id","name","saved"}]} (newest first;
+//!                                           saved: milliseconds since the epoch, not the display's seconds)
 //!   POST   /gallery/<display>?name=<name>  a PNG of the display's size (512 KB at most) -> 201 {"id"}
 //!   GET    /gallery/<display>/<id>         the PNG
 //!   DELETE /gallery/<display>/<id>

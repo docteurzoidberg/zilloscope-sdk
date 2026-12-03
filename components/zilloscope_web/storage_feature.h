@@ -4,7 +4,8 @@
 //
 // Message types, from 32 (payloads little endian; a text: its length u8, then its bytes):
 //   LIST    32  client -> device: no payload; answered by ITEMS
-//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved"}],"used","total"} (newest first); an image
+//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved"}],"used","total"} (newest first; saved: seconds
+//               since the epoch, as SAVE gave it; used and total: bytes of the partition); an image
 //               saved for another size of the display (its YAML changed since) has "other_size":true, and GET
 //               refuses it. Sent to the other clients after a change (request 0)
 //   SAVE    34  client -> device: saved u32 (seconds since the epoch), name (text, 64 bytes at most): an image of
