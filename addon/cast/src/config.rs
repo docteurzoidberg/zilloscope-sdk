@@ -1,5 +1,5 @@
 //! Service settings: defaults, then /data/options.json (Home Assistant add-on options), then ZS_CAST_<NAME>
-//! environment variables. Same rules as the relay's settings (relay/src/config.rs): an empty or null value is left
+//! environment variables. Same rules as the relay's settings (common/src/options.rs): an empty or null value is left
 //! out, and an options file that exists but cannot be read is an error.
 //!
 //! Several displays (`displays`, a list: relay/src/config.rs): one renderer per display, each in its own process
@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::e131::{E131_PORT, MAX_PRIORITY, universe_count};
+pub use zilloscope_common::options::split_target;
+use zilloscope_common::options::{MAX_UNIVERSE, given, number, read as read_options, slug, text};
 use crate::player::Fit;
 
 /// The relay's WebSocket port when the options do not give one (relay/src/config.rs).
 const RELAY_WS_PORT: u16 = 8771;
-/// E1.31's last universe.
-const MAX_UNIVERSE: u16 = 63999;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -77,13 +77,6 @@ const DISPLAY_NAMES: [&str; 7] = ["name", "universe", "width", "height", "priori
 /// Shared options of the several displays form (the others belong to the relay, or to each display).
 const SHARED_NAMES: [&str; 5] = ["priority", "fps", "fit", "data_dir", "http_port"];
 
-fn read_options(options_file: &Path) -> Result<serde_json::Map<String, Value>, String> {
-    match std::fs::read_to_string(options_file) {
-        Ok(text) => serde_json::from_str(&text).map_err(|error| format!("{}: {error}", options_file.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::Map::new()),
-        Err(error) => Err(format!("{}: {error}", options_file.display())),
-    }
-}
 
 fn displays(options: &serde_json::Map<String, Value>) -> &[Value] {
     match options.get("displays") {
@@ -92,9 +85,6 @@ fn displays(options: &serde_json::Map<String, Value>) -> &[Value] {
     }
 }
 
-fn given(value: Option<&Value>) -> Option<&Value> {
-    value.filter(|v| **v != Value::String(String::new()) && !v.is_null())
-}
 
 /// The renderers `serve` runs: None for the single display form (no list); else the index of each display whose
 /// `cast` is not false, none at all when the shared `cast` is false.
@@ -117,17 +107,6 @@ pub fn renderers(options_file: &Path) -> Result<Option<Vec<usize>>, String> {
     ))
 }
 
-fn slug(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.trim().to_lowercase().chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    out.trim_matches('_').to_string()
-}
 
 impl Config {
     /// Reads `options_file` (if present) and the environment, given as a lookup function for the tests.
@@ -212,7 +191,7 @@ impl Config {
             return Err(format!("priority must be 0 to {MAX_PRIORITY}"));
         }
         let last = self.universe as usize + universe_count(self.lights()) - 1;
-        if last > MAX_UNIVERSE as usize {
+        if last > MAX_UNIVERSE {
             return Err(format!(
                 "{}: universes {} to {last}, beyond {MAX_UNIVERSE} (E1.31's last): a lower universe",
                 self.name, self.universe
@@ -226,25 +205,8 @@ impl Config {
     }
 }
 
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
 
-fn number<T: std::str::FromStr>(value: &Value) -> Result<T, String> {
-    let text = text(value);
-    text.trim().parse().map_err(|_| format!("not a valid number: {text}"))
-}
 
-/// A target "host[:port]", the port defaulting to the E1.31 port.
-pub fn split_target(target: &str) -> (String, u16) {
-    match target.rsplit_once(':') {
-        Some((host, port)) => (host.to_string(), port.parse().unwrap_or(E131_PORT)),
-        None => (target.to_string(), E131_PORT),
-    }
-}
 
 #[cfg(test)]
 mod tests {

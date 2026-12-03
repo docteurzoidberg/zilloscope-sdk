@@ -28,12 +28,12 @@
 
 mod arbiter;
 mod config;
-mod e131;
 mod gallery;
-mod http;
-mod logging;
 mod paint;
 mod protocol;
+
+// Shared with the cast (addon/common): E1.31 packets, the HTTP server with its limits, the log
+use zilloscope_common::{e131, http, logging, shutdown_signal};
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -275,13 +275,6 @@ async fn main() {
     }
 }
 
-async fn shutdown_signal() {
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM");
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {},
-        _ = terminate.recv() => {},
-    }
-}
 
 /* ---- targets: resolved in the background, not for every packet */
 

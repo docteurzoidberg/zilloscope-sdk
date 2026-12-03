@@ -694,6 +694,18 @@ dependencies = [
  "serde_json",
  "socket2",
  "tokio",
+ "zilloscope-common",
+]
+
+[[package]]
+name = "zilloscope-common"
+version = "0.3.0"
+dependencies = [
+ "axum",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -708,6 +720,7 @@ dependencies = [
  "socket2",
  "tokio",
  "tokio-tungstenite",
+ "zilloscope-common",
 ]
 
 [[package]]

@@ -21,7 +21,8 @@ WORKSPACE = ROOT / "addon"
 ADDON = WORKSPACE / "zilloscope_cast"
 TARGET_DIR = ROOT / "build" / "rust"  # addon/.cargo/config.toml
 TARGET = "x86_64-unknown-linux-musl"
-CRATES = ("zilloscope-relay", "zilloscope-cast")
+CRATES = ("zilloscope-relay", "zilloscope-cast")  # the programs
+TESTED = ("zilloscope-common", *CRATES)  # and what they share (addon/common)
 STAGE = ROOT / "build" / "addon" / "zilloscope_cast"  # the add-on as Home Assistant reads it
 SOURCES = ("config.yaml", "Dockerfile", "run.sh", "DOCS.md", "translations/en.yaml", "translations/fr.yaml")
 FILES = (*SOURCES, *(f"bin/{crate}" for crate in CRATES))  # what goes to Home Assistant, relative to STAGE
@@ -91,7 +92,7 @@ def main(argv) -> None:
         raise SystemExit("cargo not found: install Rust with rustup, then rustup target add " + TARGET)
 
     if "--quick" not in argv:
-        for crate in CRATES:
+        for crate in TESTED:
             result = subprocess.run([cargo, "test", "--quiet", "-p", crate], cwd=WORKSPACE, capture_output=True,
                                     text=True, encoding="utf-8", errors="replace")
             output = result.stdout + result.stderr

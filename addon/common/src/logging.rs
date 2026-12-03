@@ -1,12 +1,22 @@
 //! One line per event, prefixed with the UTC time (ISO 8601, milliseconds), as the TypeScript relay did. URLs are
-//! written without their query: Home Assistant signs its media URLs there (authSig, valid for a day).
+//! written without their query: Home Assistant signs its media URLs there (authSig, valid for a day). The control
+//! characters of a line (a source name or a title sent by the network, with a line feed) are written as escapes: a
+//! line of the log is one event, never a forged one.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Lines start with "[tag] " after the time when ZS_LOG_TAG is set (the add-on runs two programs into one log).
 pub fn log(line: &str) {
     let tag = std::env::var("ZS_LOG_TAG").map(|t| format!("[{t}] ")).unwrap_or_default();
-    println!("{} {tag}{}", timestamp(SystemTime::now()), without_queries(line));
+    println!("{} {tag}{}", timestamp(SystemTime::now()), printable(&without_queries(line)));
+}
+
+/// `text` with its control characters (line feeds, escapes of the terminal...) written as \n, \u{1b}...
+pub fn printable(text: &str) -> String {
+    if !text.chars().any(char::is_control) {
+        return text.to_string();
+    }
+    text.chars().map(|c| if c.is_control() { c.escape_default().to_string() } else { c.to_string() }).collect()
 }
 
 /// `text` with the query of every http(s) URL replaced by "?…" (a URL ends at a space; the punctuation that ends it,
@@ -64,6 +74,12 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn control_characters_are_escaped() {
+        assert_eq!(printable("source\nfake line\r\u{1b}[31m"), "source\\nfake line\\r\\u{1b}[31m");
+        assert_eq!(printable("Zillominée ok"), "Zillominée ok");
+    }
 
     #[test]
     fn signed_urls_lose_their_query() {

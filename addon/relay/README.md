@@ -58,7 +58,7 @@ flowchart LR
   - sources: 64 remembered per display (the one heard longest ago is forgotten), forgotten after 60 s of silence;
     a new source is logged once a second at most, the others counted in the next line; a source kept out is
     forwarded once a second per universe, whatever its CID;
-  - HTTP (`src/http.rs`, also used by the cast): a request's headers within 10 s, 64 connections at once (the next
+  - HTTP (`addon/common/src/http.rs`, shared with the cast): a request's headers within 10 s, 64 connections at once (the next
     ones wait);
   - cards: 16 per display (503 beyond), messages of 4 KB at most; pinged every 15 s and dropped after 45 s without
     a word (a tablet off the Wi-Fi), or when a frame takes more than 10 s to go out;
@@ -68,7 +68,7 @@ flowchart LR
     `net.ipv4.igmp_max_memberships`);
   - the arbitration's millisecond clock wraps after 49.7 days: each frame forgets the sources silent for 2.5 s
     (`Arbiter::expire`, as the firmware does at each step), so that one gone without its end packet stays gone.
-- **Pixel placement**: the firmware's rules (`src/e131.rs`, after the core's `components/zilloscope/e131.h`).
+- **Pixel placement**: the firmware's rules (`addon/common/src/e131.rs`, after the core's `components/zilloscope/e131.h`).
 
 ## With or without the relay
 

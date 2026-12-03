@@ -1,6 +1,6 @@
 # Rust programs of the Home Assistant add-on: the E1.31 relay and the casting target.
 [workspace]
-members = ["relay", "cast"]
+members = ["common", "relay", "cast"]
 resolver = "3"
 
 [profile.release]

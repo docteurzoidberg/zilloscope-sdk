@@ -6,6 +6,7 @@ description = "Casting target for the zilloscope displays: plays what Home Assis
 publish = false
 
 [dependencies]
+zilloscope-common = { path = "../common" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 hyper = { version = "1.13.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "service"] }

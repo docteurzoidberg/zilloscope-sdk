@@ -14,9 +14,8 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
-
-/// E1.31's last universe.
-const MAX_UNIVERSE: usize = 63999;
+pub use zilloscope_common::options::{slug, split_target};
+use zilloscope_common::options::{MAX_UNIVERSE, flag, number, text};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
@@ -91,28 +90,13 @@ impl Default for Config {
 const SINGLE: [&str; 4] = ["width", "height", "universe", "targets"];
 const SHARED: [&str; 4] = ["listen_port", "multicast", "ws_port", "max_fps"];
 
-pub fn slug(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.trim().to_lowercase().chars() {
-        if c.is_ascii_alphanumeric() {
-            out.push(c);
-        } else if !out.ends_with('_') {
-            out.push('_');
-        }
-    }
-    out.trim_matches('_').to_string()
-}
 
 impl Config {
     /// Reads `options_file` (if present) and the environment, given as a lookup function for the tests.
     pub fn load(options_file: &Path, env: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         // No file: defaults and environment. A file that cannot be read is an error, not a silent fallback to the
         // defaults (the Supervisor writes it readable by root only).
-        let options: serde_json::Map<String, Value> = match std::fs::read_to_string(options_file) {
-            Ok(text) => serde_json::from_str(&text).map_err(|error| format!("{}: {error}", options_file.display()))?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
-            Err(error) => return Err(format!("{}: {error}", options_file.display())),
-        };
+        let options = zilloscope_common::options::read(options_file)?;
         let lookup = |name: &str| -> Option<Value> {
             match env(&format!("ZS_RELAY_{}", name.to_uppercase())) {
                 Some(text) => Some(Value::String(text)),
@@ -244,29 +228,9 @@ fn set_display(display: &mut Display, name: &str, value: &Value) -> Result<(), S
     Ok(())
 }
 
-fn flag(value: &Value) -> bool {
-    matches!(value, Value::Bool(true)) || matches!(text(value).as_str(), "true" | "1")
-}
 
-fn text(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
 
-fn number<T: std::str::FromStr>(value: &Value) -> Result<T, String> {
-    let text = text(value);
-    text.trim().parse().map_err(|_| format!("not a valid number: {text}"))
-}
 
-/// A target "host[:port]", the port defaulting to the E1.31 port.
-pub fn split_target(target: &str) -> (String, u16) {
-    match target.rsplit_once(':') {
-        Some((host, port)) => (host.to_string(), port.parse().unwrap_or(E131_PORT)),
-        None => (target.to_string(), E131_PORT),
-    }
-}
 
 #[cfg(test)]
 mod tests {

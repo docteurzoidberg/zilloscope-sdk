@@ -189,7 +189,21 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::e131::{parse, tests::source_packet};
+    use crate::e131::{parse, write_packet};
+
+    /// A packet of a source, as a foreign one sends it (any priority, 255 too)
+    fn source_packet(
+        universe: u16,
+        values: &[u8],
+        sequence: u8,
+        cid: &[u8; CID_SIZE],
+        priority: u8,
+        options: u8,
+    ) -> Vec<u8> {
+        let mut p = Vec::new();
+        write_packet(&mut p, cid, "megazillo-test", priority, universe, sequence, options, values);
+        p
+    }
 
     fn parse_cid(hex: &str) -> [u8; CID_SIZE] {
         assert_eq!(hex.len(), 2 * CID_SIZE, "CID {hex}");
@@ -235,7 +249,7 @@ mod tests {
                         }
                         i += 1;
                     }
-                    let p = source_packet(int(4) as u16, &[1; 510], int(5) as u8, None, cid, int(3) as u8, options);
+                    let p = source_packet(int(4) as u16, &[1; 510], int(5) as u8, cid, int(3) as u8, options);
                     let decision = arbiter.decide(&parse(&p).unwrap(), int(1));
                     let actual = match decision {
                         Decision::Apply => "apply",
@@ -290,7 +304,7 @@ mod tests {
         let a = parse_cid("00000000000000000000000000000001");
         let b = parse_cid("00000000000000000000000000000002");
         let decide = |arbiter: &mut Arbiter, cid: &[u8; CID_SIZE], seq: u8, options: u8, t: u32| {
-            let p = source_packet(1, &[1; 510], seq, None, cid, 100, options);
+            let p = source_packet(1, &[1; 510], seq, cid, 100, options);
             arbiter.decide(&parse(&p).unwrap(), t)
         };
         assert_eq!(decide(&mut arbiter, &a, 0, 0, 0), Decision::TakeOver);

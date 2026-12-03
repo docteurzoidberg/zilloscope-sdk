@@ -12,19 +12,17 @@ mod cid;
 mod config;
 mod description;
 mod dmr;
-mod e131;
 mod engine;
 mod gena;
-// The HTTP server with its limits, shared with the relay (header timeout, connections, ConnectInfo)
-#[path = "../../relay/src/http.rs"]
-mod http;
-mod logging;
 mod player;
 mod renderer;
 mod sender;
 mod ssdp;
 mod testcard;
 mod xml;
+
+// Shared with the relay (addon/common): E1.31 packets, the HTTP server with its limits, the log
+use zilloscope_common::{e131, http, logging, shutdown_signal};
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
@@ -402,13 +400,6 @@ fn restart_wait(last: Option<Duration>, ran: Duration) -> Duration {
     }
 }
 
-async fn shutdown_signal() {
-    let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("SIGTERM");
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {},
-        _ = terminate.recv() => {},
-    }
-}
 
 #[cfg(test)]
 mod tests {

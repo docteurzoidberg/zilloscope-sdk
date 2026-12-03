@@ -1,0 +1,16 @@
+[package]
+name = "zilloscope-common"
+version = "0.3.0"
+edition = "2024"
+description = "What the relay and the cast share: the log, the options' values, E1.31 packets, the HTTP server"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+hyper = { version = "1.13.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "service"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["rt", "net", "time", "signal", "sync", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["io-util", "test-util"] }

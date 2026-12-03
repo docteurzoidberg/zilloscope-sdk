@@ -1,4 +1,4 @@
-//! The HTTP server of the add-on's programs (the relay, and the cast's renderers, which include this file): axum's
+//! The HTTP server of the add-on's programs (the relay, and the cast's renderers): axum's
 //! router behind the limits that axum::serve does not set. It builds hyper without a timer, so that a client that
 //! sends half of its headers holds its connection for ever, and it accepts every connection. Here:
 //! - a request's headers must come within HEADER_TIMEOUT;

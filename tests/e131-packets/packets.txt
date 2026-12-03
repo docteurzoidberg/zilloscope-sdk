@@ -1,9 +1,9 @@
 # E1.31 data packets (ANSI E1.31-2025, 4.1) that the writers must give byte for byte and the readers must read back,
 # shared by the languages that write or read them; each had only its own bytes before.
 #
-#   writers: addon/cast/src/e131.rs (the one in production), web/simulator/server/e131-packets.ts (the simulator's
-#            sources, tools/stream.ts), tests/e131_packets.h and addon/relay/src/e131.rs (the tests' packets)
-#   readers: components/zilloscope/e131.cpp (tests/e131_test.cpp), addon/relay/src/e131.rs
+#   writers: addon/common/src/e131.rs (the cast's, the one in production, and the relay's tests' packets),
+#            web/simulator/server/e131-packets.ts (the simulator's sources, tools/stream.ts), tests/e131_packets.h
+#   readers: components/zilloscope/e131.cpp (tests/e131_test.cpp), addon/common/src/e131.rs (the relay's)
 #
 # One packet per line, fields separated by spaces:
 #   name universe sequence options(hex) priority cid(hex) source(hex, UTF-8) sent(hex) values bytes(hex)

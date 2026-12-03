@@ -79,7 +79,7 @@ def entries(projects: dict, pc_host: str) -> list:
 
 
 def slug(name: str) -> str:
-    """The relay's slug of a display name (addon/relay/src/config.rs)"""
+    """The add-on's slug of a display name (addon/common/src/options.rs)"""
     out = ""
     for c in name.strip().lower():
         if c.isascii() and c.isalnum():

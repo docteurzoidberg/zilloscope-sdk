@@ -99,7 +99,7 @@ def quiet(suite: str, args, cwd) -> subprocess.CompletedProcess:
 
 
 def rust_tests() -> None:
-    """cargo test in addon/ (the relay and the cast): one line when they pass; skipped without cargo."""
+    """cargo test in addon/ (the relay, the cast, what they share): one line when they pass; skipped without cargo."""
     if shutil.which("cargo") is None:
         skip("rust", "no cargo: the Rust of addon/rust-toolchain.toml, or the toolchain's image")
         return

@@ -6,6 +6,7 @@ description = "E1.31 proxy for the zilloscope displays: forwards each stream to 
 publish = false
 
 [dependencies]
+zilloscope-common = { path = "../common" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws", "json"] }
 hyper = { version = "1.13.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "service"] }

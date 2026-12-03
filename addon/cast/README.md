@@ -11,7 +11,7 @@ log tagged `[cast]` (`ZS_LOG_TAG`).
 
 ## E1.31 sender
 
-- **Packets**: E1.31-2025, table 4-1 (`src/e131.rs`). The display's pixels on universes of 170 RGB LEDs from
+- **Packets**: E1.31-2025, table 4-1 (`addon/common/src/e131.rs`, shared with the relay, which reads them). The display's pixels on universes of 170 RGB LEDs from
   `universe`, index = y × width + x, as the device's receiver; the last universe carries the rest (for 192 × 64: 73
   universes, 48 LEDs in the last one). Source name "Zilloscope cast", priority `priority` (150 by default, 200 at
   most), one sequence counter per universe.
@@ -89,7 +89,7 @@ subscriptions); HTTP by axum on `http_port`, like the relay.
   - media: `http://` and `https://` only (`SetAVTransportURI` answers 714 otherwise, the cover is dropped);
     ffprobe and ffmpeg get `-protocol_whitelist http,https,tcp,tls,crypto` for them (an HLS playlist cannot point to
     a file) and run as the user nobody when the service runs as root; the `play` command of the PC keeps files;
-  - HTTP: the relay's server (`relay/src/http.rs`): a request's headers within 10 s, 64 connections at once;
+  - HTTP: the server shared with the relay (`addon/common/src/http.rs`): a request's headers within 10 s, 64 connections at once;
   - requests: 64 KB of body at most; XML nested 32 levels at most (`xml::MAX_DEPTH`), deeper is refused before it
     can exhaust the stack;
   - events: a callback only to the address the `SUBSCRIBE` came from, 4 at most; 16 subscriptions per service (a
