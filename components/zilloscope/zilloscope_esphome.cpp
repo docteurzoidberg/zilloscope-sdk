@@ -189,7 +189,8 @@ void ZilloscopeComponent::on_ota_global_state(ota::OTAState state, float progres
       this->ota_stop_task_();
       const bool success = state == ota::OTA_COMPLETED;
       this->controller_->on_ota_end(success);
-      this->ota_frame_(success ? 1.0f : this->ota_progress_.load());
+      if (!this->ota_task_alive_)  // else the task, late to stop, still draws: not two at once
+        this->ota_frame_(success ? 1.0f : this->ota_progress_.load());
       this->ota_active_ = false;
       if (!success) {  // no reboot: back to the mode after a moment on the error
         this->set_timeout("zs_ota_resume", 3000, [this]() {
@@ -309,6 +310,10 @@ void DisplaySwitch::write_state(bool state) { this->parent_->on_display(state); 
 
 void ZilloscopeComponent::loop() {
   this->read_e131_();
+  // During an OTA the display is the OTA's (ota_frame_, from its callbacks or its task): an OTA that does not block
+  // the loop (web_server's) would otherwise have both drawing at once, on two cores, without a lock.
+  if (this->ota_active_ || this->ota_task_alive_)
+    return;
   const uint32_t step = this->current_step_();
   if (step == this->last_step_)
     return;

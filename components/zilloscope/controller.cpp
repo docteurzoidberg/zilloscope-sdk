@@ -313,7 +313,6 @@ void Controller::advance_(uint32_t step) {
   }
   if (mirror_) {
     mirror_tick_(step);
-    measure_power_();
     return;
   }
   uint32_t gap = step - step_;
@@ -332,7 +331,6 @@ void Controller::advance_(uint32_t step) {
   }
   for (uint32_t i = 0; i < gap; i++)
     run_step_(step_ + 1);
-  measure_power_();
   publish_display_();
 }
 
@@ -540,11 +538,9 @@ bool Controller::render_notification_() {
   return notification_screen_->render(canvas_, current_, ctx);
 }
 
-void Controller::measure_power_() {
-  if (config_.full_white_watts <= 0) {
-    power_w_ = 0;
-    return;
-  }
+float Controller::estimated_power_w() {
+  if (config_.full_white_watts <= 0)
+    return 0;
   if (power_table_gamma_ != config_.power_gamma) {  // once: the light of each channel value after the driver's gamma
     power_table_gamma_ = config_.power_gamma;
     for (int v = 0; v < 256; v++)
@@ -556,9 +552,8 @@ void Controller::measure_power_() {
   for (size_t i = 0; i < count; i++)
     sum += power_table_[p[i]];
   const float level = std::pow(brightness_ / 255.0f, config_.power_gamma);  // the core's brightness, before the gamma too
-  power_w_ = config_.full_white_watts * (float(sum) / (65535.0f * float(count))) * level;
-  if (config_.max_watts > 0 && power_w_ > config_.max_watts)
-    power_w_ = config_.max_watts;  // the driver dims the frame to its cap
+  const float watts = config_.full_white_watts * (float(sum) / (65535.0f * float(count))) * level;
+  return config_.max_watts > 0 && watts > config_.max_watts ? config_.max_watts : watts;  // the driver's cap
 }
 
 void Controller::enter_mode_(const std::string &name) {

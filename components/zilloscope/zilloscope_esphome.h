@@ -243,7 +243,9 @@ class ZilloscopeComponent : public Component,
   NotificationTypeSelect *notification_type_{nullptr};
   bool publish_paused_{false};  // during the OTA: no entity is published (frames come from another task)
 #ifdef USE_OTA_STATE_LISTENER
-  bool ota_active_{false};
+  // Set by the OTA's callbacks, which run on the loop (the esphome platform) or on another task (web_server's): read
+  // by the loop, which leaves the display to the OTA meanwhile.
+  std::atomic<bool> ota_active_{false};
   std::atomic<float> ota_progress_{0};  // the last progress the OTA gave, 0 to 1 (written by its callbacks)
   std::atomic<bool> ota_task_run_{false}, ota_task_alive_{false};
   uint32_t ota_last_push_us_{0};

@@ -178,8 +178,9 @@ class Controller {
   float brightness_percent() const { return brightness_percent_; }
   bool display_on() const { return display_on_; }
   uint32_t step() const { return step_; }
-  // Estimated power of the last frame, in watts (config.full_white_watts = full white at full brightness).
-  float estimated_power_w() const { return power_w_; }
+  // Estimated power of the last frame, in watts (config.full_white_watts = full white at full brightness). Computed
+  // when asked, a pass over the canvas: only the simulator asks, the device pays nothing.
+  float estimated_power_w();
   size_t pending_notifications() const { return queue_.size(); }
 
   // A notification's text, at most: Home Assistant keeps 255 characters of a state, and the text is published as the
@@ -243,7 +244,6 @@ class Controller {
   void show_next_notification_();
   void render_mode_();
   bool render_notification_();
-  void measure_power_();
   void update_brightness_();
   // In 64 bits: 32 would wrap after 49.7 days (a jump in every animation); the step itself wraps after 4.5 years.
   uint64_t elapsed_ms_(uint32_t since) const { return uint64_t(step_ - since) * kStepMs; }
@@ -287,8 +287,7 @@ class Controller {
   uint8_t brightness_{255};
   float brightness_percent_{100};
   bool display_on_{true};
-  float power_w_{0};
-  // measure_power_'s light per channel value after the driver's gamma (0..65535), built for power_table_gamma_.
+  // estimated_power_w's light per channel value after the driver's gamma (0..65535), built for power_table_gamma_.
   uint16_t power_table_[256]{};
   float power_table_gamma_{0};
 
