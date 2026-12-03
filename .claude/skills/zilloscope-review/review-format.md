@@ -30,6 +30,8 @@ Not repeated here: <ids of earlier reviews that cover the same thing, e.g. CT3 (
 | XX2 | <…> (to be verified) | portability | medium | medium |
 
 Verified without finding: <what was checked and found sound: secrets never printed, bounds respected, …>.
+<Said here, or in a section without an id: an item that is not a finding never gets an id nor a `### <id>.`
+heading, or step 1 of a later run would count it as an open finding.>
 
 ## 1. <Theme>
 

@@ -40,7 +40,15 @@ count, for each review file, from its finding headings (`### <PREFIX><n>. <title
 - **corrected**: the heading ends with ` — <word> (`<hash>`…)`, the word meaning *corrected* in the file's language;
 - **partly**: same, the word meaning *partly*;
 - **open**: no such suffix. `✓` alone only means *verified*, not corrected.
-A review that keeps a tracking table of its own (an older form: Id, state) is counted from that table.
+A review that keeps a tracking table of its own (an older form: Id, state) is counted from that table; a row
+"partly, the rest set aside" (a decision of the user, written in the row) counts as closed, and is listed as such.
+
+Check the marks while counting, and report what does not follow the convention below ("Keeping the overview up to
+date while fixing") before going on:
+- a heading with two marks (` — partly (…) — corrected`), or a mark without a commit hash: fix it to one mark, with
+  every hash, in the review file (only the mark, nothing else), and say so;
+- a heading with an id that is not a finding (a "verified without finding" item): not counted, and said;
+- the overview's reviews table or its count line disagreeing with the headings: said, the headings win.
 
 Report to the user: one line per review (file, findings, corrected, partly, open), then the progress table of the
 overview as it stands. If any finding is open or partly corrected, ask: **abandon** (stop here, change nothing) or
@@ -55,13 +63,18 @@ nothing). Skip this step when there is nothing to archive.
 
 ## 3. Domains: proposed, then validated
 
-- **Previous overview**: reuse its domains, their scopes and their finding prefixes (a domain may have several
-  prefixes, as an older review did; keep them unless the user changes them).
+- **Previous overview**: reuse its domains, their scopes and their finding prefixes, unless a prefix breaks the
+  rule below (an older review gave one domain several one-letter prefixes, B, P, W, R, C, T, which start PR, WB,
+  CT, TL): then propose one new prefix for that domain, say why, and let the user choose.
 - **No overview**: derive them from the repository. Read `CLAUDE.md`, `README.md` and the READMEs of the top
   folders, and `git ls-files | cut -d/ -f1 | sort | uniq -c`. One domain per part with its own language or runtime
   (here, for instance: core components, display projects, web, add-on, tools), plus one cross-cutting domain for
   the formats written in one language and read in another (contracts). Every tracked top folder is either in a
   domain or named as out of scope. Prefixes: two capital letters, distinct, not the start of another prefix.
+- **Skills and templates in git** (`.claude/skills/<name>/`, `.claude/setup/` and its templates) are reviewed as
+  code: name them in the scope of a domain (the tools, here), not as part of a top folder seen in passing. Their
+  commands, paths and script names must match the repository as it is; the templates must hold no fact of one
+  installation; this skill is reviewed too.
 - Order them: the most useful first (what can break for the user today), cross-cutting contracts early.
 
 Show a table (#, domain, folders and files covered, prefix, review file `plans/REVIEW-<DOMAIN>.md` with the domain
@@ -117,8 +130,9 @@ The convention of this repository, for any session that fixes findings (one comm
 exactly these marks, so keep them exact. After each fix commit:
 
 1. **The review**: append to the finding's heading ` — corrected (`<hash>`)`, or ` — partly (`<hash>`: what was
-   done; what remains)`, the word in the review's language. A later commit for the rest replaces `partly` by
-   `corrected` and adds its hash. A finding confirmed or refuted on the way says so before the mark (e.g.
+   done; what remains)`, the word in the review's language. A later commit for the rest rewrites the whole mark
+   as ` — corrected (`<first hash>`, `<last hash>`: what each did)`: one mark per heading, never a second one
+   appended after the first. A finding confirmed or refuted on the way says so before the mark (e.g.
    ` — confirmed by a trial, corrected (`<hash>`)`).
 2. **The overview** (`plans/REVIEWS.md`):
    - add or update the lot's row of the progress table (lot, findings, commit and documentation commit, delivered
