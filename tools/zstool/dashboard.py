@@ -76,7 +76,51 @@ def tile(entity, name, icon):
             "icon_tap_action": {"action": "none"}, "grid_options": {"columns": 8, "rows": 1}}
 
 
-def view(project, v, effects, modes, icons, relay, t):
+# The entities a view shows, by key: their domain in Home Assistant and the option of the YAML's zilloscope: block that
+# names them. A view may give one itself (the device's brightness: its light's).
+ENTITIES = {
+    "display": ("switch", "display_switch"),
+    "brightness": ("number", "brightness_number"),
+    "mode": ("sensor", "mode_sensor"),
+    "effect": ("sensor", "effect_sensor"),
+    "notification_type": ("select", "notification_type"),
+    "notification_text": ("text", "notification_text"),
+    "send": ("button", "notification_button"),
+}
+
+
+def object_id(text: str) -> str:
+    """Home Assistant's slug of a name, as it makes an entity ID of a device's and an entity's names"""
+    import re
+    import unicodedata
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"_+", "_", re.sub(r"[^a-z0-9]", "_", ascii_text.lower())).strip("_")
+
+
+def entities(device_yaml: Path, device: str) -> dict:
+    """The IDs of a view's entities, from the names the YAML gives them and the device's name: renamed in the YAML,
+    renamed here (a hand-written ID would point at an entity that no longer exists)"""
+    core = load_yaml(device_yaml).get("zilloscope") or {}
+    out = {}
+    for key, (domain, option) in ENTITIES.items():
+        name = (core.get(option) or {}).get("name") if isinstance(core.get(option), dict) else None
+        if name:
+            out[key] = f"{domain}.{object_id(device)}_{object_id(name)}"
+    return out
+
+
+def load_yaml(path: Path) -> dict:
+    """A YAML file of ESPHome, its tags (!include, !remove...) read as nothing"""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=Loader) or {}
+
+
+def view(project, v, effects, modes, icons, relay, t, device_yaml: Path):
     """One view: v["kind"] is "device" (titled and headed by the project's name, path its name in lower case) or
     "simulator" (path "simulator"). v["web"], if any: the display's own web page (zilloscope_web), opened in a new
     tab by a row of the display's controls."""
@@ -85,18 +129,19 @@ def view(project, v, effects, modes, icons, relay, t):
     else:
         title, path, heading = t["simulator"], "simulator", t["simulator_of"].format(name=project)
     service = f"esphome.{v['services']}_"
-    send = f"button.{v['notification']}_send_notification"
+    e = {**entities(device_yaml, v["device"]), **{key: v[key] for key in ENTITIES if key in v}}
+    send = e["send"]
     web = [web_row(v["web"], t)] if v.get("web") else []
-    if v["brightness"].startswith("light."):
-        brightness = {"type": "tile", "entity": v["brightness"], "name": t["brightness"],
+    if e["brightness"].startswith("light."):
+        brightness = {"type": "tile", "entity": e["brightness"], "name": t["brightness"],
                       "features_position": "inline", "features": [{"type": "light-brightness"}],
                       "grid_options": {"columns": "full"}}
-        controls = [{"type": "entities", "entities": [{"entity": v["display"], "name": t["display"]}, *web],
+        controls = [{"type": "entities", "entities": [{"entity": e["display"], "name": t["display"]}, *web],
                      "show_header_toggle": False, "grid_options": {"columns": "full"}}, brightness]
     else:
         controls = [{"type": "entities", "show_header_toggle": False, "grid_options": {"columns": "full"},
-                     "entities": [{"entity": v["display"], "name": t["display"]},
-                                  {"entity": v["brightness"], "name": t["brightness"]}, *web]}]
+                     "entities": [{"entity": e["display"], "name": t["display"]},
+                                  {"entity": e["brightness"], "name": t["brightness"]}, *web]}]
     return {
         "title": title,
         "path": path,
@@ -114,8 +159,8 @@ def view(project, v, effects, modes, icons, relay, t):
                 *controls,
                 {"type": "heading", "heading": t["notification"], "icon": "mdi:message-text-outline"},
                 {"type": "entities", "grid_options": {"columns": 9, "rows": 3}, "entities": [
-                    {"entity": f"select.{v['notification']}_notification_type", "name": t["type"]},
-                    {"entity": f"text.{v['notification']}_notification_text", "name": t["text"]}]},
+                    {"entity": e["notification_type"], "name": t["type"]},
+                    {"entity": e["notification_text"], "name": t["text"]}]},
                 {"type": "button", "entity": send, "name": t["send"], "icon": "mdi:send", "show_state": False,
                  "tap_action": {"action": "perform-action", "perform_action": "button.press",
                                 "target": {"entity_id": send}},
@@ -123,7 +168,7 @@ def view(project, v, effects, modes, icons, relay, t):
             ]},
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": t["modes"], "icon": "mdi:view-carousel"},
-                tile(v["mode"], t["mode"], "mdi:view-carousel"),
+                tile(e["mode"], t["mode"], "mdi:view-carousel"),
                 button("", "mdi:skip-previous", action(service + "mode_prev"), 2, 1, show_name=False),
                 button("", "mdi:skip-next", action(service + "mode_next"), 2, 1, show_name=False),
                 *[button(t[label], icon, action(service + "mode", {"name": name}), 4, 2)
@@ -134,7 +179,7 @@ def view(project, v, effects, modes, icons, relay, t):
             ]},
             {"type": "grid", "cards": [
                 {"type": "heading", "heading": t["effects"], "icon": "mdi:auto-fix"},
-                tile(v["effect"], t["effect"], "mdi:auto-fix"),
+                tile(e["effect"], t["effect"], "mdi:auto-fix"),
                 button("", "mdi:skip-previous", action(service + "previous_effect"), 2, 1, show_name=False),
                 button("", "mdi:skip-next", action(service + "next_effect"), 2, 1, show_name=False),
                 *[button(name, icons.get(name, "mdi:auto-fix"), action(service + "start_effect", {"name": name}),
@@ -159,7 +204,8 @@ def dashboard(project, views, modes, icons, device_yaml: Path, lang: str, root: 
     """The whole dashboard of a project. modes: (mode name, label key of LABELS, icon) in the order of the buttons."""
     relay = f"ws://{env.require('ZS_HA_HOST', root=root)}:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
     effects = effect_names(device_yaml)
-    return {"title": project, "views": [view(project, v, effects, modes, icons, relay, LABELS[lang]) for v in views]}
+    return {"title": project, "views": [view(project, v, effects, modes, icons, relay, LABELS[lang], device_yaml)
+                                        for v in views]}
 
 
 def simulator_pages(simulator_json: Path, root: Path = ROOT) -> list:

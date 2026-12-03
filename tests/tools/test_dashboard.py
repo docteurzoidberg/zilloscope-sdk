@@ -93,6 +93,36 @@ class Projects(unittest.TestCase):
             for _, label, _ in load(project / "dashboard.py").MODES:
                 self.assertIn(label, dashboard.LABELS["en"])
 
+    def test_names_from_the_yaml(self):
+        for project in PROJECTS:
+            module = load(project / "dashboard.py")
+            config = dashboard.load_yaml(module.DEVICE_YAML)
+            # A mode renamed in the YAML: its button would call an unknown mode
+            modes = {mode.get("name") for mode in config.get("zilloscope_mode", [])}
+            self.assertLessEqual({name for name, _, _ in module.MODES}, modes, project)
+            # An effect renamed: its icon would be the default one, the old key left (PR10)
+            self.assertEqual(set(module.EFFECT_ICONS), set(dashboard.effect_names(module.DEVICE_YAML)), project)
+            # The device's brightness given by the view: a light of its hardware YAML
+            for spec in module.VIEWS:
+                brightness = spec.get("brightness")
+                if not brightness:
+                    continue
+                hardware = module.DEVICE_YAML.parent.glob(f"{project.parent.name}-*.yaml")
+                lights = [light.get("name") for path in hardware
+                          for light in dashboard.load_yaml(path).get("light") or [] if isinstance(light, dict)]
+                self.assertIn(brightness, {f"light.{dashboard.object_id(spec['device'])}_{dashboard.object_id(name)}"
+                                           for name in lights if name}, project)
+
+    def test_entity_ids_follow_the_names_of_the_yaml(self):
+        folder = Path(tempfile.mkdtemp())
+        device_yaml = folder / "x.yaml"
+        device_yaml.write_text("zilloscope:\n  mode_sensor: {name: Current Mode}\n  display_switch: {name: Écran}\n"
+                               "  brightness_number: !remove\n", encoding="utf-8")
+        ids = dashboard.entities(device_yaml, "Big Display Simulator")
+        self.assertEqual(ids, {"mode": "sensor.big_display_simulator_current_mode",
+                               "display": "switch.big_display_simulator_ecran"})
+        self.assertEqual(dashboard.object_id("  Zillo--minee 2 "), "zillo_minee_2")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,8 @@ DEVICE_YAML = HERE.parent / "esphome" / "devices" / "megazillo.yaml"
 SIMULATOR_JSON = HERE.parent / "esphome" / "devices" / "megazillo.simulator.json"
 SIMULATOR = dashboard.simulator_pages(SIMULATOR_JSON)
 
-# Each view: the card's device, the relay stream, the ESPHome service prefix, the entities, the display's web page.
+# Each view: the card's device (its name in Home Assistant: the entities' IDs are made of it and of the names the
+# YAML gives them, tools/zstool/dashboard.py), the relay stream, the ESPHome service prefix, the display's web page.
 VIEWS = [
     {
         "kind": "simulator",
@@ -28,11 +29,6 @@ VIEWS = [
         "services": "megazillo_sim",
         "simulator": SIMULATOR,
         "web": dashboard.simulator_web_page(SIMULATOR_JSON),
-        "display": "switch.megazillo_simulator_display",
-        "brightness": "number.megazillo_simulator_brightness",
-        "mode": "sensor.megazillo_simulator_current_display_mode",
-        "effect": "sensor.megazillo_simulator_current_display_effect",
-        "notification": "megazillo_simulator",
     },
 ]
 
