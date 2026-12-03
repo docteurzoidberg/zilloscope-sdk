@@ -22,6 +22,7 @@ options:
   multicast: false
   ws_port: 8771
   max_fps: 30
+  allowed_sources: []
   cast: true
   priority: 150
   fps: 30
@@ -45,6 +46,8 @@ schema:
   multicast: bool
   ws_port: port
   max_fps: int(1,120)
+  allowed_sources:
+    - str
   cast: bool
   priority: int(0,200)
   fps: int(1,60)

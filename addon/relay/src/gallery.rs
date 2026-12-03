@@ -53,7 +53,7 @@ fn origin(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// The host of an origin ("http://zillominee.local:8080" -> "zillominee.local"), lowercase, without brackets.
-fn origin_host(origin: &str) -> Option<String> {
+pub fn origin_host(origin: &str) -> Option<String> {
     let rest = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"))?;
     let host = match rest.strip_prefix('[') {
         Some(inner) => inner.split(']').next()?,
@@ -64,7 +64,7 @@ fn origin_host(origin: &str) -> Option<String> {
 
 /// The hosts whose pages may use the display's gallery: its web and target hosts, the targets' addresses, the
 /// loopback.
-fn page_hosts(lane: &Lane) -> Vec<String> {
+pub fn page_hosts(lane: &Lane) -> Vec<String> {
     let display = &lane.display;
     let mut hosts: Vec<String> = ["localhost", "127.0.0.1", "::1"].map(String::from).to_vec();
     hosts.extend(display.web_address().map(|(host, _)| host));

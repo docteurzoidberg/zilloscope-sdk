@@ -46,7 +46,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path as UrlPath, State};
-use axum::http::header;
+use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{any, get};
@@ -72,6 +72,12 @@ struct Target {
     send_failing: u64,
 }
 
+/// A card's page host and the relay's, resolved to compare them: within this time.
+const PAGE_RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
+/// Pages of other machines whose refused cards are logged (once each).
+const MAX_PAGES_LOGGED: usize = 16;
+/// Packets refused by allowed_sources: logged at most this often.
+const REFUSED_LOG_EVERY: Duration = Duration::from_secs(60);
 /// A source kept out is forwarded at most this often per universe.
 const KEPT_OUT_FORWARD_MS: u32 = 1000;
 /// Sources remembered per display (the oldest heard is forgotten), and forgotten after this silence.
@@ -200,6 +206,11 @@ struct Shared {
     lanes: Vec<Lane>,
     /// Not E1.31 data, or of no display's universes.
     ignored: std::sync::atomic::AtomicU64,
+    /// From a machine allowed_sources does not list; and when that was last logged.
+    refused: std::sync::atomic::AtomicU64,
+    refused_logged: Mutex<Option<Instant>>,
+    /// The pages whose cards were refused, logged once each.
+    pages_refused: Mutex<Vec<String>>,
 }
 
 impl Shared {
@@ -236,6 +247,9 @@ async fn main() {
         start: Instant::now(),
         lanes: config.displays.iter().cloned().map(Lane::new).collect(),
         ignored: Default::default(),
+        refused: Default::default(),
+        refused_logged: Mutex::new(None),
+        pages_refused: Mutex::new(Vec::new()),
         config,
     });
 
@@ -266,6 +280,7 @@ async fn main() {
     // After the ports are open: a display that does not answer (.local, switched off) delays nothing
     tokio::spawn(keep_resolving(shared.clone()));
 
+    let sources = shared.config.allowed_sources.clone();
     let app = Router::new()
         .route("/status", get(status))
         .route("/ws", get(websocket))
@@ -275,7 +290,7 @@ async fn main() {
         .fallback(|| async { "Zilloscope relay: E1.31 proxy. WebSocket /ws/<display> (frames), GET /status.\n" })
         .with_state(shared);
     tokio::select! {
-        _ = http::serve(listener, app) => log("http: the server stopped"),
+        _ = http::serve(listener, app, sources) => log("http: the server stopped"),
         _ = shutdown_signal() => log("stopping"),
     }
 }
@@ -404,6 +419,15 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
         };
         let packet = &buffer[..length];
         destinations.clear();
+        if !shared.config.allowed_sources.permits(remote.ip()) {
+            let refused = shared.refused.fetch_add(1, Ordering::Relaxed) + 1;
+            let mut logged = shared.refused_logged.lock().unwrap();
+            if logged.is_none_or(|at| at.elapsed() >= REFUSED_LOG_EVERY) {
+                *logged = Some(Instant::now());
+                log(&format!("udp: packets from {} refused (allowed_sources); {refused} in all", remote.ip()));
+            }
+            continue;
+        }
         let Some((index, data)) =
             e131::parse(packet).and_then(|d| shared.config.display_of(d.universe).map(|index| (index, d)))
         else {
@@ -564,8 +588,9 @@ async fn websocket(
     upgrade: WebSocketUpgrade,
     State(shared): State<Arc<Shared>>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> axum::response::Response {
-    accept_card(upgrade, shared, 0, remote)
+    accept_card(upgrade, shared, 0, remote, &headers).await
 }
 
 /// /ws/<display>: that display's frames.
@@ -574,16 +599,31 @@ async fn display_websocket(
     UrlPath(name): UrlPath<String>,
     State(shared): State<Arc<Shared>>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
 ) -> axum::response::Response {
     let Some(index) = shared.lane(Some(&name)).map(|lane| shared.lanes.iter().position(|l| std::ptr::eq(l, lane)).unwrap())
     else {
         return (axum::http::StatusCode::NOT_FOUND, format!("no display named {name}\n")).into_response();
     };
-    accept_card(upgrade, shared, index, remote)
+    accept_card(upgrade, shared, index, remote, &headers).await
 }
 
 /// A card's WebSocket: MAX_CARDS per display, small messages.
-fn accept_card(upgrade: WebSocketUpgrade, shared: Arc<Shared>, index: usize, remote: SocketAddr) -> axum::response::Response {
+async fn accept_card(
+    upgrade: WebSocketUpgrade,
+    shared: Arc<Shared>,
+    index: usize,
+    remote: SocketAddr,
+    headers: &HeaderMap,
+) -> axum::response::Response {
+    if let Some(origin) = refused_page(&shared.lanes[index], headers).await {
+        let mut logged = shared.pages_refused.lock().unwrap();
+        if !logged.contains(&origin) && logged.len() < MAX_PAGES_LOGGED {
+            log(&format!("{}: a card of the page {origin} refused (another machine's page)", shared.lanes[index].display.name));
+            logged.push(origin);
+        }
+        return (axum::http::StatusCode::FORBIDDEN, "a page of another machine\n").into_response();
+    }
     if shared.lanes[index].cards.load(Ordering::SeqCst) >= MAX_CARDS {
         let message = format!("{MAX_CARDS} cards already watch this display\n");
         return (axum::http::StatusCode::SERVICE_UNAVAILABLE, message).into_response();
@@ -593,6 +633,33 @@ fn accept_card(upgrade: WebSocketUpgrade, shared: Arc<Shared>, index: usize, rem
         .max_frame_size(CARD_MESSAGE_MAX)
         .on_upgrade(move |socket| card(socket, shared, index, remote))
         .into_response()
+}
+
+/// The origin of a page that may not watch the display's frames, None when it may. A client without an Origin (not
+/// a browser) may; so may the display's own page (gallery::page_hosts), and a page of this machine: one whose host
+/// is the one the request came to, or resolves to one of its addresses (Home Assistant opened by another of its
+/// names, or by its address). A page of another site, opened in a browser of the network, may not follow what the
+/// display shows.
+async fn refused_page(lane: &Lane, headers: &HeaderMap) -> Option<String> {
+    let origin = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok())?;
+    let host = gallery::origin_host(origin);
+    let asked = headers.get(header::HOST).and_then(|value| value.to_str().ok()).and_then(|h| gallery::origin_host(&format!("http://{h}")));
+    let allowed = match (host, asked) {
+        (Some(host), _) if gallery::page_hosts(lane).contains(&host) => true,
+        (Some(host), Some(asked)) => host == asked || same_machine(&host, &asked).await,
+        _ => false,
+    };
+    (!allowed).then(|| origin.to_string())
+}
+
+/// Whether two host names (or addresses) share an address, each resolved within PAGE_RESOLVE_TIMEOUT.
+async fn same_machine(one: &str, other: &str) -> bool {
+    async fn addresses(host: &str) -> Vec<IpAddr> {
+        let found = tokio::time::timeout(PAGE_RESOLVE_TIMEOUT, tokio::net::lookup_host((host, 0))).await;
+        found.ok().and_then(Result::ok).map(|all| all.map(|a| a.ip()).collect()).unwrap_or_default()
+    }
+    let (one, other) = tokio::join!(addresses(one), addresses(other));
+    one.iter().any(|address| other.contains(address))
 }
 
 /// Sends to a card within CARD_SEND_TIMEOUT: false when it failed or took too long (the card is dropped).
@@ -763,6 +830,7 @@ async fn status(State(shared): State<Arc<Shared>>) -> impl IntoResponse {
     };
     body["displays"] = json!(displays);
     body["ignored"] = json!(shared.ignored.load(Ordering::Relaxed));
+    body["refused"] = json!(shared.refused.load(Ordering::Relaxed));
     (
         // No CORS header: a page of another site cannot read the sources' CIDs (enough to cut their stream)
         [(header::CONTENT_TYPE, "application/json")],
@@ -821,6 +889,33 @@ mod tests {
         assert_eq!(binary(PAINT_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[1, 7, 8, 9])));
         assert_eq!(binary(STREAM_FRAME, &frame, true), Message::Binary(Bytes::from_static(&[0, 7, 8, 9])));
         assert_eq!(binary(PAINT_FRAME, &frame, false), Message::Binary(frame.clone()), "an older card: the frame alone");
+    }
+
+    #[tokio::test]
+    async fn cards_of_other_machines_pages_refused() {
+        let display = Display { name: "Zillo".into(), targets: vec!["zillominee.local".into()], ..Display::default() };
+        let lane = Lane::new(display);
+        let headers = |origin: Option<&str>, host: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::HOST, host.parse().unwrap());
+            if let Some(origin) = origin {
+                headers.insert(header::ORIGIN, origin.parse().unwrap());
+            }
+            headers
+        };
+        let refused = |origin, host| {
+            let headers = headers(origin, host);
+            let lane = &lane;
+            async move { refused_page(lane, &headers).await }
+        };
+        assert_eq!(refused(None, "ha.local:8771").await, None, "not a browser");
+        assert_eq!(refused(Some("http://ha.local:8123"), "ha.local:8771").await, None, "Home Assistant's page");
+        assert_eq!(refused(Some("http://127.0.0.1:8123"), "localhost:8771").await, None, "another name of the machine");
+        assert_eq!(refused(Some("http://zillominee.local"), "ha.local:8771").await, None, "the display's page");
+        assert_eq!(refused(Some("http://[::1]:8123"), "[::1]:8771").await, None);
+        let foreign = refused(Some("https://evil.example"), "127.0.0.1:8771").await;
+        assert_eq!(foreign.as_deref(), Some("https://evil.example"));
+        assert!(refused(Some("null"), "ha.local:8771").await.is_some(), "a page without an origin of its own");
     }
 
     #[test]

@@ -291,7 +291,7 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
     tokio::spawn(ssdp.clone().answer());
     tokio::spawn(ssdp.clone().advertise());
     // With the address of each client: an event subscription calls back to it only (gena::callbacks)
-    let http = http::serve(listener, dmr::router(dmr.clone()));
+    let http = http::serve(listener, dmr::router(dmr.clone()), config.allowed_sources.clone());
     let here = ssdp::local_address_toward(ssdp::MULTICAST).unwrap_or(Ipv4Addr::LOCALHOST);
     log(&format!(
         "renderer \"{}\" ({udn}) at http://{here}:{}{}, casting to {to}",

@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
 pub use zilloscope_common::options::{slug, split_target};
-use zilloscope_common::options::{MAX_UNIVERSE, flag, number, text};
+use zilloscope_common::options::{MAX_UNIVERSE, Sources, flag, number, text};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
@@ -78,17 +78,19 @@ pub struct Config {
     pub ws_port: u16,
     /// Frames sent to the cards, at most.
     pub max_fps: u32,
+    /// The machines that may send E1.31 and change the galleries (empty: all; options::Sources).
+    pub allowed_sources: Sources,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { displays: vec![Display::default()], listen_port: E131_PORT, multicast: false, ws_port: 8771, max_fps: 30 }
+        Self { displays: vec![Display::default()], listen_port: E131_PORT, multicast: false, ws_port: 8771, max_fps: 30, allowed_sources: Sources::default() }
     }
 }
 
 /// Options of the single display form, and the shared ones.
 const SINGLE: [&str; 4] = ["width", "height", "universe", "targets"];
-const SHARED: [&str; 4] = ["listen_port", "multicast", "ws_port", "max_fps"];
+const SHARED: [&str; 5] = ["listen_port", "multicast", "ws_port", "max_fps", "allowed_sources"];
 
 
 impl Config {
@@ -138,6 +140,7 @@ impl Config {
             "listen_port" => self.listen_port = number(value)?,
             "ws_port" => self.ws_port = number(value)?,
             "max_fps" => self.max_fps = number(value)?,
+            "allowed_sources" => self.allowed_sources = Sources::parse(value)?,
             _ => unreachable!(),
         }
         Ok(())
@@ -299,6 +302,16 @@ mod tests {
         assert!(error.contains("overlap"), "{error}");
         let twins = options("twins", r#"{"displays": [{"name": "Zillo", "universe": 1}, {"name": "zillo", "universe": 200}]}"#);
         assert!(Config::load(&twins, none).unwrap_err().contains("two displays"));
+    }
+
+    #[test]
+    fn allowed_sources_read() {
+        let file = options("sources", r#"{"allowed_sources": ["192.168.77.0/24"], "displays": [{"name": "A", "universe": 1}]}"#);
+        let config = Config::load(&file, none).unwrap();
+        assert!(config.allowed_sources.permits("192.168.77.9".parse().unwrap()));
+        assert!(!config.allowed_sources.permits("192.168.78.9".parse().unwrap()));
+        let wrong = options("sources_wrong", r#"{"allowed_sources": "192.168.77.0/40"}"#);
+        assert!(Config::load(&wrong, none).unwrap_err().contains("option allowed_sources"));
     }
 
     #[test]

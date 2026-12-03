@@ -56,6 +56,7 @@ its log.
 | `multicast` | no | relay: also join the multicast groups of the universes |
 | `ws_port` | 8771 | relay: WebSocket of the cards (`/ws/<name>`) and `GET /status` |
 | `max_fps` | 30 | relay: frames per second to the cards |
+| `allowed_sources` | empty | addresses or CIDR blocks of the machines that may send E1.31 and change things over HTTP; empty, the whole network (see Security) |
 | `cast` | yes | run the DLNA players; off, the add-on is only the relay |
 | `priority` | 150 | sACN priority of the casting (the standard's default: 100) |
 | `fps` | 30 | frames per second of the casting |
@@ -71,8 +72,8 @@ the add-on refuses to start otherwise, and says why in its log.
 
 ## Security
 
-The add-on trusts the local network, as E1.31 and DLNA do: none of its ports asks for a password. Any machine of
-the network can:
+The add-on trusts the local network, as E1.31 and DLNA do: none of its ports asks for a password. Without
+`allowed_sources`, any machine of the network can:
 
 - send E1.31 to `listen_port`: at a priority above the casting's (150), it takes a display; with the CID of the
   source shown (in `/status`), it can end its stream;
@@ -80,9 +81,15 @@ the network can:
 - cast a web media to a DLNA player (`http_port` and the next ones), and pause or stop it;
 - read the galleries, and change them without a browser.
 
-A web page of another site, open in a browser of the network, can still follow the frames (`/ws`), but cannot read
-`/status`, change a gallery or play a file of the add-on. Keep the add-on on a network you trust; leave `cast` off if
-you do not use the DLNA players.
+`allowed_sources` narrows this to the machines it lists (addresses or CIDR blocks, such as `192.168.1.0/24`): the
+others' E1.31 packets are dropped (counted in `/status` as `refused`, logged at most once a minute), and their HTTP
+requests that change something (galleries, DLNA commands and subscriptions) are refused (403); they can still read.
+Home Assistant's own machine is always allowed: the casting service sends to the relay there, and Home Assistant
+sends its DLNA commands from it.
+
+A web page of another site, open in a browser of the network, cannot follow the frames (`/ws`: a page of this
+machine, under any of its names or its address, or of a display, may), read `/status`, change a gallery or play a
+file of the add-on. Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
 
 ## Restarts
 

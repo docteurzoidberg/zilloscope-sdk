@@ -2,6 +2,7 @@
 //! and the cast: an empty or null value is left out, a number may come as text, a file that exists but cannot be
 //! read is an error (not a silent fallback to the defaults).
 
+use std::net::IpAddr;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -63,9 +64,82 @@ pub fn split_target(target: &str) -> (String, u16) {
     }
 }
 
+/// The machines allowed to send E1.31 and to change things over HTTP (option `allowed_sources`: addresses and CIDR
+/// blocks, a list or a text separated by commas). Empty: the whole network, as E1.31 itself (it has no
+/// authentication). The machine itself (the loopback) always: the cast sends its packets to the relay there.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sources(Vec<(IpAddr, u8)>);
+
+impl Sources {
+    pub fn parse(value: &Value) -> Result<Self, String> {
+        let items: Vec<String> = match value {
+            Value::Array(items) => items.iter().map(text).collect(),
+            other => text(other).split(',').map(str::to_string).collect(),
+        };
+        let mut blocks = Vec::new();
+        for item in items.iter().map(|item| item.trim()).filter(|item| !item.is_empty()) {
+            let (address, bits) = match item.split_once('/') {
+                Some((address, bits)) => (address, Some(bits)),
+                None => (item, None),
+            };
+            let address: IpAddr = address.trim().parse().map_err(|_| format!("{item}: not an address or a CIDR block"))?;
+            let most = if address.is_ipv4() { 32 } else { 128 };
+            let bits = match bits {
+                Some(bits) => bits.trim().parse::<u8>().ok().filter(|b| *b <= most),
+                None => Some(most),
+            };
+            let bits = bits.ok_or_else(|| format!("{item}: a prefix of 0 to {most} bits"))?;
+            blocks.push((address, bits));
+        }
+        Ok(Self(blocks))
+    }
+
+    pub fn permits(&self, address: IpAddr) -> bool {
+        let address = match address {
+            IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+            v4 => v4,
+        };
+        self.0.is_empty() || address.is_loopback() || self.0.iter().any(|&(block, bits)| within(address, block, bits))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+fn within(address: IpAddr, block: IpAddr, bits: u8) -> bool {
+    match (address, block) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => {
+            let mask = u32::MAX.checked_shl(32 - u32::from(bits)).unwrap_or(0);
+            u32::from(a) & mask == u32::from(b) & mask
+        }
+        (IpAddr::V6(a), IpAddr::V6(b)) => {
+            let mask = u128::MAX.checked_shl(128 - u32::from(bits)).unwrap_or(0);
+            u128::from(a) & mask == u128::from(b) & mask
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn allowed_sources() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert!(Sources::default().permits(ip("203.0.113.9")), "empty: every source");
+        let lan = Sources::parse(&Value::String("192.168.77.0/24, 10.0.0.5, fd00::/8".into())).unwrap();
+        assert!(lan.permits(ip("192.168.77.66")) && lan.permits(ip("10.0.0.5")) && lan.permits(ip("fd12::1")));
+        assert!(!lan.permits(ip("192.168.78.1")) && !lan.permits(ip("10.0.0.6")) && !lan.permits(ip("2001:db8::1")));
+        assert!(lan.permits(ip("127.0.0.1")) && lan.permits(ip("::1")), "the machine itself always");
+        assert!(lan.permits(ip("::ffff:192.168.77.3")), "an IPv4 address seen through IPv6");
+        let all = Sources::parse(&serde_json::json!(["0.0.0.0/0"])).unwrap();
+        assert!(all.permits(ip("203.0.113.9")) && !all.permits(ip("2001:db8::1")));
+        for wrong in ["192.168.77.0/33", "zillominee.local", "10.0.0.0/x"] {
+            assert!(Sources::parse(&Value::String(wrong.into())).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn values() {

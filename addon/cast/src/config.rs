@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::e131::{E131_PORT, MAX_PRIORITY, universe_count};
 pub use zilloscope_common::options::split_target;
-use zilloscope_common::options::{MAX_UNIVERSE, given, number, read as read_options, slug, text};
+use zilloscope_common::options::{MAX_UNIVERSE, Sources, given, number, read as read_options, slug, text};
 use crate::player::Fit;
 
 /// The relay's WebSocket port when the options do not give one (relay/src/config.rs).
@@ -40,6 +40,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The renderer's HTTP port: UPnP descriptions, control and events.
     pub http_port: u16,
+    /// The machines whose commands (SOAP, subscriptions) it takes; empty: all (options::Sources).
+    pub allowed_sources: Sources,
 }
 
 impl Default for Config {
@@ -55,6 +57,7 @@ impl Default for Config {
             fit: Fit::Contain,
             data_dir: default_data_dir(),
             http_port: 8772,
+            allowed_sources: Sources::default(),
         }
     }
 }
@@ -69,13 +72,14 @@ fn default_data_dir() -> PathBuf {
     }
 }
 
-const NAMES: [&str; 10] =
-    ["name", "target", "universe", "width", "height", "priority", "fps", "fit", "data_dir", "http_port"];
+const NAMES: [&str; 11] = [
+    "name", "target", "universe", "width", "height", "priority", "fps", "fit", "data_dir", "http_port", "allowed_sources",
+];
 
 /// A display entry's own options, over the shared ones.
 const DISPLAY_NAMES: [&str; 7] = ["name", "universe", "width", "height", "priority", "fps", "fit"];
 /// Shared options of the several displays form (the others belong to the relay, or to each display).
-const SHARED_NAMES: [&str; 5] = ["priority", "fps", "fit", "data_dir", "http_port"];
+const SHARED_NAMES: [&str; 6] = ["priority", "fps", "fit", "data_dir", "http_port", "allowed_sources"];
 
 
 fn displays(options: &serde_json::Map<String, Value>) -> &[Value] {
@@ -171,6 +175,7 @@ impl Config {
             "priority" => self.priority = number(value)?,
             "fps" => self.fps = number(value)?,
             "http_port" => self.http_port = number(value)?,
+            "allowed_sources" => self.allowed_sources = Sources::parse(value)?,
             "fit" => {
                 let text = text(value);
                 self.fit = Fit::parse(text.trim()).ok_or(format!("{text}: fit, fill or stretch"))?;

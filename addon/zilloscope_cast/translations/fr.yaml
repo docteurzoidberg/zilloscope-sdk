@@ -14,6 +14,9 @@ configuration:
   max_fps:
     name: "Images par seconde des cartes"
     description: "Images envoyées aux cartes par seconde, au plus."
+  allowed_sources:
+    name: "Sources autorisées"
+    description: "Adresses ou blocs CIDR (192.168.1.0/24) des machines qui peuvent envoyer de l'E1.31 aux afficheurs et changer quelque chose par HTTP (galeries, commandes DLNA). Vide : tout le réseau. La machine de Home Assistant est toujours autorisée."
   cast:
     name: "Destinations de diffusion"
     description: "Lance un renderer DLNA par afficheur (navigateur de médias de HA, play_media, applis de téléphone). Coupé, l'add-on n'est que le relais."

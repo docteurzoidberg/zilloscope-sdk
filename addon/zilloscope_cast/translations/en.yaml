@@ -14,6 +14,9 @@ configuration:
   max_fps:
     name: "Card frames per second"
     description: "Frames sent to the cards per second, at most."
+  allowed_sources:
+    name: "Allowed sources"
+    description: "Addresses or CIDR blocks (192.168.1.0/24) of the machines that may send E1.31 to the displays and change things over HTTP (galleries, DLNA commands). Empty: the whole network. Home Assistant's own machine is always allowed."
   cast:
     name: "Casting targets"
     description: "Runs one DLNA renderer per display (HA media browser, play_media, phone apps). Off, the add-on is only the relay."
