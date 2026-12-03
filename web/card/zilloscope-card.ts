@@ -40,6 +40,23 @@ import { STYLE } from './style.js';
 /* The mirrors shared by this page's cards */
 const POOL = new MirrorPool();
 
+/* The modules read again from Home Assistant (refreshMirror), by address, for every card of the page: one read at a
+   time, its text's digest, when to read next (1 minute, then twice as long while the file stays the same, up to an
+   hour). A module is imported again only when its text changed, at an address of that version: the browser never
+   lets go of a module it imported, so a new address each minute kept a copy each minute for as long as the page
+   stayed open. */
+interface Reread { digest?: number; version: number; at: number; wait: number; reading: boolean }
+const REREAD = new Map<string, Reread>();
+const REREAD_FIRST_MS = 60_000;
+const REREAD_LAST_MS = 3_600_000;
+
+/* FNV-1a: tells a module's file from another */
+function digest(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
 class ZilloscopeCard extends HTMLElement {
   private config?: CardConfig;
   private hassState?: Hass;
@@ -50,9 +67,8 @@ class ZilloscopeCard extends HTMLElement {
   private loading?: string;  // URL of the module being loaded
   /* The last module that did not load: tried again when the display names another, or after `wait` ms (doubling) */
   private failed?: { url: string; at: number; wait: number };
-  /* A module older than the device's fingerprint under its address (the browser's copy from before the new one was
-     copied): read again at most once a minute */
-  private refreshedAt = 0;
+  /* The version of the module read again (REREAD) this card loaded: 0, the module as first imported */
+  private rereadVersion = 0;
   private mirror?: Mirror;
   private poolKey?: string;  // the shared mirror this card holds (POOL), released when it changes
   private view?: MirrorView;  // the screen: the mirror's frames, or the relay's
@@ -97,7 +113,7 @@ class ZilloscopeCard extends HTMLElement {
     this.view = undefined;
     const config = this.config!;
     this.entityId = this.notificationId = this.header = this.loading = this.failed = undefined;
-    this.refreshedAt = 0;
+    this.rereadVersion = 0;
     this.holdShared(undefined);
     this.mirror = undefined;
     this.sources = [];
@@ -214,18 +230,18 @@ class ZilloscopeCard extends HTMLElement {
   /* Loads the project's module named by the display state (or the last one seen for this entity). One that failed is
      tried again when the display names another, or after 30 s, 60 s, 120 s… (each try of a refused one is a new
      WebAssembly instance; hass changes many times a second) */
-  private loadMirror(header: DisplayHeader, again = false): void {
+  private loadMirror(header: DisplayHeader, again: number | false = false): void {
     const url = this.moduleUrl(header);
-    if (this.loading === url && !again) return;
+    if (this.loading === url && again === false) return;
     const failed = this.failed;
-    if (failed?.url === url && !again && performance.now() - failed.at < failed.wait) return;
+    if (failed?.url === url && again === false && performance.now() - failed.at < failed.wait) return;
     this.loading = url;
     // The browser imports a module once per address. Cards of the same device, module and delay share one instance
     // (POOL); a card with a simulator's test bench runs its own, which the bench changes. A module read again gets
-    // another address (`again`), and an instance of its own: the first one keeps the copy it had.
-    const address = again ? `${url}&r=${Date.now()}` : url;
+    // the address of its version (`again`: REREAD's, or a retry's time), the cards of that version share it.
+    const address = again === false ? url : `${url}&r=${again}`;
     const delay = this.config!.delay;
-    const key = again || this.config!.simulator ? undefined : `${url} ${this.entityId} ${this.notificationId} ${delay}`;
+    const key = this.config!.simulator ? undefined : `${address} ${this.entityId} ${this.notificationId} ${delay}`;
     const loading = key ? POOL.acquire(key, () => Mirror.load(address, delay)) : Mirror.load(address, delay);
     loading.then((mirror) => {
       if (this.loading !== url) {
@@ -254,7 +270,7 @@ class ZilloscopeCard extends HTMLElement {
       this.setMessage(`${header.project}: mirror module not loaded (${url}): ${error.message}; ` +
         `tried again in ${wait / 1000} s`, () => {
         this.failed = undefined;
-        this.loadMirror(header, true);
+        this.loadMirror(header, Date.now());  // a failed import stays failed under its address
       });
     });
   }
@@ -266,12 +282,33 @@ class ZilloscopeCard extends HTMLElement {
   }
 
   /* The module's fingerprint is not the device's although its address names the device's: the browser kept the
-     file of before (its cache keeps /local files a month). Read again from Home Assistant, at most once a minute. */
+     file of before (its cache keeps /local files a month), or the new one is not on Home Assistant yet. Its text is
+     read again (REREAD), and imported again once it changed. */
   private refreshMirror(header: DisplayHeader): void {
-    if (performance.now() - this.refreshedAt < 60_000 && this.refreshedAt) return;
-    this.refreshedAt = performance.now();
     const url = this.moduleUrl(header);
-    fetch(url, { cache: 'reload' }).catch(() => undefined).finally(() => this.loadMirror(header, true));
+    let reread = REREAD.get(url);
+    if (!reread) REREAD.set(url, reread = { version: 0, at: -Infinity, wait: REREAD_FIRST_MS, reading: false });
+    const r = reread;
+    if (!r.reading && performance.now() - r.at >= r.wait) {
+      r.reading = true;
+      r.at = performance.now();
+      fetch(url, { cache: 'reload' }).then((answer) => (answer.ok ? answer.text() : '')).catch(() => '').then((text) => {
+        r.reading = false;
+        const read = text ? digest(text) : undefined;
+        if (read !== undefined && read !== r.digest) {
+          r.digest = read;
+          r.version++;
+          r.wait = REREAD_FIRST_MS;
+          this.sync();
+        } else {
+          r.wait = Math.min(r.wait * 2, REREAD_LAST_MS);
+        }
+      });
+    }
+    if (r.version !== this.rereadVersion) {
+      this.rereadVersion = r.version;
+      this.loadMirror(header, r.version);
+    }
   }
 
   /* Feeds the mirror with what changed in Home Assistant */
@@ -310,8 +347,8 @@ class ZilloscopeCard extends HTMLElement {
     const relayProblem = relay ? relay.refused || relayMismatch(relay.url, relay.hello, mirror.width, mirror.height) : '';
     if (header && header.fingerprint !== mirror.fingerprint) {
       this.setMessage(`${header.project}: the card's module (${mirror.fingerprint}) was built from another configuration or ` +
-        `code than the device (${header.fingerprint}): copy the new module to Home Assistant (the card reads it again ` +
-        `every minute)`);
+        `code than the device (${header.fingerprint}): copy the new module to Home Assistant (the card reads it again, ` +
+        `every minute at first)`);
       this.refreshMirror(header);
     } else if (relayProblem) {
       this.setMessage(relayProblem);

@@ -110,7 +110,9 @@ test('a module that does not load: said, with a retry button', async () => {
 });
 
 /* A mirror module answering the calls of a card, counting its instances (globalThis.zsFakeMirrors) */
-const FAKE = `export default async () => {
+/* …and the addresses it was imported at (globalThis.zsFakeImports: once per address, as a browser does) */
+const FAKE = `globalThis.zsFakeImports = [...(globalThis.zsFakeImports ?? []), import.meta.url.split('?')[1]];
+export default async () => {
   globalThis.zsFakeMirrors = (globalThis.zsFakeMirrors ?? 0) + 1;
   const answers = { zsm_abi: 2, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_inputs: '',
     zsm_led: '{}', zsm_list: '', zsm_fingerprint: 'abc123', zsm_project: 'zillominee', zsm_mode_type: 'clock',
@@ -140,4 +142,35 @@ test('cards of the same device, module and delay share one mirror; another delay
   for (let i = 0; i < 100 && !shown(cards[0]); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(shown(cards[0]));
   assert.equal(loaded() - before, 2);
+});
+
+test('a module of another fingerprint: read again, imported again only when its file changed', async (t) => {
+  writeFileSync(join(folder, 'zillominee.mjs'), FAKE);
+  const module_url = `${pathToFileURL(folder).href}/{project}.mjs`;
+  const imports = () => ((globalThis as { zsFakeImports?: string[] }).zsFakeImports ?? [])
+    .filter((address) => address.startsWith('v=def456'));
+  let now = 1_000_000, reads = 0, text = FAKE;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async () => { reads++; return new Response(text); });
+  const states = hass({ 'sensor.zillominee_display_state': STATE.replace('abc123', 'def456') });
+  const c = card({ device: 'Zillominee', module_url });
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) {
+      c.hass = { ...states };
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  };
+  await settle();
+  assert.match(message(c).textContent!, /built from another configuration or code than the device \(def456\)/);
+  assert.deepEqual(imports(), ['v=def456&abi=2', 'v=def456&abi=2&r=1'], 'the module, then once read again (its first text)');
+  for (let minute = 1; minute <= 10; minute++) {
+    now += 60_000;
+    await settle();
+  }
+  assert.equal(imports().length, 2, 'the same file for ten minutes: not imported again');
+  assert.equal(reads, 4, 'read at 0, 1, 3 and 7 minutes: twice as long each time');
+  text = `${FAKE}// copied again\n`;
+  now += 8 * 60_000;
+  await settle();
+  assert.deepEqual(imports().slice(2), ['v=def456&abi=2&r=2'], 'a new file: imported again, once');
 });
