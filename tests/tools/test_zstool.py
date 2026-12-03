@@ -50,11 +50,6 @@ class Env(unittest.TestCase):
         self.assertEqual(env.origin("B", root=self.root, environ={}), ".env")
         self.assertEqual(env.origin("B", root=self.root, environ={"B": "x"}), "environment")
 
-    def test_settings(self):
-        values = env.settings(root=self.root, environ={})
-        self.assertEqual(values["B"], "local")
-        self.assertNotIn("E", values)
-
 
 class Displays(unittest.TestCase):
     def test_projects_then_testbed(self):

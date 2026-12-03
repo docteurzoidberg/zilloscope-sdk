@@ -16,7 +16,7 @@ import sys
 import zstool
 from zstool import ROOT, toolchain
 from zstool.displays import displays
-from zstool.locate import emsdk_environment, esphome_python
+from zstool.locate import emsdk_environment, require_esphome_python
 from zstool.run import run
 
 PARTS = ("sim", "web")
@@ -58,10 +58,7 @@ def main(argv) -> None:
     zstool.start(sys.argv)
     known = displays()
     wanted, parts = parse(argv, known)
-    python = esphome_python()
-    if python is None:
-        raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
-                         "then set ZS_PYTHON in .env (see .env.example)")
+    python = require_esphome_python()
 
     targets = ["zs_logic"]
     for project in wanted:

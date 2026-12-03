@@ -30,6 +30,19 @@ def logged(args, log: Path, **options) -> bool:
             return False
 
 
+def output(args, timeout: float = 20, cwd=None) -> str | None:
+    """The standard output (or errors, when empty) of a command, stripped; None when it cannot run, does not answer
+    within timeout or fails: for versions and states, where an absent tool is an answer."""
+    try:
+        result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True, encoding="utf-8",
+                                errors="replace", timeout=timeout, cwd=cwd)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return (result.stdout or result.stderr).strip()
+
+
 def tail(log: Path, lines: int = 20) -> str:
     """The last lines of a log."""
     return "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])

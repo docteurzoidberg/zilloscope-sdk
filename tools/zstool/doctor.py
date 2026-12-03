@@ -27,20 +27,9 @@ import sys
 from pathlib import Path
 
 from . import MIN_PYTHON, ROOT, env, ha, ha_api, locate, toolchain
+from .run import output as _output
 
 HA_PORT = 8123
-
-
-def _output(args, timeout=20, cwd=None) -> str | None:
-    """The standard output (or errors, when empty) of a command; None when it cannot run or fails."""
-    try:
-        result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True, encoding="utf-8",
-                                errors="replace", timeout=timeout, cwd=cwd)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    return (result.stdout or result.stderr).strip()
 
 
 def _version(text: str | None) -> str | None:
@@ -256,19 +245,22 @@ def report(offline: bool = False, root: Path = ROOT) -> dict:
     }
 
 
+def tool_line(name: str, tool: dict, where: bool = True) -> str:
+    """A tool's line of the report (also tools/toolchain.py version, without where it is)."""
+    if not tool["found"]:
+        return f"{name:<13}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint'] if where else ''}"
+    state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
+    want = f" (expected {tool['expected']})" if tool["expected"] else ""
+    place = ("(in the image)" if tool.get("where") == "image" else tool["path"] or "") if where else ""
+    note = f"; {tool['note']}" if tool.get("note") else ""
+    return f"{name:<13}{state:<9}{tool['version'] or '':<12}{place}{want}{note}".rstrip()
+
+
 def human(data: dict) -> str:
     platform_ = data["platform"]
     lines = [f"platform     {platform_['os']}{' (WSL)' if platform_['wsl'] else ''} {platform_['arch']}, "
              f"Python {platform_['python']}"]
-    for name, tool in data["tools"].items():
-        if tool["found"]:
-            state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
-            want = f" (expected {tool['expected']})" if tool["expected"] else ""
-            where = "(in the image)" if tool.get("where") == "image" else tool["path"] or ""
-            note = f"; {tool['note']}" if tool.get("note") else ""
-            lines.append(f"{name:<13}{state:<9}{tool['version'] or '':<12}{where}{want}{note}")
-        else:
-            lines.append(f"{name:<13}{'absent' if tool['optional'] else 'MISSING':<9}{'':<12}{tool['hint']}")
+    lines += [tool_line(name, tool) for name, tool in data["tools"].items()]
     toolchain_ = data["toolchain"]
     docker = toolchain_["docker"]
     if not docker["found"]:

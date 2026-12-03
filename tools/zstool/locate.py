@@ -16,15 +16,6 @@ def _venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if WINDOWS else "bin/python")
 
 
-def imports_esphome(python: str | Path) -> bool:
-    """True when this interpreter can import esphome."""
-    try:
-        return subprocess.run([str(python), "-c", "import esphome.const"], stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=30).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
 def esphome_python() -> Path | None:
     """The Python interpreter of the tools, the venv of tools/requirements.txt (it has ESPHome): ZS_PYTHON, else
     ESPHOME_PYTHON (its former name), else the one running this tool if it has ESPHome, else ~/esphome/venv. None
@@ -37,6 +28,15 @@ def esphome_python() -> Path | None:
         return Path(sys.executable)
     candidate = _venv_python(Path.home() / "esphome" / "venv")
     return candidate if candidate.exists() else None
+
+
+def require_esphome_python(why: str = "") -> Path:
+    """esphome_python(), or the tool stops with what to do."""
+    python = esphome_python()
+    if python is None:
+        raise SystemExit(f"no Python with ESPHome{f' ({why})' if why else ''}: pip install -r tools/requirements.txt "
+                         f"in a venv, then set ZS_PYTHON in .env (see .env.example)")
+    return python
 
 
 def emsdk_dir() -> Path | None:

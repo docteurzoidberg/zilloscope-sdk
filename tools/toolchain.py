@@ -11,7 +11,8 @@
     tools/toolchain.py prune [--volumes]   removes the image's older tags; --volumes also its caches and
                                            web/node_modules (they come back on the next use)
 
-The tag is a digest of docker/toolchain/Dockerfile, tools/toolchain.versions and tools/requirements.txt."""
+The tag is a digest of docker/toolchain/Dockerfile, tools/toolchain.versions, tools/requirements.txt and
+addon/rust-toolchain.toml (zstool.toolchain.IMAGE_FILES)."""
 import os
 import subprocess
 import sys
@@ -72,13 +73,10 @@ def in_image(command, tty=None) -> int:
 def version() -> None:
     tag = toolchain.require_image()
     print(f"image {tag}")
+    from zstool.doctor import tool_line
+
     for name, tool in toolchain.image_tools().items():
-        if tool["found"]:
-            state = {True: "ok", False: "MISMATCH", None: "ok"}[tool["ok"]]
-            want = f" (expected {tool['expected']})" if tool["expected"] else ""
-            print(f"  {name:<12}{state:<9}{tool['version'] or ''}{want}")
-        else:
-            print(f"  {name:<12}{'absent' if tool['optional'] else 'MISSING'}")
+        print("  " + tool_line(name, tool, where=False))
 
 
 def prune(argv) -> None:

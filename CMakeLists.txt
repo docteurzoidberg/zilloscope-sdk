@@ -45,6 +45,20 @@ if(NOT EMSCRIPTEN)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter -Werror -ffp-contract=off)
   endforeach()
+  # Each with its arguments: the list tools/run_tests.py runs (it reads it with ctest --show-only=json-v1).
+  enable_testing()
+  set(ZS_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  set(ZS_CHANNEL ${ZS_TESTS}/web-channel/vectors.txt)  # the web channel's shared messages
+  add_test(NAME e131 COMMAND zs_e131_test ${ZS_TESTS}/e131-arbitration ${ZS_TESTS}/e131-packets/packets.txt)
+  add_test(NAME controller COMMAND zs_controller_test)
+  add_test(NAME stream_mode COMMAND zs_stream_mode_test)
+  add_test(NAME zillominee_effects COMMAND zs_zillominee_effects_test)
+  add_test(NAME web_protocol COMMAND zs_web_protocol_test ${ZS_CHANNEL})
+  add_test(NAME home_feature COMMAND zs_home_feature_test ${ZS_CHANNEL})
+  add_test(NAME storage_feature COMMAND zs_storage_feature_test ${ZS_CHANNEL})
+  add_test(NAME paint COMMAND zs_paint_test ${ZS_TESTS}/paint/vectors.txt)
+  add_test(NAME paint_mode COMMAND zs_paint_mode_test ${ZS_CHANNEL})
+  add_test(NAME gfx COMMAND zs_gfx_test)
   # The pixel witnesses (tests/witness_test.cpp), one per configuration that tools/run_tests.py generates into
   # build/witness/<name>/<project>/: zs_<name>_witness_test, and zs_<name>_join_test.
   file(GLOB ZS_WITNESS_CONFIGS CONFIGURE_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../witness/*/*/zilloscope_config.h)

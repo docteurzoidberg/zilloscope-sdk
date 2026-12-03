@@ -19,7 +19,7 @@ from pathlib import Path
 import zstool
 from zstool import effect_bench
 from zstool.addon_options import load_yaml
-from zstool.locate import esphome_python
+from zstool.locate import require_esphome_python
 
 USAGE = __doc__.split("\n\n")[1]
 TIMING = re.compile(r"effect timing: (\S+) renders (\d+) avg (\d+) us max (\d+) us steps late (\d+)/(\d+)")
@@ -55,7 +55,8 @@ async def measure(address: str, key: str, effects: list, seconds: int) -> dict:
             raise SystemExit(f"{address}: no {needed} service (custom_services: true in its api:)")
     sensors = {e.key: e.object_id for e in entities if isinstance(e, TextSensorInfo)}
     states, lines = {}, []
-    client.subscribe_states(lambda s: isinstance(s, TextSensorState) and states.__setitem__(sensors.get(s.key), s.state))
+    client.subscribe_states(
+        lambda s: isinstance(s, TextSensorState) and states.__setitem__(sensors.get(s.key), s.state))
     client.subscribe_logs(lambda m: lines.append(m.message.decode(errors="replace")), log_level=LogLevel.LOG_LEVEL_INFO)
     await asyncio.sleep(2)
     before = states.get("mode")
@@ -92,9 +93,7 @@ def main(argv) -> None:
     try:
         import aioesphomeapi  # noqa: F401
     except ImportError:
-        python = esphome_python()
-        if python is None:
-            raise SystemExit("no Python with ESPHome (ESPHOME_PYTHON or ~/esphome/venv): it brings aioesphomeapi")
+        python = require_esphome_python("it brings aioesphomeapi")
         os.execv(str(python), [str(python), __file__, *args])
     yaml, seconds, device, names = Path(args[0]), 35, None, []
     it = iter(args[1:])
@@ -108,7 +107,8 @@ def main(argv) -> None:
         else:
             names.append(arg)
     if seconds < 30:
-        raise SystemExit("--seconds: 30 at least (the device logs every 10 s; the first window, begun with the previous effect, is dropped)")
+        raise SystemExit("--seconds: 30 at least (the device logs every 10 s; the first window, begun with the "
+                         "previous effect, is dropped)")
     project = project_of(yaml)
     _, _, effects = effect_bench.effects_of(effect_bench.project_yaml(project), names)
     if device is None:

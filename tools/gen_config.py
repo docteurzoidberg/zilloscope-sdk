@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the configuration of a display for its simulator and its mirrors, from its shared YAML.
 
-    ~/esphome/venv/bin/python tools/gen_config.py projects/zillominee/esphome/devices/zillominee.yaml
+    tools/gen_config.py projects/zillominee/esphome/devices/zillominee.yaml   (it runs itself with the tools' venv)
 
 The shared YAML (zilloscope:, zilloscope_mode:, zilloscope_effects:, no hardware) is validated by ESPHome itself,
 with the schemas of the core and of the project, wrapped in a stand-in hardware built in memory (nothing is
@@ -28,8 +28,8 @@ import sys
 from pathlib import Path
 
 import zstool
+from zstool import ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE_NAME = ".zilloscope-gen.yaml"  # never written: the stand-in device lives in memory
 
 

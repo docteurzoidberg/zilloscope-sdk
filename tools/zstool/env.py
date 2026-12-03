@@ -54,13 +54,6 @@ def require(key: str, root: Path = ROOT, environ=None) -> str:
     return value
 
 
-def settings(root: Path = ROOT, environ=None) -> dict:
-    """Every key named in .env.example or .env, with its value (keys without any value left out)."""
-    keys = {**read_file(root / ".env.example"), **read_file(root / ".env")}
-    values = {key: get(key, root=root, environ=environ) for key in keys}
-    return {key: value for key, value in values.items() if value is not None}
-
-
 def origin(key: str, root: Path = ROOT, environ=None) -> str | None:
     """Where the value of key comes from: "environment", ".env", ".env.example", or None."""
     environ = os.environ if environ is None else environ

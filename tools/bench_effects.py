@@ -18,7 +18,7 @@ import sys
 
 import zstool
 from zstool import effect_bench
-from zstool.locate import esphome_python
+from zstool.locate import require_esphome_python
 
 USAGE = __doc__.split("\n\n")[1]
 
@@ -85,9 +85,7 @@ def main(argv) -> None:
         return
 
     steps = steps or 300
-    python = esphome_python()
-    if python is None:
-        raise SystemExit("no Python with ESPHome (ESPHOME_PYTHON or ~/esphome/venv): it brings the ESP-IDF")
+    python = require_esphome_python("it brings the ESP-IDF")
     board = folder / "esp32"
     board.mkdir(exist_ok=True)
     effect_bench.stage(effect_bench.ROOT, project, board / "src", width, height, effects, steps)

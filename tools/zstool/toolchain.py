@@ -22,6 +22,7 @@ from pathlib import Path, PureWindowsPath
 
 from . import ROOT, env
 from .locate import WINDOWS
+from .run import output
 
 MODES = ("local", "docker")
 # Windows and macOS: the build tools in the image only; ZS_TOOLCHAIN=local still runs there, unsupported.
@@ -98,7 +99,7 @@ def versions(root: Path = ROOT) -> dict:
 
 
 def image(root: Path = ROOT) -> str:
-    """The tag the image must have: a digest of the three files it is built from."""
+    """The tag the image must have: a digest of the files it is built from (the Dockerfile and IMAGE_FILES)."""
     digest = hashlib.sha256()
     for file in (dockerfile(root), *(root / name for name in IMAGE_FILES)):
         digest.update(file.name.encode() + b"\0" + (file.read_bytes() if file.is_file() else b"") + b"\0")
@@ -292,7 +293,7 @@ def host_network() -> bool:
     Docker of Linux itself. Not Docker Desktop (Windows, macOS, WSL), whose host is its own virtual machine."""
     if sys.platform != "linux" or shutil.which("docker") is None:
         return False
-    system = _output([shutil.which("docker"), "info", "--format", "{{.OperatingSystem}}"])
+    system = output([shutil.which("docker"), "info", "--format", "{{.OperatingSystem}}"])
     return bool(system) and "Docker Desktop" not in system
 
 
@@ -332,7 +333,7 @@ def image_tools(root: Path = ROOT) -> dict | None:
     or without the image of the expected tag."""
     path = shutil.which("docker")
     tag = image(root)
-    if path is None or not _output([path, "image", "inspect", "--format", "{{.Id}}", tag]):
+    if path is None or not output([path, "image", "inspect", "--format", "{{.Id}}", tag]):
         return None
     ensure_volumes(tag, root)
     result = subprocess.run(docker_args(root, root=root, tty=False)
@@ -345,22 +346,14 @@ def image_tools(root: Path = ROOT) -> dict | None:
     return json.loads(result.stdout)["tools"]
 
 
-def _output(args) -> str | None:
-    try:
-        result = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return result.stdout.strip() if result.returncode == 0 else None
-
-
 def doctor(root: Path = ROOT) -> dict:
     """The toolchain section of tools/doctor.py --json."""
     path = shutil.which("docker")
-    version = _output([path, "version", "--format", "{{.Server.Version}}"]) if path else None
-    system = _output([path, "info", "--format", "{{.OperatingSystem}}"]) if version else None
+    version = output([path, "version", "--format", "{{.Server.Version}}"]) if path else None
+    system = output([path, "info", "--format", "{{.OperatingSystem}}"]) if version else None
     desktop = bool(system and "Docker Desktop" in system)
     tag = image(root)
-    present = bool(version and _output([path, "image", "inspect", "--format", "{{.Id}}", tag]))
+    present = bool(version and output([path, "image", "inspect", "--format", "{{.Id}}", tag]))
     current = mode()
     return {"mode": current, "docker_only": DOCKER_ONLY, "supported": current == "docker" or not DOCKER_ONLY,
             "docker": {"found": path is not None, "running": version is not None, "version": version,

@@ -181,7 +181,8 @@ def flash(folder: Path, src_of_tree: Path, port: str, python: str, log) -> None:
     idf_python = str(Path(env["IDF_PYTHON_ENV_PATH"]) / "bin" / "python")
     idf_py = str(Path(env["IDF_PATH"]) / "tools" / "idf.py")
     with open(log, "w", encoding="utf-8") as out:
-        command = [idf_python, idf_py, "-B", "build", "set-target", "esp32"] if not (folder / "build").is_dir() else None
+        fresh = not (folder / "build").is_dir()
+        command = [idf_python, idf_py, "-B", "build", "set-target", "esp32"] if fresh else None
         if command and subprocess.run(command, cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT).returncode:
             raise SystemExit(f"set-target failed: see {log}")
         command = [idf_python, idf_py, "-B", "build", "-p", port, "build", "flash"]

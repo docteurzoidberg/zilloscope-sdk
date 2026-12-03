@@ -9,7 +9,12 @@ Usage: make_font.py FONT.ttf SIZE NAME OUTPUT.h
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+import zstool
+
+if __name__ == "__main__":
+    zstool.start(sys.argv)  # the tools' venv (Pillow), UTF-8, as every tool
+
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 FIRST, LAST = 32, 127
 DEGREE_SLOT = 127

@@ -17,6 +17,7 @@ A suite that cannot run here (no cargo, no web/node_modules) is skipped and list
 CI variable set, a skipped suite fails the run.
 
     tools/run_tests.py [--record-witness] [--strict]"""
+import json
 import os
 import shutil
 import subprocess
@@ -24,7 +25,7 @@ import sys
 
 import zstool
 from zstool import ROOT, toolchain
-from zstool.locate import WINDOWS, esphome_python
+from zstool.locate import WINDOWS, require_esphome_python
 from zstool.run import run
 
 USAGE = "usage: run_tests.py [--record-witness] [--strict]"
@@ -49,15 +50,11 @@ def finish(strict: bool) -> None:
     print(line, flush=True)
 
 
-def tools_tests() -> None:
-    """tests/tools/, with the standard library only: one line when they pass, their whole output when they fail."""
-    result = subprocess.run([sys.executable, "-m", "unittest", "discover", "-q", "-s", ROOT / "tests" / "tools"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if result.returncode != 0:
-        print(result.stdout + result.stderr, file=sys.stderr)
-        raise SystemExit("tools: tests fail")
+def unittest_suite(suite: str, python, folder) -> None:
+    """A folder of Python unit tests: one line when they pass, their whole output when they fail."""
+    result = quiet(suite, [python, "-m", "unittest", "discover", "-q", "-s", folder], ROOT)
     ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
-    print(f"tools: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
+    print(f"{suite}: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
 
 
 # The pixel witnesses (tests/witness_test.cpp): name, configuration (a YAML of the project), scenario, witness.
@@ -76,17 +73,6 @@ JOINS = [
     ("megazillo", []),
     ("zillominee", []),
 ]
-
-
-def registry_tests(python) -> None:
-    """tests/registry/, the core's type registry (registry.py), with ESPHome's Python: one line when they pass."""
-    result = subprocess.run([python, "-m", "unittest", "discover", "-q", "-s", ROOT / "tests" / "registry"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if result.returncode != 0:
-        print(result.stdout + result.stderr, file=sys.stderr)
-        raise SystemExit("registry: tests fail")
-    ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
-    print(f"registry: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
 
 
 def quiet(suite: str, args, cwd) -> subprocess.CompletedProcess:
@@ -121,23 +107,35 @@ def web_tests() -> None:
     print("web types: tsc, 0 error(s)", flush=True)
 
 
+def native_tests(build) -> list:
+    """The commands of CMakeLists.txt's add_test, in its order (ctest's own listing): run here rather than by ctest,
+    for each test's summary line."""
+    listing = subprocess.run(["ctest", "--show-only=json-v1"], cwd=build, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace")
+    if listing.returncode != 0:
+        print(listing.stdout + listing.stderr, file=sys.stderr)
+        raise SystemExit("ctest cannot list the native tests")
+    commands = [test["command"] for test in json.loads(listing.stdout).get("tests", []) if test.get("command")]
+    if not commands:
+        raise SystemExit("no native test in CMakeLists.txt's add_test")
+    return commands
+
+
 def main(argv) -> None:
     zstool.start(sys.argv)
     if any(arg not in ("--record-witness", "--strict") for arg in argv):
         raise SystemExit(USAGE)
     strict = "--strict" in argv or bool(os.environ.get("CI"))
     toolchain.prepare()  # in the toolchain's image: web/node_modules as package-lock.json says
-    tools_tests()
-    python = esphome_python()
-    if python is None:
-        raise SystemExit("no Python with ESPHome: pip install -r tools/requirements.txt in a venv, "
-                         "then set ZS_PYTHON in .env (see .env.example)")
-    registry_tests(python)
+    unittest_suite("tools", sys.executable, ROOT / "tests" / "tools")  # the standard library only
+    python = require_esphome_python()
+    unittest_suite("registry", python, ROOT / "tests" / "registry")  # the core's type registry, with ESPHome
     build = toolchain.build_dir(ROOT / "build" / "native")
 
     # The configurations the witnesses replay on (build/witness/<name>/<project>/, apart from the simulators').
     for name, yaml, _, _ in WITNESSES:
-        run([python, ROOT / "tools" / "gen_config.py", "--out", build.parent / "witness" / name, ROOT / yaml], quiet=True)
+        run([python, ROOT / "tools" / "gen_config.py", "--out", build.parent / "witness" / name, ROOT / yaml],
+            quiet=True)
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
     run(["cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Debug"], quiet=True)
     run(["cmake", "--build", build])
@@ -145,17 +143,8 @@ def main(argv) -> None:
     def test(name, *args):
         run([build / (name + (".exe" if WINDOWS else "")), *args])
 
-    test("zs_e131_test", ROOT / "tests" / "e131-arbitration", ROOT / "tests" / "e131-packets" / "packets.txt")
-    test("zs_controller_test")
-    test("zs_stream_mode_test")
-    test("zs_zillominee_effects_test")
-    vectors = ROOT / "tests" / "web-channel" / "vectors.txt"  # the web channel's shared messages
-    test("zs_web_protocol_test", vectors)
-    test("zs_home_feature_test", vectors)
-    test("zs_storage_feature_test", vectors)
-    test("zs_paint_test", ROOT / "tests" / "paint" / "vectors.txt")
-    test("zs_paint_mode_test", vectors)
-    test("zs_gfx_test")
+    for command in native_tests(build):  # CMakeLists.txt's add_test: the one list
+        run(command)
     for name, diverging in JOINS:
         test(f"zs_{name}_join_test", *(["--diverging", ",".join(diverging)] if diverging else []))
     for name, _, scenario, witness in WITNESSES:
