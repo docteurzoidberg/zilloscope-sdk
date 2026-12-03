@@ -107,6 +107,49 @@ impl Sources {
     }
 }
 
+/// The names the add-on answers to (option host_names: a list, or a text separated by commas), besides the ones it
+/// always knows: an IP address, localhost, a name in .local (mDNS). A request for another name (its Host header) is
+/// refused: a site whose name was made to point at this machine (DNS rebinding) would otherwise read the add-on as
+/// its own. Names in any case.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hosts(Vec<String>);
+
+impl Hosts {
+    pub fn parse(value: &Value) -> Result<Self, String> {
+        let items: Vec<String> = match value {
+            Value::Array(items) => items.iter().map(text).collect(),
+            other => text(other).split(',').map(str::to_string).collect(),
+        };
+        let mut names = Vec::new();
+        for item in items.iter().map(|item| item.trim().to_ascii_lowercase()).filter(|item| !item.is_empty()) {
+            let valid = item.split('.').all(|label| {
+                !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            });
+            if !valid {
+                return Err(format!("{item}: not a host name"));
+            }
+            names.push(item);
+        }
+        Ok(Self(names))
+    }
+
+    /// Whether `host` (a Host header: a name or an address, with its port or not) is one of this machine's.
+    pub fn knows(&self, host: &str) -> bool {
+        let host = host.trim();
+        // The name without its port: [v6]:port, v4:port, name:port
+        let name = match host.strip_prefix('[') {
+            Some(rest) => rest.split(']').next().unwrap_or_default(),
+            None if host.matches(':').count() == 1 => host.split(':').next().unwrap_or_default(),
+            None => host,
+        };
+        let name = name.trim_end_matches('.').to_ascii_lowercase();
+        name.parse::<IpAddr>().is_ok()
+            || name == "localhost"
+            || (name.ends_with(".local") && name.len() > ".local".len())
+            || self.0.contains(&name)
+    }
+}
+
 fn within(address: IpAddr, block: IpAddr, bits: u8) -> bool {
     match (address, block) {
         (IpAddr::V4(a), IpAddr::V4(b)) => {
@@ -138,6 +181,24 @@ mod tests {
         assert!(all.permits(ip("203.0.113.9")) && !all.permits(ip("2001:db8::1")));
         for wrong in ["192.168.77.0/33", "zillominee.local", "10.0.0.0/x"] {
             assert!(Sources::parse(&Value::String(wrong.into())).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn host_names() {
+        let none = Hosts::default();
+        for known in ["192.168.77.66", "192.168.77.66:8771", "[fe80::1]:8772", "fe80::1", "localhost:8771",
+                      "homeassistant.local:8771", "HomeAssistant.Local", "homeassistant.local."] {
+            assert!(none.knows(known), "{known}");
+        }
+        for unknown in ["rebind.example:8771", "local", ".local", "homeassistant", "ha.lan", ""] {
+            assert!(!none.knows(unknown), "{unknown}");
+        }
+        let mine = Hosts::parse(&Value::String("ha.lan, Home.Example.org".into())).unwrap();
+        assert!(mine.knows("ha.lan:8771") && mine.knows("home.example.org") && !mine.knows("other.lan"));
+        assert_eq!(Hosts::parse(&serde_json::json!(["ha.lan"])).unwrap(), Hosts(vec!["ha.lan".into()]));
+        for wrong in ["ha lan", "ha..lan", "http://ha.lan", "ha.lan:8123"] {
+            assert!(Hosts::parse(&Value::String(wrong.into())).is_err(), "{wrong}");
         }
     }
 

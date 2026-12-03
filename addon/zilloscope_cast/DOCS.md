@@ -57,6 +57,7 @@ its log.
 | `ws_port` | 8771 | relay: WebSocket of the cards (`/ws/<name>`) and `GET /status` |
 | `max_fps` | 30 | relay: frames per second to the cards |
 | `allowed_sources` | empty | addresses or CIDR blocks of the machines that may send E1.31 and change things over HTTP; empty, the whole network (see Security) |
+| `host_names` | empty | other names of Home Assistant's machine used to reach the add-on (`ha.lan`): its addresses, `localhost` and the `.local` names are always known (see Security) |
 | `cast` | yes | run the DLNA players; off, the add-on is only the relay |
 | `priority` | 150 | sACN priority of the casting (the standard's default: 100) |
 | `fps` | 30 | frames per second of the casting |
@@ -92,7 +93,10 @@ A web page of another site, open in a browser of the network, cannot follow the 
 machine, under any of its names or its address, or of a display, may), read `/status`, change a gallery or play a
 file of the add-on. Nor can it send DLNA commands or subscribe to the players' events: a request that carries the
 `Origin` header a browser adds is refused (403), and a command without the `SOAPACTION` header UPnP requires is
-refused too (a page cannot send it without asking the server first, which it does not answer). Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
+refused too (a page cannot send it without asking the server first, which it does not answer). And a site cannot
+make its own name point at Home Assistant's machine to pass for it (DNS rebinding): the add-on answers only for its
+addresses, `localhost`, the names in `.local` and those of `host_names` (421 for another, said in the log); a card or
+a page that reaches it by another name needs that name in `host_names`. Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
 
 Inside its container, root serves only at start (the options, readable by root alone): the relay then runs as
 `zs-relay`, the casting service and its ffmpeg as `zs-cast`, and none of them can write in `/data` but the relay in

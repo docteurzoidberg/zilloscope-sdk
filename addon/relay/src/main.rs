@@ -33,6 +33,7 @@ mod paint;
 mod protocol;
 
 // Shared with the cast (addon/common): E1.31 packets, the HTTP server with its limits, the log
+use zilloscope_common::options::Hosts;
 use zilloscope_common::{e131, http, logging, shutdown_signal};
 
 use std::collections::BTreeMap;
@@ -285,9 +286,9 @@ async fn main() {
     // After the ports are open: a display that does not answer (.local, switched off) delays nothing
     tokio::spawn(keep_resolving(shared.clone()));
 
-    let sources = shared.config.allowed_sources.clone();
+    let (sources, hosts) = (shared.config.allowed_sources.clone(), shared.config.host_names.clone());
     tokio::select! {
-        _ = http::serve(listener, app(shared), sources) => log("http: the server stopped"),
+        _ = http::serve(listener, app(shared), sources, hosts) => log("http: the server stopped"),
         _ = shutdown_signal() => log("stopping"),
     }
 }
@@ -643,7 +644,7 @@ async fn accept_card(
     remote: SocketAddr,
     headers: &HeaderMap,
 ) -> axum::response::Response {
-    if let Some(origin) = refused_page(&shared.lanes[index], headers).await {
+    if let Some(origin) = refused_page(&shared.lanes[index], &shared.config.host_names, headers).await {
         let mut logged = shared.pages_refused.lock().unwrap();
         if !logged.contains(&origin) && logged.len() < MAX_PAGES_LOGGED {
             log(&format!("{}: a card of the page {origin} refused (another machine's page)", shared.lanes[index].display.name));
@@ -664,16 +665,16 @@ async fn accept_card(
 
 /// The origin of a page that may not watch the display's frames, None when it may. A client without an Origin (not
 /// a browser) may; so may the display's own page (gallery::page_hosts), and a page of this machine: one whose host
-/// is the one the request came to, or resolves to one of its addresses (Home Assistant opened by another of its
-/// names, or by its address). A page of another site, opened in a browser of the network, may not follow what the
-/// display shows.
-async fn refused_page(lane: &Lane, headers: &HeaderMap) -> Option<String> {
+/// is the one the request came to, or a name of this machine (http::serve has checked the request's) that resolves
+/// to one of its addresses (Home Assistant opened by another of its names, or by its address). A page of another
+/// site, opened in a browser of the network, may not follow what the display shows; its name is never resolved.
+async fn refused_page(lane: &Lane, hosts: &Hosts, headers: &HeaderMap) -> Option<String> {
     let origin = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok())?;
     let host = gallery::origin_host(origin);
     let asked = headers.get(header::HOST).and_then(|value| value.to_str().ok()).and_then(|h| gallery::origin_host(&format!("http://{h}")));
     let allowed = match (host, asked) {
         (Some(host), _) if gallery::page_hosts(lane).contains(&host) => true,
-        (Some(host), Some(asked)) => host == asked || same_machine(&host, &asked).await,
+        (Some(host), Some(asked)) => host == asked || (hosts.knows(&host) && same_machine(&host, &asked).await),
         _ => false,
     };
     (!allowed).then(|| origin.to_string())
@@ -933,7 +934,7 @@ mod tests {
         let refused = |origin, host| {
             let headers = headers(origin, host);
             let lane = &lane;
-            async move { refused_page(lane, &headers).await }
+            async move { refused_page(lane, &Hosts::default(), &headers).await }
         };
         assert_eq!(refused(None, "ha.local:8771").await, None, "not a browser");
         assert_eq!(refused(Some("http://ha.local:8123"), "ha.local:8771").await, None, "Home Assistant's page");
@@ -943,6 +944,8 @@ mod tests {
         let foreign = refused(Some("https://evil.example"), "127.0.0.1:8771").await;
         assert_eq!(foreign.as_deref(), Some("https://evil.example"));
         assert!(refused(Some("null"), "ha.local:8771").await.is_some(), "a page without an origin of its own");
+        // A name that is not this machine's is never resolved (it could have been made to point here)
+        assert!(refused(Some("http://localtest.me:8123"), "127.0.0.1:8771").await.is_some(), "not resolved");
     }
 
     #[test]
@@ -1045,7 +1048,7 @@ mod tests {
     async fn serve(shared: Arc<Shared>) -> SocketAddr {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(http::serve(listener, app(shared), Default::default()));
+        tokio::spawn(http::serve(listener, app(shared), Default::default(), Default::default()));
         address
     }
 

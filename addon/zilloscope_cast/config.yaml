@@ -24,6 +24,7 @@ options:
   ws_port: 8771
   max_fps: 30
   allowed_sources: []
+  host_names: []
   cast: true
   priority: 150
   fps: 30
@@ -48,6 +49,8 @@ schema:
   ws_port: int(1024,65535)
   max_fps: int(1,120)
   allowed_sources:
+    - str
+  host_names:
     - str
   cast: bool
   priority: int(0,200)

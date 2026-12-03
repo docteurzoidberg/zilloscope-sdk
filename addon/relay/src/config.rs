@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::e131::{E131_PORT, universe_count};
 pub use zilloscope_common::options::{slug, split_target};
-use zilloscope_common::options::{MAX_UNIVERSE, Sources, flag, number, text};
+use zilloscope_common::options::{Hosts, MAX_UNIVERSE, Sources, flag, number, text};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Display {
@@ -80,17 +80,19 @@ pub struct Config {
     pub max_fps: u32,
     /// The machines that may send E1.31 and change the galleries (empty: all; options::Sources).
     pub allowed_sources: Sources,
+    /// The names of this machine, besides its addresses, localhost and .local (options::Hosts).
+    pub host_names: Hosts,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { displays: vec![Display::default()], listen_port: E131_PORT, multicast: false, ws_port: 8771, max_fps: 30, allowed_sources: Sources::default() }
+        Self { displays: vec![Display::default()], listen_port: E131_PORT, multicast: false, ws_port: 8771, max_fps: 30, allowed_sources: Sources::default(), host_names: Hosts::default() }
     }
 }
 
 /// Options of the single display form, and the shared ones.
 const SINGLE: [&str; 4] = ["width", "height", "universe", "targets"];
-const SHARED: [&str; 5] = ["listen_port", "multicast", "ws_port", "max_fps", "allowed_sources"];
+const SHARED: [&str; 6] = ["listen_port", "multicast", "ws_port", "max_fps", "allowed_sources", "host_names"];
 
 
 impl Config {
@@ -141,6 +143,7 @@ impl Config {
             "ws_port" => self.ws_port = number(value)?,
             "max_fps" => self.max_fps = number(value)?,
             "allowed_sources" => self.allowed_sources = Sources::parse(value)?,
+            "host_names" => self.host_names = Hosts::parse(value)?,
             _ => unreachable!(),
         }
         Ok(())

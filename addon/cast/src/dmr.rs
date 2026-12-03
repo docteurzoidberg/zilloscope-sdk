@@ -301,7 +301,7 @@ mod tests {
         let dmr = Dmr::new("Mini", "uuid:test", engine);
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(crate::http::serve(listener, router(dmr), Default::default()));
+        tokio::spawn(crate::http::serve(listener, router(dmr), Default::default(), Default::default()));
         address
     }
 

@@ -6,16 +6,19 @@
 //! - each request carries ConnectInfo<SocketAddr>, as with into_make_service_with_connect_info;
 //! - HTTP/1.1 with upgrades (the cards' WebSocket);
 //! - from a machine `allowed_sources` does not list (but this one), only reading: GET, HEAD and OPTIONS (403 for
-//!   the others).
+//!   the others);
+//! - only for a name of this machine (options::Hosts, its Host header): 421 for another (DNS rebinding).
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode};
-use axum::middleware::{Next, from_fn};
+use axum::extract::State;
+use axum::http::header;
+use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
@@ -23,16 +26,38 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 use crate::logging::log;
-use crate::options::Sources;
+use crate::options::{Hosts, Sources};
 
 pub const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_CONNECTIONS: usize = 64;
 
 /// Serves `app` on `listener`, for ever (a failed accept is retried); requests that change something only from
-/// `sources`.
-pub async fn serve(listener: TcpListener, app: Router, sources: Sources) {
+/// `sources`; requests only for the names of `hosts`.
+pub async fn serve(listener: TcpListener, app: Router, sources: Sources, hosts: Hosts) {
+    let app = app.layer(from_fn_with_state(Arc::new(HostGuard { hosts, logged: Mutex::new(None) }), known_host));
     // The machine itself too (Home Assistant calls the cast at the machine's address)
     serve_within(listener, app, move |remote, local| remote == local || sources.permits(remote), HEADER_TIMEOUT).await
+}
+
+struct HostGuard {
+    hosts: Hosts,
+    logged: Mutex<Option<Instant>>,  // the last refusal logged: one a minute at most
+}
+
+/// A request for a name that is not this machine's (a browser always sends Host): 421. Without Host, not a browser.
+async fn known_host(State(guard): State<Arc<HostGuard>>, request: Request, next: Next) -> Response {
+    let host = request.headers().get(header::HOST).map(|value| value.to_str().unwrap_or("?"));
+    match host {
+        Some(host) if !guard.hosts.knows(host) => {
+            let mut logged = guard.logged.lock().unwrap();
+            if logged.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
+                *logged = Some(Instant::now());
+                log(&format!("http: a request for {host} refused: not a name of this machine (add it to host_names)"));
+            }
+            (StatusCode::MISDIRECTED_REQUEST, "not a name of this machine (host_names)\n").into_response()
+        }
+        _ => next.run(request).await,
+    }
 }
 
 /// A request from a machine outside allowed_sources: read only.
@@ -120,6 +145,27 @@ mod tests {
         let mut answer = Vec::new();
         let _ = tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut answer)).await;
         String::from_utf8_lossy(&answer).to_string()
+    }
+
+    /// Only the names of this machine: a site whose name was made to point here (DNS rebinding) is refused.
+    #[tokio::test]
+    async fn only_for_a_name_of_this_machine() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = Router::new().route("/who", get(|| async { "here" }));
+        let hosts = Hosts::parse(&serde_json::json!(["ha.lan"])).unwrap();
+        tokio::spawn(serve(listener, app, Sources::default(), hosts));
+        let asked = |host: &'static str| async move {
+            let mut stream = TcpStream::connect(address).await.unwrap();
+            let head = if host.is_empty() { String::new() } else { format!("Host: {host}\r\n") };
+            let request = format!("GET /who HTTP/1.1\r\n{head}Connection: close\r\n\r\n");
+            stream.write_all(request.as_bytes()).await.unwrap();
+            read_all(&mut stream).await
+        };
+        assert!(asked("rebind.example:8771").await.starts_with("HTTP/1.1 421"));
+        for known in ["127.0.0.1:8771", "homeassistant.local:8771", "ha.lan:8771"] {
+            assert!(asked(known).await.ends_with("here"), "{known}");
+        }
     }
 
     #[tokio::test]

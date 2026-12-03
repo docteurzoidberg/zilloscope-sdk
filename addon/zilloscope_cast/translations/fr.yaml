@@ -17,6 +17,9 @@ configuration:
   allowed_sources:
     name: "Sources autorisées"
     description: "Adresses ou blocs CIDR (192.168.1.0/24) des machines qui peuvent envoyer de l'E1.31 aux afficheurs et changer quelque chose par HTTP (galeries, commandes DLNA). Vide : tout le réseau. La machine de Home Assistant est toujours autorisée."
+  host_names:
+    name: "Noms de la machine"
+    description: "Autres noms de la machine de Home Assistant par lesquels les cartes, les pages et les clients DLNA joignent l'add-on (ha.lan). Ses adresses, localhost et les noms en .local sont toujours connus : une requête pour un autre nom est refusée (un site qui a fait pointer son nom ici)."
   cast:
     name: "Destinations de diffusion"
     description: "Lance un renderer DLNA par afficheur (navigateur de médias de HA, play_media, applis de téléphone). Coupé, l'add-on n'est que le relais."
