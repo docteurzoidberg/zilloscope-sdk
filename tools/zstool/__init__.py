@@ -45,6 +45,33 @@ def start(argv, host: bool = False) -> None:
         if stream is not None and hasattr(stream, "reconfigure") and stream.encoding.lower() not in ("utf-8", "utf8"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     os.environ.setdefault("PYTHONUTF8", "1")
+    sys.excepthook = _one_line
     if not host:
         toolchain.maybe_reexec(argv)
     interpreter.ensure(argv)
+
+
+def _one_line(kind, error, trace) -> None:
+    """An error of the outside world (a file, the network, Home Assistant, Docker, a command too long to answer)
+    ends the tool with one line and code 1, not a Python traceback; ZS_TRACEBACK=1 shows it all. Any other error is
+    a bug of the tool: its traceback, as usual."""
+    import os
+    import subprocess
+    import urllib.error
+
+    outside = (OSError, urllib.error.URLError, subprocess.TimeoutExpired, subprocess.CalledProcessError)
+    if not issubclass(kind, outside) or os.environ.get("ZS_TRACEBACK"):
+        sys.__excepthook__(kind, error, trace)
+        return
+    if isinstance(error, urllib.error.HTTPError):
+        what = f"HTTP {error.code} {error.reason} ({error.url})"
+    elif isinstance(error, urllib.error.URLError):
+        what = f"cannot reach it: {error.reason}"
+    elif isinstance(error, subprocess.TimeoutExpired):
+        what = f"no answer within {error.timeout:g} s: {' '.join(map(str, error.cmd or []))[:200]}"
+    elif isinstance(error, subprocess.CalledProcessError):
+        what = f"exit code {error.returncode}: {' '.join(map(str, error.cmd or []))[:200]}"
+    else:
+        what = str(error) or kind.__name__
+    print(f"{Path(sys.argv[0]).name}: {what}", file=sys.stderr)
+    sys.exit(1)

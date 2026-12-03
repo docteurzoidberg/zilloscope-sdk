@@ -105,6 +105,18 @@ def image(root: Path = ROOT) -> str:
     return f"{NAME}:{digest.hexdigest()[:12]}"
 
 
+def relative_to_root(path, root, windows: bool = WINDOWS):
+    """path's parts under root (a tuple, empty for root itself), or None when it is not under it. On Windows the case
+    does not count, as for its file system: C:\\dev\\zs and c:\\dev\\zs\\projects\\x.yaml (a path typed, a terminal's
+    folder)."""
+    kind = PureWindowsPath if windows else Path
+    parts, base = kind(path).parts, kind(root).parts
+    fold = (lambda items: [item.lower() for item in items]) if windows else list
+    if len(parts) < len(base) or fold(parts[:len(base)]) != fold(base):
+        return None
+    return tuple(parts[len(base):])
+
+
 def container_path(path, windows: bool = WINDOWS) -> str:
     """Where a path of this machine is seen in the container: the same one, or /c/Users/... for C:\\Users\\... on
     Windows (where the repository cannot be mounted at its own path)."""
@@ -124,7 +136,7 @@ def docker() -> str:
 def require_image(root: Path = ROOT) -> str:
     """The expected tag, once it is sure the image is there."""
     tag = image(root)
-    result = subprocess.run([docker(), "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True,
+    result = subprocess.run([docker(), "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True, timeout=60,
                             text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         if "no such image" not in result.stderr.lower():  # the daemon is down, or Docker Desktop is stopped
@@ -139,11 +151,11 @@ def ensure_volumes(tag: str, root: Path = ROOT) -> None:
     """Creates the volumes once, open to every user: a new volume mounted where the image has no folder
     (web/node_modules) belongs to root, and the container runs as this machine's user."""
     for volume in (HOME_VOLUME, node_volume(root)):
-        if subprocess.run([docker(), "volume", "inspect", volume], capture_output=True).returncode == 0:
+        if subprocess.run([docker(), "volume", "inspect", volume], capture_output=True, timeout=60).returncode == 0:
             continue
-        subprocess.run([docker(), "volume", "create", volume], capture_output=True, check=True)
+        subprocess.run([docker(), "volume", "create", volume], capture_output=True, check=True, timeout=60)
         subprocess.run([docker(), "run", "--rm", "--user", "0", "-v", f"{volume}:/volume", tag,
-                        "chmod", "1777", "/volume"], capture_output=True, check=True)
+                        "chmod", "1777", "/volume"], capture_output=True, check=True, timeout=120)
 
 
 def node_volume(root: Path = ROOT) -> str:
@@ -195,10 +207,8 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
                          "(npm would write through it); make it a folder, or remove it")
     repo = container_path(root)
     cwd = Path(cwd or Path.cwd())
-    try:
-        workdir = container_path(root / cwd.absolute().relative_to(root))
-    except ValueError:
-        workdir = repo
+    inside = relative_to_root(cwd.absolute(), root)
+    workdir = repo if inside is None else container_path(root.joinpath(*inside))
     args = [executable or docker(), "run"]
     if detach:  # a long-lived instance: --init passes docker stop's signal on to the whole tree
         args += ["-d", "--init"]
@@ -234,8 +244,11 @@ def docker_args(cwd=None, *, root: Path = ROOT, environ=None, detach: bool = Fal
 
 def _in_container(args, root: Path = ROOT) -> list:
     """Paths of the repository in args, as the container sees them."""
-    prefix = str(root)
-    return [container_path(arg) if str(arg).startswith(prefix) else str(arg) for arg in args]
+    converted = []
+    for arg in args:
+        inside = relative_to_root(arg, root) if isinstance(arg, Path) or os.path.isabs(str(arg)) else None
+        converted.append(str(arg) if inside is None else container_path(root.joinpath(*inside)))
+    return converted
 
 
 def maybe_reexec(argv) -> None:

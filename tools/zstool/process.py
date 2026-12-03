@@ -257,7 +257,8 @@ class Container:
         self.name = self.file.read_text(encoding="utf-8").strip() if self.file.is_file() else name
 
     def _inspect(self, field: str) -> str | None:
-        result = subprocess.run(["docker", "inspect", "--format", field, self.name], capture_output=True, text=True)
+        result = subprocess.run(["docker", "inspect", "--format", field, self.name], capture_output=True, text=True,
+                                timeout=60)
         return result.stdout.strip() if result.returncode == 0 else None
 
     def running(self) -> str | None:
@@ -268,21 +269,22 @@ class Container:
     def start(self, command, environment: dict) -> None:
         """command: the docker run -d line (zstool.toolchain.image_command), which names the settings it passes;
         their values come from environment, docker's own."""
-        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)  # an old one, stopped
-        result = subprocess.run([str(arg) for arg in command], capture_output=True, text=True, env=environment)
+        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, timeout=60)  # an old one, stopped
+        result = subprocess.run([str(arg) for arg in command], capture_output=True, text=True, env=environment,
+                                timeout=300)
         if result.returncode != 0:
             raise SystemExit(f"docker run failed: {(result.stderr.strip().splitlines() or ['?'])[-1]}")
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_text(self.name + "\n", encoding="utf-8")
 
     def stop(self, done=lambda: True) -> None:
-        subprocess.run(["docker", "stop", "--time", "10", self.name], capture_output=True)
+        subprocess.run(["docker", "stop", "--time", "10", self.name], capture_output=True, timeout=60)
         self.forget()
 
     def forget(self) -> None:
         """Its state, and the container itself when it stopped (kept until now for its log)."""
         if self.file.is_file() and shutil.which("docker"):
-            subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, timeout=60)
         self.file.unlink(missing_ok=True)
 
     def uptime(self) -> str:
@@ -295,5 +297,5 @@ class Container:
 
     def tail(self, lines: int) -> str:
         result = subprocess.run(["docker", "logs", "--tail", str(lines), self.name], stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+                                stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=60)
         return result.stdout.rstrip("\n")

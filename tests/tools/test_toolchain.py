@@ -33,6 +33,17 @@ class Paths(unittest.TestCase):
     def test_windows_drive_becomes_a_folder(self):
         self.assertEqual(toolchain.container_path(r"C:\Users\a\repo", windows=True), "/c/Users/a/repo")
 
+    def test_under_the_root_whatever_the_case_on_windows(self):
+        self.assertEqual(toolchain.relative_to_root(r"c:\dev\ZS\projects\x.yaml", r"C:\dev\zs", windows=True),
+                         ("projects", "x.yaml"))
+        self.assertEqual(toolchain.relative_to_root(r"C:\dev\zs", r"c:\DEV\zs", windows=True), ())
+        self.assertIsNone(toolchain.relative_to_root(r"C:\dev\zs2\x", r"C:\dev\zs", windows=True))
+
+    def test_under_the_root_by_parts_on_posix(self):
+        self.assertEqual(toolchain.relative_to_root("/home/a/repo/web", "/home/a/repo", windows=False), ("web",))
+        self.assertIsNone(toolchain.relative_to_root("/home/a/repo2/web", "/home/a/repo", windows=False))
+        self.assertIsNone(toolchain.relative_to_root("/home/A/repo", "/home/a/repo", windows=False))
+
 
 class Image(unittest.TestCase):
     def test_tag_follows_the_three_files(self):

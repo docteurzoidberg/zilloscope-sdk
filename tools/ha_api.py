@@ -36,6 +36,8 @@ def addon(argv) -> None:
     command, rest = (argv[0], argv[1:]) if argv else ("", [])
     slug = ha_api.ADDON
     if command == "logs":
+        if rest and not rest[0].isdigit():
+            raise SystemExit(f"addon logs {rest[0]}: a number of lines")
         for line in ha_api.addon_logs(int(rest[0]) if rest else 15):
             print(line)
         return

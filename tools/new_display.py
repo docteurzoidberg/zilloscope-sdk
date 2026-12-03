@@ -2,7 +2,7 @@
 """Creates the skeleton of a new display project in projects/<name>/: everything the core needs to validate it, build
 its simulator and its mirror, and show it in Home Assistant through its simulator, before any real screen is drawn.
 
-    tools/new_display.py <name> --size 64x32 [--title "Mega Zillo"] [--dry-run]
+    tools/new_display.py <name> --size 64x32 [--title "Mega Zillo"] [--dry-run] [--root <folder>]
 
 Created (nothing is overwritten; the command stops if projects/<name>/ exists):
 - esphome/components/<name>_screens/: a placeholder screen type for every slot (<name>_screen: its label, a colour,
@@ -20,14 +20,26 @@ Assistant dashboard, the add-on's entry: see the skill new-display.
 """
 import argparse
 import json
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
 import zstool
+from zstool import ROOT
 
-ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
+# The name is also a C++ namespace: not one of C++'s keywords (nor an alternative token).
+CPP_KEYWORDS = set("""alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t
+char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield
+decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline
+int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register
+reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this
+thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor
+xor_eq std""".split())
+# The title goes into YAML strings and Python docstrings as it is: printable, without quotes or backslashes.
+TITLE = re.compile(r"""^[^"\\`\x00-\x1f\x7f]{1,40}$""")
 
 SCREENS_INIT = '''"""Screens of @TITLE@ (@W@ x @H@): placeholders made by tools/new_display.py, one type for every slot, a
 notification screen and a clock view, registered in the zilloscope registry (screens.h). Replace them with the
@@ -351,18 +363,29 @@ entry (skill `new-display`).
 '''
 
 
-def used_ports():
-    files = list(ROOT.glob("projects/*/esphome/devices/*.simulator.json")) + list(
-        ROOT.glob("tests/esphome/devices/*.simulator.json"))
-    ports = {"port": [], "api_port": [], "e131_port": [], "mac": []}
+def used_ports(root: Path = ROOT):
+    files = list(root.glob("projects/*/esphome/devices/*.simulator.json")) + list(
+        root.glob("tests/esphome/devices/*.simulator.json"))
+    ports = {"port": [], "api_port": [], "e131_port": [], "web_port": [], "mac": []}
     for path in files:
         data = json.loads(path.read_text(encoding="utf-8"))
         for key in ("port", "api_port", "e131_port"):
             if key in data:
                 ports[key].append(int(data[key]))
+        if "port" in data:  # the display's own page: port + 10 unless set (web/simulator/server/main.ts)
+            ports["web_port"].append(int(data.get("web_port", int(data["port"]) + 10)))
         # The simulator's MAC identifies it in Home Assistant: 02:5A:53:00:00:01 when absent (sim/port/sim.cpp).
         ports["mac"].append(int(data.get("mac", "02:5A:53:00:00:01").replace(":", ""), 16))
     return ports
+
+
+def free_page_port(ports: dict) -> int:
+    """The simulator page's port: after the others, and its web page's (port + 10) free too"""
+    taken = set(ports["port"]) | set(ports["web_port"]) | set(ports["api_port"])
+    port = max(ports["port"] or [8770]) + 1
+    while port in taken or port + 10 in taken:
+        port += 1
+    return port
 
 
 def main():
@@ -372,23 +395,29 @@ def main():
     parser.add_argument("--size", required=True, help="WIDTHxHEIGHT in pixels, e.g. 64x32")
     parser.add_argument("--title", help="display name in the documents (default: the name, capitalised)")
     parser.add_argument("--dry-run", action="store_true", help="list the files, write nothing")
+    parser.add_argument("--root", type=Path, default=ROOT, help=argparse.SUPPRESS)  # the tests: another repository
     args = parser.parse_args()
+    root = args.root.resolve()
 
     name = args.name
     if not NAME.match(name) or name in ("testbed", "zilloscope") or name.startswith("zilloscope"):
         sys.exit(f"'{name}': expected lower case letters, digits and underscores, not a core name")
+    if name in CPP_KEYWORDS:
+        sys.exit(f"'{name}': a C++ keyword, and the name is the project's C++ namespace")
     size = re.fullmatch(r"(\d+)x(\d+)", args.size)
     if not size or not all(1 <= int(v) <= 1024 for v in size.groups()):
         sys.exit(f"'{args.size}': expected WIDTHxHEIGHT, e.g. 64x32")
     width, height = (int(v) for v in size.groups())
     title = args.title or name.replace("_", " ").title()
-    project = ROOT / "projects" / name
+    if not TITLE.match(title):
+        sys.exit(f"--title {title!r}: 1 to 40 printable characters, without double quotes, backquotes or backslashes")
+    project = root / "projects" / name
     if project.exists():
         sys.exit(f"{project} exists: nothing written")
 
-    ports = used_ports()
+    ports = used_ports(root)
     simulator = {
-        "port": max(ports["port"] or [8770]) + 1,
+        "port": free_page_port(ports),
         "api_port": max(ports["api_port"] or [6054]) + 1,
         "e131_port": max(ports["e131_port"] or [5558]) + 10,
         "mdns": False,
@@ -422,11 +451,21 @@ def main():
         project / "CLAUDE.md": CLAUDE_MD,
         project / "README.md": README_MD,
     }
-    for path, template in files.items():
-        print(f"{'would write' if args.dry_run else 'write'} {path.relative_to(ROOT)}")
+    # Written into a folder of its own, renamed at the end: a failure halfway leaves no partial project behind
+    staging = project.with_name(f".{name}.partial")
+    if not args.dry_run:
+        shutil.rmtree(staging, ignore_errors=True)
+    try:
+        for path, template in files.items():
+            print(f"{'would write' if args.dry_run else 'write'} {path.relative_to(root)}")
+            if not args.dry_run:
+                target = staging / path.relative_to(project)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(fill(template), encoding="utf-8", newline="\n")
         if not args.dry_run:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(fill(template), encoding="utf-8", newline="\n")
+            os.replace(staging, project)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     print(f"{name}: {width} x {height}, simulator page {simulator['port']}, API {simulator['api_port']}, "
           f"E1.31 {simulator['e131_port']}, MAC {simulator['mac']}, mDNS off")
     if not args.dry_run:

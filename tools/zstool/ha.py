@@ -247,8 +247,8 @@ class Ssh:
         self.destination, self.port = destination, port or "22"
 
     def run(self, command: str, data: bytes | None = None, check: bool = True) -> str:
-        result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-p", self.port, self.destination, command],
-                                input=data, capture_output=True)
+        result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-p", self.port,
+                                 self.destination, command], input=data, capture_output=True)
         if check and result.returncode != 0:
             raise SystemExit(f"ssh {self.destination}: {result.stderr.decode(errors='replace').strip()}")
         return result.stdout.decode(errors="replace")

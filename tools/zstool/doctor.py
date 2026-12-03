@@ -230,7 +230,10 @@ def reachable(host: str, port: int, timeout: float = 2.0) -> bool:
 
 def report(offline: bool = False, root: Path = ROOT) -> dict:
     expected = expected_versions(root)
-    copy = ha.chosen()
+    try:
+        copy = ha.chosen()
+    except SystemExit as wrong:  # a wrong ZS_HA_COPY: reported, the survey goes on
+        copy = f"invalid ({wrong})"
     found = tools(expected, docker=toolchain.elsewhere(), copy=copy)
     url = ha_api.base_url(required=False) if root == ROOT else None
     if url:

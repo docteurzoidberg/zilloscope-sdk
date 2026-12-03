@@ -357,6 +357,8 @@ def main(argv) -> None:
     elif action == "status":
         status(project)
     elif action == "logs":
+        if rest and not rest[0].isdigit():
+            die(f"logs {rest[0]}: a number of lines")
         print(instance(project).tail(int(rest[0]) if rest else 30))
     elif action == "test":
         test(project, rest)

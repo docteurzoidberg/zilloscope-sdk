@@ -50,11 +50,15 @@ def main(argv) -> None:
     out = ROOT / "build" / "card"
 
     if build:
-        log = cache_dir() / "deploy-card.log"
+        log, card_log = cache_dir() / "deploy-card.log", cache_dir() / "deploy-card.card.log"
+        card_log.unlink(missing_ok=True)  # a previous run's: never shown for this one's failure
         card = toolchain.command([toolchain.tool("npm"), "run", "card"], ROOT / "web")
-        if not (logged([sys.executable, ROOT / "tools" / "build_wasm.py", *projects, "web"], log)
-                and logged(card, log.with_suffix(".card.log"), cwd=ROOT / "web")):
-            failed = log if not log.with_suffix(".card.log").exists() else log.with_suffix(".card.log")
+        failed = None
+        if not logged([sys.executable, ROOT / "tools" / "build_wasm.py", *projects, "web"], log):
+            failed = log
+        elif not logged(card, card_log, cwd=ROOT / "web"):
+            failed = card_log
+        if failed:
             print(tail(failed, 30), file=sys.stderr)
             raise SystemExit(f"build failed (log: {failed})")
 
@@ -101,7 +105,10 @@ def main(argv) -> None:
 
 def fingerprints(projects) -> None:
     for project in projects:
-        config = json.loads((ROOT / "build" / "generated" / project / "config.json").read_text(encoding="utf-8"))
+        path = ROOT / "build" / "generated" / project / "config.json"
+        if not path.is_file():
+            raise SystemExit(f"no {path.relative_to(ROOT)}: build first (without --no-build)")
+        config = json.loads(path.read_text(encoding="utf-8"))
         print(f"  {project}.js: fingerprint {config['fingerprint']}")
 
 
