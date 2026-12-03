@@ -34,10 +34,22 @@ def die(message: str):
     raise SystemExit(message)
 
 
-def settings(project: str) -> dict:
-    """<project>.simulator.json, next to its YAML, over the defaults."""
+# The ports the server takes from its environment first (web/simulator/server/main.ts), over the JSON.
+PORT_VARIABLES = {"port": "ZS_PORT", "api_port": "ZS_API_PORT", "web_port": "ZS_WEB_PORT", "e131_port": "ZS_E131_PORT"}
+
+
+def settings(project: str, environment=None) -> dict:
+    """<project>.simulator.json, next to its YAML, over the defaults, and under the ZS_*PORT variables, as the server
+    reads them."""
+    environment = os.environ if environment is None else environment
     file = displays()[project].parent / f"{project}.simulator.json"
     values = {**DEFAULTS, **(json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {})}
+    for key, variable in PORT_VARIABLES.items():
+        if environment.get(variable, "").strip():
+            try:
+                values[key] = int(environment[variable])
+            except ValueError:
+                die(f"{variable}={environment[variable]}: not a port")
     # The display's own web page (zilloscope_web, when its YAML has it), as web/simulator/server/main.ts
     values.setdefault("web_port", values["port"] + 10)
     return values
@@ -210,11 +222,13 @@ def run(project: str, options) -> None:
             break
         if server.running() is None:
             print(server.tail(20))
+            server.forget()
             die(f"{project} stopped at start")
         time.sleep(0.5)
     else:
         print(server.tail(20))
-        die(f"{project} does not answer on port {port}")
+        server.stop(done=ports_free(values))  # not left running: the next run would say it already runs
+        die(f"{project} does not answer on port {port} (stopped)")
     print(f"{project}: http://localhost:{port}/  API {api}  mDNS {f'on ({project}-sim)' if mdns else 'off'}{note}"
           f"{'  (watch)' if watch else ''}  {server.running()}")
 

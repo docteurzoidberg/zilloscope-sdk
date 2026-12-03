@@ -237,8 +237,10 @@ def generate(shared, out_root, check_device=False):
     out = out_root / project
     out.mkdir(parents=True, exist_ok=True)
     source = shared.resolve().relative_to(ROOT) if shared.resolve().is_relative_to(ROOT) else shared
-    (out / "zilloscope_config.h").write_text(header(project, source, settings, registers, calls, fingerprint, led, lab),
-                                             encoding="utf-8", newline="\n")
+    if check_device:  # before writing: a failed check leaves the outputs as they were
+        check(calls, project, fingerprint, settings)
+    write_if_changed(out / "zilloscope_config.h",
+                     header(project, source, settings, registers, calls, fingerprint, led, lab))
     description = {
         "project": project,
         "source": str(source),
@@ -259,10 +261,17 @@ def generate(shared, out_root, check_device=False):
            if "zilloscope_web" in config else {}),
         "entities": entities(block),
     }
-    (out / "config.json").write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8", newline="\n")
-    if check_device:
-        check(calls, project, fingerprint, settings)
+    write_if_changed(out / "config.json", json.dumps(description, indent=2) + "\n")
     return out, fingerprint
+
+
+def write_if_changed(path: Path, text: str) -> None:
+    """Written only when its text changes: a rewrite would make Ninja rebuild what includes it, and restart a
+    simulator in --watch."""
+    data = text.encode("utf-8")
+    if path.is_file() and path.read_bytes() == data:
+        return
+    path.write_bytes(data)
 
 
 def header(project, source, settings, registers, calls, fingerprint, led, lab=()):

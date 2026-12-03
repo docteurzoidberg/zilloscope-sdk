@@ -12,6 +12,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import simulator  # noqa: E402
 
 
+class Settings(unittest.TestCase):
+    """The ports: the project's JSON, under the ZS_*PORT variables the server reads first (TL8)."""
+
+    def test_json(self):
+        values = simulator.settings("zillominee", {})
+        self.assertEqual((values["port"], values["web_port"]), (8771, 8781))
+
+    def test_environment_first(self):
+        values = simulator.settings("zillominee", {"ZS_PORT": "8790", "ZS_API_PORT": "7000", "ZS_E131_PORT": " "})
+        self.assertEqual((values["port"], values["api_port"], values["web_port"]), (8790, 7000, 8781))  # its JSON sets web_port
+        self.assertEqual(values["e131_port"], simulator.settings("zillominee", {})["e131_port"])
+
+    def test_not_a_port(self):
+        with self.assertRaises(SystemExit):
+            simulator.settings("zillominee", {"ZS_WEB_PORT": "abc"})
+
+
 class Origins(unittest.TestCase):
     def origins(self, values):
         with mock.patch.object(simulator.env, "get", lambda key, default=None: values.get(key, default)):

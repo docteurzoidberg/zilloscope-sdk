@@ -292,13 +292,26 @@ def prepare(root: Path = ROOT) -> None:
         return
     stamp = modules / ".zs-package-lock"
     digest = hashlib.sha256(lock.read_bytes()).hexdigest()
-    if stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest:
+
+    def current() -> bool:
+        return stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == digest
+
+    if current():
         return
-    print("web/node_modules: npm ci in the image's volume (package-lock.json changed)", file=sys.stderr, flush=True)
-    result = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=root / "web", stdout=sys.stderr)
-    if result.returncode != 0:
-        raise SystemExit("npm ci failed in the image")
-    stamp.write_text(digest + "\n", encoding="utf-8")
+    import fcntl  # the image is Linux
+
+    # Two tools started together (two simulators, a simulator and npm run card) would run npm ci at once in the same
+    # volume. The lock lives in the home volume, shared by the containers: npm ci empties node_modules.
+    with open(Path.home() / f".{node_volume(root)}.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        if current():  # the other one did it
+            return
+        print("web/node_modules: npm ci in the image's volume (package-lock.json changed)", file=sys.stderr,
+              flush=True)
+        result = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=root / "web", stdout=sys.stderr)
+        if result.returncode != 0:
+            raise SystemExit("npm ci failed in the image")
+        stamp.write_text(digest + "\n", encoding="utf-8")
 
 
 def image_tools(root: Path = ROOT) -> dict | None:
