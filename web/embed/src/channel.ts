@@ -19,6 +19,7 @@ export interface Info {
   width: number;
   height: number;
   ws_port: number;
+  ws_token?: string;  // to give in the WebSocket's address: web_server has a password, port 81 asks for this instead
   esphome_ui: boolean;
   gallery?: string;  // the add-on's gallery of the display (zilloscope_web gallery)
   home_entities?: string[];  // the entities the home tab drives, as web_server names them ("domain/name")
@@ -67,13 +68,14 @@ export const POST_TIMEOUT_MS = 4000;
 
 /* What the channel uses of the browser: given otherwise by the tests */
 export interface ChannelHost {
-  socket(port: number): WebSocket;
+  socket(port: number, token?: string): WebSocket;
   fetch(url: string, init: RequestInit): Promise<Response>;
   now(): number;
 }
 
 const BROWSER: ChannelHost = {
-  socket: (port) => new WebSocket(`ws://${__ZS_DEVICE__ || location.hostname}:${port}/ws`),
+  socket: (port, token) => new WebSocket(`ws://${__ZS_DEVICE__ || location.hostname}:${port}/ws`
+    + (token ? `?token=${encodeURIComponent(token)}` : '')),
   fetch: (url, init) => fetch(url, init),
   now: () => performance.now(),
 };
@@ -201,7 +203,7 @@ export class Channel {
   }
 
   private open(): void {
-    const socket = this.host.socket(this.info.ws_port);
+    const socket = this.host.socket(this.info.ws_port, this.info.ws_token);
     socket.binaryType = 'arraybuffer';
     let opened = false;
     socket.onopen = () => {

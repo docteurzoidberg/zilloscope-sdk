@@ -165,6 +165,8 @@ std::string web_info_json(const WebApi &api, const WebInfo &info) {
                      ",\"esphome_ui\":" + (info.esphome_ui ? "true" : "false");
   if (!info.gallery.empty())
     json += ",\"gallery\":" + web_json_string(info.gallery);
+  if (!info.ws_token.empty())
+    json += ",\"ws_token\":" + web_json_string(info.ws_token);
   json += ",\"home_entities\":" + (info.home_entities.empty() ? std::string("[]") : info.home_entities) +
           ",\"features\":[";
   bool first = true;
@@ -173,6 +175,36 @@ std::string web_info_json(const WebApi &api, const WebInfo &info) {
     first = false;
   }
   return json + "]}";
+}
+
+namespace {
+
+std::string lower(std::string text) {
+  for (char &c : text)
+    if (c >= 'A' && c <= 'Z')
+      c = char(c - 'A' + 'a');
+  return text;
+}
+
+}  // namespace
+
+bool web_origin_allowed(const std::string &origin, const std::string &host, uint16_t ws_port, uint16_t page_port) {
+  if (origin.empty())
+    return true;
+  static const std::string kScheme = "http://";
+  if (lower(origin.substr(0, kScheme.size())) != kScheme || host.empty())
+    return false;
+  // The host's name (an IPv6 address keeps its brackets) and its port, which must be the channel's
+  size_t end = host.size();
+  const size_t bracket = host.rfind(']');
+  const size_t colon = host.rfind(':');
+  if (colon != std::string::npos && (bracket == std::string::npos || colon > bracket)) {
+    if (host.substr(colon + 1) != std::to_string(ws_port))
+      return false;
+    end = colon;
+  }
+  const std::string page = host.substr(0, end) + (page_port == 80 ? "" : ":" + std::to_string(page_port));
+  return lower(origin.substr(kScheme.size())) == lower(page);
 }
 
 }  // namespace zilloscope

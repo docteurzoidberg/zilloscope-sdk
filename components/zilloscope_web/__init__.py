@@ -247,6 +247,8 @@ async def to_code(config):
         cg.add_define("USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT")
         cg.add(var.set_brightness_light(await cg.get_variable(config[CONF_BRIGHTNESS_LIGHT])))
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_SUPPORT", True)
+    # Origin and token checked before the handshake (zilloscope_web_esphome.cpp, ws_pre_handshake_)
+    add_idf_sdkconfig_option("CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT", True)
     for feature in config[CONF_FEATURES]:
         _, header, attach = FEATURES[feature]
         cg.add_global(cg.RawStatement(f'#include "{header}"'))

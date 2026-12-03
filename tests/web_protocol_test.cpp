@@ -208,6 +208,28 @@ void test_info() {
   check(full.find("\"esphome_ui\":true,\"gallery\":\"http://ha:8771/gallery/z\",\"home_entities\":[\"light/z\"]") !=
             std::string::npos,
         "info: gallery and entities: " + full);
+  info.ws_token = "0123abcd";
+  check(zilloscope::web_info_json(b.api, info).find(",\"ws_token\":\"0123abcd\",") != std::string::npos,
+        "info: the WebSocket's token, when web_server has a password");
+}
+
+// Who may open the channel's WebSocket: no Origin (not a browser), or the display's own page.
+void test_origin() {
+  using zilloscope::web_origin_allowed;
+  check(web_origin_allowed("", "megazillo.local:81", 81, 80), "origin: none, not a browser");
+  check(web_origin_allowed("http://megazillo.local", "megazillo.local:81", 81, 80), "origin: the display's page");
+  check(web_origin_allowed("http://MegaZillo.local", "megazillo.local:81", 81, 80), "origin: names in any case");
+  check(web_origin_allowed("http://192.168.1.5", "192.168.1.5:81", 81, 80), "origin: by its address");
+  check(web_origin_allowed("http://192.168.1.5:8080", "192.168.1.5:81", 81, 8080), "origin: web_server's port");
+  check(web_origin_allowed("http://[fe80::1]", "[fe80::1]:81", 81, 80), "origin: IPv6");
+  check(!web_origin_allowed("http://attacker.example", "megazillo.local:81", 81, 80), "origin: another site");
+  check(!web_origin_allowed("http://megazillo.local.attacker.example", "megazillo.local:81", 81, 80),
+        "origin: a name that starts like it");
+  check(!web_origin_allowed("http://192.168.1.5:8080", "192.168.1.5:81", 81, 80), "origin: another port");
+  check(!web_origin_allowed("https://megazillo.local", "megazillo.local:81", 81, 80), "origin: another scheme");
+  check(!web_origin_allowed("http://megazillo.local", "megazillo.local:82", 81, 80), "origin: Host on another port");
+  check(!web_origin_allowed("http://megazillo.local", "", 81, 80), "origin: no Host");
+  check(!web_origin_allowed("null", "megazillo.local:81", 81, 80), "origin: a sandboxed page");
 }
 
 // The display's side of the shared messages: what it writes is the file's bytes, what it reads from the file it
@@ -246,6 +268,7 @@ int main(int argc, char **argv) {
   test_http_frame();
   test_json_string();
   test_info();
+  test_origin();
   test_vectors(vectors);
   std::printf("web protocol: %d failure(s)\n", g_failures);
   return g_failures == 0 ? 0 : 1;

@@ -82,6 +82,9 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void handle_message_post_(AsyncWebServerRequest *request);
   bool start_ws_();
   static esp_err_t ws_handler_(httpd_req_t *req);
+  // Before the WebSocket's handshake: a browser's only from the display's page (web_origin_allowed), and with the
+  // token of /zilloscope/info when web_server asks for a password (that page is behind it, port 81 is not).
+  static esp_err_t ws_pre_handshake_(httpd_req_t *req);
 
   web_server_base::WebServerBase *base_;
   zilloscope_esphome::ZilloscopeComponent *parent_{nullptr};
@@ -97,6 +100,7 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   bool mirror_{false};
   std::string home_entities_ = "[]";
   std::string gallery_;  // the add-on's gallery of the display, told to the page (/zilloscope/info)
+  std::string ws_token_;  // with web_server's auth: drawn at setup, given by /zilloscope/info (behind the password)
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
   light::LightState *brightness_light_{nullptr};
 #endif

@@ -11,6 +11,7 @@
 
 #include "esphome/core/application.h"
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 // Written by __init__.py into main.cpp: our page, and the script of ESPHome's v3 interface (gzip).
@@ -59,6 +60,12 @@ void send_work(void *arg) {
 
 void ZilloscopeWebComponent::setup() {
   this->queue_.reserve(QUEUE_LIMIT);
+#ifdef USE_WEBSERVER_AUTH
+  char token[33];
+  for (int i = 0; i < 4; i++)
+    std::snprintf(token + 8 * i, 9, "%08x", (unsigned) random_uint32());
+  this->ws_token_ = token;
+#endif
   this->http_done_ = xSemaphoreCreateBinary();
   this->api_.set_sender([this](::zilloscope::WebClient client, ::zilloscope::WebClient except,
                                std::vector<uint8_t> &&message) { this->send_(client, except, std::move(message)); });
@@ -226,6 +233,7 @@ void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
 #endif
   info.gallery = this->gallery_;
   info.home_entities = this->home_entities_;
+  info.ws_token = this->ws_token_;
   // The features are fixed after setup: safe from the server's task
   auto *response = request->beginResponse(200, "application/json", ::zilloscope::web_info_json(this->api_, info));
   response->addHeader("Cache-Control", "no-store");
@@ -337,8 +345,53 @@ bool ZilloscopeWebComponent::start_ws_() {
   uri.handler = ZilloscopeWebComponent::ws_handler_;
   uri.user_ctx = this;
   uri.is_websocket = true;
+  uri.ws_pre_handshake_cb = ZilloscopeWebComponent::ws_pre_handshake_;
   httpd_register_uri_handler(this->ws_server_, &uri);
   return true;
+}
+
+namespace {
+
+// A header of the request, "" when absent or longer than ESPHome's guard reads (MAX_ORIGIN_LENGTH)
+std::string header_of(httpd_req_t *req, const char *name) {
+  char value[128];
+  const size_t length = httpd_req_get_hdr_value_len(req, name);
+  if (length == 0 || length >= sizeof(value) || httpd_req_get_hdr_value_str(req, name, value, sizeof(value)) != ESP_OK)
+    return length == 0 ? std::string() : std::string("\x01");  // too long: never a page's own
+  return value;
+}
+
+bool same_token(const std::string &a, const std::string &b) {
+  if (a.size() != b.size())
+    return false;
+  uint8_t diff = 0;
+  for (size_t i = 0; i < a.size(); i++)
+    diff |= uint8_t(a[i] ^ b[i]);
+  return diff == 0;
+}
+
+}  // namespace
+
+// On the WebSocket server's task, before the handshake (ESP_FAIL: the socket is closed after the 403).
+esp_err_t ZilloscopeWebComponent::ws_pre_handshake_(httpd_req_t *req) {
+  auto *self = static_cast<ZilloscopeWebComponent *>(req->user_ctx);
+  const std::string origin = header_of(req, "Origin");
+  if (!::zilloscope::web_origin_allowed(origin, header_of(req, "Host"), self->ws_port_, self->base_->get_port())) {
+    ESP_LOGW(TAG, "WebSocket refused: opened by a page of another site (%s)", origin.c_str());
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, nullptr);
+    return ESP_FAIL;
+  }
+  if (!self->ws_token_.empty()) {
+    char query[64] = {}, token[40] = {};
+    const bool given = httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+                       httpd_query_key_value(query, "token", token, sizeof(token)) == ESP_OK;
+    if (!given || !same_token(token, self->ws_token_)) {
+      ESP_LOGW(TAG, "WebSocket refused: without the token of /zilloscope/info (web_server has a password)");
+      httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, nullptr);
+      return ESP_FAIL;
+    }
+  }
+  return ESP_OK;
 }
 
 // On the WebSocket server's task, once per frame (ESP-IDF answers the handshake without calling it: the client asks

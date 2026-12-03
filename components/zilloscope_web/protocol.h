@@ -247,7 +247,15 @@ struct WebInfo {
   bool esphome_ui = false;           // ESPHome's interface served in the page
   std::string gallery;               // the add-on's gallery of the display, empty: none
   std::string home_entities = "[]";  // a JSON list of "domain/name": the entities the home tab drives
+  std::string ws_token;              // to give in the WebSocket's address (/ws?token=…), empty: none asked
 };
 std::string web_info_json(const WebApi &api, const WebInfo &info);
+
+// Whether a browser may open the channel's WebSocket: web_server's rule for its own port (ESPHome's
+// is_origin_allowed), applied to the channel's. A request without Origin is not a browser's (the add-on's relay):
+// allowed. A browser's only from the display's own page, the host of the request (its Host header, on ws_port) on
+// web_server's port (page_port). Browsers do not apply the same-origin rule to WebSockets: without this check, a page
+// of any site could drive the display.
+bool web_origin_allowed(const std::string &origin, const std::string &host, uint16_t ws_port, uint16_t page_port);
 
 }  // namespace zilloscope
