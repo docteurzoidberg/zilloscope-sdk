@@ -36,9 +36,10 @@ class Canvas {
 }
 
 let LedDisplay: typeof Display;
+let resolveLook: typeof import('./display').resolveLook;
 before(async () => {
   Object.defineProperty(globalThis, 'document', { value: { createElement: () => new Canvas() }, configurable: true });
-  ({ LedDisplay } = await import('./display'));
+  ({ LedDisplay, resolveLook } = await import('./display'));
 });
 
 function setup(look = {}) {
@@ -86,4 +87,16 @@ test('the glow blurred on its small layer only; the smoked acrylic drawn from it
     'image 48x24 filter=none',  // the smoke layer, the display's size
   ]);
   assert.equal(calls.filter((c) => c === 'fill').length, 2, 'the surface and the grid: the smoke is not filled again');
+});
+
+test('the look: a preset and its overrides, kept within bounds; what is not a number keeps the preset\'s', () => {
+  assert.deepEqual(resolveLook(undefined), resolveLook({ preset: 'panel' }));
+  assert.deepEqual(resolveLook({ preset: 'no such preset' }), resolveLook({ preset: 'panel' }));
+  const look = resolveLook({ preset: 'diffuser', size: 2, glow: -1, smoke: 0.5 });
+  assert.deepEqual(look, { shape: 'square', size: 1, grid: '#000000', surface: '#2b2b28', glow: 0, smoke: 0.5 });
+  assert.equal(resolveLook({ size: 0.1 }).size, 0.3);
+  const typo = resolveLook({ preset: 'diffuser', size: 'big' as unknown as number, shape: 'hexagon' as 'round' });
+  assert.equal(typo.size, 0.9, 'the preset\'s size');
+  assert.equal(typo.shape, 'square');
+  assert.equal(resolveLook({ shape: 'round' }).shape, 'round');
 });

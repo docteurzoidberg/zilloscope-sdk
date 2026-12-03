@@ -141,8 +141,9 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     });
   });
 
-  // The states the home feature broadcasts at each step
-  setInterval(() => deliver(firmware().webPending()), 33);
+  // The states the home feature broadcasts at each step, until the server closes
+  const pending = setInterval(() => deliver(firmware().webPending()), 33);
+  server.on('close', () => { clearInterval(pending); wss.close(); });
 
   server.listen(options.port, () => options.log(`web page: http://localhost:${options.port}/ (${options.features.join(', ') || 'no feature'}; ${FROM_SOURCES ? 'from its sources' : 'built'})`));
   return server;

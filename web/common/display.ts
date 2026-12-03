@@ -29,12 +29,17 @@ export function resolveLook(settings: LedSettings | undefined): LedLook {
   const base = LED_PRESETS[settings?.preset ?? 'panel'] ?? LED_PRESETS.panel;
   const look: LedSettings = { ...base, ...settings };
   delete look.preset;
-  const clamp = (value: unknown, low: number, high: number) => Math.min(high, Math.max(low, Number(value)));
+  // A value that is not a number (a typo in the card's YAML) keeps the preset's: NaN would draw nothing
+  const clamp = (value: unknown, fallback: number, low: number, high: number) => {
+    const number = Number(value);
+    return Math.min(high, Math.max(low, Number.isFinite(number) ? number : fallback));
+  };
   return {
     ...(look as LedLook),
-    size: clamp(look.size, 0.3, 1),
-    glow: clamp(look.glow, 0, 1),
-    smoke: clamp(look.smoke, 0, 1),
+    shape: look.shape === 'round' ? 'round' : 'square',
+    size: clamp(look.size, base.size, 0.3, 1),
+    glow: clamp(look.glow, base.glow, 0, 1),
+    smoke: clamp(look.smoke, base.smoke, 0, 1),
   };
 }
 

@@ -149,3 +149,25 @@ test('the pool: one mirror per key while a view holds it, a failed load not kept
   await Promise.resolve();
   assert.equal(pool.users('broken'), 0, 'a failed load is forgotten: the next try loads again');
 });
+
+test('a state that arrives late raises the delay at once; it comes down when the last 12 are clearly earlier', async () => {
+  const { factory } = module(MIRROR_ABI);
+  const mirror = await Mirror.create(factory, 500);
+  let at = 54_500_000;
+  const receive = (lateMs: number) => {
+    at += 30;
+    mirror.setState(`2;zillominee;35;25;abc;${at};main;0;clock;;0;0;0;0;255;1;1`, '', at * 33 + lateMs);
+  };
+  receive(5000);  // the first: a snapshot, however late
+  assert.equal(mirror.delay, 500);
+  receive(1500);  // 45 steps late: 1485 ms
+  assert.equal(mirror.delay, 1485 + 80, 'above the lag, with a margin');
+  for (let i = 0; i < 11; i++) receive(99);
+  assert.equal(mirror.delay, 1565, 'the late one still among the last 12');
+  receive(99);
+  assert.equal(mirror.delay, 500, 'back to the card\'s delay');
+  receive(500);  // 495 + 80 = 575: up at once
+  assert.equal(mirror.delay, 575);
+  for (let i = 0; i < 12; i++) receive(99);
+  assert.equal(mirror.delay, 575, 'down only by a clear margin (each change jumps the animation)');
+});
