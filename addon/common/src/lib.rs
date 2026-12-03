@@ -6,6 +6,12 @@
 //! - `http`: the HTTP server, with the limits axum::serve does not set;
 //! - `shutdown_signal`: SIGTERM or Ctrl+C.
 
+/// The add-on's version (its config.yaml, given by tools/build_addon.py at the build), else the crate's.
+pub const VERSION: &str = match option_env!("ZS_ADDON_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub mod e131;
 pub mod http;
 pub mod logging;

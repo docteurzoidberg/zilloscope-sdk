@@ -20,7 +20,9 @@ use crate::logging::log;
 use crate::renderer::{Renderer, UpnpError};
 use crate::xml::{self, escape};
 
-const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
+/// The add-on's version in it (build_addon.py)
+static SERVER: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("Linux UPnP/1.0 zilloscope-cast/{}", zilloscope_common::VERSION));
 const XML: &str = "text/xml; charset=\"utf-8\"";
 /// The largest request body: a request of Home Assistant is a few KB (the media's metadata, mostly).
 const MAX_BODY: usize = 64 * 1024;
@@ -71,7 +73,7 @@ fn xml_response(status: StatusCode, body: String) -> Response {
     let mut response = (status, body).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(XML));
-    headers.insert(header::SERVER, HeaderValue::from_static(SERVER));
+    headers.insert(header::SERVER, HeaderValue::from_str(&SERVER).expect("ASCII"));
     response
 }
 
@@ -160,7 +162,7 @@ fn header_text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 fn empty(status: StatusCode) -> Response {
     let mut response = Response::new(Body::empty());
     *response.status_mut() = status;
-    response.headers_mut().insert(header::SERVER, HeaderValue::from_static(SERVER));
+    response.headers_mut().insert(header::SERVER, HeaderValue::from_str(&SERVER).expect("ASCII"));
     response
 }
 

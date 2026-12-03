@@ -34,7 +34,9 @@ struct Pending {
     location: String,
     answers: Vec<(String, String)>,
 }
-const SERVER: &str = concat!("Linux UPnP/1.0 zilloscope-cast/", env!("CARGO_PKG_VERSION"));
+/// The add-on's version in it (build_addon.py)
+static SERVER: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("Linux UPnP/1.0 zilloscope-cast/{}", zilloscope_common::VERSION));
 
 pub struct Ssdp {
     socket: UdpSocket,
@@ -100,16 +102,18 @@ fn location(ip: Ipv4Addr, http_port: u16) -> String {
 }
 
 pub fn response(st: &str, usn: &str, location: &str) -> String {
+    let server = SERVER.as_str();
     format!(
-        "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age={MAX_AGE}\r\nEXT:\r\nLOCATION: {location}\r\nSERVER: {SERVER}\r\n\
+        "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age={MAX_AGE}\r\nEXT:\r\nLOCATION: {location}\r\nSERVER: {server}\r\n\
          ST: {st}\r\nUSN: {usn}\r\n\r\n"
     )
 }
 
 pub fn notify(nt: &str, usn: &str, nts: &str, location: &str) -> String {
     let location = if nts == "ssdp:alive" { format!("CACHE-CONTROL: max-age={MAX_AGE}\r\nLOCATION: {location}\r\n") } else { String::new() };
+    let server = SERVER.as_str();
     format!(
-        "NOTIFY * HTTP/1.1\r\nHOST: {MULTICAST}:{PORT}\r\n{location}NT: {nt}\r\nNTS: {nts}\r\nSERVER: {SERVER}\r\n\
+        "NOTIFY * HTTP/1.1\r\nHOST: {MULTICAST}:{PORT}\r\n{location}NT: {nt}\r\nNTS: {nts}\r\nSERVER: {server}\r\n\
          USN: {usn}\r\n\r\n"
     )
 }

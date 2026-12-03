@@ -273,7 +273,8 @@ async fn main() {
         }
     };
     let names: Vec<String> = shared.lanes.iter().map(|lane| format!("/ws/{}", lane.display.slug())).collect();
-    log(&format!("WebSocket ws://0.0.0.0:{} {} (/ws: the first), status /status", shared.config.ws_port, names.join(" ")));
+    let version = zilloscope_common::VERSION;
+    log(&format!("version {version}: WebSocket ws://0.0.0.0:{} {} (/ws: the first), status /status", shared.config.ws_port, names.join(" ")));
 
     tokio::spawn(receive(shared.clone(), udp, out));
     for index in 0..shared.lanes.len() {

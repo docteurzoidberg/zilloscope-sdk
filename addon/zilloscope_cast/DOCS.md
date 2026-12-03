@@ -102,4 +102,7 @@ stops answering (it checks port 8771: keep `ws_port` at 8771 with the watchdog o
 
 The binaries are built on the PC (`tools/build_addon.py --bump`, Rust, static musl, version +1) and gathered with the
 add-on's files in `build/addon/zilloscope_cast/`, copied into Home Assistant's `/addons/` folder
-(`tools/deploy_addon.py`); the image adds ffmpeg (Alpine).
+(`tools/deploy_addon.py`); the image adds ffmpeg (Alpine 3.22, pinned by its digest; ffmpeg is the branch's at the
+build). The log says the add-on's version (the relay's first lines; the DLNA players announce it too) and the
+image's ffmpeg, at each start. ffmpeg and ffprobe run as `nobody`; the programs run as root, which the options file
+requires.

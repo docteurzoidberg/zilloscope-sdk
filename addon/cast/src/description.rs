@@ -70,7 +70,7 @@ pub fn device(name: &str, udn: &str) -> String {
         r#"<?xml version="1.0" encoding="utf-8"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0" xmlns:dlna="urn:schemas-dlna-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion><device><deviceType>{DEVICE_TYPE}</deviceType><friendlyName>{}</friendlyName><manufacturer>Zilloscope</manufacturer><modelDescription>LED display: video and pictures, no sound</modelDescription><modelName>Zilloscope cast</modelName><modelNumber>{}</modelNumber><UDN>{}</UDN><dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC><serviceList>{services}</serviceList></device></root>"#,
         escape(name),
-        env!("CARGO_PKG_VERSION"),
+        zilloscope_common::VERSION,
         escape(udn)
     )
 }

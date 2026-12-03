@@ -38,6 +38,9 @@ too_many_ends() {
 }
 
 trap 'signalled=yes' TERM INT
+# The image's ffmpeg (Alpine's, installed when Home Assistant builds the image): its version, for a cast that differs
+ffmpeg_version=$(ffmpeg -version 2>/dev/null | head -n 1)
+echo "${ffmpeg_version:-ffmpeg not found}"
 start_relay
 start_cast
 failed=

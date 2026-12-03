@@ -80,6 +80,8 @@ def reproducible(environ=None) -> dict:
     environ.pop(variable + "_RUSTFLAGS", None)
     environ[variable + "_LINKER"] = "rust-lld"
     environ["CARGO_TARGET_DIR"] = str(TARGET_DIR)  # as addon/.cargo/config.toml, but without addon/../ in it
+    # The add-on's version in the programs (their log, the DLNA players' announces): config.yaml's
+    environ["ZS_ADDON_VERSION"] = version(ADDON / "config.yaml")
     return environ
 
 
@@ -104,12 +106,11 @@ def main(argv) -> None:
         if subprocess.run([cargo, "clippy", "--quiet", "--all-targets", "--", "-D", "warnings"],
                           cwd=WORKSPACE).returncode != 0:
             raise SystemExit("clippy warnings")
-    run([cargo, "build", "--quiet", "--release", "--locked", "--target", TARGET], cwd=WORKSPACE, env=reproducible())
-
     config = ADDON / "config.yaml"
-    if "--bump" in argv:
+    if "--bump" in argv:  # before the build: the programs carry the version
         old, new = bump(config)
         print(f"version {old} -> {new}")
+    run([cargo, "build", "--quiet", "--release", "--locked", "--target", TARGET], cwd=WORKSPACE, env=reproducible())
 
     assemble()
     print(f"add-on {version(config)} in {STAGE.relative_to(ROOT).as_posix()}/:")
