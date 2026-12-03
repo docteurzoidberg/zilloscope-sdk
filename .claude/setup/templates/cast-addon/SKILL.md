@@ -187,6 +187,11 @@ The user does it, in the add-on's page, tab "Configuration" (the documentation: 
 `{name: Megazillo, target: "megazillo.local:5568", width: 192, height: 64, universe: 1}`.
 <!-- end -->
 
+The entries of the projects, from their own files (size, `e131_universe`, the simulators' ports, the gallery):
+`python3 tools/addon_options.py [project...]` (JSON, a device and a simulator entry each, free universe ranges);
+`python3 tools/addon_options.py check` compares the add-on's options with them (needs `ZS_HA_TOKEN`), to run after
+any change of a display's YAML or of the add-on's options. An unknown key in an entry: the relay refuses to start.
+
 Input universe range: `ceil(width × height / 170)` universes from `universe`, without overlap (35 × 25: 6
 universes). A new display without a DLNA player in Home Assistant: add it through the DLNA integration (it is
 offered in the list); for it to take an entity name already taken, first remove the old DLNA entry. A `.local` target

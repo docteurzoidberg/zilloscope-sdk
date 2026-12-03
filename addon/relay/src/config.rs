@@ -218,7 +218,9 @@ fn display(entry: &Value) -> Result<Display, String> {
             "web" => display.web = Some(text(value).trim().to_string()),
             "gallery" => display.gallery = flag(value),
             "width" | "height" | "universe" => set_display(&mut display, name, value)?,
-            _ => {} // the cast service's own options (fit, fps, priority…)
+            "cast" | "priority" | "fps" | "fit" => {} // the cast service's own options
+            // A misspelt key would be lost without a word (a gallery never shown, a universe never followed)
+            _ => return Err(format!("unknown option {name}")),
         }
     }
     display.device_universe = device_universe.unwrap_or(display.universe);
@@ -333,6 +335,17 @@ mod tests {
         assert!(error.contains("overlap"), "{error}");
         let twins = options("twins", r#"{"displays": [{"name": "Zillo", "universe": 1}, {"name": "zillo", "universe": 200}]}"#);
         assert!(Config::load(&twins, none).unwrap_err().contains("two displays"));
+    }
+
+    #[test]
+    fn unknown_keys_of_a_display_refused() {
+        let cast = options("cast_keys", r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
+            "cast": false, "priority": 120, "fps": 25, "fit": "fill"}]}"#);
+        assert!(Config::load(&cast, none).is_ok(), "the cast's own options");
+        let misspelt = options("misspelt", r#"{"displays": [{"name": "A", "width": 35, "height": 25, "universe": 1,
+            "device_univers": 2}]}"#);
+        let error = Config::load(&misspelt, none).unwrap_err();
+        assert!(error.contains("displays[0]: unknown option device_univers"), "{error}");
     }
 
     #[test]

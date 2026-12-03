@@ -126,9 +126,11 @@ project (a throwaway copy in the scratchpad to try).
    for a browser on the machine that runs the simulator.
 <!-- end -->
 <!-- if produced.cast_addon -->
-4. **Add-on**: an entry in `displays` (skill `cast-addon`, section 5), a free universe range.
+4. **Add-on**: an entry in `displays` (skill `cast-addon`, section 5), written by `python3 tools/addon_options.py
+   <name>`; then `python3 tools/addon_options.py check`.
 <!-- elif ha.supervisor -->
-4. **Add-on**: an entry in `displays` of the Zilloscope Cast add-on (its options), a free universe range.
+4. **Add-on**: an entry in `displays` of the Zilloscope Cast add-on (its options), written by
+   `python3 tools/addon_options.py <name>`.
 <!-- end -->
 <!-- if tools.pixel_cast -->
 5. **pixel-cast**: the simulator's target (`--port <e131_port> --size WxH`) and the relay's.
