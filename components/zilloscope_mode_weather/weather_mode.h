@@ -12,6 +12,29 @@
 
 namespace zilloscope {
 
+// Home Assistant's weather conditions (the states of a weather entity), for the views' icons: they switch on this
+// enum, so that a condition one of them forgets is a compiler warning, not a silent default.
+enum class WeatherCondition {
+  UNKNOWN,  // empty, or a state Home Assistant does not list
+  CLEAR_NIGHT,
+  CLOUDY,
+  EXCEPTIONAL,
+  FOG,
+  HAIL,
+  LIGHTNING,
+  LIGHTNING_RAINY,
+  PARTLYCLOUDY,
+  POURING,
+  RAINY,
+  SNOWY,
+  SNOWY_RAINY,
+  SUNNY,
+  WINDY,
+  WINDY_VARIANT,
+};
+// "sunny", "clear-night"... as Home Assistant names them.
+WeatherCondition weather_condition_from_name(const std::string &name);
+
 struct WeatherData {
   std::string condition;  // Home Assistant condition ("sunny", "partlycloudy"...), empty if unknown
   float temperature{NAN};  // NAN if unknown, like low and high

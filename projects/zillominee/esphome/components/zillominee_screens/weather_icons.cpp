@@ -4,6 +4,7 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_mode_weather/weather_mode.h"
 
 namespace zillominee {
 
@@ -58,54 +59,83 @@ void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int pixels_pe
 
 void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint32_t now_ms) {
   const int drift = int(std::lround(fx::sin_phase(now_ms, 9425) * 1.4f));  // sin(now_ms / 1500): clouds sway by a pixel
-  if (condition == "sunny") {
-    sun(c, cx, cy, 4, now_ms);
-  } else if (condition == "clear-night") {
-    c.fill_circle(cx, cy, 6, kMoon);
-    c.fill_circle(cx + 3, cy - 2, 5, Rgb());
-    for (int i = 0; i < 5; i++) {
-      const int x = cx - 9 + (i * 7) % 19, y = cy - 10 + (i * 9) % 21;
-      if ((now_ms / 300 + i * 3) % 7 != 0)
-        c.set(x, y, Rgb::hex(0xffffff));
+  const WeatherCondition kind = weather_condition_from_name(condition);
+  switch (kind) {
+    case WeatherCondition::SUNNY: {
+      sun(c, cx, cy, 4, now_ms);
+      break;
     }
-  } else if (condition == "partlycloudy") {
-    sun(c, cx - 3, cy - 4, 3, now_ms);
-    cloud(c, cx + 2 + drift, cy + 3, kCloud);
-  } else if (condition == "cloudy") {
-    cloud(c, cx - 2 + drift, cy - 4, kDarkCloud);
-    cloud(c, cx + 2 - drift, cy + 3, kCloud);
-  } else if (condition == "rainy" || condition == "pouring") {
-    cloud(c, cx + drift, cy - 5, kDarkCloud);
-    drops(c, cx, cy + 1, now_ms, condition == "pouring" ? 6 : 4, 14, kRain, false);
-  } else if (condition == "snowy" || condition == "snowy-rainy" || condition == "hail") {
-    cloud(c, cx + drift, cy - 5, kCloud);
-    drops(c, cx, cy + 1, now_ms, 5, 5, kSnow, true);
-    if (condition == "snowy-rainy")
-      drops(c, cx + 2, cy + 1, now_ms + 500, 2, 14, kRain, false);
-  } else if (condition == "lightning" || condition == "lightning-rainy") {
-    cloud(c, cx + drift, cy - 5, kDarkCloud);
-    if ((now_ms / 120) % 12 < 3) {
-      c.line(cx + 1, cy, cx - 2, cy + 5, kBolt);
-      c.line(cx - 2, cy + 5, cx + 1, cy + 5, kBolt);
-      c.line(cx + 1, cy + 5, cx - 1, cy + 10, kBolt);
+    case WeatherCondition::CLEAR_NIGHT: {
+      c.fill_circle(cx, cy, 6, kMoon);
+      c.fill_circle(cx + 3, cy - 2, 5, Rgb());
+      for (int i = 0; i < 5; i++) {
+        const int x = cx - 9 + (i * 7) % 19, y = cy - 10 + (i * 9) % 21;
+        if ((now_ms / 300 + i * 3) % 7 != 0)
+          c.set(x, y, Rgb::hex(0xffffff));
+      }
+      break;
     }
-    if (condition == "lightning-rainy")
-      drops(c, cx + 4, cy + 1, now_ms, 3, 14, kRain, false);
-  } else if (condition == "fog") {
-    for (int i = 0; i < 5; i++) {
-      const int shift = int(std::lround(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 2));  // sin(now_ms / 900 + i)
-      c.hline(cx - 8 + shift, cy - 6 + i * 3, 15, scale(kCloud, uint8_t(200 - i * 25)));
+    case WeatherCondition::PARTLYCLOUDY: {
+      sun(c, cx - 3, cy - 4, 3, now_ms);
+      cloud(c, cx + 2 + drift, cy + 3, kCloud);
+      break;
     }
-  } else if (condition == "windy" || condition == "windy-variant") {
-    // Gusts crossing the whole display from left to right (the temperature is drawn over them).
-    const int span = c.width() + 8;
-    for (int i = 0; i < 4; i++) {
-      const int start = int((now_ms / 30 + i * 13) % span) - 8;
-      c.hline(start, cy - 6 + i * 4, 8, kCloud);
+    case WeatherCondition::CLOUDY: {
+      cloud(c, cx - 2 + drift, cy - 4, kDarkCloud);
+      cloud(c, cx + 2 - drift, cy + 3, kCloud);
+      break;
     }
-  } else {
-    c.circle(cx, cy, 7, kDarkCloud);
-    c.text(cx, cy - 4, fonts::HUD_5, "?", kCloud, 1, Align::CENTER);
+    case WeatherCondition::RAINY:
+    case WeatherCondition::POURING: {
+      cloud(c, cx + drift, cy - 5, kDarkCloud);
+      drops(c, cx, cy + 1, now_ms, kind == WeatherCondition::POURING ? 6 : 4, 14, kRain, false);
+      break;
+    }
+    case WeatherCondition::SNOWY:
+    case WeatherCondition::SNOWY_RAINY:
+    case WeatherCondition::HAIL: {
+      cloud(c, cx + drift, cy - 5, kCloud);
+      drops(c, cx, cy + 1, now_ms, 5, 5, kSnow, true);
+      if (kind == WeatherCondition::SNOWY_RAINY)
+        drops(c, cx + 2, cy + 1, now_ms + 500, 2, 14, kRain, false);
+      break;
+    }
+    case WeatherCondition::LIGHTNING:
+    case WeatherCondition::LIGHTNING_RAINY: {
+      cloud(c, cx + drift, cy - 5, kDarkCloud);
+      if ((now_ms / 120) % 12 < 3) {
+        c.line(cx + 1, cy, cx - 2, cy + 5, kBolt);
+        c.line(cx - 2, cy + 5, cx + 1, cy + 5, kBolt);
+        c.line(cx + 1, cy + 5, cx - 1, cy + 10, kBolt);
+      }
+      if (kind == WeatherCondition::LIGHTNING_RAINY)
+        drops(c, cx + 4, cy + 1, now_ms, 3, 14, kRain, false);
+      break;
+    }
+    case WeatherCondition::FOG: {
+      for (int i = 0; i < 5; i++) {
+        // sin(now_ms / 900 + i)
+        const int shift = int(std::lround(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 2));
+        c.hline(cx - 8 + shift, cy - 6 + i * 3, 15, scale(kCloud, uint8_t(200 - i * 25)));
+      }
+      break;
+    }
+    case WeatherCondition::WINDY:
+    case WeatherCondition::WINDY_VARIANT: {
+      // Gusts crossing the whole display from left to right (the temperature is drawn over them).
+      const int span = c.width() + 8;
+      for (int i = 0; i < 4; i++) {
+        const int start = int((now_ms / 30 + i * 13) % span) - 8;
+        c.hline(start, cy - 6 + i * 4, 8, kCloud);
+      }
+      break;
+    }
+    case WeatherCondition::EXCEPTIONAL:
+    case WeatherCondition::UNKNOWN: {
+      c.circle(cx, cy, 7, kDarkCloud);
+      c.text(cx, cy - 4, fonts::HUD_5, "?", kCloud, 1, Align::CENTER);
+      break;
+    }
   }
 }
 

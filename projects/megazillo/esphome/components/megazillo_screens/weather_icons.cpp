@@ -4,6 +4,7 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_mode_weather/weather_mode.h"
 
 namespace megazillo {
 
@@ -51,52 +52,80 @@ void drops(Canvas &c, int cx, int top, uint32_t now_ms, int count, int speed, Rg
 
 void draw_weather_icon(Canvas &c, int cx, int cy, const std::string &condition, uint32_t now_ms) {
   const int drift = int(fx::sin_phase(now_ms, 9425) * 2);  // sin(now_ms / 1500)
-  if (condition == "sunny") {
-    sun(c, cx, cy, 11, now_ms);
-  } else if (condition == "clear-night") {
-    c.fill_circle(cx, cy, 13, Rgb::hex(0xf0e8b0));
-    c.fill_circle(cx + 7, cy - 5, 12, Rgb());
-    for (int i = 0; i < 6; i++) {
-      const int x = cx - 26 + (i * 41) % 52, y = cy - 22 + (i * 23) % 44;
-      if ((now_ms / 300 + i * 3) % 7 != 0)
-        c.set(x, y, Rgb::hex(0xffffff));
+  const WeatherCondition kind = weather_condition_from_name(condition);
+  switch (kind) {
+    case WeatherCondition::SUNNY: {
+      sun(c, cx, cy, 11, now_ms);
+      break;
     }
-  } else if (condition == "partlycloudy") {
-    sun(c, cx - 8, cy - 8, 9, now_ms);
-    cloud(c, cx + 4 + drift, cy + 6, kCloud);
-  } else if (condition == "cloudy") {
-    cloud(c, cx - 6 + drift, cy - 8, kDarkCloud);
-    cloud(c, cx + 4 - drift, cy + 4, kCloud);
-  } else if (condition == "rainy" || condition == "pouring") {
-    cloud(c, cx + drift, cy - 8, kDarkCloud);
-    drops(c, cx, cy + 4, now_ms, condition == "pouring" ? 9 : 5, 40, kRain, false);
-  } else if (condition == "snowy" || condition == "snowy-rainy" || condition == "hail") {
-    cloud(c, cx + drift, cy - 8, kCloud);
-    drops(c, cx, cy + 4, now_ms, 5, 14, kSnow, condition != "hail");
-    if (condition == "snowy-rainy")
-      drops(c, cx + 3, cy + 4, now_ms + 500, 3, 40, kRain, false);
-  } else if (condition == "lightning" || condition == "lightning-rainy") {
-    cloud(c, cx + drift, cy - 8, kDarkCloud);
-    if ((now_ms / 120) % 12 < 3) {
-      c.line(cx + 2, cy + 2, cx - 4, cy + 12, kBolt);
-      c.line(cx - 4, cy + 12, cx + 3, cy + 12, kBolt);
-      c.line(cx + 3, cy + 12, cx - 3, cy + 24, kBolt);
+    case WeatherCondition::CLEAR_NIGHT: {
+      c.fill_circle(cx, cy, 13, Rgb::hex(0xf0e8b0));
+      c.fill_circle(cx + 7, cy - 5, 12, Rgb());
+      for (int i = 0; i < 6; i++) {
+        const int x = cx - 26 + (i * 41) % 52, y = cy - 22 + (i * 23) % 44;
+        if ((now_ms / 300 + i * 3) % 7 != 0)
+          c.set(x, y, Rgb::hex(0xffffff));
+      }
+      break;
     }
-    if (condition == "lightning-rainy")
-      drops(c, cx + 8, cy + 4, now_ms, 4, 40, kRain, false);
-  } else if (condition == "fog") {
-    for (int i = 0; i < 5; i++) {
-      const int shift = int(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 6);  // sin(now_ms / 900 + i)
-      c.hline(cx - 22 + shift, cy - 12 + i * 6, 40, scale(kCloud, uint8_t(200 - i * 25)));
+    case WeatherCondition::PARTLYCLOUDY: {
+      sun(c, cx - 8, cy - 8, 9, now_ms);
+      cloud(c, cx + 4 + drift, cy + 6, kCloud);
+      break;
     }
-  } else if (condition == "windy" || condition == "windy-variant") {
-    for (int i = 0; i < 4; i++) {
-      const int x = int((now_ms / 12 + i * 23) % 70) - 35;
-      c.hline(cx + x - 10, cy - 12 + i * 8, 20, kCloud);
+    case WeatherCondition::CLOUDY: {
+      cloud(c, cx - 6 + drift, cy - 8, kDarkCloud);
+      cloud(c, cx + 4 - drift, cy + 4, kCloud);
+      break;
     }
-  } else {
-    c.circle(cx, cy, 18, kDarkCloud);
-    c.text(cx, cy - 8, fonts::PRESS_START_8, "?", kCloud, 2, Align::CENTER);
+    case WeatherCondition::RAINY:
+    case WeatherCondition::POURING: {
+      cloud(c, cx + drift, cy - 8, kDarkCloud);
+      drops(c, cx, cy + 4, now_ms, kind == WeatherCondition::POURING ? 9 : 5, 40, kRain, false);
+      break;
+    }
+    case WeatherCondition::SNOWY:
+    case WeatherCondition::SNOWY_RAINY:
+    case WeatherCondition::HAIL: {
+      cloud(c, cx + drift, cy - 8, kCloud);
+      drops(c, cx, cy + 4, now_ms, 5, 14, kSnow, kind != WeatherCondition::HAIL);
+      if (kind == WeatherCondition::SNOWY_RAINY)
+        drops(c, cx + 3, cy + 4, now_ms + 500, 3, 40, kRain, false);
+      break;
+    }
+    case WeatherCondition::LIGHTNING:
+    case WeatherCondition::LIGHTNING_RAINY: {
+      cloud(c, cx + drift, cy - 8, kDarkCloud);
+      if ((now_ms / 120) % 12 < 3) {
+        c.line(cx + 2, cy + 2, cx - 4, cy + 12, kBolt);
+        c.line(cx - 4, cy + 12, cx + 3, cy + 12, kBolt);
+        c.line(cx + 3, cy + 12, cx - 3, cy + 24, kBolt);
+      }
+      if (kind == WeatherCondition::LIGHTNING_RAINY)
+        drops(c, cx + 8, cy + 4, now_ms, 4, 40, kRain, false);
+      break;
+    }
+    case WeatherCondition::FOG: {
+      for (int i = 0; i < 5; i++) {
+        const int shift = int(fx::sin_phase(now_ms % 5655 + uint32_t(i) * 900, 5655) * 6);  // sin(now_ms / 900 + i)
+        c.hline(cx - 22 + shift, cy - 12 + i * 6, 40, scale(kCloud, uint8_t(200 - i * 25)));
+      }
+      break;
+    }
+    case WeatherCondition::WINDY:
+    case WeatherCondition::WINDY_VARIANT: {
+      for (int i = 0; i < 4; i++) {
+        const int x = int((now_ms / 12 + i * 23) % 70) - 35;
+        c.hline(cx + x - 10, cy - 12 + i * 8, 20, kCloud);
+      }
+      break;
+    }
+    case WeatherCondition::EXCEPTIONAL:
+    case WeatherCondition::UNKNOWN: {
+      c.circle(cx, cy, 18, kDarkCloud);
+      c.text(cx, cy - 8, fonts::PRESS_START_8, "?", kCloud, 2, Align::CENTER);
+      break;
+    }
   }
 }
 

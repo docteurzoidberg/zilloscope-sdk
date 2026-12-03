@@ -2,6 +2,26 @@
 
 namespace zilloscope {
 
+WeatherCondition weather_condition_from_name(const std::string &name) {
+  static const struct {
+    const char *name;
+    WeatherCondition condition;
+  } kNames[] = {
+      {"clear-night", WeatherCondition::CLEAR_NIGHT},   {"cloudy", WeatherCondition::CLOUDY},
+      {"exceptional", WeatherCondition::EXCEPTIONAL},   {"fog", WeatherCondition::FOG},
+      {"hail", WeatherCondition::HAIL},                 {"lightning", WeatherCondition::LIGHTNING},
+      {"lightning-rainy", WeatherCondition::LIGHTNING_RAINY}, {"partlycloudy", WeatherCondition::PARTLYCLOUDY},
+      {"pouring", WeatherCondition::POURING},           {"rainy", WeatherCondition::RAINY},
+      {"snowy", WeatherCondition::SNOWY},               {"snowy-rainy", WeatherCondition::SNOWY_RAINY},
+      {"sunny", WeatherCondition::SUNNY},               {"windy", WeatherCondition::WINDY},
+      {"windy-variant", WeatherCondition::WINDY_VARIANT},
+  };
+  for (const auto &entry : kNames)
+    if (name == entry.name)
+      return entry.condition;
+  return WeatherCondition::UNKNOWN;
+}
+
 WeatherMode::WeatherMode(std::unique_ptr<WeatherView> view, const Params &params)
     : view_(std::move(view)),
       entity_(param_text(params, "entity")),
