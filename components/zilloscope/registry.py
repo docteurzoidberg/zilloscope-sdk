@@ -104,7 +104,8 @@ def mode_platform(platform):
 
 
 def mode_params(platform, config):
-    """Options of a mode: its platform's, then its view's (with `view` = the view's type)."""
+    """Options of a mode: its platform's, then its view's (with `view` = the view's type). cv.Invalid when both have
+    an option of the same name (zilloscope's final validation calls it, so that esphome config tells it)."""
     info = _MODE_PLATFORMS[platform]
     params = dict(info.params(config) if info.params else {})
     view = config.get("view")
@@ -112,8 +113,8 @@ def mode_params(platform, config):
         shared = sorted(set(params) & (set(view["options"]) | {"view"}))
         if shared:
             # The controller gets one set of options: a view's would silently replace the platform's.
-            raise ValueError(f"zilloscope: mode platform '{platform}' and its view '{view['type']}' both have the "
-                             f"option(s) {', '.join(shared)}")
+            raise cv.Invalid(f"mode platform '{platform}' and its view '{view['type']}' both have the option(s) "
+                             f"{', '.join(shared)}")
         params.update(view["options"])
         params["view"] = view["type"]
     return params
@@ -196,7 +197,9 @@ def type_ref(kind, *, slot=None):
             info = get(kind, name)
         if info is None:
             known = ", ".join(names(kind)) or "none: load the component that brings them"
-            raise cv.Invalid(f"unknown {kind} type '{name}' (known: {known})")
+            failed = "".join(f"; the component {component} failed to load: {why}"
+                             for component, why in sorted(_FAILED.items()))
+            raise cv.Invalid(f"unknown {kind} type '{name}' (known: {known}){failed}")
         if slot is not None and info.slots and slot not in info.slots:
             raise cv.Invalid(f"{kind} type '{name}' cannot fill the slot '{slot}' (only {', '.join(info.slots)})")
         options = info.schema({k: v for k, v in value.items() if k != "type"})
@@ -399,6 +402,11 @@ def describe_options(schema):
     return options
 
 
+# The components discover() could not load, and why: said with a type that stays unknown (a mistake in a component's
+# __init__.py would otherwise read as a wrong type name in the YAML).
+_FAILED = {}
+
+
 def discover():
     """Imports every component of the local external_components (the core's and the project's), so that all their
     types register: a YAML names types, not the components that bring them (auto_load adds those to the build). The
@@ -408,10 +416,12 @@ def discover():
 
     for source in get_sources():
         for init in sorted(Path(source.components_dir).glob("*/__init__.py")):
+            component = init.parent.name
             try:
-                get_component(init.parent.name)
-            except Exception:  # noqa: BLE001 - a component that does not load brings no type
-                pass
+                get_component(component, exception=True)
+                _FAILED.pop(component, None)
+            except Exception as error:  # noqa: BLE001 - a component that does not load brings no type: kept to say
+                _FAILED[component] = f"{type(error).__name__}: {error}"
 
 
 def _domain(info):

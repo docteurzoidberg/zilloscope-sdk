@@ -212,6 +212,25 @@ void test_busy() {
   check(d.store.list().size() == 1 && d.store.list()[0].name == "second", "busy: only the second image kept");
 }
 
+// Two pages over the HTTP fallback have the same client number: the second one's SAVE waits for the first upload,
+// which its DATA cannot mix with.
+void test_busy_over_http() {
+  Device d;
+  const WebClient http = zilloscope::kWebHttpClient;
+  d.receive(http, StorageFeature::kSave, cat(u32(900), text("first")), 1);
+  d.receive(http, StorageFeature::kData, cat(u32(0), Bytes(10, 0)), 2);
+  check(next_offset(d) == 10, "busy over HTTP: the first upload starts");
+  d.receive(http, StorageFeature::kSave, cat(u32(901), text("second")), 3);
+  check(d.last()->type == 5 && d.last()->request == 3 &&
+            d.last()->payload == Bytes{uint8_t(zilloscope::ErrorCode::BUSY), StorageFeature::kSave},
+        "busy over HTTP: another page's SAVE waits");
+  d.receive(http, StorageFeature::kData, cat(u32(10), Bytes(10, 0)), 4);
+  check(next_offset(d) == 20, "busy over HTTP: the first upload goes on");
+  d.now_ms += StorageFeature::kStaleMs;
+  d.receive(http, StorageFeature::kSave, cat(u32(902), text("third")), 5);
+  check(next_offset(d) == 0, "busy over HTTP: after kStaleMs without data, a new upload");
+}
+
 // An image saved before the display's size changed: listed as such, refused by GET, deletable.
 void test_other_size() {
   Device d;
@@ -277,6 +296,7 @@ int main(int argc, char **argv) {
   test_uploader_leaves();
   test_request_numbers();
   test_busy();
+  test_busy_over_http();
   test_other_size();
   test_vectors(vectors);
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");

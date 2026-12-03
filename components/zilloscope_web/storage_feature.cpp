@@ -63,9 +63,11 @@ ErrorCode StorageFeature::save_(const WebRequest &request, ByteReader &in) {
   const std::string name = in.text();
   if (!in.done() || name.size() > kMaxName)
     return ErrorCode::REFUSED;
-  if (this->uploading_ && request.client != this->uploader_ &&
-      (!this->clock_ || this->now_() - this->last_data_ms_ < kStaleMs))
-    return ErrorCode::BUSY;  // another page is sending its image
+  // Another page is sending its image. The HTTP fallback's clients all have one number (kWebHttpClient): one of them
+  // may be another page, so its SAVE waits too, as another client's would.
+  const bool other = request.client != this->uploader_ || request.client == kWebHttpClient;
+  if (this->uploading_ && other && (!this->clock_ || this->now_() - this->last_data_ms_ < kStaleMs))
+    return ErrorCode::BUSY;
   this->end_upload_();      // this client's own, or one left without data: dropped
   // The id: the time, in hexadecimal, then a letter while it is taken
   char text[16];

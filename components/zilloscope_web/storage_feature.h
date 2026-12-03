@@ -19,6 +19,8 @@
 // A refused message (no room, an unknown id, a DATA out of order) is answered by ERROR REFUSED (protocol.h); a
 // refused SAVE or DATA ends the upload. One upload at a time: a SAVE while another client's upload goes on is
 // answered by ERROR BUSY, unless that upload got no DATA for kStaleMs (its page gone without closing): it is dropped.
+// The HTTP fallback's clients cannot be told apart (protocol.h, kWebHttpClient): a SAVE over HTTP during an upload
+// over HTTP is answered by BUSY too, so that two pages behind a proxy do not mix their pieces.
 #include <cstdint>
 #include <functional>
 #include <string>

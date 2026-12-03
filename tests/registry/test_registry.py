@@ -139,7 +139,7 @@ class ModeOptions(Registered):
     def test_clash(self):
         registry.register_mode_platform(name("clock"), "clock", "a::modes", lambda config: {"color": "1"})
         config = {"view": {"type": "big_clock", "options": {"color": "2"}}}
-        with self.assertRaisesRegex(ValueError, "both have the option"):
+        with self.assertRaisesRegex(cv.Invalid, "both have the option\\(s\\) color"):
             registry.mode_params(name("clock"), config)
 
 
@@ -202,3 +202,27 @@ class DisplayConfiguration(Registered):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Discovery(unittest.TestCase):
+    """A component that fails to load is named with the type that stays unknown (its error, not only the type)."""
+
+    def test_a_component_that_does_not_load(self):
+        import types
+        folder = Path(__import__("tempfile").mkdtemp())
+        (folder / "unittest_broken").mkdir()
+        (folder / "unittest_broken" / "__init__.py").write_text("", encoding="utf-8")
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder))
+        self.addCleanup(registry._FAILED.clear)
+
+        def get_component(name, exception=False):
+            raise SyntaxError("invalid syntax (__init__.py, line 3)")
+
+        with mock.patch("esphome.components.external_components.get_sources",
+                        lambda: [types.SimpleNamespace(components_dir=str(folder))]), \
+                mock.patch("esphome.loader.get_component", get_component):
+            with self.assertRaises(cv.Invalid) as raised:
+                registry.type_ref(registry.KIND_EFFECT)(name("nowhere"))
+        message = str(raised.exception)
+        self.assertIn(f"unknown effect type '{name('nowhere')}'", message)
+        self.assertIn("the component unittest_broken failed to load: SyntaxError: invalid syntax", message)

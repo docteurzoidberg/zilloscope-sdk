@@ -272,6 +272,11 @@ def _final_validate(config):
             raise cv.Invalid(f"mode name '{mode['name']}' used twice")
         if "view" in mode:
             registry.check_size(mode["view"], width, height, f"mode {mode['name']}: view")
+        if registry.mode_platform(mode[CONF_PLATFORM]) is not None:
+            try:
+                registry.mode_params(mode[CONF_PLATFORM], mode)
+            except cv.Invalid as error:
+                raise cv.Invalid(f"mode {mode['name']}: {error.msg}") from error
     if CONF_DEFAULT_MODE in config and config[CONF_DEFAULT_MODE] not in names:
         raise cv.Invalid(f"default_mode '{config[CONF_DEFAULT_MODE]}' is not a mode ({', '.join(names)})")
 
