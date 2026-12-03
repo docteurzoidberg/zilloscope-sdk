@@ -50,6 +50,16 @@ def cpp_default(field):
     return int(match.group(1), 0)
 
 
+def balanced(text, start):
+    """The text of a call's arguments: from start (after its opening parenthesis) to the one that closes it"""
+    depth = 1
+    for i in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        if depth == 0:
+            return text[start:i]
+    raise AssertionError(f"unclosed call at {start}")
+
+
 class Tables(unittest.TestCase):
     def test_slots(self):
         self.assertEqual(python_list("SLOTS"), cpp_strings("screen.cpp", "kSlotNames"))
@@ -72,6 +82,44 @@ class Tables(unittest.TestCase):
         schema = {constants[name]: platform for name, platform in
                   re.findall(r"cv\.Optional\((CONF_\w+)\): (\w+)\.\w+_schema\(", init)}
         self.assertEqual(schema, {o: p for o, p in entities.items() if o not in buttons})
+
+    def test_notification_types_of_the_web(self):
+        """The card's and the simulator panel's list (web/common/notification-types.ts): types.h's names and numbers"""
+        text = (ROOT / "web" / "common" / "notification-types.ts").read_text(encoding="utf-8")
+        web = re.findall(r"\['(\d+)', '(\w+)', '[^']*'\]", text)
+        values = re.search(r"kNotificationTypeValues\[\]\s*=\s*\{([^}]*)\}", (CORE / "types.h").read_text()).group(1)
+        cpp = list(zip([v.strip() for v in values.split(",")], cpp_strings("types.h", "kNotificationTypeNames")))
+        self.assertEqual(web, cpp)
+
+    def test_service_names(self):
+        """Every service called by name in the card, the page, the simulator and the dashboards is one of
+        services.cpp, with arguments it takes: renamed or removed there, a call would fail only in Home Assistant
+        or in the page (CT12)"""
+        services = {}
+        for line in (CORE / "services.cpp").read_text(encoding="utf-8").splitlines():
+            match = re.match(r'\s*\{"(\w+)", \{(.*)\}\},', line)
+            if match:
+                services[match.group(1)] = set(re.findall(r'\{"(\w+)", ArgType', match.group(2)))
+        self.assertIn("notify_timed", services)
+        files = [ROOT / "web/card/controls.ts", ROOT / "web/simulator/page/panel.ts",
+                 ROOT / "web/simulator/tools/record.ts", ROOT / "web/embed/src/elements/home/home-view.ts"]
+        calls = []
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            for match in re.finditer(r"\b(?:call|service)\(", text):
+                inside = balanced(text, match.end())
+                names = re.findall(r"'(\w+)'", inside.split(",")[0])
+                if names:
+                    calls.append((path.name, names, set(re.findall(r"\b(\w+): ", inside))))
+        text = (ROOT / "tools/zstool/dashboard.py").read_text(encoding="utf-8")
+        for match in re.finditer(r'action\(service \+ "(\w+)"', text):
+            inside = balanced(text, match.start() + len("action("))
+            calls.append(("dashboard.py", [match.group(1)], set(re.findall(r'"(\w+)": ', inside))))
+        self.assertGreater(len(calls), 20)
+        for where, names, keys in calls:
+            for name in names:
+                self.assertIn(name, services, f"{where}: {name}")
+            self.assertLessEqual(keys, set().union(*(services[n] for n in names)), f"{where}: {names} {keys}")
 
     def test_defaults(self):
         for option in ("seed", "waiting_min_ms"):

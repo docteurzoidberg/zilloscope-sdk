@@ -2,6 +2,7 @@
 import type { ClockShift, Description, PageMessage, Status } from '../shared/messages.js';
 import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display.js';
 import { el } from '../../common/dom.js';
+import { NOTIFICATION_TYPES } from '../../common/notification-types.js';
 import { buildLab } from '../../common/lab.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
@@ -48,8 +49,8 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     button('◄ prev', () => service('previous_effect')), button('next ►', () => service('next_effect')),
     button('stop', () => service('stop_effect'))));
 
-  const type = el('select', {}, ...[['0', 'info'], ['1', 'warning'], ['2', 'alert'], ['4', 'text only']]
-    .map(([value, label]) => el('option', { value, textContent: label })));
+  const type = el('select', {}, ...NOTIFICATION_TYPES
+    .map(([value, , label]) => el('option', { value, textContent: label })));
   const content = el('input', { type: 'text', value: 'HELLO FROM HOME ASSISTANT' });
   const timeout = el('input', { type: 'number', value: '0', min: '0', title: 'timeout in s, 0 = one pass' });
   const notify = card('Notification',

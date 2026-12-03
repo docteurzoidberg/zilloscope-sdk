@@ -2,9 +2,8 @@
    ESPHome services, its modes and effects as its mirror lists them, highlighted as the device publishes them. */
 import { el } from '../common/dom.js';
 import type { Mirror } from '../common/mirror.js';
+import { NOTIFICATION_TYPES } from '../common/notification-types.js';
 import type { CardConfig, Hass } from './entities.js';
-
-const NOTIFICATION_TYPES: [string, string][] = [['0', 'info'], ['1', 'warning'], ['2', 'alert'], ['4', 'text only']];
 
 /* ESPHome name of the device's services (esphome.<name>_mode): `services`, else the only one with a mode list */
 export function servicePrefix(config: CardConfig | undefined, hass: Hass | undefined): string | undefined {
@@ -41,7 +40,7 @@ export class Controls {
       ...mirror.list('effects').map((e) => button(e, () => this.call('start_effect', { name: e }), { effect: e })),
       button('◄', () => this.call('previous_effect'), {}, 'previous effect'),
       button('►', () => this.call('next_effect'), {}, 'next effect'), button('stop', () => this.call('stop_effect')));
-    const type = el('select', {}, ...NOTIFICATION_TYPES.map(([value, label]) => el('option', { value, textContent: label })));
+    const type = el('select', {}, ...NOTIFICATION_TYPES.map(([value, , label]) => el('option', { value, textContent: label })));
     type.setAttribute('aria-label', 'notification type');
     const content = el('input', { type: 'text', value: 'HELLO FROM HOME ASSISTANT' });
     content.setAttribute('aria-label', 'notification text');
