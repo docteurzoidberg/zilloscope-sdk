@@ -43,7 +43,15 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// One lock for every gallery: their index files are read, changed and written whole.
 static LOCK: Mutex<()> = Mutex::const_new(());
 
+/// The tests' folder, instead of the environment's (set once, before the first request).
+#[cfg(test)]
+pub static TEST_ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 pub fn root() -> PathBuf {
+    #[cfg(test)]
+    if let Some(folder) = TEST_ROOT.get() {
+        return folder.clone();
+    }
     std::env::var("ZS_GALLERY_DIR").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/data/gallery"))
 }
 

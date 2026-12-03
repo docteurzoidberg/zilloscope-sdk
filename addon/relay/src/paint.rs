@@ -413,4 +413,129 @@ mod tests {
         assert_eq!(canvas(&payload, 3, 1), None);
         assert_eq!(canvas(&payload[..8], 2, 1), None);
     }
+
+    /* ---- a session against a fake device: its /zilloscope/info, then its channel */
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::Router;
+    use axum::extract::ws::{Message as DeviceMessage, WebSocketUpgrade};
+    use axum::routing::get;
+
+    /// What the fake device answers: the protocol of its info, the size of its canvas.
+    #[derive(Clone, Copy)]
+    struct Device {
+        protocol: u8,
+        width: u16,
+        height: u16,
+    }
+
+    /// The canvas requests the device received, and whether the relay left.
+    #[derive(Default)]
+    struct Seen {
+        canvases: AtomicUsize,
+        closed: AtomicUsize,
+    }
+
+    async fn fake_device(device: Device, seen: Arc<Seen>) -> SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let port = address.port();
+        let info = move || async move {
+            axum::Json(serde_json::json!({"protocol": device.protocol, "ws_port": port}))
+        };
+        let channel = move |upgrade: WebSocketUpgrade| async move {
+            upgrade.on_upgrade(move |mut socket| async move {
+                let mut drawn_sent = false;
+                while let Some(Ok(message)) = socket.recv().await {
+                    let DeviceMessage::Binary(data) = message else {
+                        seen.closed.fetch_add(1, Ordering::SeqCst);
+                        break;
+                    };
+                    let Some((kind, id, _)) = parse(&data) else { continue };
+                    let answer = match kind {
+                        HELLO_REQUEST => {
+                            let (first, last) = paint_range().unwrap();
+                            let mut payload = [device.width.to_le_bytes(), device.height.to_le_bytes()].concat();
+                            payload.extend([1, 5]);
+                            payload.extend(b"paint");
+                            payload.extend([first, last]);
+                            frame(HELLO, id, &payload)
+                        }
+                        CANVAS_REQUEST => {
+                            let n = seen.canvases.fetch_add(1, Ordering::SeqCst) as u8 + 1;
+                            let mut payload = [device.width.to_le_bytes(), device.height.to_le_bytes()].concat();
+                            payload.extend(vec![n; device.width as usize * device.height as usize * 3]);
+                            frame(CANVAS, id, &payload)
+                        }
+                        _ => continue,
+                    };
+                    if socket.send(DeviceMessage::Binary(answer.into())).await.is_err() {
+                        break;
+                    }
+                    // Strokes drawn by another client, once: the relay asks for the canvas again
+                    if kind == CANVAS_REQUEST && !drawn_sent {
+                        drawn_sent = true;
+                        let _ = socket.send(DeviceMessage::Binary(frame(DRAWN, 0, &[]).into())).await;
+                    }
+                }
+            })
+        };
+        let app = Router::new().route("/zilloscope/info", get(info)).route("/ws", get(channel));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        address
+    }
+
+    /// The relay of one 35 x 25 display whose web page is `web`, with one card watching its paint mode.
+    fn watched(web: SocketAddr) -> Arc<Shared> {
+        let file = std::env::temp_dir().join(format!("zilloscope-paint-test-{}-{}", std::process::id(), web.port()));
+        let entry = format!(r#"{{"displays": [{{"name": "Mini", "width": 35, "height": 25, "universe": 1, "web": "{web}"}}]}}"#);
+        std::fs::write(&file, entry).unwrap();
+        let shared = Arc::new(Shared::new(crate::config::Config::load(&file, |_| None).unwrap()));
+        shared.lanes[0].paint_watchers.send_replace(1);
+        shared
+    }
+
+    async fn until(what: &str, mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "{what}: not within 10 s");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn the_drawing_served_asked_again_then_left() {
+        let seen = Arc::new(Seen::default());
+        let device = fake_device(Device { protocol: VERSION, width: 35, height: 25 }, seen.clone()).await;
+        let shared = watched(device);
+        tokio::spawn(run(shared.clone(), 0));
+        let lane = &shared.lanes[0];
+        until("live", || *lane.paint_live.borrow()).await;
+        assert_eq!(lane.paint_frames.borrow().len(), 35 * 25 * 3);
+        // DRAWN: the canvas asked again, within ASK_EVERY, and served
+        until("the second canvas", || lane.paint_frames.borrow().first() == Some(&2)).await;
+        assert_eq!(seen.canvases.load(Ordering::SeqCst), 2);
+        assert!(lane.paint_problem.borrow().is_empty());
+        // No card watches any more: the relay leaves after GRACE, and gives the device its place back
+        lane.paint_watchers.send_replace(0);
+        until("left", || seen.closed.load(Ordering::SeqCst) == 1).await;
+        assert!(!*lane.paint_live.borrow());
+    }
+
+    #[tokio::test]
+    async fn another_size_or_another_version_said_to_the_cards() {
+        let device = fake_device(Device { protocol: VERSION, width: 34, height: 25 }, Arc::default()).await;
+        let shared = watched(device);
+        tokio::spawn(run(shared.clone(), 0));
+        until("a problem", || !shared.lanes[0].paint_problem.borrow().is_empty()).await;
+        assert!(shared.lanes[0].paint_problem.borrow().contains("a canvas of another size than 35 x 25"));
+        let device = fake_device(Device { protocol: VERSION + 1, width: 35, height: 25 }, Arc::default()).await;
+        let shared = watched(device);
+        tokio::spawn(run(shared.clone(), 0));
+        until("a problem", || !shared.lanes[0].paint_problem.borrow().is_empty()).await;
+        let problem = shared.lanes[0].paint_problem.borrow().clone();
+        assert!(problem.starts_with(&format!("protocol version {} on the device", VERSION + 1)), "{problem}");
+        assert!(!*shared.lanes[0].paint_live.borrow());
+    }
 }

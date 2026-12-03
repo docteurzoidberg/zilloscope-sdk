@@ -214,6 +214,18 @@ struct Shared {
 }
 
 impl Shared {
+    fn new(config: Config) -> Self {
+        Self {
+            start: Instant::now(),
+            lanes: config.displays.iter().cloned().map(Lane::new).collect(),
+            ignored: Default::default(),
+            refused: Default::default(),
+            refused_logged: Mutex::new(None),
+            pages_refused: Mutex::new(Vec::new()),
+            config,
+        }
+    }
+
     /// Milliseconds since the start, wrapping around (the arbiter's clock).
     fn now_ms(&self) -> u32 {
         self.start.elapsed().as_millis() as u32
@@ -243,15 +255,7 @@ async fn main() {
             std::process::exit(2);
         }
     };
-    let shared = Arc::new(Shared {
-        start: Instant::now(),
-        lanes: config.displays.iter().cloned().map(Lane::new).collect(),
-        ignored: Default::default(),
-        refused: Default::default(),
-        refused_logged: Mutex::new(None),
-        pages_refused: Mutex::new(Vec::new()),
-        config,
-    });
+    let shared = Arc::new(Shared::new(config));
 
     let udp = match bind_udp(&shared) {
         Ok(udp) => udp,
@@ -281,20 +285,24 @@ async fn main() {
     tokio::spawn(keep_resolving(shared.clone()));
 
     let sources = shared.config.allowed_sources.clone();
-    let app = Router::new()
+    tokio::select! {
+        _ = http::serve(listener, app(shared), sources) => log("http: the server stopped"),
+        _ = shutdown_signal() => log("stopping"),
+    }
+}
+
+
+/// The HTTP routes: the cards' WebSocket, the status, the galleries.
+fn app(shared: Arc<Shared>) -> Router {
+    Router::new()
         .route("/status", get(status))
         .route("/ws", get(websocket))
         .route("/ws/{display}", get(display_websocket))
         .route("/gallery/{display}", any(gallery::images).layer(DefaultBodyLimit::max(gallery::MAX_PNG + 1024)))
         .route("/gallery/{display}/{id}", any(gallery::image))
         .fallback(|| async { "Zilloscope relay: E1.31 proxy. WebSocket /ws/<display> (frames), GET /status.\n" })
-        .with_state(shared);
-    tokio::select! {
-        _ = http::serve(listener, app, sources) => log("http: the server stopped"),
-        _ = shutdown_signal() => log("stopping"),
-    }
+        .with_state(shared)
 }
-
 
 /* ---- targets: resolved in the background, not for every packet */
 
@@ -417,105 +425,13 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                 continue;
             }
         };
-        let packet = &buffer[..length];
-        destinations.clear();
-        if !shared.config.allowed_sources.permits(remote.ip()) {
-            let refused = shared.refused.fetch_add(1, Ordering::Relaxed) + 1;
-            let mut logged = shared.refused_logged.lock().unwrap();
-            if logged.is_none_or(|at| at.elapsed() >= REFUSED_LOG_EVERY) {
-                *logged = Some(Instant::now());
-                log(&format!("udp: packets from {} refused (allowed_sources); {refused} in all", remote.ip()));
-            }
-            continue;
-        }
-        let Some((index, data)) =
-            e131::parse(packet).and_then(|d| shared.config.display_of(d.universe).map(|index| (index, d)))
+        let Some((index, outgoing)) =
+            handle_packet(&shared, &buffer[..length], remote, Instant::now(), &mut renumbered, &mut destinations)
         else {
-            shared.ignored.fetch_add(1, Ordering::Relaxed);
             continue;
         };
         let lane = &shared.lanes[index];
         let display = &lane.display;
-        {
-            let now_ms = shared.now_ms();
-            let mut guard = lane.inner.lock().unwrap();
-            let inner = &mut *guard;
-            let now = Instant::now();
-            if !inner.sources.contains_key(&data.cid) {
-                if inner.sources.len() >= MAX_SOURCES {
-                    let oldest = inner.sources.iter().min_by_key(|(_, s)| s.last_at).map(|(cid, _)| *cid);
-                    inner.sources.remove(&oldest.expect("a source"));
-                }
-                if inner.new_source_logged.is_none_or(|at| now - at >= NEW_SOURCE_LOG_EVERY) {
-                    let name = data.name();
-                    let shown = if name.is_empty() { "no name" } else { &name };
-                    let untold = std::mem::take(&mut inner.new_sources_untold);
-                    log(&format!(
-                        "{}: stream from {} ({shown}, priority {}, CID {}){}",
-                        display.name,
-                        remote.ip(),
-                        data.priority,
-                        hex(&data.cid),
-                        if untold > 0 { format!("; {untold} other new source(s) not logged") } else { String::new() }
-                    ));
-                    inner.new_source_logged = Some(now);
-                } else {
-                    inner.new_sources_untold += 1;
-                }
-                let source = Source { cid: data.cid, address: remote.ip(), name: Vec::new(), priority: 0, last_at: now };
-                inner.sources.insert(data.cid, source);
-            }
-            let source = inner.sources.get_mut(&data.cid).expect("just inserted");
-            source.address = remote.ip();
-            if source.name != data.source {
-                source.name.clear();
-                source.name.extend_from_slice(data.source);
-            }
-            source.priority = data.priority;
-            source.last_at = now;
-            match inner.arbiter.decide(&data, now_ms) {
-                Decision::Ignore => {
-                    inner.stats.kept_out += 1;
-                    continue;
-                }
-                Decision::KeptOut => {
-                    // At most one per second and universe, whatever the sources (each could have its own CID)
-                    inner.stats.kept_out += 1;
-                    let last = &mut inner.kept_out_forwarded[(data.universe - display.universe) as usize];
-                    if last.is_some_and(|at| now_ms.wrapping_sub(at) < KEPT_OUT_FORWARD_MS) {
-                        continue;
-                    }
-                    *last = Some(now_ms);
-                }
-                Decision::Ended => {}
-                decision => {
-                    let take_over = decision == Decision::TakeOver;
-                    e131::apply(&data, display.universe, &mut inner.frame, take_over);
-                    inner.stats.packets += 1;
-                    inner.dirty = true;
-                    if take_over && inner.shown_cid != Some(data.cid) {
-                        inner.shown_cid = Some(data.cid);
-                        log(&format!(
-                            "{}: source {} (priority {}) is shown",
-                            display.name,
-                            source_label(&data.name()),
-                            data.priority
-                        ));
-                    }
-                }
-            }
-            destinations.extend(inner.targets.iter().enumerate().filter_map(|(i, t)| t.address.map(|a| (i, a))));
-        }
-        // Renumbered from the device's own universe when it differs from the display's input range.
-        let outgoing = if display.device_universe == display.universe {
-            packet
-        } else {
-            let universe = data.universe - display.universe + display.device_universe;
-            renumbered.clear();
-            renumbered.extend_from_slice(packet);
-            e131::set_universe(&mut renumbered, universe);
-            &renumbered[..]
-        };
         for &(target, destination) in &destinations {
             let sent = out.send_to(outgoing, destination).await;
             let mut inner = lane.inner.lock().unwrap();
@@ -528,6 +444,116 @@ async fn receive(shared: Arc<Shared>, udp: UdpSocket, out: UdpSocket) {
                 log(&format!("{}: {line}", display.name));
             }
         }
+    }
+}
+
+/// A packet received from `remote` at `now`: sorted (refused, ignored, a display's), its source remembered, the
+/// arbiter's decision taken and the frame changed. Some((display index, packet to send on)) when it goes on to the
+/// display's targets, `destinations` (target index, address); the packet renumbered in `renumbered` when the
+/// device's universes are not the display's input ones.
+fn handle_packet<'a>(
+    shared: &Shared,
+    packet: &'a [u8],
+    remote: SocketAddr,
+    now: Instant,
+    renumbered: &'a mut Vec<u8>,
+    destinations: &mut Vec<(usize, SocketAddr)>,
+) -> Option<(usize, &'a [u8])> {
+destinations.clear();
+    if !shared.config.allowed_sources.permits(remote.ip()) {
+        let refused = shared.refused.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut logged = shared.refused_logged.lock().unwrap();
+        if logged.is_none_or(|at| at.elapsed() >= REFUSED_LOG_EVERY) {
+            *logged = Some(Instant::now());
+            log(&format!("udp: packets from {} refused (allowed_sources); {refused} in all", remote.ip()));
+        }
+        return None;
+    }
+    let Some((index, data)) =
+        e131::parse(packet).and_then(|d| shared.config.display_of(d.universe).map(|index| (index, d)))
+    else {
+        shared.ignored.fetch_add(1, Ordering::Relaxed);
+        return None;
+    };
+    let display = &shared.lanes[index].display;
+    {
+        let now_ms = shared.now_ms();
+        let mut guard = shared.lanes[index].inner.lock().unwrap();
+        let inner = &mut *guard;
+        if !inner.sources.contains_key(&data.cid) {
+            if inner.sources.len() >= MAX_SOURCES {
+                let oldest = inner.sources.iter().min_by_key(|(_, s)| s.last_at).map(|(cid, _)| *cid);
+                inner.sources.remove(&oldest.expect("a source"));
+            }
+            if inner.new_source_logged.is_none_or(|at| now - at >= NEW_SOURCE_LOG_EVERY) {
+                let name = data.name();
+                let shown = if name.is_empty() { "no name" } else { &name };
+                let untold = std::mem::take(&mut inner.new_sources_untold);
+                log(&format!(
+                    "{}: stream from {} ({shown}, priority {}, CID {}){}",
+                    display.name,
+                    remote.ip(),
+                    data.priority,
+                    hex(&data.cid),
+                    if untold > 0 { format!("; {untold} other new source(s) not logged") } else { String::new() }
+                ));
+                inner.new_source_logged = Some(now);
+            } else {
+                inner.new_sources_untold += 1;
+            }
+            let source = Source { cid: data.cid, address: remote.ip(), name: Vec::new(), priority: 0, last_at: now };
+            inner.sources.insert(data.cid, source);
+        }
+        let source = inner.sources.get_mut(&data.cid).expect("just inserted");
+        source.address = remote.ip();
+        if source.name != data.source {
+            source.name.clear();
+            source.name.extend_from_slice(data.source);
+        }
+        source.priority = data.priority;
+        source.last_at = now;
+        match inner.arbiter.decide(&data, now_ms) {
+            Decision::Ignore => {
+                inner.stats.kept_out += 1;
+                return None;
+            }
+            Decision::KeptOut => {
+                // At most one per second and universe, whatever the sources (each could have its own CID)
+                inner.stats.kept_out += 1;
+                let last = &mut inner.kept_out_forwarded[(data.universe - display.universe) as usize];
+                if last.is_some_and(|at| now_ms.wrapping_sub(at) < KEPT_OUT_FORWARD_MS) {
+                    return None;
+                }
+                *last = Some(now_ms);
+            }
+            Decision::Ended => {}
+            decision => {
+                let take_over = decision == Decision::TakeOver;
+                e131::apply(&data, display.universe, &mut inner.frame, take_over);
+                inner.stats.packets += 1;
+                inner.dirty = true;
+                if take_over && inner.shown_cid != Some(data.cid) {
+                    inner.shown_cid = Some(data.cid);
+                    log(&format!(
+                        "{}: source {} (priority {}) is shown",
+                        display.name,
+                        source_label(&data.name()),
+                        data.priority
+                    ));
+                }
+            }
+        }
+        destinations.extend(inner.targets.iter().enumerate().filter_map(|(i, t)| t.address.map(|a| (i, a))));
+    }
+    // Renumbered from the device's own universe when it differs from the display's input range.
+    if display.device_universe == display.universe {
+        Some((index, packet))
+    } else {
+        let universe = data.universe - display.universe + display.device_universe;
+        renumbered.clear();
+        renumbered.extend_from_slice(packet);
+        e131::set_universe(renumbered, universe);
+        Some((index, &renumbered[..]))
     }
 }
 
@@ -938,5 +964,173 @@ mod tests {
         let told: serde_json::Value = serde_json::from_str(&paint_hello(false, "protocol version 1")).unwrap();
         assert_eq!(told, json!({"t": "paint", "live": false, "problem": "protocol version 1"}));
         assert_eq!(watch_request(r#"{"t":"watch","paint":true}"#), Some(true));
+    }
+
+    /* ---- the packet loop and the HTTP routes, with a display of the Zillominee's size */
+
+    use std::net::SocketAddrV4;
+
+    use futures_util::{SinkExt, StreamExt};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_tungstenite::tungstenite;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    const TARGET: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), 6568));
+
+    /// The relay of one display, "Mini" (35 x 25, universes 101 to 106 in, 1 to 6 out, with a gallery), its target
+    /// resolved; `options`: more shared options.
+    fn relay(options: &str) -> Arc<Shared> {
+        static FILES: AtomicUsize = AtomicUsize::new(0); // one file per call: the tests run at once
+        let number = FILES.fetch_add(1, Ordering::SeqCst);
+        let file = std::env::temp_dir().join(format!("zilloscope-relay-test-{}-{number}", std::process::id()));
+        std::fs::write(&file, format!(r#"{{"displays": [{{"name": "Mini", "target": "127.0.0.1:6568", "width": 35,
+            "height": 25, "universe": 101, "device_universe": 1, "gallery": true}}] {options}}}"#)).unwrap();
+        let shared = Arc::new(Shared::new(Config::load(&file, |_| None).unwrap()));
+        shared.lanes[0].inner.lock().unwrap().targets[0].address = Some(TARGET);
+        shared
+    }
+
+    fn packet(universe: u16, cid: u8, priority: u8, options: u8) -> Vec<u8> {
+        let mut p = Vec::new();
+        e131::write_packet(&mut p, &[cid; e131::CID_SIZE], "test", priority, universe, 0, options, &[200; 510]);
+        p
+    }
+
+    /// handle_packet's answer: the universe of the packet sent on, and its destinations; None when not sent on.
+    fn handle(shared: &Shared, packet: &[u8], from: &str) -> Option<(u16, Vec<(usize, SocketAddr)>)> {
+        let (mut renumbered, mut destinations) = (Vec::new(), Vec::new());
+        let remote = SocketAddr::new(from.parse().unwrap(), 5568);
+        let sent = handle_packet(shared, packet, remote, Instant::now(), &mut renumbered, &mut destinations);
+        sent.map(|(index, out)| {
+            assert_eq!(index, 0);
+            (e131::parse(out).unwrap().universe, destinations)
+        })
+    }
+
+    #[test]
+    fn packets_sorted_renumbered_and_sent_on() {
+        let shared = relay("");
+        // A display's packet: shown, and sent on from the device's own universe
+        assert_eq!(handle(&shared, &packet(102, 1, 100, 0), "192.168.1.5"), Some((2, vec![(0, TARGET)])));
+        {
+            let inner = shared.lanes[0].inner.lock().unwrap();
+            assert!(inner.dirty && inner.stats.packets == 1);
+            assert_eq!(inner.frame[170 * 3], 200, "universe 102 carries lights 170 to 339");
+            assert_eq!(inner.sources[&[1; e131::CID_SIZE]].name, b"test");
+        }
+        // Another display's universe, or not E1.31: ignored
+        assert_eq!(handle(&shared, &packet(107, 1, 100, 0), "192.168.1.5"), None);
+        assert_eq!(handle(&shared, b"not E1.31", "192.168.1.5"), None);
+        assert_eq!(shared.ignored.load(Ordering::Relaxed), 2);
+        // A lower priority, kept out: sent on at most once a second per universe (the device keeps its own view)
+        assert_eq!(handle(&shared, &packet(102, 2, 50, 0), "192.168.1.6").map(|(u, _)| u), Some(2));
+        assert_eq!(handle(&shared, &packet(102, 2, 50, 0), "192.168.1.6"), None);
+        assert_eq!(shared.lanes[0].inner.lock().unwrap().stats.kept_out, 2);
+        // The shown source ends: its end goes on to the device
+        let end = packet(102, 1, 100, e131::OPTION_STREAM_TERMINATED);
+        assert_eq!(handle(&shared, &end, "192.168.1.5").map(|(u, _)| u), Some(2));
+    }
+
+    #[test]
+    fn packets_of_unlisted_machines_refused() {
+        let shared = relay(r#", "allowed_sources": "10.0.0.0/8""#);
+        assert_eq!(handle(&shared, &packet(101, 1, 100, 0), "192.168.1.5"), None);
+        assert_eq!(shared.refused.load(Ordering::Relaxed), 1);
+        assert!(handle(&shared, &packet(101, 1, 100, 0), "10.1.2.3").is_some());
+        assert!(handle(&shared, &packet(101, 3, 100, 0), "127.0.0.1").is_some(), "the cast, on the loopback");
+    }
+
+    /// The relay's HTTP server on a free port.
+    async fn serve(shared: Arc<Shared>) -> SocketAddr {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(http::serve(listener, app(shared), Default::default()));
+        address
+    }
+
+    /// One HTTP/1.1 request; the whole answer.
+    async fn request(address: SocketAddr, head: &str, body: &[u8]) -> String {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let head = format!("{head}\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        stream.write_all(head.as_bytes()).await.unwrap();
+        stream.write_all(body).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer)).await;
+        String::from_utf8_lossy(&answer).into_owned()
+    }
+
+    #[tokio::test]
+    async fn status_without_cors() {
+        let address = serve(relay("")).await;
+        let answer = request(address, "GET /status HTTP/1.1\r\nOrigin: https://evil.example", b"").await;
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert!(!answer.to_ascii_lowercase().contains("access-control-allow-origin"), "{answer}");
+        assert!(answer.contains("\"refused\": 0") && answer.contains("\"send_failures\": 0"), "{answer}");
+    }
+
+    #[tokio::test]
+    async fn a_card_gets_its_hello_then_the_frames() {
+        let shared = relay("");
+        let address = serve(shared.clone()).await;
+        tokio::spawn(serve_frames(shared.clone(), 0));
+        let (mut card, _) = tokio_tungstenite::connect_async(format!("ws://{address}/ws/mini")).await.unwrap();
+        let hello = card.next().await.unwrap().unwrap().into_text().unwrap();
+        assert!(hello.contains(r#""name":"Mini""#) && hello.contains(r#""width":35"#), "{hello}");
+        while shared.lanes[0].frames.receiver_count() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(handle(&shared, &packet(101, 1, 100, 0), "192.168.1.5").is_some());
+        let frame = loop {
+            match tokio::time::timeout(Duration::from_secs(5), card.next()).await.expect("a frame").unwrap().unwrap() {
+                tungstenite::Message::Binary(frame) => break frame,
+                tungstenite::Message::Text(text) => assert!(text.contains(r#""active":true"#), "{text}"),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!((frame.len(), frame[0], frame[170 * 3]), (35 * 25 * 3, 200, 0));
+        card.send(tungstenite::Message::Close(None)).await.unwrap();
+        // A page of another site: refused before the WebSocket opens
+        let mut foreign = format!("ws://{address}/ws/mini").into_client_request().unwrap();
+        foreign.headers_mut().insert("Origin", "https://evil.example".parse().unwrap());
+        match tokio_tungstenite::connect_async(foreign).await {
+            Err(tungstenite::Error::Http(answer)) => assert_eq!(answer.status(), 403),
+            other => panic!("{:?}", other.map(|_| ())),
+        }
+        let unknown = tokio_tungstenite::connect_async(format!("ws://{address}/ws/nothing")).await;
+        assert!(matches!(unknown, Err(tungstenite::Error::Http(answer)) if answer.status() == 404));
+    }
+
+    #[tokio::test]
+    async fn gallery_routes() {
+        let folder = std::env::temp_dir().join(format!("zilloscope-relay-gallery-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        gallery::TEST_ROOT.set(folder.clone()).unwrap();
+        let address = serve(relay("")).await;
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend(35u32.to_be_bytes());
+        png.extend(25u32.to_be_bytes());
+        png.extend([0; 8]);
+        let post = "POST /gallery/mini?name=Caf%C3%A9 HTTP/1.1\r\nContent-Type: image/png\r\nOrigin: http://127.0.0.1:8080";
+        let saved = request(address, post, &png).await;
+        assert!(saved.starts_with("HTTP/1.1 201"), "{saved}");
+        assert!(saved.contains("access-control-allow-origin: http://127.0.0.1:8080"), "the display's page: {saved}");
+        let id = saved.split(r#""id":""#).nth(1).unwrap().split('"').next().unwrap().to_string();
+        let listed = request(address, "GET /gallery/mini HTTP/1.1", b"").await;
+        assert!(listed.contains(&id) && listed.contains("Café") && listed.contains(r#""width":35"#), "{listed}");
+        let image = request(address, &format!("GET /gallery/mini/{id} HTTP/1.1"), b"").await;
+        assert!(image.starts_with("HTTP/1.1 200") && image.contains("image/png"), "{image}");
+        // Another site's page may not change it; a picture of another size is refused; too big too
+        let foreign = post.replace("http://127.0.0.1:8080", "https://evil.example");
+        assert!(request(address, &foreign, &png).await.starts_with("HTTP/1.1 403"));
+        let mut small = png.clone();
+        small[19] = 34;
+        assert!(request(address, post, &small).await.starts_with("HTTP/1.1 422"));
+        let big = [png.clone(), vec![0; gallery::MAX_PNG]].concat();
+        assert!(request(address, post, &big).await.starts_with("HTTP/1.1 413"));
+        let deleted = request(address, &format!("DELETE /gallery/mini/{id} HTTP/1.1"), b"").await;
+        assert!(deleted.starts_with("HTTP/1.1 2"), "{deleted}");
+        assert!(!request(address, "GET /gallery/mini HTTP/1.1", b"").await.contains(&id));
+        assert!(request(address, "GET /gallery/nothing HTTP/1.1", b"").await.starts_with("HTTP/1.1 404"));
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

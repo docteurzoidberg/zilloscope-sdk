@@ -315,4 +315,40 @@ mod tests {
         assert_eq!(parse_hms("12"), None);
         assert_eq!(parse_hms("0:0x:00"), None);
     }
+
+    /// 100 000 documents made from a SOAP call and a DIDL by random changes, cuts and nestings: the parsers never
+    /// panic nor overflow the stack (AD2: a deep nesting is refused).
+    #[test]
+    fn random_documents_never_crash_the_parsers() {
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let samples = [
+            r#"<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID><CurrentURI>http://ha/a.mp4?x=1&amp;y=2</CurrentURI><CurrentURIMetaData>&lt;DIDL-Lite&gt;&lt;item&gt;&lt;dc:title&gt;T&lt;/dc:title&gt;&lt;/item&gt;&lt;/DIDL-Lite&gt;</CurrentURIMetaData></u:SetAVTransportURI></s:Body></s:Envelope>"#,
+            r#"<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="1"><dc:title>Film &#233;t&#xe9;</dc:title><upnp:albumArtURI>http://ha/art.png</upnp:albumArtURI><res duration="0:01:02.500">http://ha/f.mkv</res></item></DIDL-Lite>"#,
+        ];
+        let alphabet = b"<>/&;#x=\"' ?!-[]abc:0";
+        for _ in 0..100_000 {
+            let mut text: Vec<u8> = samples[random() as usize % 2].bytes().collect();
+            for _ in 0..random() % 8 {
+                let at = random() as usize % text.len();
+                match random() % 3 {
+                    0 => text[at] = alphabet[random() as usize % alphabet.len()],
+                    1 => text.truncate(at.max(1)),
+                    _ => {
+                        let open = "<a>".repeat((random() % 300) as usize);
+                        text.splice(at..at, open.into_bytes());
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&text);
+            let _ = parse(&text);
+            let _ = parse_soap(&text);
+            let _ = parse_didl(&text);
+        }
+    }
 }

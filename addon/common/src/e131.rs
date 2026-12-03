@@ -370,4 +370,39 @@ mod tests {
         assert_eq!(used, 62); // 31 characters of 2 bytes, then at least one 0
         assert_eq!(p[108], MAX_PRIORITY);
     }
+
+    /// 100 000 packets made from a valid one by random changes (bytes, lengths, counts): parse never panics, and
+    /// what it accepts stays within the packet.
+    #[test]
+    fn random_packets_never_crash_the_reader() {
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut valid = Vec::new();
+        data_packet(&mut valid, &source(), 1, 0, 0, &[7; 510]);
+        let mut accepted = 0;
+        for _ in 0..100_000 {
+            let mut p = valid[..(random() as usize % (valid.len() + 1))].to_vec();
+            for _ in 0..random() % 6 {
+                if !p.is_empty() {
+                    let at = random() as usize % p.len();
+                    p[at] = random() as u8;
+                }
+            }
+            if random() % 4 == 0 && p.len() > 125 {
+                p[123..125].copy_from_slice(&((random() % 1024) as u16).to_be_bytes()); // a lying count
+            }
+            if let Some(data) = parse(&p) {
+                accepted += 1;
+                assert!(data.values.len() <= 512 && data.source.len() <= SOURCE_NAME_SIZE);
+                let mut frame = vec![0u8; 192 * 64 * 3];
+                apply(&data, 1, &mut frame, true);
+            }
+        }
+        assert!(accepted > 1000, "some changes keep a valid packet: {accepted}");
+    }
 }

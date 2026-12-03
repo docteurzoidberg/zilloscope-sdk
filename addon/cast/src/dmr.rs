@@ -249,3 +249,88 @@ pub async fn events(dmr: Arc<Dmr>) {
 pub async fn stop(dmr: &Dmr) {
     dmr.engine.apply(Command::Stop).await;
 }
+
+/// The renderer's HTTP routes, served on a free port: descriptions, SOAP control and its faults, event subscriptions.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::e131::Source;
+    use crate::player::{Fit, Output};
+    use crate::sender::Sender;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn renderer() -> SocketAddr {
+        let sink = tokio::net::UdpSocket::bind(("127.0.0.1", 0)).await.unwrap();
+        let source = Source { cid: [7; 16], name: "test".into(), priority: 150 };
+        let sender = Sender::new(sink.local_addr().unwrap(), source, 1, 35 * 25, 30).await.unwrap();
+        let (engine, _) = engine::start(sender, Output { width: 35, height: 25, fps: 30, fit: Fit::Contain });
+        let dmr = Dmr::new("Mini", "uuid:test", engine);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(crate::http::serve(listener, router(dmr), Default::default()));
+        address
+    }
+
+    /// One request (`head`: its first line and headers); the status and the whole answer.
+    async fn request(address: SocketAddr, head: &str, body: &str) -> (u16, String) {
+        let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+        let head = format!("{head}\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        stream.write_all(head.as_bytes()).await.unwrap();
+        stream.write_all(body.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(5), stream.read_to_end(&mut answer)).await;
+        let answer = String::from_utf8_lossy(&answer).into_owned();
+        (answer.get(9..12).and_then(|code| code.parse().ok()).unwrap_or(0), answer)
+    }
+
+    fn soap(action: &str) -> String {
+        format!(
+            r#"<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:{action} xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID></u:{action}></s:Body></s:Envelope>"#
+        )
+    }
+
+    #[tokio::test]
+    async fn descriptions_and_control() {
+        let at = renderer().await;
+        let (status, description) = request(at, "GET /description.xml HTTP/1.1", "").await;
+        assert!(status == 200 && description.contains("<friendlyName>Mini</friendlyName>"), "{description}");
+        assert_eq!(request(at, "GET /AVTransport/scpd.xml HTTP/1.1", "").await.0, 200);
+        assert_eq!(request(at, "GET /Nothing/scpd.xml HTTP/1.1", "").await.0, 404);
+        let control = "POST /AVTransport/control HTTP/1.1\r\nContent-Type: text/xml";
+        let (status, info) = request(at, control, &soap("GetTransportInfo")).await;
+        assert!(status == 200 && info.contains("<CurrentTransportState>"), "{info}");
+        // Not a SOAP call, an unknown action: a UPnP fault (500), not a crash
+        let (status, fault) = request(at, control, "<not soap").await;
+        assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "{fault}");
+        let (status, fault) = request(at, control, &soap("Teleport")).await;
+        assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "{fault}");
+        assert_eq!(request(at, "POST /Nothing/control HTTP/1.1", &soap("Play")).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn subscriptions_in_their_combinations() {
+        let at = renderer().await;
+        let event = "/AVTransport/event HTTP/1.1";
+        let callback = "CALLBACK: <http://127.0.0.1:9/events>";
+        // A new subscription: a SID and the timeout asked
+        let (status, answer) = request(at, &format!("SUBSCRIBE {event}\r\n{callback}\r\nNT: upnp:event\r\nTIMEOUT: Second-300"), "").await;
+        assert!(status == 200 && answer.to_ascii_lowercase().contains("timeout: second-300"), "{answer}");
+        let sid = answer.lines().find_map(|l| l.strip_prefix("sid: ").or_else(|| l.strip_prefix("SID: "))).unwrap().trim().to_string();
+        // Renewed by its SID alone; a SID with a callback or NT is a bad request; an unknown SID fails
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: {sid}"), "").await.0, 200);
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: {sid}\r\n{callback}"), "").await.0, 400);
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: {sid}\r\nNT: upnp:event"), "").await.0, 400);
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\nSID: uuid:unknown"), "").await.0, 412);
+        // A callback without NT, another NT, or a callback to another machine than the subscriber: refused
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\n{callback}"), "").await.0, 412);
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\n{callback}\r\nNT: other"), "").await.0, 412);
+        let elsewhere = "CALLBACK: <http://203.0.113.9/events>\r\nNT: upnp:event";
+        assert_eq!(request(at, &format!("SUBSCRIBE {event}\r\n{elsewhere}"), "").await.0, 412);
+        // UNSUBSCRIBE once; again, or without a SID: fails
+        assert_eq!(request(at, &format!("UNSUBSCRIBE {event}\r\nSID: {sid}"), "").await.0, 200);
+        assert_eq!(request(at, &format!("UNSUBSCRIBE {event}\r\nSID: {sid}"), "").await.0, 412);
+        assert_eq!(request(at, &format!("UNSUBSCRIBE {event}"), "").await.0, 412);
+        assert_eq!(request(at, &format!("GET {event}"), "").await.0, 405);
+        assert_eq!(request(at, "SUBSCRIBE /Nothing/event HTTP/1.1\r\nNT: upnp:event", "").await.0, 404);
+    }
+}
