@@ -90,7 +90,9 @@ sends its DLNA commands from it.
 
 A web page of another site, open in a browser of the network, cannot follow the frames (`/ws`: a page of this
 machine, under any of its names or its address, or of a display, may), read `/status`, change a gallery or play a
-file of the add-on. Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
+file of the add-on. Nor can it send DLNA commands or subscribe to the players' events: a request that carries the
+`Origin` header a browser adds is refused (403), and a command without the `SOAPACTION` header UPnP requires is
+refused too (a page cannot send it without asking the server first, which it does not answer). Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
 
 Inside its container, root serves only at start (the options, readable by root alone): the relay then runs as
 `zs-relay`, the casting service and its ffmpeg as `zs-cast`, and none of them can write in `/data` but the relay in
@@ -109,5 +111,4 @@ The binaries are built on the PC (`tools/build_addon.py --bump`, Rust, static mu
 add-on's files in `build/addon/zilloscope_cast/`, copied into Home Assistant's `/addons/` folder
 (`tools/deploy_addon.py`); the image adds ffmpeg (Alpine 3.22, pinned by its digest; ffmpeg is the branch's at the
 build). The log says the add-on's version (the relay's first lines; the DLNA players announce it too) and the
-image's ffmpeg, at each start. ffmpeg and ffprobe run as `nobody`; the programs run as root, which the options file
-requires.
+image's ffmpeg, at each start. The accounts the programs run as: see Security.

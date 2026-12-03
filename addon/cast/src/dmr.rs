@@ -119,11 +119,40 @@ fn describe(call: &xml::SoapCall, renderer: &Renderer) -> Option<String> {
     }
 }
 
-async fn control(State(dmr): State<Arc<Dmr>>, Path(service): Path<String>, body: String) -> Response {
+/// A request sent by a web page: a browser adds `Origin` to a POST from another site (and to SUBSCRIBE), a UPnP
+/// control point never does. A page of any site can send a control call without asking first (a `text/plain` POST
+/// needs no preflight): it would take the display and have ffmpeg fetch the address it chose.
+fn from_a_web_page(headers: &HeaderMap, what: &str) -> Option<Response> {
+    let origin = header_text(headers, header::ORIGIN.as_str())?;
+    log(&format!("{what} refused: sent by a web page ({origin})"));
+    Some(empty(StatusCode::FORBIDDEN))
+}
+
+/// The action that `SOAPACTION` names, `"<service urn>#<action>"` (UDA 1.0, 3.2.1), if it is one of `service`'s
+/// (any version of it). Required: a page cannot send this header without a preflight, which this server refuses.
+fn soap_action(headers: &HeaderMap, service: Service) -> Option<String> {
+    let value = header_text(headers, "SOAPACTION")?.trim_matches('"');
+    let (urn, action) = value.rsplit_once('#')?;
+    let version = urn.strip_prefix(&format!("urn:schemas-upnp-org:service:{}:", service.name()))?;
+    (!version.is_empty() && version.bytes().all(|b| b.is_ascii_digit())).then(|| action.to_string())
+}
+
+async fn control(
+    State(dmr): State<Arc<Dmr>>,
+    Path(service): Path<String>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
     let Some(service) = Service::from_name(&service) else { return StatusCode::NOT_FOUND.into_response() };
-    let Ok(call) = xml::parse_soap(&body) else {
-        return soap_fault(&UpnpError { code: 401, description: "Invalid Action" });
-    };
+    if let Some(refused) = from_a_web_page(&headers, "control") {
+        return refused;
+    }
+    let invalid = || soap_fault(&UpnpError { code: 401, description: "Invalid Action" });
+    let Ok(call) = xml::parse_soap(&body) else { return invalid() };
+    if soap_action(&headers, service).as_deref() != Some(call.action.as_str()) {
+        log(&format!("{} refused: SOAPACTION missing, or not this action of {}", call.action, service.name()));
+        return invalid();
+    }
     let (reply, said) = {
         let mut renderer = dmr.renderer.lock().unwrap();
         let reply = renderer.action(service, &call, &dmr.engine.status(), dmr.engine.position());
@@ -175,6 +204,9 @@ async fn subscription(
     headers: HeaderMap,
 ) -> Response {
     let Some(service) = Service::from_name(&service) else { return empty(StatusCode::NOT_FOUND) };
+    if let Some(refused) = from_a_web_page(&headers, "subscription") {
+        return refused;
+    }
     let sid = header_text(&headers, "SID");
     let callback = header_text(&headers, "CALLBACK");
     let nt = header_text(&headers, "NT");
@@ -285,6 +317,15 @@ mod tests {
         (answer.get(9..12).and_then(|code| code.parse().ok()).unwrap_or(0), answer)
     }
 
+    /// A control call's first line and headers, as a control point sends them (Home Assistant's
+    /// async_upnp_client: Content-Type text/xml, SOAPAction quoted).
+    fn control(action: &str) -> String {
+        format!(
+            "POST /AVTransport/control HTTP/1.1\r\nContent-Type: text/xml; charset=\"utf-8\"\r\n\
+             SOAPAction: \"urn:schemas-upnp-org:service:AVTransport:1#{action}\""
+        )
+    }
+
     fn soap(action: &str) -> String {
         format!(
             r#"<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:{action} xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID></u:{action}></s:Body></s:Envelope>"#
@@ -298,15 +339,37 @@ mod tests {
         assert!(status == 200 && description.contains("<friendlyName>Mini</friendlyName>"), "{description}");
         assert_eq!(request(at, "GET /AVTransport/scpd.xml HTTP/1.1", "").await.0, 200);
         assert_eq!(request(at, "GET /Nothing/scpd.xml HTTP/1.1", "").await.0, 404);
-        let control = "POST /AVTransport/control HTTP/1.1\r\nContent-Type: text/xml";
-        let (status, info) = request(at, control, &soap("GetTransportInfo")).await;
+        let (status, info) = request(at, &control("GetTransportInfo"), &soap("GetTransportInfo")).await;
         assert!(status == 200 && info.contains("<CurrentTransportState>"), "{info}");
         // Not a SOAP call, an unknown action: a UPnP fault (500), not a crash
-        let (status, fault) = request(at, control, "<not soap").await;
+        let (status, fault) = request(at, &control("Play"), "<not soap").await;
         assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "{fault}");
-        let (status, fault) = request(at, control, &soap("Teleport")).await;
+        let (status, fault) = request(at, &control("Teleport"), &soap("Teleport")).await;
         assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "{fault}");
         assert_eq!(request(at, "POST /Nothing/control HTTP/1.1", &soap("Play")).await.0, 404);
+    }
+
+    /// A page of any site can POST text/plain without a preflight: it carries Origin, and it cannot carry SOAPACTION.
+    #[tokio::test]
+    async fn calls_from_a_web_page_refused() {
+        let at = renderer().await;
+        let page = "POST /AVTransport/control HTTP/1.1\r\nContent-Type: text/plain\r\nOrigin: http://attacker.example";
+        assert_eq!(request(at, page, &soap("Play")).await.0, 403, "Origin: a web page");
+        let with_action = format!("{}\r\nOrigin: http://attacker.example", control("Play"));
+        assert_eq!(request(at, &with_action, &soap("Play")).await.0, 403, "Origin, even with SOAPACTION");
+        let bare = "POST /AVTransport/control HTTP/1.1\r\nContent-Type: text/plain";
+        let (status, fault) = request(at, bare, &soap("Play")).await;
+        assert!(status == 500 && fault.contains("<errorCode>401</errorCode>"), "no SOAPACTION: {fault}");
+        let (status, _) = request(at, &control("Stop"), &soap("Play")).await;
+        assert_eq!(status, 500, "SOAPACTION of another action");
+        let other = "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:RenderingControl:1#Play";
+        assert_eq!(request(at, other, &soap("Play")).await.0, 500, "another service's");
+        let unquoted = "POST /AVTransport/control HTTP/1.1\r\nSOAPACTION: urn:schemas-upnp-org:service:AVTransport:2#Stop";
+        assert_eq!(request(at, unquoted, &soap("Stop")).await.0, 200, "unquoted, another version: accepted");
+        assert_eq!(request(at, &control("Stop"), &soap("Stop")).await.0, 200, "a control point's call");
+        let subscribe = "SUBSCRIBE /AVTransport/event HTTP/1.1\r\nCALLBACK: <http://127.0.0.1:9/events>\r\n\
+                         NT: upnp:event\r\nOrigin: http://attacker.example";
+        assert_eq!(request(at, subscribe, "").await.0, 403, "a subscription from a web page");
     }
 
     #[tokio::test]
