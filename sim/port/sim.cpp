@@ -246,6 +246,24 @@ EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
   return 1;
 }
 
+// A published value on its line of zs_events: its backslashes and line breaks escaped as zs_service reads its
+// arguments (\\, \n, \r), so a notification's text or an input of two lines arrives whole (web/simulator/server/
+// events.ts).
+static std::string event_value(const std::string &value) {
+  std::string out;
+  for (char c : value) {
+    if (c == '\\')
+      out += "\\\\";
+    else if (c == '\n')
+      out += "\\n";
+    else if (c == '\r')
+      out += "\\r";
+    else
+      out += c;
+  }
+  return out;
+}
+
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zs_init() {
   zilloscope_config::register_types(g_registry);
@@ -262,11 +280,7 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   g_controller->set_state_listener([](const char *key, const std::string &value) {
     if (g_publish_paused)
       return;
-    std::string line = value;
-    for (char &c : line)
-      if (c == '\n')
-        c = ' ';
-    g_events += std::string(key) + "=" + line + "\n";
+    g_events += std::string(key) + "=" + event_value(value) + "\n";
     for (const auto &sensor : g_sensors)
       if (!sensor.object_id.empty() && std::strcmp(key, sensor.key) == 0)
         zsapi::publish_text(sensor.object_id, value);
@@ -299,7 +313,7 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   };
   callbacks.input = [](const std::string &key, const std::string &value) {
     g_controller->set_input(key, value);
-    g_events += "input." + key + "=" + value + "\n";
+    g_events += "input." + key + "=" + event_value(value) + "\n";
   };
   callbacks.time = [](uint32_t epoch) {
     g_ha_epoch = epoch;
@@ -474,7 +488,7 @@ EMSCRIPTEN_KEEPALIVE int zs_service(const char *name, const char *args) {
   return g_controller->call(name, parsed) ? 1 : 0;
 }
 
-// Published values since the last call ("key=value" lines), then cleared.
+// Published values since the last call ("key=value" lines, the values escaped: event_value), then cleared.
 EMSCRIPTEN_KEEPALIVE const char *zs_events() {
   g_json = g_events;
   g_events.clear();

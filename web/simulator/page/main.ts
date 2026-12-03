@@ -6,6 +6,7 @@ import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage,
 import { LedDisplay } from '../../common/display.js';
 import { MirrorView } from '../../common/mirror-view.js';
 import { buildPanel } from './panel.js';
+import { PendingEvents } from './pending.js';
 
 const canvas = document.getElementById('display') as HTMLCanvasElement;
 const statusLine = document.getElementById('status') as HTMLElement;
@@ -15,6 +16,8 @@ let display: LedDisplay | undefined;
 let socket: WebSocket;
 let panel: ReturnType<typeof buildPanel> | undefined;
 let mirror: Mirror | undefined;
+/* What the device publishes while a new mirror loads (pending.ts) */
+const published = new PendingEvents();
 let sync = '';  // result of the last comparison with the device's frame
 let offlineTest = false;  // Tests card: the mirror shows its offline screen, not compared with the device
 let hideRelay = false;    // Tests card: the relayed stream frames hidden (the mirror's stream_remote screen)
@@ -109,7 +112,9 @@ function connect(): void {
       panel.setClock(clock);
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
+      const generation = published.begin();
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
+        if (!published.isCurrent(generation)) return;  // a newer description came meanwhile: its own load follows
         if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML or code (${m.fingerprint})`;
         mirror = m;
         view.show(m, {}, display);
@@ -117,22 +122,29 @@ function connect(): void {
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);
         for (const d of message.lab) m.lab(d.kind, d.name, d.type, d.params);
         m.setClock(clock);
-        m.setState(message.display.state, message.display.text);
+        published.applyTo(m, generation, message.display);  // with what the device published since
         m.setOffline(offlineTest);
       });
     } else if (message.t === 'event') {
-      if (message.key === 'display') mirror?.setState(message.value);
-      else if (message.key === 'notification') mirror?.setText(message.value);
-      else if (message.key.startsWith('input.')) {
+      if (message.key === 'display') {
+        mirror?.setState(message.value);
+        published.display(message.value);
+      } else if (message.key === 'notification') {
+        mirror?.setText(message.value);
+        published.notification(message.value);
+      } else if (message.key.startsWith('input.')) {
         mirror?.input(message.key.slice(6), message.value);
+        published.input(message.key.slice(6), message.value);
         panel?.setInput(message.key.slice(6), message.value);
       }
     } else if (message.t === 'clock') {
       mirror?.setClock(message.clock);
+      published.setClock(message.clock);
       panel?.setClock(message.clock);
     } else if (message.t === 'lab') {
       const d = message.definition;
       mirror?.lab(d.kind, d.name, d.type, d.params);
+      published.lab(d);
       pending.clear();
       compared = differed = 0;  // the comparison starts again with the new definition
       sync = '';

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 import { labText, type Description } from '../shared/messages.js';
 import { firmwareCrypto } from './crypto.js';
+import { parseEvents } from './events.js';
 import { SIM_MODULE } from './project.js';
 
 export { ROOT } from './project.js';
@@ -139,11 +140,7 @@ export class Firmware {
   }
 
   events(): Array<[string, string]> {
-    const text = this.wasm.ccall('zs_events', 'string', [], []) as string;
-    return text.split('\n').filter(Boolean).map((line) => {
-      const eq = line.indexOf('=');
-      return [line.slice(0, eq), line.slice(eq + 1)];
-    });
+    return parseEvents(this.wasm.ccall('zs_events', 'string', [], []) as string);
   }
 
   /* ---- ESPHome native API */
