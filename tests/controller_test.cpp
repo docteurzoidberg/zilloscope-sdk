@@ -558,6 +558,21 @@ float power_of(uint32_t color, float watts, float gamma, float max_watts) {
   return device.controller.estimated_power_w();
 }
 
+// During an update the device publishes nothing: its mirrors show a placeholder, not an OTA screen stuck at 0 %.
+void test_ota_not_mirrored() {
+  Device device;
+  device.tick(kSplashSteps + 2);
+  Controller &c = device.controller;
+  check(c.mirrorable(), "ota: mirrorable before");
+  c.on_ota_start();
+  device.tick(2);
+  check(c.state() == State::OTA && !c.mirrorable(), "ota: not mirrorable while it runs");
+  c.on_ota_end(false);
+  c.on_ota_resume();
+  device.tick(2);
+  check(c.state() != State::OTA && c.mirrorable(), "ota: mirrorable again after a failed update");
+}
+
 // A notification longer than Home Assistant keeps a state is cut to 255 bytes, never inside a UTF-8 character.
 void test_long_notification() {
   Device device;
@@ -602,6 +617,7 @@ int main() {
     test_redefine();
     test_power();
     test_long_notification();
+    test_ota_not_mirrored();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

@@ -167,8 +167,8 @@ class ZilloscopeCard extends HTMLElement {
     const config = this.config!;
     const root = this.root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${STYLE}</style><ha-card><div class="frame${config.frame ? '' : ' bare'}">` +
-      `<div class="bezel"><canvas class="empty"></canvas><div class="blind" hidden>paint` +
-      `<small>drawn from the display's web page</small></div></div></div><div class="message" hidden></div>` +
+      `<div class="bezel"><canvas class="empty"></canvas><div class="blind" hidden></div></div></div>` +
+      `<div class="message" hidden></div>` +
       `<div class="controls" hidden></div><details class="bench" hidden><summary>Test bench</summary>` +
       `<div class="lab"></div></details></ha-card>`;
     if (config.frame_color) (root.querySelector('.frame') as HTMLElement).style.setProperty('--zs-frame', config.frame_color);
@@ -355,6 +355,13 @@ class ZilloscopeCard extends HTMLElement {
     const painted = !known && !this.offline && this.modeType === 'paint' && !!relay?.paintLive && !!relay.paintFrame;
     const blind = this.blind;
     if (blind && blind.hidden !== (known || painted)) blind.hidden = known || painted;
+    // What the placeholder says: an update (the device publishes nothing until it reboots), or the paint mode
+    const why = this.displayState === 'ota' ? 'ota' : 'paint';
+    if (blind && blind.dataset.why !== why) {
+      blind.dataset.why = why;
+      blind.innerHTML = why === 'ota' ? 'update<small>the display installs a new firmware</small>'
+        : 'paint<small>drawn from the display\'s web page</small>';
+    }
     if (painted) {
       if (this.paintDrawn && !relay!.paintNew && this.paintBrightness === mirror.brightness) return 'hold';
       this.paintDrawn = true;

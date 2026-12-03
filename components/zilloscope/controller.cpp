@@ -177,6 +177,10 @@ Mode *Controller::current_mode_() const {
 bool Controller::frame_known() const { return !mirror_ || mirrorable(); }
 
 bool Controller::mirrorable() const {
+  // An update: the device publishes nothing until it reboots (its loop busy with the OTA), so a mirror would draw the
+  // OTA screen stuck at 0 %; it shows a placeholder instead, the simulator its own frames.
+  if (!offline_ && state_ == State::OTA)
+    return false;
   if (offline_ || state_ != State::MAIN)
     return true;
   const Mode *mode = current_mode_();
