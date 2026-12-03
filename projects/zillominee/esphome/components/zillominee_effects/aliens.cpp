@@ -159,18 +159,7 @@ constexpr int kPlants[][2] = {{8, 4}, {40, 5}, {77, 3}, {112, 5}, {150, 4}};  //
 constexpr int kCraters[][2] = {{22, 3}, {58, 2}, {96, 4}, {133, 3}};          // {x, half width}
 constexpr int kCrystals[] = {64, 125, 87};
 
-Color sky(float v) {
-  struct Stop {
-    float at;
-    Color c;
-  };
-  static constexpr Stop kStops[] = {
-      {0, rgb(6, 2, 22)}, {0.6f, rgb(26, 10, 50)}, {0.85f, rgb(48, 18, 66)}, {1, rgb(60, 24, 70)}};
-  for (int i = 1; i < 4; i++)
-    if (v <= kStops[i].at)
-      return mix(kStops[i - 1].c, kStops[i].c, (v - kStops[i - 1].at) / (kStops[i].at - kStops[i - 1].at));
-  return kStops[3].c;
-}
+constexpr Stop kSky[] = {{0, rgb(6, 2, 22)}, {0.6f, rgb(26, 10, 50)}, {0.85f, rgb(48, 18, 66)}, {1, rgb(60, 24, 70)}};
 
 }  // namespace
 
@@ -188,7 +177,7 @@ void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
   const float cam = camera(now, u, w);
 
   for (int y = 0; y < h; y++) {
-    const Color c = sky(float(y) / float(h));
+    const Color c = gradient(kSky, float(y) / float(h));
     for (int x = 0; x < w; x++)
       f.put(x, y, c);
   }

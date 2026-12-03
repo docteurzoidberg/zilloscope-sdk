@@ -31,19 +31,8 @@ constexpr uint8_t kBayer8[64] = {0,  32, 8,  40, 2,  34, 10, 42, 48, 16, 56, 24,
                                  15, 47, 7,  39, 13, 45, 5,  37, 63, 31, 55, 23, 61, 29, 53, 21};
 
 // Megazillo's title gradient, top to bottom of a letter.
-Color title(float v) {
-  struct Stop {
-    float at;
-    Color c;
-  };
-  static constexpr Stop kStops[] = {
-      {0, rgb(255, 240, 150)}, {0.35f, rgb(255, 176, 40)}, {0.75f, rgb(235, 90, 20)}, {1, rgb(170, 40, 10)}};
-  v = std::clamp(v, 0.0f, 1.0f);
-  for (size_t i = 1; i < sizeof(kStops) / sizeof(kStops[0]); i++)
-    if (v <= kStops[i].at)
-      return mix(kStops[i - 1].c, kStops[i].c, (v - kStops[i - 1].at) / (kStops[i].at - kStops[i - 1].at));
-  return kStops[3].c;
-}
+constexpr Stop kTitle[] = {
+    {0, rgb(255, 240, 150)}, {0.35f, rgb(255, 176, 40)}, {0.75f, rgb(235, 90, 20)}, {1, rgb(170, 40, 10)}};
 
 const Glyph &glyph(char c) { return fonts::HUD_5.glyphs[uint8_t(c) - fonts::HUD_5.first]; }
 
@@ -183,7 +172,7 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
       const int m = mask_[y * w + x];
       if (!m)
         continue;
-      Color c = title(float(y - tops[m - 1]) / 6);
+      Color c = gradient(kTitle, float(y - tops[m - 1]) / 6);
       if (y == 0 || !mask_[(y - 1) * w + x])
         c = {std::min(255.0f, c.r + 40), std::min(255.0f, c.g + 50), std::min(255.0f, c.b + 40)};
       if (wave) {

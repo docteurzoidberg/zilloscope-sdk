@@ -103,10 +103,8 @@ constexpr float kCurtain2[40][3] = {
     {4.022f, 1.149f, 3.831f},
     {3.599f, 1.028f, 3.428f}};
 
-Color sky(float v) {  // Megazillo's sky gradient, 0 at its top, 1 at its horizon
-  v = std::clamp(v, 0.0f, 1.0f);
-  return v <= 0.7f ? mix(rgb(0, 2, 10), rgb(3, 10, 26), v / 0.7f) : mix(rgb(3, 10, 26), rgb(10, 24, 40), (v - 0.7f) / 0.3f);
-}
+// Megazillo's sky gradient, 0 at its top, 1 at its horizon.
+constexpr Stop kSky[] = {{0, rgb(0, 2, 10)}, {0.7f, rgb(3, 10, 26)}, {1, rgb(10, 24, 40)}};
 
 }  // namespace
 
@@ -143,7 +141,7 @@ void AuroraEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
     Color bases[kSamples];
     for (int sy = 0; sy < kSamples; sy++) {
       rows[sy] = kHorizon - (float(h) - float(y) - kSub[sy]) * scale;
-      bases[sy] = sky(rows[sy] / kHorizon);
+      bases[sy] = gradient(kSky, rows[sy] / kHorizon);
     }
     for (int x = 0; x < w; x++) {
       float acc[3] = {0, 0, 0};

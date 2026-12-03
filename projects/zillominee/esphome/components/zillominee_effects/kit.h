@@ -78,6 +78,19 @@ inline Color mix(const Color &a, const Color &b, float f) {
   return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
 }
 
+// A gradient by stops: `at` rising from 0 to 1; v is clamped to 0..1, mixed linearly between the two stops around it.
+struct Stop {
+  float at;
+  Color c;
+};
+template <size_t N> Color gradient(const Stop (&stops)[N], float v) {
+  v = std::clamp(v, 0.0f, 1.0f);
+  for (size_t i = 1; i < N; i++)
+    if (v <= stops[i].at)
+      return mix(stops[i - 1].c, stops[i].c, (v - stops[i - 1].at) / (stops[i].at - stops[i - 1].at));
+  return stops[N - 1].c;
+}
+
 // Hue (turns), saturation and value (0 to 1) to a colour, in floats.
 inline Color hsvf(float h, float s, float v) {
   h -= fx::floor(h);

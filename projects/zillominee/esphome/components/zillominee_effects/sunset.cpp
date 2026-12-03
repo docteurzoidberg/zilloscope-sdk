@@ -20,17 +20,6 @@ constexpr float kRadius = 6.5f;   // the sun's
 constexpr int kSamples = 3;       // per LED and per axis
 constexpr float kSub[kSamples] = {1.0f / 6, 0.5f, 5.0f / 6};
 
-struct Stop {
-  float at;
-  Color c;
-};
-template <size_t N> Color palette(const Stop (&stops)[N], float v) {
-  v = std::clamp(v, 0.0f, 1.0f);
-  for (size_t i = 1; i < N; i++)
-    if (v <= stops[i].at)
-      return mix(stops[i - 1].c, stops[i].c, (v - stops[i - 1].at) / (stops[i].at - stops[i - 1].at));
-  return stops[N - 1].c;
-}
 constexpr Stop kSky[] = {{0, rgb(6, 2, 24)}, {0.5f, rgb(44, 8, 74)}, {0.85f, rgb(96, 20, 96)}, {1, rgb(150, 40, 100)}};
 constexpr Stop kNight[] = {{0, rgb(1, 1, 8)}, {0.6f, rgb(8, 4, 30)}, {1, rgb(30, 10, 50)}};
 constexpr Stop kBody[] = {{0, rgb(255, 236, 110)}, {0.5f, rgb(255, 150, 60)}, {1, rgb(255, 50, 140)}};
@@ -71,8 +60,8 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
   row.sky = py < float(kHorizon);
   if (row.sky) {
     const float v = py / float(kHorizon);
-    row.color = mix(palette(kSky, v), palette(kNight, v), dusk);
-    row.body = palette(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
+    row.color = mix(gradient(kSky, v), gradient(kNight, v), dusk);
+    row.body = gradient(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
     const float dy = py - sun_y;
     row.dy2 = dy * dy;
     const float o = py - (sun_y - 1);  // stripes from just above the middle down, thicker lower down
@@ -80,12 +69,12 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
   } else if (sea) {
     const float glint = 1 - dusk;
     const float r = (py - float(kHorizon)) / float(25 - kHorizon);
-    row.base = palette(kSea, r);
+    row.base = gradient(kSea, r);
     const int line = int(fx::floor(py * 2));
     row.half = 6 * (1 - r * 0.5f) * (0.6f + 0.4f * wave(float(line * 37) + shimmer));
     row.swing = 1.2f * wave(float(line * 53) + sway);
     row.plain = glint <= 0 || (uint64_t(line) + flicker) % 3 == 0;
-    row.streak = palette(kBody, 0.3f + r * 0.7f);
+    row.streak = gradient(kBody, 0.3f + r * 0.7f);
     row.depth = r * 0.3f;
   } else {
     const float z = 40 / (py - float(kHorizon));
