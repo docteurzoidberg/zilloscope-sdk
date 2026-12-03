@@ -142,9 +142,11 @@ class Fb {
   int text(float x, float y, const char *str, int r, int g, int b, int sx = 1, int sy = 0);
 
  private:
-  // The pixel at (x, y) truncated, nullptr outside (compared as floats: -0.5 is outside, as in the lab).
+  // The pixel at (x, y) truncated, nullptr outside (compared as floats: -0.5 is outside, as in the lab). Written so
+  // that a coordinate that is not a number (an effect's division by zero) is outside too: every comparison with NaN
+  // is false, and int(NaN) would point anywhere.
   uint8_t *at_(float x, float y) {
-    if (x < 0 || y < 0 || x >= w_ || y >= h_)
+    if (!(x >= 0 && y >= 0 && x < w_ && y < h_))
       return nullptr;
     return p_ + (int(y) * w_ + int(x)) * 3;
   }

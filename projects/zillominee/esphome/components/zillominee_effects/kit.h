@@ -136,9 +136,14 @@ class Frame {
   }
 
  private:
+  // The pixel at (x, y) rounded as fx::round_js, nullptr outside. Bounded before the conversion, on the same float
+  // that round_js rounds: a coordinate that is not finite (NaN, an infinity) is outside, where int() of it differs
+  // between the ESP32, the PC and WebAssembly.
   float *at_(float x, float y) {
-    const int ix = fx::round_js(x), iy = fx::round_js(y);
-    return ix < 0 || ix >= w_ || iy < 0 || iy >= h_ ? nullptr : d_ + (iy * w_ + ix) * 3;
+    const float rx = x + 0.5f, ry = y + 0.5f;
+    if (!(rx >= 0 && rx < w_ && ry >= 0 && ry < h_))
+      return nullptr;
+    return d_ + (int(std::floor(ry)) * w_ + int(std::floor(rx))) * 3;
   }
   float *d_;
   int w_, h_;

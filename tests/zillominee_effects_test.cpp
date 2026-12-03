@@ -7,12 +7,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
+#include <vector>
 
 #include "../projects/zillominee/esphome/components/zillominee_effects/aliens.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/aquarium.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/aurora.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/fire.h"
+#include "../projects/zillominee/esphome/components/zillominee_effects/kit.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/matrix.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/plasma.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sapin.h"
@@ -205,6 +208,28 @@ int main() {
         "fire: the same frames as the original (" + std::to_string(different) + " / " + std::to_string(compared) +
             " different)");
   std::printf("zillominee fire: %d frames compared\n", compared);
+
+  // The kit's float frame: a coordinate that is not finite draws nothing, where int() of it differs between the
+  // ESP32, the PC and WebAssembly (its mirrors); rounded as round_js, -0.5 is the first pixel and width - 0.5 outside.
+  {
+    std::vector<float> light(35 * 25 * 3, 0.0f);
+    zillominee::kit::Frame frame(light, 35, 25);
+    const auto white = zillominee::kit::rgb(255, 255, 255);
+    const float bad[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                         -std::numeric_limits<float>::infinity()};
+    for (float v : bad) {
+      frame.set(v, 3, white);
+      frame.set(3, v, white);
+      frame.add(v, v, white, 1);
+    }
+    frame.set(34.5f, 0, white);
+    frame.set(0, -0.51f, white);
+    check(std::all_of(light.begin(), light.end(), [](float v) { return v == 0; }),
+          "kit frame: nothing drawn for NaN, infinities and the edges");
+    frame.set(-0.5f, -0.5f, white);
+    frame.set(34.49f, 24.49f, white);
+    check(light[0] == 255 && light[(24 * 35 + 34) * 3] == 255, "kit frame: the first and last pixels, rounded");
+  }
 
   // Stateless effects: one instance runs every step for three minutes (more than the aquarium's 75 s loop and three
   // laps of the sleigh); at chosen steps, a fresh instance draws that frame alone. Then single frames after hours,

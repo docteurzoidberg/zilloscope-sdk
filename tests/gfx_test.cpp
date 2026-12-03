@@ -201,8 +201,32 @@ void test_gradient() {
 
 }  // namespace
 
+// fx::Fb: what falls outside is not drawn, a coordinate that is not a number nor finite included (an effect's
+// division by zero); -0.5 is outside, as in the lab.
+void test_fx_bounds() {
+  zilloscope::Canvas canvas(35, 25);
+  zilloscope::fx::Fb fb(canvas);
+  const float bad[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                       -std::numeric_limits<float>::infinity()};
+  for (float v : bad) {
+    fb.set(v, 3, 255, 0, 0);
+    fb.set(3, v, 255, 0, 0);
+    fb.add(v, v, 255, 0, 0);
+    fb.max(v, 3, 255, 0, 0);
+  }
+  fb.set(-0.5f, 0, 255, 0, 0);
+  fb.set(35, 0, 255, 0, 0);
+  bool dark = true;
+  for (int i = 0; i < 35 * 25 * 3; i++)
+    dark = dark && canvas.data()[i] == 0;
+  check(dark, "fx bounds: nothing drawn for NaN, infinities, -0.5 and the width");
+  fb.set(34.9f, 24.9f, 255, 0, 0);
+  check(canvas.data()[(24 * 35 + 34) * 3] == 255, "fx bounds: the last pixel, truncated");
+}
+
 int main() {
   test_text();
+  test_fx_bounds();
   test_font_without_question_mark();
   test_rng();
   test_alignment();

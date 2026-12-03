@@ -94,6 +94,9 @@ does: `pace_` in thousandths, `now = elapsed_ms * pace_ / 1000`.
   `std::cos`, `std::exp`, `std::pow`, `std::atan2`, `std::log`, `std::hypot`: the sine table (`fx::isin`, `fx::wave`,
   `fx::sin_phase`), `kit::turn_of`, or a table of constants written out. A long time in float loses its fraction: an
   integer phase (`sin_phase(now, period)`, `now % period`) instead of `now / 1500.0f`.
+- **No NaN nor infinity to an `int`**: converting one is undefined, and the ESP32, the PC and WebAssembly do not
+  agree. The kits' pixel calls (`fx::Fb`, the Zillominee's `kit::Frame`) draw nothing for such a coordinate; any other
+  `int(x)` of a value that may not be finite (a division by an option or a distance that can be 0) is guarded first.
 - **Short memory**: a mirror that joins late replays only the last minute (`Controller::kMaxCatchUpSteps`, 1820
   steps). A frame must depend only on (the seed drawn at the start, the time), or on the last seconds of a stepped
   simulation (Megazillo's `fire`: step n draws from `rng_of(seed_, n)`). Nothing summed since the start, no next event
