@@ -5,6 +5,8 @@
 // its clock taken from the effect (time since it started, instead of the device's uptime): the start-up ramp plays
 // each time the fire starts, and a mirror computes the same frames. One fix: the slow two-hour swing of the flame
 // overflowed an int after 36 minutes and jumped; it now swings as intended.
+#include <vector>
+
 #include "../zilloscope/effect.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope/params.h"
@@ -19,6 +21,7 @@ class FireEffect : public zilloscope::Effect {
 
  private:
   int speed_;  // noise time units per second (the original's speed_, 10)
+  std::vector<int> row_attenuation_, column_attenuation_;  // per row and per column, each frame (kept buffers)
 };
 
 // Adds the "fire" effect type to the registry (called by the generated configuration when the YAML uses it).

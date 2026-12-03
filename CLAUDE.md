@@ -9,7 +9,7 @@ can have its own `CLAUDE.md` (Megazillo has one).
 
 - **Zilloscope**: the generic name, that of the family of displays and of the shared core (prefix `zilloscope` in
   the code, card `zilloscope-card`). It is not a display.
-- **Zillominee**: the 35 × 25 version (WS2812, ESP32), a display project (`projects/zillominee/`).
+- **Zillominee**: the 35 × 25 version (WS2815 at 12 V, with the WS2812's protocol; ESP32), a display project (`projects/zillominee/`).
 - **Megazillo**: the 192 × 64 version (HUB75, ESP32-S3), another project.
 
 ## Language

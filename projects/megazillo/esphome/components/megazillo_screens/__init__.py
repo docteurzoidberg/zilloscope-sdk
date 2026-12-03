@@ -1,6 +1,6 @@
 """Screens of Megazillo (192 x 64), ported from its own firmware: one per slot, the
 notification screen and the views of its clock and weather modes, registered in the zilloscope registry (screens.h,
-registry.cpp). Splash: the falling title; waiting: the radar."""
+screens.cpp). Splash: the falling title; waiting: the radar."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 

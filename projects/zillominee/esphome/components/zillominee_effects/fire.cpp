@@ -68,7 +68,9 @@ void FireEffect::render(Canvas &canvas, uint32_t now_ms, uint32_t, Rng &) {
 
   // Attenuation = a vertical part (stronger towards the top) + a horizontal one (towards the sides), per row and
   // per column; the noise is raised to a power that grows with it, so the flame thins out before it fades.
-  std::vector<int> row_attenuation(height), column_attenuation(width);
+  std::vector<int> &row_attenuation = row_attenuation_, &column_attenuation = column_attenuation_;
+  row_attenuation.resize(height);
+  column_attenuation.resize(width);
   for (int y = 0; y < height; y++)
     row_attenuation[y] = (height - y) * 1000 / height * 1000 / shape.flame_height;
   for (int x = 0; x < width; x++)

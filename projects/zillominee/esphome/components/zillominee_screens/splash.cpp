@@ -14,7 +14,7 @@ using namespace kit;
 
 namespace {
 
-constexpr int kStepsPerSecond = 30;  // the core's step, for the shake's hash
+constexpr int kStepsPerSecond = 30;  // the shake's own pace, for its hash (the core's step is 33 ms, 30.3 per second)
 constexpr int kLetters = 10;
 constexpr const char *kWords[] = {"ZILLO", "MINEE"};
 constexpr int kWordTops[] = {2, 11};

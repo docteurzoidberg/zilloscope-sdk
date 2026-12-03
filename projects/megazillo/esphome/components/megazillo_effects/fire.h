@@ -7,8 +7,8 @@
 namespace megazillo {
 
 // Integer heat propagation ("spread fire") on 1x, 2x or 4x blocks, with wind and sparks. Ported from the animation lab
-// (FireAnim); the fire effect algorithm is Liemmerle's, the source of the original Zillominee's fire too ("thanks to
-// Liemmerle for the fire effect algorithm"). Cost at 2x (default): ~2.5 k cell updates and ~0.6 k random draws per
+// (FireAnim), which names no source; not the original Zillominee's fire (value noise, credited to Liemmerle, in
+// projects/zillominee). Cost at 2x (default): ~2.5 k cell updates and ~0.6 k random draws per
 // step, 24 steps/s; frames without a step do no work, the canvas keeps the last image.
 // The same frames for a mirror joining late: the steps are numbered from the time, each draws from a generator of its
 // own (cycles.h), and the heat comes from the last rows' steps only (a late mirror runs those); the sparks follow

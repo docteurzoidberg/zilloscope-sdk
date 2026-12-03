@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstring>
 
-#include "palette.h"
 
 namespace megazillo {
 
