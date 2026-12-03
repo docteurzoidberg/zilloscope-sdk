@@ -4,6 +4,7 @@
 """
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -73,6 +74,23 @@ class Projects(unittest.TestCase):
         module = load(project / "dashboard.py")
         name = project.parent.name.capitalize()
         return dashboard.dashboard(name, module.VIEWS, module.MODES, module.EFFECT_ICONS, module.DEVICE_YAML, lang)
+
+    def test_the_relay_on_the_add_ons_port(self):
+        root = Path(temporary_folder())
+        (root / ".env.example").write_text("ZS_HA_HOST=ha.lan\nZS_RELAY_PORT=\n", encoding="utf-8")
+        module = load(PROJECTS[0] / "dashboard.py")
+
+        def ports():
+            config = dashboard.dashboard("X", module.VIEWS, module.MODES, module.EFFECT_ICONS, module.DEVICE_YAML, "en",
+                                         root=root)
+            return set(re.findall(r"ws://[^/\"]+:(\d+)/ws/", json.dumps(config)))
+
+        self.assertEqual(ports(), {"8771"}, "the add-on's ws_port by default")
+        (root / ".env").write_text("ZS_RELAY_PORT=9000\n", encoding="utf-8")
+        self.assertEqual(ports(), {"9000"})
+        (root / ".env").write_text("ZS_RELAY_PORT=port\n", encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            ports()
 
     def test_every_project_in_every_language(self):
         self.assertTrue(PROJECTS)

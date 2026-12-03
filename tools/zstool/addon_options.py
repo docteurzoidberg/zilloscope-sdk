@@ -89,16 +89,30 @@ def slug(name: str) -> str:
     return out.strip("_")
 
 
+def relay_port(root: Path = ROOT) -> int:
+    """The add-on's ws_port as this installation says it (ZS_RELAY_PORT of .env), WS_PORT by default."""
+    value = (env.get("ZS_RELAY_PORT", root=root) or "").strip()
+    if not value:
+        return WS_PORT
+    if not value.isdigit() or not 0 < int(value) < 65536:
+        raise SystemExit(f"ZS_RELAY_PORT: {value} is not a port (the add-on's ws_port, 8771 by default)")
+    return int(value)
+
+
 def port_of(address: str, default: int) -> int:
     host, _, port = address.rpartition(":")
     return int(port) if host and port.isdigit() else default
 
 
-def differences(options: dict, projects: dict) -> list:
+def differences(options: dict, projects: dict, relay: int | None = None) -> list:
     """What the add-on's options say otherwise than the projects' files, as sentences; [] when they agree. An entry
-    of no project is said too (missing() tells the projects' entries the add-on does not have)."""
+    of no project is said too (missing() tells the projects' entries the add-on does not have). relay: the port the
+    dashboards give the cards (relay_port), compared with ws_port."""
     problems = []
     ws_port = int(options.get("ws_port", WS_PORT))
+    if relay is not None and relay != ws_port:
+        problems.append(f"ws_port {ws_port}, the dashboards' relay on port {relay}: set ZS_RELAY_PORT={ws_port} in "
+                        f".env and save the dashboards again")
     for entry in options.get("displays", []):
         name = entry.get("name", "?")
         key = slug(name)

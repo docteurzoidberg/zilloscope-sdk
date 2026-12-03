@@ -28,7 +28,7 @@ def main(argv) -> None:
     projects = addon_options.projects_named(args[1:])
     with ha_api.Session() as session:
         options = session.supervisor(f"/addons/{ha_api.ADDON}/info")["options"]
-    problems = addon_options.differences(options, projects)
+    problems = addon_options.differences(options, projects, addon_options.relay_port())
     for key in addon_options.missing(options, projects):
         print(f"{key}: not in the add-on (none to compare)")
     for problem in problems:

@@ -36,13 +36,27 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 const CACHE = 'zilloscope-card:';
 /* A display_state sensor; Home Assistant adds `_2`, `_3`… to a name already taken (a device removed and added again) */
 const DISPLAY_STATE = /_display_state(_\d+)?$/;
+const DISPLAY_NOTIFICATION = /_display_notification(_\d+)?$/;
+/* The notification sensor's icon, unless the YAML gives another (components/zilloscope/__init__.py) */
+const NOTIFICATION_ICON = 'mdi:message-text';
+
+/* A sensor that holds a display state, whatever its name */
+const holdsDisplayState = (hass: Hass, entityId: string) => Mirror.header(hass.states[entityId]?.state) !== undefined;
+
+/* The sensors of these devices (ESPHome's text sensors are Home Assistant's sensors) */
+function sensorsOf(hass: Hass, devices: Set<string>): string[] {
+  return Object.values(hass.entities ?? {})
+    .filter((e) => !!e.device_id && devices.has(e.device_id) && e.entity_id.startsWith('sensor.'))
+    .map((e) => e.entity_id);
+}
 
 export const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 /* The display_state sensor of the configured device: `entity` as given, else the sensor of the device of that id or
    name. Other devices may share the display's name (the add-on's media players are named after it): the one with a
-   display_state sensor is the display. */
+   display_state sensor is the display. The sensor is known by its name (`Display state` in the YAML), else by what
+   it holds: a sensor named otherwise (in another language), while the device is online. */
 export function resolveEntity(config: CardConfig, hass: Hass): string | undefined {
   if (config.entity) return config.entity;
   const wanted = config.device ?? '';
@@ -50,9 +64,8 @@ export function resolveEntity(config: CardConfig, hass: Hass): string | undefine
   const byId = devices.find((d) => d.id === wanted);
   const candidates = byId ? [byId] :
     devices.filter((d) => [d.name_by_user, d.name].some((n) => n && (n === wanted || slug(n) === slug(wanted))));
-  const ids = new Set(candidates.map((d) => d.id));
-  return Object.values(hass.entities ?? {}).find((e) => !!e.device_id && ids.has(e.device_id) &&
-    e.entity_id.startsWith('sensor.') && DISPLAY_STATE.test(e.entity_id))?.entity_id;
+  const sensors = sensorsOf(hass, new Set(candidates.map((d) => d.id)));
+  return sensors.find((id) => DISPLAY_STATE.test(id)) ?? sensors.find((id) => holdsDisplayState(hass, id));
 }
 
 /* The sensor to read now: the one found before while Home Assistant still has it; found again when it is gone (the
@@ -62,8 +75,16 @@ export function currentEntity(config: CardConfig, hass: Hass, known: string | un
   return resolveEntity(config, hass) ?? known;
 }
 
-export function notificationEntity(config: CardConfig, entityId: string): string {
-  return config.notification_entity ?? entityId.replace(DISPLAY_STATE, '_display_notification$1');
+/* The notification sensor: `notification_entity` as given; else the state sensor's name with its other suffix; for a
+   state sensor named otherwise, the device's sensor named `Display notification`, else the one with its icon; ''
+   when there is none */
+export function notificationEntity(config: CardConfig, entityId: string, hass?: Hass): string {
+  if (config.notification_entity) return config.notification_entity;
+  if (DISPLAY_STATE.test(entityId)) return entityId.replace(DISPLAY_STATE, '_display_notification$1');
+  const device = hass?.entities?.[entityId]?.device_id;
+  const sensors = hass && device ? sensorsOf(hass, new Set([device])).filter((id) => id !== entityId) : [];
+  return sensors.find((id) => DISPLAY_NOTIFICATION.test(id)) ??
+    sensors.find((id) => hass?.states[id]?.attributes.icon === NOTIFICATION_ICON) ?? '';
 }
 
 /* Last line of the offline screen: when the sensor became unavailable, as the device writes dates, in its time zone
@@ -77,10 +98,9 @@ export function offlineSince(entity: HassEntity | undefined, now = new Date(), o
     : `SINCE ${at.day} ${MONTHS[at.month - 1]} ${time}`;
 }
 
-/* A card added from the dashboard's picker: the first display found */
+/* A card added from the dashboard's picker: the first display found (a sensor that holds a display state) */
 export function stubConfig(hass: Hass): Partial<CardConfig> {
-  const entity = Object.keys(hass.states).find((id) => id.startsWith('sensor.') && DISPLAY_STATE.test(id) &&
-    Mirror.header(hass.states[id]?.state) !== undefined);
+  const entity = Object.keys(hass.states).find((id) => id.startsWith('sensor.') && holdsDisplayState(hass, id));
   const deviceId = entity ? hass.entities?.[entity]?.device_id : undefined;
   const device = deviceId ? hass.devices?.[deviceId] : undefined;
   return device ? { device: device.name_by_user || device.name || deviceId! } : { entity: entity ?? '' };

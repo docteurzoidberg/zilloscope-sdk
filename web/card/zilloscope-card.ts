@@ -285,7 +285,7 @@ class ZilloscopeCard extends HTMLElement {
     }
     if (entityId !== this.entityId) {
       this.entityId = entityId;
-      this.notificationId = notificationEntity(config, entityId);
+      this.notificationId = notificationEntity(config, entityId, hass);
       this.seen.delete('state');
     }
     const entity = hass.states[entityId];

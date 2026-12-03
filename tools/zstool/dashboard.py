@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import ROOT, env
+from . import ROOT, addon_options, env
 
 LANGUAGES = ("en", "fr")
 LABELS = {
@@ -202,7 +202,8 @@ def effect_names(device_yaml: Path) -> list:
 
 def dashboard(project, views, modes, icons, device_yaml: Path, lang: str, root: Path = ROOT) -> dict:
     """The whole dashboard of a project. modes: (mode name, label key of LABELS, icon) in the order of the buttons."""
-    relay = f"ws://{env.require('ZS_HA_HOST', root=root)}:8771/ws/"  # the Zilloscope Cast add-on on Home Assistant
+    # The Zilloscope Cast add-on on Home Assistant, on its ws_port
+    relay = f"ws://{env.require('ZS_HA_HOST', root=root)}:{addon_options.relay_port(root)}/ws/"
     effects = effect_names(device_yaml)
     return {"title": project, "views": [view(project, v, effects, modes, icons, relay, LABELS[lang], device_yaml)
                                         for v in views]}

@@ -57,6 +57,12 @@ class AddonOptionsTest(unittest.TestCase):
         self.assertIn("the add-on's /gallery/zillominee on port 9000", said)
         self.assertEqual(addon_options.missing(options, self.projects), ["megazillo_sim"])
 
+    def test_the_dashboards_relay_port(self):
+        self.assertEqual(addon_options.differences(self.options, self.projects, 8771), [])
+        said = addon_options.differences(self.options, self.projects, 9000)
+        self.assertEqual(said, ["ws_port 8771, the dashboards' relay on port 9000: set ZS_RELAY_PORT=8771 in .env and "
+                                "save the dashboards again"])
+
     def test_slug_as_the_relay(self):
         self.assertEqual(addon_options.slug("  Zillominee Sim! "), "zillominee_sim")
         self.assertEqual(addon_options.slug("Écran"), "cran")

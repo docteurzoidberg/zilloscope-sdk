@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { currentEntity, notificationEntity, offlineSince, readHeader, resolveEntity, slug, writeHeader, type Hass } from './entities';
+import { currentEntity, notificationEntity, offlineSince, readHeader, resolveEntity, slug, stubConfig, writeHeader, type Hass } from './entities';
 
 function hass(entities: [string, string][], devices: [string, string][], states: string[] = entities.map(([e]) => e)): Hass {
   return {
@@ -28,6 +28,23 @@ test('the device: by id, by name, the one with a display_state sensor among the 
   assert.equal(resolveEntity({ entity: 'sensor.other_display_state' }, h), 'sensor.other_display_state');
 });
 
+test('sensors named otherwise (in another language): the state by what it holds, the notification by its icon', () => {
+  const STATE = '2;zillominee;35;25;abc123;0;main;0;clock;none;0;-1;0;0;255;1;1';
+  const h = hass([['sensor.salon_etat_de_l_affichage', 'd'], ['sensor.salon_texte', 'd'], ['sensor.salon_wifi', 'd'],
+                  ['sensor.other_texte', 'o']], [['d', 'Salon'], ['o', 'Other']]);
+  h.states['sensor.salon_etat_de_l_affichage'] = { state: STATE, attributes: {} };
+  h.states['sensor.salon_texte'] = { state: '', attributes: { icon: 'mdi:message-text' } };
+  h.states['sensor.other_texte'] = { state: '', attributes: { icon: 'mdi:message-text' } };
+  assert.equal(resolveEntity({ device: 'Salon' }, h), 'sensor.salon_etat_de_l_affichage');
+  assert.equal(notificationEntity({}, 'sensor.salon_etat_de_l_affichage', h), 'sensor.salon_texte', 'its own device\'s');
+  h.states['sensor.salon_etat_de_l_affichage'] = { state: 'unavailable', attributes: {} };
+  assert.equal(resolveEntity({ device: 'Salon' }, h), undefined, 'offline: nothing tells it apart');
+  h.states['sensor.salon_texte'] = { state: '', attributes: {} };
+  assert.equal(notificationEntity({}, 'sensor.salon_etat_de_l_affichage', h), '', 'no icon: none (notification_entity)');
+  assert.deepEqual(stubConfig({ ...h, states: { ...h.states, 'sensor.salon_etat_de_l_affichage': { state: STATE, attributes: {} } } }),
+                   { device: 'Salon' });
+});
+
 test('the sensor found again when it is gone (the device added again: …_2)', () => {
   const before = hass([['sensor.zillominee_display_state', 'd1']], [['d1', 'Zillominee']]);
   assert.equal(currentEntity({ device: 'Zillominee' }, before, undefined), 'sensor.zillominee_display_state');
@@ -36,6 +53,7 @@ test('the sensor found again when it is gone (the device added again: …_2)', (
                'sensor.zillominee_display_state_2');
   assert.equal(notificationEntity({}, 'sensor.zillominee_display_state_2'), 'sensor.zillominee_display_notification_2');
   assert.equal(notificationEntity({}, 'sensor.zillominee_display_state'), 'sensor.zillominee_display_notification');
+  assert.equal(notificationEntity({ notification_entity: 'sensor.n' }, 'sensor.zillominee_display_state'), 'sensor.n');
   const gone = hass([], []);
   assert.equal(currentEntity({ device: 'Zillominee' }, gone, 'sensor.zillominee_display_state'),
                'sensor.zillominee_display_state', 'nothing else: the one known, shown not found');

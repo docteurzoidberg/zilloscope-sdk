@@ -12,12 +12,23 @@ Stream mode: the component receives E1.31 itself (UDP 5568, unicast; do not add 
 would take the same port). The first universe is e131_universe; a frame of width x height takes one universe per
 170 lights.
 """
+import logging
 import re
+import unicodedata
 
 import esphome.codegen as cg
 from esphome.components import button, display, light, number, select, switch, text, text_sensor, time
 import esphome.config_validation as cv
-from esphome.const import CONF_DISPLAY_ID, CONF_HEIGHT, CONF_ID, CONF_PLATFORM, CONF_TIME_ID, CONF_WIDTH, UNIT_PERCENT
+from esphome.const import (
+    CONF_DISPLAY_ID,
+    CONF_HEIGHT,
+    CONF_ID,
+    CONF_NAME,
+    CONF_PLATFORM,
+    CONF_TIME_ID,
+    CONF_WIDTH,
+    UNIT_PERCENT,
+)
 from esphome.core import CORE
 import esphome.final_validate as fv
 
@@ -207,6 +218,37 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+_LOGGER = logging.getLogger(__name__)
+
+# The Home Assistant card finds a display's sensors by the end of their entity ids, made from these sensors' names:
+# <device>_display_state and <device>_display_notification (web/card/entities.ts). It also knows the state sensor by
+# what it holds while the device is online, and the notification sensor by its default icon; a card can be given
+# both (entity, notification_entity).
+SENSOR_NAMES = {
+    CONF_DISPLAY_STATE_SENSOR: ("Display state", "display_state", "entity"),
+    CONF_DISPLAY_NOTIFICATION_SENSOR: ("Display notification", "display_notification", "notification_entity"),
+}
+
+
+def entity_slug(name):
+    """The end of an entity id Home Assistant makes from a name: accents dropped, lowercase, '_' between words."""
+    text = "".join(c for c in unicodedata.normalize("NFD", str(name)) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+
+
+def sensor_name_warnings(config):
+    """What to tell about the display's sensors named otherwise than the card expects."""
+    warnings = []
+    for key, (default, wanted, option) in SENSOR_NAMES.items():
+        name = config.get(key, {}).get(CONF_NAME)
+        if name and entity_slug(name) != wanted:
+            warnings.append(
+                f"{key}: named '{name}', its entity id ends in _{entity_slug(name)}, not _{wanted}: the card may not "
+                f"find it (name it '{default}', or give the card its entity id with the option {option})"
+            )
+    return warnings
+
+
 def _final_validate(config):
     full = fv.full_config.get()
     api = full.get("api", {})
@@ -241,6 +283,8 @@ def _final_validate(config):
         registry.check_size(effect["effect"], width, height, f"effect {effect['name']}")
     if effects and not any(mode[CONF_PLATFORM] == "zilloscope_mode_effects" for mode in modes):
         raise cv.Invalid("effects are declared but no mode shows them (platform: zilloscope_mode_effects)")
+    for warning in sensor_name_warnings(config):
+        _LOGGER.warning(warning)
     return config
 
 
