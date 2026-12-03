@@ -12,9 +12,13 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
+/* An entity of the core the YAML declares (gen_config.py, ENTITIES of the component): its category ("diagnostic",
+   "config"), and a service button's service */
 export interface Entity {
   name: string;
   icon: string;
+  category?: string;
+  service?: string;
 }
 
 export interface ProjectConfig {
@@ -32,9 +36,8 @@ export interface ProjectConfig {
   catalog?: import('../shared/messages.js').Catalog;
   /* The display's own web page (zilloscope_web): its features; ESPHome's interface is not simulated */
   web?: { features: string[]; esphome_ui: boolean; gallery?: string; storage?: number };
-  entities: Partial<Record<
-    'mode_sensor' | 'effect_sensor' | 'display_state_sensor' | 'display_notification_sensor' | 'brightness_number' |
-    'display_switch' | 'notification_text' | 'notification_type' | 'notification_button', Entity>>;
+  /* By option of the zilloscope: block: the simulated device knows them all (sim.cpp, g_entities) */
+  entities: Record<string, Entity>;
 }
 
 export interface SimulatorSettings {
@@ -113,24 +116,12 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
   out.name = settings.name ?? `${config.project}-sim`;
   out.friendly_name = settings.friendly_name ?? `${title} Simulator`;
   if (settings.mac) out.mac = settings.mac;
-  const e = config.entities;
-  for (const key of ['mode_sensor', 'effect_sensor', 'display_state_sensor', 'display_notification_sensor'] as const) {
-    if (!e[key]) continue;
-    out[`${key}_name`] = e[key].name;
-    out[`${key}_icon`] = e[key].icon;
-  }
-  if (e.brightness_number) {
-    out.brightness_name = e.brightness_number.name;
-    out.brightness_icon = e.brightness_number.icon;
-  }
-  if (e.display_switch) {
-    out.display_name = e.display_switch.name;
-    out.display_icon = e.display_switch.icon;
-  }
-  for (const key of ['notification_text', 'notification_type', 'notification_button'] as const) {
-    if (!e[key]) continue;
-    out[`${key}_name`] = e[key].name;
-    out[`${key}_icon`] = e[key].icon;
+  // <option>_name, _icon, _category, _service: the simulated device refuses an option it does not know (zs_config)
+  for (const [option, entity] of Object.entries(config.entities)) {
+    out[`${option}_name`] = entity.name;
+    out[`${option}_icon`] = entity.icon;
+    if (entity.category) out[`${option}_category`] = entity.category;
+    if (entity.service) out[`${option}_service`] = entity.service;
   }
   if (config.web) {
     out.web_features = config.web.features.join(',');

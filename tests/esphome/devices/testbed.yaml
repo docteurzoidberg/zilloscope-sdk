@@ -28,6 +28,12 @@ zilloscope:
     name: Mode
   effect_sensor:
     name: Effect
+  # The buttons of the services without arguments: announced by the simulator as by the device.
+  mode_next_button:
+    name: Next mode
+  next_effect_button:
+    name: Next effect
+    entity_category: config
 
 zilloscope_mode:
   - platform: zilloscope_mode_clock

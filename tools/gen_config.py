@@ -104,12 +104,25 @@ def validate(shared):
     return project, result
 
 
-def entity(block, key, default_icon):
-    """Name and icon of an optional entity of the zilloscope: block."""
-    value = block.get(key)
-    if not value:
-        return None
-    return {"name": str(value.get("name", key)), "icon": str(value.get("icon", default_icon))}
+def entities(block):
+    """The core's entities the YAML declares (ENTITIES of the component), by option: name, icon and category as the
+    validated configuration gives them (the schema's defaults applied), and a service button's service. The simulator
+    announces them as the device does."""
+    from esphome.components.zilloscope import ENTITIES, SERVICE_BUTTONS
+
+    out = {}
+    for key in ENTITIES:
+        value = block.get(key)
+        if not value:
+            continue
+        category = str(value.get("entity_category") or "")
+        out[key] = {
+            "name": str(value.get("name", key)),
+            "icon": str(value.get("icon", "")),
+            **({"category": category} if category else {}),
+            **({"service": SERVICE_BUTTONS[key][0]} if key in SERVICE_BUTTONS else {}),
+        }
+    return out
 
 
 CALL = re.compile(r"(set_screen|add_mode|add_effect)\((.*)\);$")
@@ -242,21 +255,7 @@ def generate(shared, out_root, check_device=False):
                     **({"storage": config["zilloscope_web"]["storage"]}
                        if "storage" in config["zilloscope_web"] else {})}}
            if "zilloscope_web" in config else {}),
-        "entities": {
-            key: value
-            for key, value in {
-                "mode_sensor": entity(block, "mode_sensor", "mdi:view-carousel"),
-                "effect_sensor": entity(block, "effect_sensor", "mdi:auto-fix"),
-                "display_state_sensor": entity(block, "display_state_sensor", "mdi:monitor-eye"),
-                "display_notification_sensor": entity(block, "display_notification_sensor", "mdi:message-text"),
-                "brightness_number": entity(block, "brightness_number", "mdi:brightness-6"),
-                "display_switch": entity(block, "display_switch", "mdi:monitor"),
-                "notification_text": entity(block, "notification_text", "mdi:message-text-outline"),
-                "notification_type": entity(block, "notification_type", "mdi:message-alert-outline"),
-                "notification_button": entity(block, "notification_button", "mdi:message-arrow-right"),
-            }.items()
-            if value is not None
-        },
+        "entities": entities(block),
     }
     (out / "config.json").write_text(json.dumps(description, indent=2) + "\n", encoding="utf-8", newline="\n")
     if check_device:

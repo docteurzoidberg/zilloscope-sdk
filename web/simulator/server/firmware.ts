@@ -28,8 +28,11 @@ export class Firmware {
   static async load(settings: Record<string, string>): Promise<Firmware> {
     const factory = (await import(`${pathToFileURL(SIM_MODULE).href}?v=${Date.now()}`)).default as (options: object) => Promise<WasmModule>;
     const firmware = new Firmware(await factory({ zsCrypto: firmwareCrypto() }));
-    for (const [key, value] of Object.entries(settings))
-      firmware.wasm.ccall('zs_config', null, ['string', 'string'], [key, value]);
+    for (const [key, value] of Object.entries(settings)) {
+      if ((firmware.wasm.ccall('zs_config', 'number', ['string', 'string'], [key, value]) as number) !== 1)
+        throw new Error(`the simulated device does not know the setting ${key}=${value}: `
+          + 'server and module of different versions?');
+    }
     if ((firmware.wasm.ccall('zs_init', 'number', [], []) as number) !== 1)
       throw new Error('the compiled configuration is refused: a type registered in Python is missing in C++');
     return firmware;

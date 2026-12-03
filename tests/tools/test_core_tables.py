@@ -57,6 +57,22 @@ class Tables(unittest.TestCase):
     def test_notification_types(self):
         self.assertEqual(python_list("NOTIFICATION_TYPES"), cpp_strings("types.h", "kNotificationTypeNames"))
 
+    def test_entities(self):
+        """The simulator knows every entity of the core (sim/port/sim.cpp, g_entities), with the same services; and
+        the schema declares no entity that ENTITIES does not list"""
+        entities, buttons = python_list("ENTITIES"), python_list("SERVICE_BUTTONS")
+        text = (ROOT / "sim" / "port" / "sim.cpp").read_text(encoding="utf-8")
+        table = re.search(r"EntityConfig g_entities\[\] = \{(.*?)\n\};", text, re.S).group(1)
+        cpp = {option: service for option, service in re.findall(r'\{"(\w+)", (?:"(\w+)"|nullptr)\}', table)}
+        self.assertEqual(list(cpp), list(entities))
+        self.assertEqual({o: s for o, s in cpp.items() if s}, {o: service for o, (service, _) in buttons.items()})
+        self.assertLessEqual(set(buttons), set(entities))
+        init = (CORE / "__init__.py").read_text(encoding="utf-8")
+        constants = dict(re.findall(r'^(CONF_\w+) = "(\w+)"', init, re.M))
+        schema = {constants[name]: platform for name, platform in
+                  re.findall(r"cv\.Optional\((CONF_\w+)\): (\w+)\.\w+_schema\(", init)}
+        self.assertEqual(schema, {o: p for o, p in entities.items() if o not in buttons})
+
     def test_defaults(self):
         for option in ("seed", "waiting_min_ms"):
             self.assertEqual(python_default(option), cpp_default(option), option)

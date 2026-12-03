@@ -32,11 +32,15 @@ struct Subscription {
   std::string input_key;  // key given to the controller's inputs
 };
 
+// The category of an entity (ESPHome's EntityCategory): 0 none, 1 config, 2 diagnostic.
+uint32_t entity_category(const std::string &name);
+
 // A text sensor published by the device.
 struct TextSensor {
   std::string object_id;
   std::string name;
   std::string icon;
+  uint32_t category{0};
 };
 
 // An RGB light (the matrix light of the stream mode), as ESPHome announces an addressable light.
@@ -72,6 +76,7 @@ struct Number {
   std::string icon;
   std::string unit;
   float min{0}, max{100}, step{1};
+  uint32_t category{0};
 };
 
 // A switch entity (the display power).
@@ -79,6 +84,16 @@ struct Switch {
   std::string object_id;
   std::string name;
   std::string icon;
+  uint32_t category{0};
+};
+
+// A button that calls one of the core's services without arguments (mode_next_button...), through Callbacks::call.
+struct Button {
+  std::string object_id;
+  std::string name;
+  std::string icon;
+  uint32_t category{0};
+  std::string service;
 };
 
 // The notification entities: its text, its type (a select) and the button that sends it.
@@ -87,6 +102,7 @@ struct Notification {
   std::string type_object_id, type_name, type_icon;
   std::vector<std::string> types;
   std::string button_object_id, button_name, button_icon;
+  uint32_t text_category{0}, type_category{0}, button_category{0};
 };
 
 struct Callbacks {
@@ -130,6 +146,8 @@ void set_switch(const Switch &entity);
 void publish_switch(bool state);
 // The notification entities (before init), and the states of the text and the type.
 void set_notification(const Notification &notification);
+// The service buttons (before init).
+void set_buttons(const std::vector<Button> &buttons);
 void publish_notification(const std::string &text, const std::string &type);
 // Periodic work: asks Home Assistant for the time.
 void tick(uint32_t now_ms);

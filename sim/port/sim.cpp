@@ -32,22 +32,56 @@ zilloscope::Registry g_registry;
 std::unique_ptr<Controller> g_controller;
 
 // Identity of the simulated device (zs_config: name, friendly_name, mac; the server's defaults come from the
-// project) and its text sensors, as the YAML names them (zs_config: <sensor>_name, <sensor>_icon).
+// project).
 std::string g_name, g_friendly_name, g_mac;
-struct SensorConfig {
-  const char *key;  // "mode", "effect", "display", "notification": the controller's published keys
-  const char *config;
-  std::string name, icon, object_id;
-};
-SensorConfig g_sensors[] = {{"mode", "mode_sensor", "", "", ""},
-                            {"effect", "effect_sensor", "", "", ""},
-                            {"display", "display_state_sensor", "", "", ""},
-                            {"notification", "display_notification_sensor", "", "", ""}};
 
-// Brightness (number, 0..100 % of max_brightness) and display power (switch), announced when the YAML declares
-// them (brightness_name, display_name). The server keeps their states across restarts (brightness_percent,
-// display_on). They change the panels only: the page and the cards stay as they are, black when brightness() is 0.
-std::string g_brightness_name, g_brightness_icon, g_display_name, g_display_icon;
+// The core's entities, by option of the zilloscope: block: the same options as ENTITIES in
+// components/zilloscope/__init__.py, a service button's service as its SERVICE_BUTTONS
+// (tests/tools/test_core_tables.py). Each is announced when the YAML declares it (zs_config: <option>_name, _icon,
+// _category, _service, from the project's config.json).
+struct EntityConfig {
+  const char *option;
+  const char *service;  // a service button's, else nullptr
+  std::string name, icon, category;
+  bool declared() const { return !name.empty(); }
+};
+EntityConfig g_entities[] = {
+    {"mode_sensor", nullptr},
+    {"effect_sensor", nullptr},
+    {"display_state_sensor", nullptr},
+    {"display_notification_sensor", nullptr},
+    {"brightness_number", nullptr},
+    {"display_switch", nullptr},
+    {"notification_text", nullptr},
+    {"notification_type", nullptr},
+    {"notification_button", nullptr},
+    {"mode_next_button", "mode_next"},
+    {"mode_prev_button", "mode_prev"},
+    {"next_effect_button", "next_effect"},
+    {"previous_effect_button", "previous_effect"},
+};
+
+EntityConfig &entity(const char *option) {
+  for (auto &e : g_entities)
+    if (std::strcmp(e.option, option) == 0)
+      return e;
+  std::abort();  // an option of this file's own table
+}
+
+// The text sensors: the controller's published keys ("mode", "effect", "display", "notification"), their option.
+struct SensorConfig {
+  const char *key;
+  const char *option;
+  std::string object_id;
+};
+SensorConfig g_sensors[] = {{"mode", "mode_sensor", ""},
+                            {"effect", "effect_sensor", ""},
+                            {"display", "display_state_sensor", ""},
+                            {"notification", "display_notification_sensor", ""}};
+
+// Brightness (number, 0..100 % of max_brightness) and display power (switch). The server keeps their states across
+// restarts (brightness_percent, display_on). They change the panels only: the page and the cards stay as they are,
+// black when brightness() is 0.
 float g_brightness_percent = 100;
 bool g_display_on = true;
 // During a simulated OTA, as the device (zilloscope_esphome.cpp): nothing published, to Home Assistant or the pages.
@@ -63,10 +97,8 @@ void set_display_on(bool on) {
   zsapi::publish_switch(on);
 }
 
-// Notification from Home Assistant: text, type (select) and the button that sends them (notify). Announced when
-// the YAML declares them (notification_text_name, notification_type_name, notification_button_name).
-std::string g_notification_text_name, g_notification_text_icon, g_notification_type_name, g_notification_type_icon,
-    g_notification_button_name, g_notification_button_icon;
+// Notification from Home Assistant: text, type (select) and the button that sends them (notify), announced when the
+// YAML declares all three.
 std::string g_notification_text;
 size_t g_notification_type = 0;  // index in kNotificationTypeNames
 
@@ -173,16 +205,25 @@ std::vector<std::string> input_keys() {
 extern "C" {
 
 // Settings from the server, before zs_init (the display's configuration is compiled in). Keys: name,
-// friendly_name, mac (identity), api_key, <sensor>_name and <sensor>_icon for mode_sensor, effect_sensor,
-// display_state_sensor, display_notification_sensor, brightness_name, brightness_icon, display_name, display_icon,
-// notification_{text,type,button}_{name,icon}; and the kept states brightness_percent, display_on.
-EMSCRIPTEN_KEEPALIVE void zs_config(const char *key, const char *value) {
+// friendly_name, mac (identity), api_key; <option>_name, _icon, _category, _service for each entity of g_entities;
+// the kept states brightness_percent, display_on; web_features, web_storage. 1 for a key it knows, else 0 (the
+// server stops: a setting lost without a word would leave an entity with another name).
+EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
   const std::string k = key;
-  for (auto &sensor : g_sensors) {
-    if (k == std::string(sensor.config) + "_name")
-      sensor.name = value;
-    else if (k == std::string(sensor.config) + "_icon")
-      sensor.icon = value;
+  for (auto &e : g_entities) {
+    const std::string option = e.option;
+    if (k.size() <= option.size() + 1 || k.compare(0, option.size() + 1, option + "_") != 0)
+      continue;
+    const std::string field = k.substr(option.size() + 1);
+    if (field == "name")
+      e.name = value;
+    else if (field == "icon")
+      e.icon = value;
+    else if (field == "category")
+      e.category = value;
+    else if (field != "service" || !e.service || std::strcmp(e.service, value) != 0)
+      continue;  // a service is the C++'s own: only checked against the YAML's
+    return 1;
   }
   if (k == "name")
     g_name = value;
@@ -192,26 +233,6 @@ EMSCRIPTEN_KEEPALIVE void zs_config(const char *key, const char *value) {
     g_mac = value;
   else if (k == "api_key")
     g_api_key = value;
-  else if (k == "brightness_name")
-    g_brightness_name = value;
-  else if (k == "brightness_icon")
-    g_brightness_icon = value;
-  else if (k == "display_name")
-    g_display_name = value;
-  else if (k == "display_icon")
-    g_display_icon = value;
-  else if (k == "notification_text_name")
-    g_notification_text_name = value;
-  else if (k == "notification_text_icon")
-    g_notification_text_icon = value;
-  else if (k == "notification_type_name")
-    g_notification_type_name = value;
-  else if (k == "notification_type_icon")
-    g_notification_type_icon = value;
-  else if (k == "notification_button_name")
-    g_notification_button_name = value;
-  else if (k == "notification_button_icon")
-    g_notification_button_icon = value;
   else if (k == "brightness_percent")
     g_brightness_percent = float(std::atof(value));
   else if (k == "display_on")
@@ -220,6 +241,9 @@ EMSCRIPTEN_KEEPALIVE void zs_config(const char *key, const char *value) {
     g_web_features = value;  // comma separated
   else if (k == "web_storage")
     g_web_storage = size_t(std::strtoul(value, nullptr, 10));
+  else
+    return 0;
+  return 1;
 }
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
@@ -230,8 +254,10 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   zilloscope_config::configure(*g_controller);
   setup_web();
   const bool ready = g_controller->ready();
-  for (auto &sensor : g_sensors)
-    sensor.object_id = sensor.name.empty() ? std::string() : object_id_of(sensor.name);
+  for (auto &sensor : g_sensors) {
+    const auto &e = entity(sensor.option);
+    sensor.object_id = e.declared() ? object_id_of(e.name) : std::string();
+  }
   g_publish_paused = false;
   g_controller->set_state_listener([](const char *key, const std::string &value) {
     if (g_publish_paused)
@@ -258,9 +284,11 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   identity.project_version = zilloscope_config::kFingerprint;
   identity.compilation_time = __DATE__ ", " __TIME__;
   std::vector<zsapi::TextSensor> sensors;
-  for (const auto &sensor : g_sensors)
-    if (!sensor.object_id.empty())
-      sensors.push_back({sensor.object_id, sensor.name, sensor.icon});
+  for (const auto &sensor : g_sensors) {
+    const auto &e = entity(sensor.option);
+    if (e.declared())
+      sensors.push_back({sensor.object_id, e.name, e.icon, zsapi::entity_category(e.category)});
+  }
   // The Home Assistant values the modes read (mode.h, InputSpec), as the ESPHome binding subscribes to them.
   std::vector<zsapi::Subscription> subscriptions;
   for (const auto &spec : g_controller->inputs())
@@ -284,43 +312,58 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   };
   g_controller->set_brightness_percent(g_brightness_percent);
   g_controller->set_display_on(g_display_on);
-  if (!g_brightness_name.empty()) {
-    zsapi::set_number({object_id_of(g_brightness_name), g_brightness_name, g_brightness_icon, "%", 0, 100, 1});
+  const auto &brightness = entity("brightness_number");
+  if (brightness.declared()) {
+    zsapi::set_number({object_id_of(brightness.name), brightness.name, brightness.icon, "%", 0, 100, 1,
+                       zsapi::entity_category(brightness.category)});
     zsapi::publish_number(g_controller->brightness_percent());
     callbacks.number_command = [](float value) { set_brightness_percent(value); };
   }
-  if (!g_display_name.empty()) {
-    zsapi::set_switch({object_id_of(g_display_name), g_display_name, g_display_icon});
+  const auto &display = entity("display_switch");
+  if (display.declared()) {
+    zsapi::set_switch(
+        {object_id_of(display.name), display.name, display.icon, zsapi::entity_category(display.category)});
     zsapi::publish_switch(g_controller->display_on());
     callbacks.switch_command = [](bool on) { set_display_on(on); };
   }
-  if (!g_notification_text_name.empty() && !g_notification_type_name.empty() && !g_notification_button_name.empty()) {
+  const auto &text = entity("notification_text"), &type = entity("notification_type");
+  const auto &send = entity("notification_button");
+  if (text.declared() && type.declared() && send.declared()) {
     zsapi::Notification n;
-    n.text_object_id = object_id_of(g_notification_text_name);
-    n.text_name = g_notification_text_name;
-    n.text_icon = g_notification_text_icon;
-    n.type_object_id = object_id_of(g_notification_type_name);
-    n.type_name = g_notification_type_name;
-    n.type_icon = g_notification_type_icon;
-    for (const char *type : zilloscope::kNotificationTypeNames)
-      n.types.push_back(type);
-    n.button_object_id = object_id_of(g_notification_button_name);
-    n.button_name = g_notification_button_name;
-    n.button_icon = g_notification_button_icon;
+    n.text_object_id = object_id_of(text.name);
+    n.text_name = text.name;
+    n.text_icon = text.icon;
+    n.text_category = zsapi::entity_category(text.category);
+    n.type_object_id = object_id_of(type.name);
+    n.type_name = type.name;
+    n.type_icon = type.icon;
+    n.type_category = zsapi::entity_category(type.category);
+    for (const char *name : zilloscope::kNotificationTypeNames)
+      n.types.push_back(name);
+    n.button_object_id = object_id_of(send.name);
+    n.button_name = send.name;
+    n.button_icon = send.icon;
+    n.button_category = zsapi::entity_category(send.category);
     zsapi::set_notification(n);
     publish_notification();
-    callbacks.notification_text = [](const std::string &text) {
-      g_notification_text = text;
+    callbacks.notification_text = [](const std::string &value) {
+      g_notification_text = value;
       publish_notification();
     };
-    callbacks.notification_type = [](const std::string &type) {
+    callbacks.notification_type = [](const std::string &value) {
       for (size_t i = 0; i < zilloscope::kNotificationTypeCount; i++)
-        if (type == zilloscope::kNotificationTypeNames[i])
+        if (value == zilloscope::kNotificationTypeNames[i])
           g_notification_type = i;
       publish_notification();
     };
     callbacks.notification_send = []() { send_notification(); };
   }
+  // The buttons of the services without arguments (mode_next_button...), as the device's ServiceButton.
+  std::vector<zsapi::Button> buttons;
+  for (const auto &e : g_entities)
+    if (e.service && e.declared())
+      buttons.push_back({object_id_of(e.name), e.name, e.icon, zsapi::entity_category(e.category), e.service});
+  zsapi::set_buttons(buttons);
   zsapi::init(identity, sensors, subscriptions, callbacks, g_api_key);
 
   g_controller->setup();

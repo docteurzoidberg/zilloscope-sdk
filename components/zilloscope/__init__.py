@@ -59,6 +59,24 @@ SERVICE_BUTTONS = {
     "next_effect_button": ("next_effect", "mdi:skip-forward"),
     "previous_effect_button": ("previous_effect", "mdi:skip-backward"),
 }
+# The core's Home Assistant entities, by option of the zilloscope: block: their platform. The simulator announces the
+# same ones: tools/gen_config.py gives it those the YAML declares, sim/port/sim.cpp's g_entities knows them all
+# (tests/tools/test_core_tables.py).
+ENTITIES = {
+    "mode_sensor": "text_sensor",
+    "effect_sensor": "text_sensor",
+    "display_state_sensor": "text_sensor",
+    "display_notification_sensor": "text_sensor",
+    "brightness_number": "number",
+    "display_switch": "switch",
+    "notification_text": "text",
+    "notification_type": "select",
+    "notification_button": "button",
+    "mode_next_button": "button",
+    "mode_prev_button": "button",
+    "next_effect_button": "button",
+    "previous_effect_button": "button",
+}
 # Same names and order as kNotificationTypeNames (types.h; tests/tools/test_core_tables.py).
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
 

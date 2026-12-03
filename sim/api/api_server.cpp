@@ -104,6 +104,7 @@ constexpr uint32_t kNumberModeSlider = 2;
 bool g_has_notification = false;
 Notification g_notification;
 std::string g_notification_text_state, g_notification_type_state;
+std::vector<Button> g_buttons;
 constexpr uint32_t kTextMaxLength = 255;
 uint8_t g_message[1024];
 uint32_t g_last_time_request_ms = 0;
@@ -325,6 +326,16 @@ void on_notification_command(uint32_t type, const uint8_t *payload, size_t lengt
     else if (reader.field() == 2)
       reader.copyString(state, sizeof(state));
   }
+  if (type == msg::ButtonCommandRequest) {
+    for (const auto &button : g_buttons) {
+      if (key != fnv1(button.object_id))
+        continue;
+      log("api: %s", button.name.c_str());
+      if (g_callbacks.call)
+        g_callbacks.call(button.service, {});
+      return;
+    }
+  }
   if (!g_has_notification)
     return;
   if (type == msg::TextCommandRequest && key == fnv1(g_notification.text_object_id)) {
@@ -401,6 +412,7 @@ void on_list_entities(Connection &c) {
     m.floatField(6, g_number.min);
     m.floatField(7, g_number.max);
     m.floatField(8, g_number.step);
+    m.uint32Field(10, g_number.category);
     m.stringField(11, g_number.unit.c_str());
     m.uint32Field(12, kNumberModeSlider);
     send(c, msg::ListEntitiesNumberResponse, m);
@@ -411,6 +423,7 @@ void on_list_entities(Connection &c) {
     m.fixed32Field(2, fnv1(g_switch.object_id));
     m.stringField(3, g_switch.name.c_str());
     m.stringField(5, g_switch.icon.c_str());
+    m.uint32Field(8, g_switch.category);
     send(c, msg::ListEntitiesSwitchResponse, m);
   }
   if (g_has_notification) {
@@ -420,6 +433,7 @@ void on_list_entities(Connection &c) {
       m.fixed32Field(2, fnv1(g_notification.text_object_id));
       m.stringField(3, g_notification.text_name.c_str());
       m.stringField(5, g_notification.text_icon.c_str());
+      m.uint32Field(7, g_notification.text_category);
       m.uint32Field(9, kTextMaxLength);
       send(c, msg::ListEntitiesTextResponse, m);
     }
@@ -431,6 +445,7 @@ void on_list_entities(Connection &c) {
       m.stringField(5, g_notification.type_icon.c_str());
       for (const auto &type : g_notification.types)
         m.stringField(6, type.c_str());
+      m.uint32Field(8, g_notification.type_category);
       send(c, msg::ListEntitiesSelectResponse, m);
     }
     ProtoWriter m(g_message, sizeof(g_message));
@@ -438,6 +453,16 @@ void on_list_entities(Connection &c) {
     m.fixed32Field(2, fnv1(g_notification.button_object_id));
     m.stringField(3, g_notification.button_name.c_str());
     m.stringField(5, g_notification.button_icon.c_str());
+    m.uint32Field(7, g_notification.button_category);
+    send(c, msg::ListEntitiesButtonResponse, m);
+  }
+  for (const auto &button : g_buttons) {
+    ProtoWriter m(g_message, sizeof(g_message));
+    m.stringField(1, button.object_id.c_str());
+    m.fixed32Field(2, fnv1(button.object_id));
+    m.stringField(3, button.name.c_str());
+    m.stringField(5, button.icon.c_str());
+    m.uint32Field(7, button.category);
     send(c, msg::ListEntitiesButtonResponse, m);
   }
   for (const auto &sensor : g_sensors) {
@@ -446,6 +471,7 @@ void on_list_entities(Connection &c) {
     m.fixed32Field(2, fnv1(sensor.object_id));
     m.stringField(3, sensor.name.c_str());
     m.stringField(5, sensor.icon.c_str());
+    m.uint32Field(7, sensor.category);
     send(c, msg::ListEntitiesTextSensorResponse, m);
   }
   for (const auto &service : zilloscope::services()) {
@@ -827,6 +853,12 @@ void publish_switch(bool state) {
   for (auto &c : g_connections)
     if (c.used && c.states)
       send_switch_state(c);
+}
+
+void set_buttons(const std::vector<Button> &buttons) { g_buttons = buttons; }
+
+uint32_t entity_category(const std::string &name) {
+  return name == "config" ? 1 : name == "diagnostic" ? 2 : 0;
 }
 
 void set_notification(const Notification &notification) {
