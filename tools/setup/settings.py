@@ -59,6 +59,9 @@ def update(pairs, replace: bool = False, root: Path = ROOT) -> list:
     current = env.read_file(path)
     report, refused = [], []
     for key, value in pairs:
+        if "\n" in value or "\r" in value:  # it would write a second line, another key
+            refused.append(f"{key}: a value on one line")
+            continue
         if key in SECRETS and value:
             refused.append(f"{key}: a secret is never written by /setup; the user pastes it into .env")
             continue

@@ -7,9 +7,10 @@ import copy
 import itertools
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "setup"))
 
@@ -153,7 +154,7 @@ class Skills(unittest.TestCase):
 
 class Writing(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = Path(temporary_folder())
         self.profile = profile()
 
     def plan(self, force=False):
@@ -236,15 +237,19 @@ class Writing(unittest.TestCase):
         self.assertEqual((target.read_text(), sorted(p.name for p in self.folder.iterdir())), ("two\n", ["out.md"]))
 
 
-
 class Settings(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = Path(temporary_folder())
         (self.root / ".env.example").write_text(
             "# Home Assistant's host\n# second line\nZS_HA_HOST=homeassistant.local\nZS_HA_COPY=auto\nZS_HA_TOKEN=\n")
 
     def env(self):
         return (self.root / ".env").read_text()
+
+    def test_a_value_on_two_lines_is_refused(self):
+        with self.assertRaises(SystemExit):
+            settings.update([("ZS_HA_HOST", "ha.lan\nZS_TOOLCHAIN=docker")], root=self.root)
+        self.assertFalse((self.root / ".env").exists())
 
     def test_creates_env_with_the_comments(self):
         report = settings.update([("ZS_HA_HOST", "ha.lan")], root=self.root)

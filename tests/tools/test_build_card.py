@@ -3,9 +3,10 @@
     python3 -m unittest discover -s tests/tools
 """
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -14,7 +15,7 @@ from build_card import CARD, gather  # noqa: E402
 
 class Gather(unittest.TestCase):
     def setUp(self):
-        root = Path(tempfile.mkdtemp())
+        root = Path(temporary_folder())
         self.wasm, self.out = root / "wasm", root / "card"
         self.wasm.mkdir()
         self.out.mkdir()

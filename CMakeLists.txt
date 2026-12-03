@@ -15,6 +15,16 @@ if(EMSCRIPTEN)
   add_link_options(-Oz -flto)
 endif()
 
+# AddressSanitizer and UndefinedBehaviorSanitizer on the native tests (tools/run_tests.py --sanitize, its own build
+# folder): an overflow or an undefined shift fails the test that meets it. vptr needs RTTI, which the code is built
+# without.
+option(ZS_SANITIZE "Native tests with -fsanitize=address,undefined" OFF)
+if(ZS_SANITIZE AND NOT EMSCRIPTEN)
+  add_compile_options(-fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined
+                      -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
 file(GLOB ZS_LOGIC_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/components/*/*.cpp)
 list(FILTER ZS_LOGIC_SOURCES EXCLUDE REGEX ".*_esphome\\.cpp$")
 

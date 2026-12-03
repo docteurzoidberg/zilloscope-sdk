@@ -4,10 +4,11 @@
 """
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -15,7 +16,7 @@ from zstool import toolchain  # noqa: E402
 
 
 def repository() -> Path:
-    root = Path(tempfile.mkdtemp())
+    root = Path(temporary_folder())
     (root / "tools").mkdir()
     (root / "docker" / "toolchain").mkdir(parents=True)
     (root / "web").mkdir()
@@ -90,7 +91,7 @@ class DockerArgs(unittest.TestCase):
             self.assertIn(f"{os.getuid()}:{os.getgid()}", args)
 
     def test_linked_env_is_mounted(self):
-        root, other = repository(), Path(tempfile.mkdtemp())
+        root, other = repository(), Path(temporary_folder())
         (other / ".env").write_text("ZS_HA_HOST=x\n", encoding="utf-8")
         (root / ".env").symlink_to(other / ".env")
         public = root / "build" / "toolchain" / "env"
@@ -110,7 +111,7 @@ class DockerArgs(unittest.TestCase):
         self.assertFalse(any(arg.endswith("/.env:ro") for arg in self.args(repository(), {})))
 
     def test_linked_node_modules_refused(self):
-        root, other = repository(), Path(tempfile.mkdtemp())
+        root, other = repository(), Path(temporary_folder())
         (root / "web" / "node_modules").symlink_to(other)
         with self.assertRaises(SystemExit):
             self.args(root, {})
@@ -123,7 +124,7 @@ class DockerArgs(unittest.TestCase):
         self.assertIn("5578:5578/udp", args)
 
     def test_time_zone(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = Path(temporary_folder())
         localtime = folder / "localtime"
         self.assertEqual(toolchain.time_zone_args({}, "linux", localtime), [])
         (folder / "zoneinfo" / "Europe").mkdir(parents=True)
@@ -143,7 +144,7 @@ class DockerArgs(unittest.TestCase):
 
 class BuildDir(unittest.TestCase):
     def test_other_tools_start_again(self):
-        build = Path(tempfile.mkdtemp()) / "native"
+        build = Path(temporary_folder()) / "native"
         with mock.patch.dict(os.environ, {"ZS_IN_TOOLCHAIN": "", "ZS_TOOLCHAIN_IMAGE": ""}):
             toolchain.build_dir(build)
             (build / "object.o").write_text("local", encoding="utf-8")

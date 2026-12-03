@@ -3,10 +3,11 @@
     python3 -m unittest discover -s tests/tools
 """
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -37,7 +38,7 @@ class Chosen(unittest.TestCase):
             self.chosen({"ZS_HA_COPY": "powershell"})
 
     def test_auto_order(self):
-        folder = tempfile.mkdtemp()
+        folder = temporary_folder()
         smb = {"ZS_HA_SAMBA": "\\\\ha", "ZS_HA_SMB_USER": "u", "ZS_HA_SMB_PASSWORD": "p"}
         self.assertEqual(self.chosen({"ZS_HA_SAMBA": "\\\\ha"}, windows=True), "unc")
         self.assertEqual(self.chosen({**smb, "ZS_HA_MOUNT": folder}), "mount")
@@ -58,7 +59,7 @@ class Chosen(unittest.TestCase):
 
 class MountRoundTrip(unittest.TestCase):
     def test_put_hashes_listing(self):
-        mount, source = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        mount, source = Path(temporary_folder()), Path(temporary_folder())
         (source / "bin").mkdir()
         (source / "a.txt").write_bytes(b"one")
         (source / "bin" / "b").write_bytes(b"two!")
@@ -73,7 +74,7 @@ class MountRoundTrip(unittest.TestCase):
             self.assertEqual(Path(method.where(folder)), mount / "addons" / "zilloscope_cast")
 
     def test_put_is_whole_or_nothing(self):
-        mount, source = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        mount, source = Path(temporary_folder()), Path(temporary_folder())
         (source / "a.js").write_bytes(b"new")
         folder = ha.Folder("config", "www/zilloscope")
         with mock.patch.object(ha.env, "get", settings({"ZS_HA_MOUNT": str(mount)})):
@@ -94,6 +95,66 @@ class MountRoundTrip(unittest.TestCase):
         method = ha.copier("manual")
         self.assertFalse(method.automatic)
         self.assertEqual(method.where(ha.Folder("config", "www/zilloscope")), "/config/www/zilloscope/")
+
+
+class SshCommands(unittest.TestCase):
+    """The ssh method: the commands it builds, and how it reads sha256sum and wc -c."""
+    FOLDER = ha.Folder("config", "www/zilloscope")
+
+    def ssh(self, answer: str = ""):
+        calls = []
+
+        def run(args, input=None, capture_output=False):
+            calls.append((args, input))
+            return mock.Mock(returncode=0, stdout=answer.encode(), stderr=b"")
+
+        with mock.patch.object(ha.env, "get", settings({"ZS_HA_SSH": "root@ha.lan:2222"})):
+            method = ha.Ssh()
+        patch = mock.patch.object(ha.subprocess, "run", run)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return method, calls
+
+    def test_destination_port_and_timeouts(self):
+        method, calls = self.ssh()
+        method.run("true")
+        args = calls[0][0]
+        self.assertEqual(args[:2], ["ssh", "-o"])
+        self.assertIn("ConnectTimeout=10", args)
+        self.assertIn("BatchMode=yes", args)
+        self.assertEqual(args[args.index("-p") + 1:], ["2222", "root@ha.lan", "true"])
+        self.assertEqual(method.where(self.FOLDER), "root@ha.lan:/config/www/zilloscope")
+
+    def test_hashes_of_the_files_found(self):
+        method, calls = self.ssh("a" * 64 + "  card.js\n" + "b" * 64 + "  my file.js\n")
+        found = method.hashes(self.FOLDER, ["card.js", "my file.js", "absent.js"])
+        self.assertEqual(found, {"card.js": "a" * 64, "my file.js": "b" * 64, "absent.js": None})
+        self.assertIn("'my file.js'", calls[0][0][-1])  # quoted for the remote shell
+
+    def test_put_writes_aside_then_renames(self):
+        source = Path(temporary_folder())
+        (source / "card.js").write_bytes(b"code")
+        method, calls = self.ssh()
+        method.put(self.FOLDER, source, ["card.js"])
+        command, data = calls[0][0][-1], calls[0][1]
+        self.assertEqual(data, b"code")
+        self.assertIn("cat > /config/www/zilloscope/card.js" + ha.TEMPORARY, command)
+        self.assertTrue(command.endswith(f"mv -f /config/www/zilloscope/card.js{ha.TEMPORARY} "
+                                         f"/config/www/zilloscope/card.js"))
+
+    def test_listing_from_wc(self):
+        method, _ = self.ssh("   12 ./card.js\n  300 ./sub/mod.js\n  312 total\n")
+        self.assertEqual(method.listing(self.FOLDER), [("card.js", 12), ("sub/mod.js", 300)])
+
+
+class SmbPaths(unittest.TestCase):
+    def test_unc_path(self):
+        method = object.__new__(ha.Smb)  # without a session
+        method.host = "ha.lan"
+        folder = ha.Folder("addons", "zilloscope_cast/bin")
+        self.assertEqual(method.path(folder), r"\\ha.lan\addons\zilloscope_cast\bin")
+        self.assertEqual(method.path(folder, "sub/relay"), r"\\ha.lan\addons\zilloscope_cast\bin\sub\relay")
+        self.assertEqual(method.parent(method.path(folder, "relay")), r"\\ha.lan\addons\zilloscope_cast\bin")
 
 
 class DeployCardArguments(unittest.TestCase):

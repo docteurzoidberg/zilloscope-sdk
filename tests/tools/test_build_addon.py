@@ -4,9 +4,10 @@ gathered in build/addon/):
     python3 -m unittest discover -s tests/tools
 """
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -16,7 +17,7 @@ from build_addon import CRATES, FILES, SOURCES, assemble, bump, version  # noqa:
 
 class Version(unittest.TestCase):
     def test_bump(self):
-        config = Path(tempfile.mkdtemp()) / "config.yaml"
+        config = Path(temporary_folder()) / "config.yaml"
         config.write_text('name: Zilloscope Cast\nversion: "0.1.9"\nslug: zilloscope_cast\n', encoding="utf-8")
         self.assertEqual(bump(config), ("0.1.9", "0.1.10"))
         self.assertEqual(version(config), "0.1.10")
@@ -40,7 +41,7 @@ class Reproducible(unittest.TestCase):
 
 class Assemble(unittest.TestCase):
     def setUp(self):
-        root = Path(tempfile.mkdtemp())
+        root = Path(temporary_folder())
         self.addon, self.release, self.stage = root / "zilloscope_cast", root / "release", root / "stage"
         for name in SOURCES:
             (self.addon / name).parent.mkdir(parents=True, exist_ok=True)

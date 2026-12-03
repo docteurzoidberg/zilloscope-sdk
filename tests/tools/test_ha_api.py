@@ -10,12 +10,13 @@ import ssl
 import struct
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 import urllib.error
 from pathlib import Path
 from unittest import mock
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -123,7 +124,7 @@ class OverTls(unittest.TestCase):
     """A Home Assistant behind TLS, with a certificate of its own authority (ZS_HA_CA): REST and WebSocket."""
 
     def setUp(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = Path(temporary_folder())
         self.cert, key = folder / "cert.pem", folder / "key.pem"
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
                         "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", str(key), "-out",

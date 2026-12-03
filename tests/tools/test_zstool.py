@@ -4,22 +4,23 @@
 """
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from helpers import temporary_folder
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
 from build_wasm import parse  # noqa: E402
-from zstool import ROOT, env, locate  # noqa: E402
+from zstool import ROOT, env, interpreter, locate, toolchain  # noqa: E402
 from zstool.displays import displays  # noqa: E402
 from zstool.doctor import expected_versions, satisfies  # noqa: E402
 
 
 class Env(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = Path(temporary_folder())
         (self.root / ".env.example").write_text(
             "# comment\nA=example\nB=example\nC=\nQ=\"quoted value\"\nW=\\\\host\nD=first\nD=last\n", encoding="utf-8")
         (self.root / ".env").write_text("B = local \nC=local\nE=\n", encoding="utf-8")
@@ -53,7 +54,7 @@ class Env(unittest.TestCase):
 
 class Displays(unittest.TestCase):
     def test_projects_then_testbed(self):
-        root = Path(tempfile.mkdtemp())
+        root = Path(temporary_folder())
         for project in ("zeta", "alpha"):
             devices = root / "projects" / project / "esphome" / "devices"
             devices.mkdir(parents=True)
@@ -143,6 +144,52 @@ class DoctorDocker(unittest.TestCase):
         self.assertEqual(tools["emsdk"]["hint"], doctor.UNSUPPORTED)
         self.assertNotEqual(tools["git"]["hint"], doctor.UNSUPPORTED)
         self.assertFalse(tools["docker"]["optional"])
+
+
+
+class Reexec(unittest.TestCase):
+    """The tools running themselves again: with the tools' venv (interpreter.ensure), in the image (maybe_reexec)."""
+
+    def test_again_with_the_venv(self):
+        venv = Path(temporary_folder()) / "python"
+        venv.write_text("")
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(interpreter, "WINDOWS", False), \
+                mock.patch.object(interpreter, "esphome_python", lambda: venv), \
+                mock.patch.object(interpreter.os, "execv") as execv:
+            os.environ.pop(interpreter.GUARD, None)
+            interpreter.ensure(["tools/x.py", "--flag"])
+            execv.assert_called_once_with(str(venv), [str(venv), "tools/x.py", "--flag"])
+            self.assertEqual(os.environ[interpreter.GUARD], "1")
+            execv.reset_mock()
+            interpreter.ensure(["tools/x.py"])  # the guard: once only
+            execv.assert_not_called()
+
+    def test_stays_without_a_venv_or_in_it(self):
+        with mock.patch.dict(os.environ, {}, clear=False), mock.patch.object(interpreter.os, "execv") as execv:
+            os.environ.pop(interpreter.GUARD, None)
+            with mock.patch.object(interpreter, "esphome_python", lambda: None):
+                interpreter.ensure(["tools/x.py"])
+            with mock.patch.object(interpreter, "esphome_python", lambda: Path(sys.executable)):
+                interpreter.ensure(["tools/x.py"])
+            execv.assert_not_called()
+
+    def test_into_the_image(self):
+        with mock.patch.object(toolchain, "elsewhere", lambda: True), \
+                mock.patch.object(toolchain, "require_image", lambda: "zilloscope-toolchain:abc"), \
+                mock.patch.object(toolchain, "docker_args", lambda: ["docker", "run"]), \
+                mock.patch.object(toolchain.subprocess, "run", return_value=mock.Mock(returncode=3)) as run:
+            with self.assertRaises(SystemExit) as stopped:
+                toolchain.maybe_reexec([str(ROOT / "tools" / "x.py"), str(ROOT / "projects" / "a.yaml"), "--flag"])
+        self.assertEqual(stopped.exception.code, 3)
+        command = run.call_args[0][0]
+        self.assertEqual(command[:4], ["docker", "run", "-e", f"{toolchain.IMAGE_KEY}=zilloscope-toolchain:abc"])
+        inside = toolchain.container_path
+        self.assertEqual(command[4:], ["zilloscope-toolchain:abc", "python3", inside(ROOT / "tools" / "x.py"),
+                                       inside(ROOT / "projects" / "a.yaml"), "--flag"])
+
+    def test_stays_here_in_local_mode(self):
+        with mock.patch.object(toolchain, "elsewhere", lambda: False):
+            self.assertIsNone(toolchain.maybe_reexec(["tools/x.py"]))
 
 
 if __name__ == "__main__":

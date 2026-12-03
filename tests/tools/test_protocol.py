@@ -5,9 +5,10 @@ tools/gen_protocol.py): the files the device, the page and the relay read are wh
 """
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -28,7 +29,7 @@ class Refused(unittest.TestCase):
     def source(self, change):
         protocol = json.loads(gen_protocol.SOURCE.read_text(encoding="utf-8"))
         change(protocol)
-        path = Path(tempfile.mkdtemp()) / "protocol.json"
+        path = Path(temporary_folder()) / "protocol.json"
         path.write_text(json.dumps(protocol), encoding="utf-8")
         return path
 

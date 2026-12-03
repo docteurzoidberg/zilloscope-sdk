@@ -5,9 +5,10 @@
 import importlib.util
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -48,7 +49,7 @@ class Labels(unittest.TestCase):
             self.assertEqual(set(dashboard.LABELS[lang]), keys, lang)
 
     def test_language(self):
-        root = Path(tempfile.mkdtemp())
+        root = Path(temporary_folder())
         (root / ".env.example").write_text("ZS_LANG=\n", encoding="utf-8")
         self.assertEqual(dashboard.language(None, root=root), "en")
         self.assertEqual(dashboard.language("FR", root=root), "fr")
@@ -114,7 +115,7 @@ class Projects(unittest.TestCase):
                                            for name in lights if name}, project)
 
     def test_entity_ids_follow_the_names_of_the_yaml(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = Path(temporary_folder())
         device_yaml = folder / "x.yaml"
         device_yaml.write_text("zilloscope:\n  mode_sensor: {name: Current Mode}\n  display_switch: {name: Écran}\n"
                                "  brightness_number: !remove\n", encoding="utf-8")

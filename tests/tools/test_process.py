@@ -5,10 +5,11 @@
 import os
 import socket
 import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
+
+from helpers import temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
@@ -17,7 +18,7 @@ from zstool import process  # noqa: E402
 
 class Uptime(unittest.TestCase):
     def check(self, seconds, expected):
-        file = Path(tempfile.mkdtemp()) / "server.pid"
+        file = Path(temporary_folder()) / "server.pid"
         file.write_text("1\n", encoding="utf-8")
         then = time.time() - seconds
         os.utime(file, (then, then))
@@ -31,7 +32,7 @@ class Uptime(unittest.TestCase):
 
 class Instance(unittest.TestCase):
     def test_start_running_stop(self):
-        directory = Path(tempfile.mkdtemp())
+        directory = Path(temporary_folder())
         pid_file, log = directory / "server.pid", directory / "server.log"
         pid = process.start([sys.executable, "-c", "import time; print('up', flush=True); time.sleep(60)"],
                             directory, dict(os.environ), log, pid_file)
@@ -53,7 +54,7 @@ class Instance(unittest.TestCase):
     def test_pid_taken_by_another_process(self):
         # A pid file left by a restart: the pid now names another process (here this test), which started at
         # another time: not the instance, nothing to stop
-        pid_file = Path(tempfile.mkdtemp()) / "server.pid"
+        pid_file = Path(temporary_folder()) / "server.pid"
         pid_file.write_text(f"{os.getpid()} 0:1\n", encoding="utf-8")
         self.assertIsNone(process.running(pid_file))
         pid_file.write_text(f"{os.getpid()} {process.identity(os.getpid())}\n", encoding="utf-8")
@@ -71,7 +72,7 @@ class Instance(unittest.TestCase):
         self.assertRegex(process.identity(os.getpid()), r"^[0-9a-f-]+:\d+$")
 
     def test_missing_pid_file(self):
-        self.assertIsNone(process.running(Path(tempfile.mkdtemp()) / "none.pid"))
+        self.assertIsNone(process.running(Path(temporary_folder()) / "none.pid"))
 
 
 class Ports(unittest.TestCase):

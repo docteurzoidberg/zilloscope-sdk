@@ -16,7 +16,10 @@ client against the same shared messages, the same arbitration scenarios; the cas
 A suite that cannot run here (no cargo, no web/node_modules) is skipped and listed at the end; with --strict, or the
 CI variable set, a skipped suite fails the run.
 
-    tools/run_tests.py [--record-witness] [--strict]"""
+    tools/run_tests.py [--record-witness] [--strict] [--sanitize]
+
+--sanitize: the native tests built with AddressSanitizer and UndefinedBehaviorSanitizer (CMake's ZS_SANITIZE,
+in build/native-sanitize/), slower."""
 import json
 import os
 import shutil
@@ -28,7 +31,7 @@ from zstool import ROOT, toolchain
 from zstool.locate import WINDOWS, require_esphome_python
 from zstool.run import run
 
-USAGE = "usage: run_tests.py [--record-witness] [--strict]"
+USAGE = "usage: run_tests.py [--record-witness] [--strict] [--sanitize]"
 
 # The suites that could not run, with why: listed at the end of the run
 skipped: list[str] = []
@@ -123,21 +126,23 @@ def native_tests(build) -> list:
 
 def main(argv) -> None:
     zstool.start(sys.argv)
-    if any(arg not in ("--record-witness", "--strict") for arg in argv):
+    if any(arg not in ("--record-witness", "--strict", "--sanitize") for arg in argv):
         raise SystemExit(USAGE)
     strict = "--strict" in argv or bool(os.environ.get("CI"))
     toolchain.prepare()  # in the toolchain's image: web/node_modules as package-lock.json says
     unittest_suite("tools", sys.executable, ROOT / "tests" / "tools")  # the standard library only
     python = require_esphome_python()
     unittest_suite("registry", python, ROOT / "tests" / "registry")  # the core's type registry, with ESPHome
-    build = toolchain.build_dir(ROOT / "build" / "native")
+    sanitize = "--sanitize" in argv
+    build = toolchain.build_dir(ROOT / "build" / ("native-sanitize" if sanitize else "native"))
 
     # The configurations the witnesses replay on (build/witness/<name>/<project>/, apart from the simulators').
     for name, yaml, _, _ in WITNESSES:
         run([python, ROOT / "tools" / "gen_config.py", "--out", build.parent / "witness" / name, ROOT / yaml],
             quiet=True)
     generator = ["-G", "Ninja"] if shutil.which("ninja") else []
-    run(["cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Debug"], quiet=True)
+    run(["cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Debug",
+         f"-DZS_SANITIZE={'ON' if sanitize else 'OFF'}"], quiet=True)
     run(["cmake", "--build", build])
 
     def test(name, *args):
