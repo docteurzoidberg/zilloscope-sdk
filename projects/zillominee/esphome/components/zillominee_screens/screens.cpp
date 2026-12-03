@@ -33,7 +33,7 @@ namespace {
 class WeatherView : public zilloscope::WeatherView {
  public:
   explicit WeatherView(const Params &params)
-      : speed_permille_(uint32_t(std::lround(param_float(params, "speed", 2.0f) * 1000))),
+      : speed_permille_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 2.0f) * 1000)))),
         steps_(parse_steps(param_text(params, "temp_colors", kDefaultSteps))) {
     if (steps_.empty())
       steps_ = parse_steps(kDefaultSteps);

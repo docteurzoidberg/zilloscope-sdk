@@ -55,3 +55,4 @@ label { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-ite
 
 .lab-options label { display: inline-flex; gap: 4px; align-items: center; }
 .lab-how, .muted { opacity: 0.6; font-size: 0.85em; }
+.lab-problem { color: #e0a040; font-size: 0.85em; }

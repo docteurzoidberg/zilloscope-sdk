@@ -49,7 +49,8 @@ inline float param_float(const Params &params, const char *key, float fallback) 
     return fallback;
   char *end = nullptr;
   const float value = std::strtof(it->second.c_str(), &end);
-  return *end == '\0' ? value : fallback;
+  // strtof also reads nan and inf, which no schema allows (the test bench could send them)
+  return *end == '\0' && std::isfinite(value) ? value : fallback;
 }
 
 // 0xRRGGBB, #RRGGBB or a decimal number.

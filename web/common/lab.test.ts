@@ -9,11 +9,12 @@ import type { Catalog, PageMessage } from '../simulator/shared/messages';
 
 const window = new Window({ url: 'http://localhost:8771/' });
 let buildLab: typeof import('./lab').buildLab;
+let optionProblem: typeof import('./lab').optionProblem;
 before(async () => {
   for (const key of ['window', 'document', 'HTMLElement', 'Node'] as const) {
     Object.defineProperty(globalThis, key, { value: key === 'window' ? window : window[key], configurable: true });
   }
-  ({ buildLab } = await import('./lab'));
+  ({ buildLab, optionProblem } = await import('./lab'));
 });
 
 const CATALOG: Catalog = {
@@ -79,6 +80,35 @@ test('an effect: the options set are sent, the empty ones left to their default'
   speed.value = ' 2.5 ';
   button('apply').click();
   assert.deepEqual(sent, [{ t: 'lab', definition: { kind: 'effect', name: 'lab', type: 'fire', params: { speed: '2.5' } } }]);
+});
+
+test('a value the YAML would refuse is not sent: the bounds, a number, the choices', () => {
+  const { node, sent, button } = bench();
+  const [speed] = [...node.querySelectorAll('.lab-options input')] as HTMLInputElement[];
+  for (const wrong of ['9', '-1']) {  // a browser empties a number field of what is not a number (optionProblem)
+    speed.value = wrong;
+    button('apply').click();
+    assert.deepEqual(sent, [], wrong);
+    assert.match(node.querySelector('.lab-problem')!.textContent!, /not applied, the YAML would refuse it: speed: /);
+  }
+  speed.value = '4';
+  button('apply').click();
+  assert.equal(sent.length, 1, 'at the bound');
+  assert.equal(node.querySelector('.lab-problem')!.textContent, '', 'the message gone');
+});
+
+test('optionProblem: each kind', () => {
+  const int = { name: 'n', kind: 'int' as const, min: 1, max: 9 };
+  assert.equal(optionProblem(int, '3'), null);
+  assert.equal(optionProblem(int, '2.5'), 'n: a whole number');
+  assert.equal(optionProblem(int, '10'), 'n: 1 to 9');
+  assert.equal(optionProblem({ name: 'f', kind: 'float', min: 0 }, '1e3'), null, 'no upper bound');
+  assert.equal(optionProblem({ name: 'p', kind: 'choice', choices: ['warm', 'cold'] }, 'hot'), 'p: one of warm, cold');
+  assert.equal(optionProblem({ name: 'b', kind: 'bool' }, 'yes'), 'b: true or false');
+  assert.equal(optionProblem({ name: 't', kind: 'text' }, 'anything'), null);
+  for (const wrong of ['nan', 'Infinity', '1e999', '2 fast', 'not a number']) {
+    assert.equal(optionProblem(int, wrong), 'n: not a number', wrong);
+  }
 });
 
 test('a mode\'s view: the mode keeps its own options, the view\'s come with its type', () => {

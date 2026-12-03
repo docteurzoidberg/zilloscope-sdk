@@ -467,6 +467,10 @@ void test_params() {
   check(param_color(p, "hash", 0) == 0xff8000 && param_color(p, "color", 0) == 0x00ff00 &&
             param_color(p, "decimal", 0) == 255 && param_color(p, "ten", 0) == 10,
         "params: colours");
+  const Params f{{"half", "0.5"}, {"nan", "nan"}, {"inf", "-inf"}, {"word", "fast"}};
+  check(param_float(f, "half", 0) == 0.5f && param_float(f, "nan", 2) == 2 && param_float(f, "inf", 3) == 3 &&
+            param_float(f, "word", 4) == 4,
+        "params: floats, not a number nor an infinity (the default instead)");
 }
 
 // Every service announced (services.cpp) has its handler in the controller; notify's arguments kept in range.

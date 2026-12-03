@@ -37,4 +37,5 @@ export const STYLE = `
   .bench summary { cursor: pointer; color: #a9b27a; letter-spacing: 0.15em; text-transform: uppercase; font-size: 10px; }
   .lab { display: grid; gap: 6px; margin-top: 8px; }
   .lab-how, .muted { color: #8d936e; font-size: 11px; }
+  .lab-problem { color: #e0a040; font-size: 11px; }
 `;

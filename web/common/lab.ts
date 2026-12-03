@@ -41,6 +41,24 @@ function targets(catalog: Catalog): Target[] {
   return list;
 }
 
+/* Why a value of an option would be refused by the YAML's schema (its kind, its bounds, its choices), or null: the
+   bench does not try a value the device could never have */
+export function optionProblem(option: OptionInfo, value: string): string | null {
+  if (option.kind === 'int' || option.kind === 'float') {
+    const n = Number(value);
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(value) || !Number.isFinite(n)) return `${option.name}: not a number`;
+    if (option.kind === 'int' && !Number.isInteger(n)) return `${option.name}: a whole number`;
+    if ((option.min !== undefined && n < option.min) || (option.max !== undefined && n > option.max)) {
+      return `${option.name}: ${option.min ?? '…'} to ${option.max ?? '…'}`;
+    }
+  } else if (option.kind === 'choice' && option.choices && !option.choices.includes(value)) {
+    return `${option.name}: one of ${option.choices.join(', ')}`;
+  } else if (option.kind === 'bool' && value !== 'true' && value !== 'false') {
+    return `${option.name}: true or false`;
+  }
+  return null;
+}
+
 /* One option's control: empty = the type's default (not sent) */
 function control(option: OptionInfo, value: string | undefined): { node: HTMLElement; read: () => string | undefined } {
   const title = [option.hint, option.default !== undefined ? `default ${option.default}` : '']
@@ -68,7 +86,9 @@ function control(option: OptionInfo, value: string | undefined): { node: HTMLEle
     if (option.max !== undefined) input.max = String(option.max);
   }
   if (!numeric) input.size = 28;
-  return { node: input, read: () => input.value.trim() || undefined };
+  // A number field empties what is not a number: said as such (optionProblem refuses it), not taken as the default
+  const read = () => input.value.trim() || (numeric && input.validity?.badInput ? 'not a number' : undefined);
+  return { node: input, read };
 }
 
 /* Local date and time for <input type=datetime-local> */
@@ -140,7 +160,8 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
   const type = el('select');
   const form = el('div', { className: 'row lab-options' });
   const how = el('div', { className: 'row lab-how' });
-  let readers: [string, () => string | undefined][] = [];
+  const problem = el('div', { className: 'row lab-problem' });
+  let readers: [OptionInfo, () => string | undefined][] = [];
 
   const showOptions = () => {
     const t = all[Number(target.value)];
@@ -149,7 +170,7 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
     readers = [];
     form.replaceChildren(...(info?.options ?? []).map((option) => {
       const c = control(option, same[option.name]);
-      readers.push([option.name, c.read]);
+      readers.push([option, c.read]);
       return el('label', {}, option.name, c.node);
     }));
     if (!info?.options.length) form.append(el('span', { className: 'muted', textContent: 'no options' }));
@@ -168,10 +189,16 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
   const apply = () => {
     const t = all[Number(target.value)];
     const params: Record<string, string> = {};
-    for (const [name, read] of readers) {
+    const problems: string[] = [];
+    for (const [option, read] of readers) {
       const value = read();
-      if (value !== undefined) params[name] = value;
+      if (value === undefined) continue;
+      const wrong = optionProblem(option, value);
+      if (wrong) problems.push(wrong);
+      params[option.name] = value;
     }
+    problem.textContent = problems.length ? `not applied, the YAML would refuse it: ${problems.join('; ')}` : '';
+    if (problems.length) return;
     if (t.kind === 'mode') {
       // A mode keeps its own options (its platform's); the view's come with `view` = its type (registry.py).
       const mode = catalog.configured.modes.find((m) => m.name === t.name)!;
@@ -186,6 +213,6 @@ export function buildLab(catalog: Catalog, send: (message: PageMessage) => void,
     el('div', { className: 'row' }, el('label', {}, 'what', target), el('label', {}, 'type', type),
       el('button', { textContent: 'apply', onclick: apply }),
       el('button', { textContent: 'back to the YAML', onclick: () => send({ t: 'lab_reset' }) })),
-    form, how, clock.node, sourceRow(send));
+    form, problem, how, clock.node, sourceRow(send));
   return Object.assign(node, { setClock: clock.update });
 }
