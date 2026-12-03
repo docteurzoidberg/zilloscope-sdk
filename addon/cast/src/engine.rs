@@ -358,7 +358,7 @@ mod tests {
     use super::*;
     use crate::e131::Source;
     use crate::player::Fit;
-    use tokio::net::UdpSocket;
+    use std::net::{SocketAddr, UdpSocket};
 
     fn ffmpeg_present() -> bool {
         std::process::Command::new("ffmpeg").arg("-version").output().is_ok_and(|o| o.status.success())
@@ -377,27 +377,36 @@ mod tests {
     }
 
     async fn engine() -> (Handle, JoinHandle<Stats>, Arc<Mutex<(usize, usize)>>) {
-        let socket = UdpSocket::bind(("127.0.0.1", 0)).await.unwrap();
+        let (target, counts) = count();
         let source = Source { cid: [9; 16], name: "test".into(), priority: 150 };
-        let sender = Sender::new(socket.local_addr().unwrap(), source, 1, 192 * 64, 30).await.unwrap();
+        let sender = Sender::new(target, source, 1, 192 * 64, 30).await.unwrap();
         let output = Output { width: 192, height: 64, fps: 30, fit: Fit::Contain };
         let (handle, task) = start(sender, output);
-        (handle, task, count(socket))
+        (handle, task, counts)
     }
 
-    /// Counts the packets arriving on `socket` as they come (its buffer would overflow): (all, Stream_Terminated).
-    fn count(socket: UdpSocket) -> Arc<Mutex<(usize, usize)>> {
+    /// Counts the packets arriving on a socket of its own as they come: (all, Stream_Terminated). On a thread of its
+    /// own, with a large buffer: the end of a stream is 3 × 73 packets sent at once, while the test's runtime has one
+    /// thread, the engine's; counted there, they overflowed the buffer on a loaded machine. The thread stops with the
+    /// test.
+    fn count() -> (SocketAddr, Arc<Mutex<(usize, usize)>>) {
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+        let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 << 20); // capped by the system: best effort
+        socket.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+        let target = socket.local_addr().unwrap();
         let counts = Arc::new(Mutex::new((0, 0)));
         let counting = counts.clone();
-        tokio::spawn(async move {
+        std::thread::spawn(move || {
             let mut buffer = [0u8; 700];
-            while let Ok(length) = socket.recv(&mut buffer).await {
-                let mut c = counting.lock().unwrap();
-                c.0 += 1;
-                c.1 += usize::from(length > 112 && buffer[112] & 0x40 != 0);
+            while Arc::strong_count(&counting) > 1 {
+                if let Ok(length) = socket.recv(&mut buffer) {
+                    let mut c = counting.lock().unwrap();
+                    c.0 += 1;
+                    c.1 += usize::from(length > 112 && buffer[112] & 0x40 != 0);
+                }
             }
         });
-        counts
+        (target, counts)
     }
 
     /// The counts since the last call, once nothing has come for 100 ms (more than a frame period).
@@ -430,14 +439,23 @@ mod tests {
         let url = make(&dir, "v.mp4", "-f lavfi -i testsrc2=s=320x240:r=25:d=2 -pix_fmt yuv420p");
         let (handle, task, socket) = engine().await;
 
+        let asked = std::time::Instant::now();
         handle.apply(Command::Play { url: url.clone(), art: None, start: 0.0 }).await;
         assert_eq!(handle.status().phase, Phase::Loading);
         let playing = phase(&handle, Phase::Playing).await;
         assert_eq!((playing.kind, playing.duration, playing.seekable), (Some(Kind::Video), Some(2.0), true));
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        // A video's position is that of its last frame read, as fast as ffmpeg goes: slower on a loaded machine,
+        // so the test waits for it rather than for a fixed time.
+        let reached = tokio::time::timeout(Duration::from_secs(5), async {
+            while handle.position() < 0.3 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        reached.await.expect("the video plays");
         handle.apply(Command::Pause).await;
         let paused_at = handle.position();
-        assert!((0.3..0.7).contains(&paused_at), "paused at {paused_at}");
+        let most = asked.elapsed().as_secs_f64();
+        assert!((0.3..=most).contains(&paused_at), "paused at {paused_at}, asked {most} s ago: not ahead of the time");
         assert_eq!(handle.status().phase, Phase::Paused);
         received(&socket).await;
         tokio::time::sleep(Duration::from_millis(1100)).await;
