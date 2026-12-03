@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-import type { Description } from '../shared/messages.js';
+import { labText, type Description } from '../shared/messages.js';
 import { firmwareCrypto } from './crypto.js';
 import { SIM_MODULE } from './project.js';
 
@@ -125,7 +125,7 @@ export class Firmware {
 
   /* Test bench (sim/lab.h): false if refused (unknown slot or type) */
   lab(definition: import('../shared/messages.js').LabDefinition): boolean {
-    const text = Object.entries(definition.params).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    const text = labText(definition.params);
     return (this.wasm.ccall('zs_lab', 'number', ['string', 'string', 'string', 'string'],
       [definition.kind, definition.name, definition.type, text]) as number) === 1;
   }

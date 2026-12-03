@@ -54,7 +54,10 @@ def cpp(protocol: dict) -> str:
              f"constexpr uint8_t kVersion = {protocol['version']};",
              f"constexpr size_t kHeader = {protocol['header']};  // version, type, request number",
              f"constexpr size_t kMaxMessage = {protocol['max_message']};",
-             f"constexpr uint8_t kFirstFeatureType = {protocol['first_feature_type']};", "", "// Built-in types"]
+             f"constexpr uint8_t kFirstFeatureType = {protocol['first_feature_type']};", "",
+             "// The clients every platform numbers alike: all of them, the HTTP fallback's"]
+    lines += [f"constexpr int k{camel(name)}Client = {number};" for name, number in protocol["clients"].items()]
+    lines += ["", "// Built-in types"]
     lines += [f"constexpr uint8_t k{camel(name)} = {number};" for name, number in protocol["types"].items()]
     lines += ["", "// Error codes"]
     lines += [f"constexpr uint8_t kError{camel(name)} = {number};" for name, number in protocol["errors"].items()]
@@ -80,6 +83,8 @@ def typescript(protocol: dict) -> str:
              "/* The longest message the display reads: over it, it answers TOO_LONG and closes the WebSocket */",
              f"export const MAX_MESSAGE = {protocol['max_message']};",
              f"export const FIRST_FEATURE_TYPE = {protocol['first_feature_type']};",
+             "/* The clients every platform numbers alike: all of them, the HTTP fallback's */",
+             f"export const Client = {ts_object(protocol['clients'])};",
              f"export const Type = {ts_object(protocol['types'])};",
              f"export const ErrorCode = {ts_object({k: v for k, v in protocol['errors'].items() if k != 'NONE'})};"]
     for feature, types in protocol["features"].items():
@@ -98,6 +103,7 @@ def rust(protocol: dict) -> str:
              "/// Version, type, request id.",
              f"pub const HEADER: usize = {protocol['header']};",
              f"pub const MAX_MESSAGE: usize = {protocol['max_message']};"]
+    lines += [f"pub const CLIENT_{name}: i32 = {number};" for name, number in protocol["clients"].items()]
     lines += [f"pub const {name}: u8 = {number};" for name, number in protocol["types"].items()]
     lines += [f"pub const ERROR_{name}: u8 = {number};" for name, number in protocol["errors"].items()]
     for feature, types in protocol["features"].items():

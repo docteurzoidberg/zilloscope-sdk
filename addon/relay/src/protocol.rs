@@ -5,6 +5,8 @@ pub const VERSION: u8 = 2;
 /// Version, type, request id.
 pub const HEADER: usize = 3;
 pub const MAX_MESSAGE: usize = 1024;
+pub const CLIENT_BROADCAST: i32 = -1;
+pub const CLIENT_HTTP: i32 = -2;
 pub const HELLO: u8 = 1;
 pub const HELLO_REQUEST: u8 = 2;
 pub const PING: u8 = 3;

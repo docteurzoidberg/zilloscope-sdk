@@ -62,12 +62,12 @@ enum class ErrorCode : uint8_t {
 // Who a message comes from or goes to. The platform numbers its clients as it likes (the socket of a WebSocket
 // client); kBroadcast is every connected client.
 using WebClient = int;
-constexpr WebClient kBroadcast = -1;
+constexpr WebClient kBroadcast = web_protocol::kBroadcastClient;
 
 // The HTTP fallback (POST /zilloscope/message): one message in the body, the device's answers to it in the response,
 // each framed as its length u16, then its bytes (web_http_frame; read by the page's channel.ts and the simulator's
 // web.ts). Its clients have this number: not connected, they get no broadcast.
-constexpr WebClient kWebHttpClient = -2;
+constexpr WebClient kWebHttpClient = web_protocol::kHttpClient;
 // Appends a framed answer to `out`; false, and nothing appended, past 65535 bytes.
 bool web_http_frame(std::vector<uint8_t> &out, const uint8_t *data, size_t length);
 

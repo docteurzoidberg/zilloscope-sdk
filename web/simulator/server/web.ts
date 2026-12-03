@@ -12,15 +12,15 @@ import { join } from 'node:path';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { MAX_MESSAGE } from '../../common/protocol.js';
+import { Client, MAX_MESSAGE } from '../../common/protocol.js';
 import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
 const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
 const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
-const HTTP_CLIENT = -2;  // the fallback's client, protocol.h kWebHttpClient
-const BROADCAST = -1;
+const HTTP_CLIENT = Client.HTTP;  // the fallback's client
+const BROADCAST = Client.BROADCAST;
 
 export interface WebOptions {
   port: number;

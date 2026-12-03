@@ -137,6 +137,25 @@ class Tables(unittest.TestCase):
         self.assertEqual(python.group(1), cpp.group(1))
 
 
+class Mirror(unittest.TestCase):
+    """What the web code copies from the core: the display state's fields, the catch-up limit."""
+
+    def test_display_state_fields(self):
+        cpp = (CORE / "display_state.cpp").read_text(encoding="utf-8")
+        body = re.search(r"enum Field : size_t \{([^}]*)\}", cpp).group(1)
+        names = [re.sub(r"//.*", "", line).strip(" ,") for line in body.splitlines()]
+        cpp_fields = [name for name in names if name and name != "COUNT"]
+        ts = (ROOT / "web" / "common" / "display-state.ts").read_text(encoding="utf-8")
+        body = re.search(r"export const Field = \{([^}]*)\}", ts).group(1)
+        ts_fields = {name: int(index) for name, index in re.findall(r"(\w+): (\d+)", body)}
+        self.assertEqual(ts_fields, {name: index for index, name in enumerate(cpp_fields)})
+
+    def test_catch_up_limit(self):
+        cpp = re.search(r"kMaxCatchUpSteps = (\d+);", (CORE / "controller.h").read_text(encoding="utf-8"))
+        ts = re.search(r"const MAX_BUDGET = (\d+);", (ROOT / "web" / "common" / "mirror.ts").read_text(encoding="utf-8"))
+        self.assertEqual(cpp.group(1), ts.group(1))
+
+
 class WebChannel(unittest.TestCase):
     """components/zilloscope_web: the bound of an image message in __init__.py, from protocol.json and
     storage_feature.cpp."""

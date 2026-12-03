@@ -5,7 +5,7 @@
 
 import type { LedSettings } from './display.js';
 import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
-import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
+import { clockShiftAt, labText, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
 
 type ModuleFactory = () => Promise<unknown>;
 
@@ -201,7 +201,7 @@ export class Mirror {
   /* Test bench of the simulator page (sim/lab.h): a definition the device applied. kind: effect, screen (by slot)
      or mode; false if refused. */
   lab(kind: string, name: string, type: string, params: Record<string, string>): boolean {
-    const text = Object.entries(params).map(([k, v]) => `${k}=${v.replace(/\n/g, ' ')}`).join('\n');
+    const text = labText(params);
     return (this.m.ccall('zsm_lab', 'number', ['string', 'string', 'string', 'string'], [kind, name, type, text]) as number) === 1;
   }
 

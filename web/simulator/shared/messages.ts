@@ -149,3 +149,9 @@ export type PageMessage =
   | { t: 'clock'; offset_ms: number }
   /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
   | { t: 'ota'; outcome: 'success' | 'error' };
+
+/* A test bench definition's options as sim/lab.h reads them: one key=value a line (a value's new lines become
+   spaces). The simulated device and the mirrors apply the same text. */
+export function labText(params: Record<string, string>): string {
+  return Object.entries(params).map(([key, value]) => `${key}=${value.replace(/\n/g, ' ')}`).join('\n');
+}

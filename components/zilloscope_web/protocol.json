@@ -4,6 +4,10 @@
   "header": 3,
   "max_message": 1024,
   "first_feature_type": 16,
+  "clients": {
+    "BROADCAST": -1,
+    "HTTP": -2
+  },
   "types": {
     "HELLO": 1,
     "HELLO_REQUEST": 2,

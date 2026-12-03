@@ -6,6 +6,8 @@ export const HEADER = 3;
 /* The longest message the display reads: over it, it answers TOO_LONG and closes the WebSocket */
 export const MAX_MESSAGE = 1024;
 export const FIRST_FEATURE_TYPE = 16;
+/* The clients every platform numbers alike: all of them, the HTTP fallback's */
+export const Client = { BROADCAST: -1, HTTP: -2 } as const;
 export const Type = { HELLO: 1, HELLO_REQUEST: 2, PING: 3, PONG: 4, ERROR: 5 } as const;
 export const ErrorCode = { TRUNCATED: 1, VERSION: 2, UNKNOWN_TYPE: 3, TOO_LONG: 4, REFUSED: 5, BUSY: 6 } as const;
 export const PaintType = { OPS: 16, ACK: 17, CANVAS_REQUEST: 18, CANVAS: 19, DRAWN: 20 } as const;

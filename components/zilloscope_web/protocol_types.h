@@ -11,6 +11,10 @@ constexpr size_t kHeader = 3;  // version, type, request number
 constexpr size_t kMaxMessage = 1024;
 constexpr uint8_t kFirstFeatureType = 16;
 
+// The clients every platform numbers alike: all of them, the HTTP fallback's
+constexpr int kBroadcastClient = -1;
+constexpr int kHttpClient = -2;
+
 // Built-in types
 constexpr uint8_t kHello = 1;
 constexpr uint8_t kHelloRequest = 2;
