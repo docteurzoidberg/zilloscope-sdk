@@ -63,16 +63,17 @@ def alive(pid: int) -> bool:
 
 def identity(pid: int) -> str | None:
     """When the process started, in a form that does not change while it runs, and differs for another process
-    given the same pid later; None when it cannot be told. psutil's start time; else Linux's /proc (the boot's id
-    and the start in clock ticks since the boot); else ps (macOS)."""
+    given the same pid later; None when it cannot be told. Linux's /proc (the boot's id and the start in clock ticks
+    since the boot); else psutil's start time; else ps (macOS). Not psutil on Linux: it adds the boot time, which
+    WSL moves by seconds while the machine runs, and the instance would seem gone while it still runs."""
     try:
-        if psutil is not None:
-            return f"{psutil.Process(pid).create_time():.2f}"
         stat = Path(f"/proc/{pid}/stat")
         if stat.is_file():
             fields = stat.read_text(encoding="utf-8").rsplit(")", 1)[1].split()  # after the command's name
             boot = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
             return f"{boot}:{fields[19]}"  # field 22 of stat: the start time
+        if psutil is not None:
+            return f"{psutil.Process(pid).create_time():.2f}"
         if not WINDOWS and shutil.which("ps"):
             result = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True)
             return "-".join(result.stdout.split()) or None
@@ -94,8 +95,10 @@ def running(pid_file: Path) -> int | None:
     noted = words[1] if len(words) > 1 and words[1] != "-" else None
     if noted is not None:
         now = identity(pid)
-        if now is not None and now != noted:
-            return None  # another process took the pid (the machine restarted)
+        # Another process took the pid (the machine restarted). Two identities of different forms (a pid file
+        # written by an older version of the tools) cannot be compared: the process counts as the same.
+        if now is not None and now != noted and (":" in now) == (":" in noted):
+            return None
     return pid
 
 

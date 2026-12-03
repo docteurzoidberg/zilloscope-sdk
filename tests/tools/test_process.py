@@ -65,6 +65,11 @@ class Instance(unittest.TestCase):
         self.assertIsNotNone(process.identity(os.getpid()))
         self.assertEqual(process.identity(os.getpid()), process.identity(os.getpid()))
 
+    @unittest.skipUnless(Path("/proc/self/stat").is_file(), "Linux")
+    def test_identity_without_the_boot_time(self):
+        # From /proc, not psutil's start time: WSL moves the boot time by seconds while it runs
+        self.assertRegex(process.identity(os.getpid()), r"^[0-9a-f-]+:\d+$")
+
     def test_missing_pid_file(self):
         self.assertIsNone(process.running(Path(tempfile.mkdtemp()) / "none.pid"))
 
