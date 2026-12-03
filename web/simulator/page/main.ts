@@ -5,6 +5,7 @@ import { Mirror } from '../../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { LedDisplay } from '../../common/display.js';
 import { MirrorView } from '../../common/mirror-view.js';
+import { StreamTimeline } from '../../common/stream-timeline.js';
 import { buildPanel } from './panel.js';
 import { PendingEvents } from './pending.js';
 
@@ -22,10 +23,18 @@ let sync = '';  // result of the last comparison with the device's frame
 let offlineTest = false;  // Tests card: the mirror shows its offline screen, not compared with the device
 let hideRelay = false;    // Tests card: the relayed stream frames hidden (the mirror's stream_remote screen)
 let compared = 0, differed = 0;
-/* Stream mode: frames relayed by the server (the mirror cannot compute an outside stream) */
+/* Stream mode: frames relayed by the server (the mirror cannot compute an outside stream). Shown as soon as they
+   come, and until the mirror, which draws the device's past, has passed the stream's end (stream-timeline.ts). */
 let relayFrame: Uint8Array | undefined;
 let relayAt = 0;
-const relayActive = () => !hideRelay && performance.now() - relayAt < 300;
+const streams = new StreamTimeline();
+const RELAY_FRESH_MS = 300;   // frames coming: the device streams now
+const RELAY_KEPT_MS = 2000;   // the last frame, while the mirror still draws the stream's steps
+const relayActive = () => {
+  if (hideRelay) return false;
+  const age = performance.now() - relayAt;
+  return age < RELAY_FRESH_MS || (age < RELAY_KEPT_MS && !!mirror && streams.liveAt(mirror.renderedStep));
+};
 const differing: number[] = [];  // steps where the mirror differed (debugging: window.zsDiffering)
 (window as unknown as { zsDiffering: number[] }).zsDiffering = differing;
 /* How far in the past the mirror shows the device (?delay=ms): a state must arrive before its step is drawn */
@@ -113,6 +122,8 @@ function connect(): void {
       document.title = `${description.project} simulator`;
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       const generation = published.begin();
+      streams.clear();
+      streams.push(message.display.state);
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
         if (!published.isCurrent(generation)) return;  // a newer description came meanwhile: its own load follows
         if (m.fingerprint !== description.fingerprint) sync = `mirror built from another YAML or code (${m.fingerprint})`;
@@ -128,6 +139,7 @@ function connect(): void {
     } else if (message.t === 'event') {
       if (message.key === 'display') {
         mirror?.setState(message.value);
+        streams.push(message.value);
         published.display(message.value);
       } else if (message.key === 'notification') {
         mirror?.setText(message.value);

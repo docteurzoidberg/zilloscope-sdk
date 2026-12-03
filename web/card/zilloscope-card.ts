@@ -33,6 +33,7 @@ import { currentEntity, notificationEntity, offlineSince, readHeader, stubConfig
   type Hass } from './entities.js';
 import { RelayLink, StreamFrames, relayMismatch } from './relay.js';
 import { SimulatorLink } from './simulator-link.js';
+import { StreamTimeline } from '../common/stream-timeline.js';
 import { STYLE } from './style.js';
 
 /* The card's life: its configuration, its place on the page, Home Assistant's updates, the drawing of each frame.
@@ -84,6 +85,8 @@ class ZilloscopeCard extends HTMLElement {
   private observer?: IntersectionObserver;
   /* Stream frames (relay, simulator), the relay, the simulator's test bench: made again by each configuration */
   private stream = new StreamFrames();
+  /* The steps of a live stream, for the frames to stay until the mirror has drawn the stream's end */
+  private streams = new StreamTimeline();
   private relay?: RelayLink;
   private simulator?: SimulatorLink;
   private labApplied = 0;  // definitions applied to the current mirror instance
@@ -118,6 +121,7 @@ class ZilloscopeCard extends HTMLElement {
     this.mirror = undefined;
     this.sources = [];
     this.mode = this.modeType = this.effect = this.displayState = '';
+    this.streams.clear();
     this.offline = false;
     this.problem = '';
     this.stream = new StreamFrames();
@@ -370,6 +374,7 @@ class ZilloscopeCard extends HTMLElement {
     const text = hass.states[this.notificationId!]?.state ?? '';
     if (header && this.changed('state', state + '\n' + text)) {
       mirror.setState(state!, text);
+      this.streams.push(state);
       const fields = displayFields(state) ?? [];
       this.displayState = fields[Field.STATE] ?? '';
       this.mode = fields[Field.MODE] ?? '';
@@ -426,7 +431,10 @@ class ZilloscopeCard extends HTMLElement {
       return relay!.paintFrame;
     }
     this.paintDrawn = false;
-    if (!this.offline && this.mode === 'stream' && this.displayState === 'main' && this.stream.live) {
+    // A stream's frames: from the device's newest state on (they come before the mirror, which draws the past, reaches
+    // the stream), until the mirror has drawn the stream's last step.
+    const streaming = this.mode === 'stream' && this.displayState === 'main';
+    if (!this.offline && this.stream.live && (streaming || this.streams.liveAt(mirror.renderedStep))) {
       return this.stream.take() ?? 'hold';  // shown as sent, as the device does
     }
     return undefined;
