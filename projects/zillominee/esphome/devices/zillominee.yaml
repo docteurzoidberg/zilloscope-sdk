@@ -22,7 +22,8 @@ zilloscope:
     offline: { type: zillominee_offline, style: mast }  # mast, unplugged or no_signal; scroller: true
   # 875 WS2815 x 0.18 W, the datasheet's maximum (WS2815B-V1, at 12 V), then what the light of zillominee-esp32.yaml
   # does: its gamma 1.8, and its 20 A cap of ESPHome's estimate (875 x 61 mA for a full white), 37 % of 158 W. The
-  # light's own brightness is not the core's: the estimate is that of the light at 100 %. Not measured.
+  # light's own brightness is not the core's: the estimate is that of the light at 100 %. Not measured. Kept equal to
+  # the light's by tests/tools/test_power_settings.py.
   full_white_watts: 158
   power_gamma: 1.8
   max_watts: 59
