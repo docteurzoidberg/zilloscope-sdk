@@ -1,10 +1,13 @@
 # Zilloscope Cast add-on: the relay and the cast service, static binaries built on the PC (tools/build_addon.py), with
-# ffmpeg from Alpine. Runs as root: the Supervisor writes /data/options.json readable by root only; ffmpeg and ffprobe,
-# which decode what the network gives, run as nobody (the cast's player.rs).
+# ffmpeg from Alpine. run.sh starts as root, for what needs it only (the options, which the Supervisor writes readable
+# by root alone; the casts' CIDs; the gallery's owner), then runs the relay and the cast under users of their own
+# (su-exec), ffmpeg and ffprobe under the cast's. apparmor.txt confines the whole, ffmpeg and ffprobe further.
 # Alpine 3.22 pinned by its digest (the index of every architecture): the same base on every installation. Its ffmpeg
 # is the branch's at the build (Alpine keeps one version per branch): run.sh writes it in the log.
 FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg su-exec \
+ && addgroup -S -g 7101 zs-relay && adduser -S -D -H -u 7101 -G zs-relay -s /sbin/nologin zs-relay \
+ && addgroup -S -g 7102 zs-cast && adduser -S -D -H -u 7102 -G zs-cast -s /sbin/nologin zs-cast
 COPY bin/zilloscope-relay bin/zilloscope-cast /usr/local/bin/
 # Executable whatever the copy kept: a copy by ssh (cat > file) or by hand gives 0644.
 RUN chmod 0755 /usr/local/bin/zilloscope-relay /usr/local/bin/zilloscope-cast

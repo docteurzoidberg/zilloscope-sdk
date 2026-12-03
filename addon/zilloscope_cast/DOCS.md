@@ -68,7 +68,8 @@ its log.
 Host network: UDP `listen_port` (E1.31), TCP `ws_port` (cards), TCP `http_port` and the next ones, UDP 1900 (DLNA).
 Each player announces itself at start, then every 10 minutes.
 A player's port may not be `ws_port` nor `listen_port`, and a display's universes must end by 63999 (E1.31's last):
-the add-on refuses to start otherwise, and says why in its log.
+the add-on refuses to start otherwise, and says why in its log. The ports are 1024 or above: the programs run
+without root.
 
 ## Security
 
@@ -90,6 +91,10 @@ sends its DLNA commands from it.
 A web page of another site, open in a browser of the network, cannot follow the frames (`/ws`: a page of this
 machine, under any of its names or its address, or of a display, may), read `/status`, change a gallery or play a
 file of the add-on. Keep the add-on on a network you trust; leave `cast` off if you do not use the DLNA players.
+
+Inside its container, root serves only at start (the options, readable by root alone): the relay then runs as
+`zs-relay`, the casting service and its ffmpeg as `zs-cast`, and none of them can write in `/data` but the relay in
+its gallery. The profile in `apparmor.txt` confines them further, ffmpeg and ffprobe most (no `/data` at all).
 
 ## Restarts
 

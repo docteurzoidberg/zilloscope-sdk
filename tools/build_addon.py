@@ -24,7 +24,8 @@ TARGET = "x86_64-unknown-linux-musl"
 CRATES = ("zilloscope-relay", "zilloscope-cast")  # the programs
 TESTED = ("zilloscope-common", *CRATES)  # and what they share (addon/common)
 STAGE = ROOT / "build" / "addon" / "zilloscope_cast"  # the add-on as Home Assistant reads it
-SOURCES = ("config.yaml", "Dockerfile", "run.sh", "DOCS.md", "translations/en.yaml", "translations/fr.yaml")
+SOURCES = ("config.yaml", "Dockerfile", "run.sh", "apparmor.txt", "DOCS.md", "translations/en.yaml",
+           "translations/fr.yaml")
 FILES = (*SOURCES, *(f"bin/{crate}" for crate in CRATES))  # what goes to Home Assistant, relative to STAGE
 VERSION = re.compile(r'^version: "(.*)"$', re.MULTILINE)
 USAGE = "usage: build_addon.py [--quick] [--bump]"

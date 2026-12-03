@@ -41,6 +41,7 @@ const USAGE: &str = "\
 Usage: zilloscope-cast serve [OPTIONS]
        zilloscope-cast play FILE|URL [OPTIONS]
        zilloscope-cast still [FILE] [OPTIONS]
+       zilloscope-cast ids
 
   serve   The DLNA renderer (UPnP MediaRenderer) Home Assistant and the apps cast to, until Ctrl+C.
   play    Play a video, picture, animated GIF or audio cover with ffmpeg, as the renderer does: a video until
@@ -49,6 +50,8 @@ Usage: zilloscope-cast serve [OPTIONS]
           FILE: raw RGB, width x height x 3 bytes, rows from the top-left corner, such as
           ffmpeg -i picture.png -vf scale=192:64 -f rawvideo -pix_fmt rgb24 picture.rgb
           Without FILE: a test card (border, corners: red top-left, green top-right, blue bottom-left).
+  ids     The CID of each renderer serve starts, created if missing, one line each (the add-on runs it as root:
+          the renderers then only read theirs, without the right to write in /data).
 
 Options:
   --target HOST[:PORT]   the relay, or the device without a relay (port 5568 by default)
@@ -127,13 +130,16 @@ fn parse_args(args: &[String], config: &mut Config) -> Result<Invocation, String
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if !matches!(args.first().map(String::as_str), Some("serve" | "play" | "still")) {
+    if !matches!(args.first().map(String::as_str), Some("serve" | "play" | "still" | "ids")) {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
     // ZS_OPTIONS_FILE: another options file, to try a configuration outside Home Assistant.
     let options_file = std::env::var("ZS_OPTIONS_FILE").unwrap_or_else(|_| "/data/options.json".into());
     let options_file = Path::new(&options_file);
+    if args.first().map(String::as_str) == Some("ids") {
+        return ids(options_file, |name| std::env::var(name).ok());
+    }
     if args.first().map(String::as_str) == Some("serve") && std::env::var_os("ZS_CAST_DISPLAY").is_none() {
         match config::renderers(options_file) {
             Ok(Some(indices)) if indices.is_empty() => {
@@ -317,6 +323,30 @@ async fn serve(config: &Config, sender: Sender, to: &str, udn: &str) -> ExitCode
 /// Several displays: one renderer per display, each this program again with ZS_CAST_DISPLAY set. A renderer that
 /// ends by itself is started again, alone (the others go on), after a wait that doubles at each new end (1 s to
 /// 60 s; back to 1 s after a minute of running); a signal stops them all.
+/// `ids`: the CID of each renderer `serve` starts (of the single display without a list), created if missing.
+fn ids(options_file: &Path, env: impl Fn(&str) -> Option<String>) -> ExitCode {
+    let indices = match config::renderers(options_file) {
+        Ok(Some(indices)) => indices.into_iter().map(Some).collect(),
+        Ok(None) => vec![None],
+        Err(error) => return fail(2, &format!("settings: {error}")),
+    };
+    for index in indices {
+        let lookup = |name: &str| match index {
+            Some(index) if name == "ZS_CAST_DISPLAY" => Some(index.to_string()),
+            _ => env(name),
+        };
+        let config = match Config::load(options_file, lookup) {
+            Ok(config) => config,
+            Err(error) => return fail(2, &format!("settings: {error}")),
+        };
+        match cid::load_or_create(&config.data_dir.join("cid")) {
+            Ok(cid) => println!("{}: {}", config.name, cid::format(&cid)),
+            Err(error) => return fail(2, &format!("CID in {}: {error}", config.data_dir.display())),
+        }
+    }
+    ExitCode::SUCCESS
+}
+
 async fn serve_all(args: &[String], indices: &[usize]) -> ExitCode {
     let program = match std::env::current_exe() {
         Ok(program) => program,
@@ -413,5 +443,24 @@ mod tests {
         assert_eq!(restart_wait(Some(32 * second), second), 60 * second);
         assert_eq!(restart_wait(Some(60 * second), second), 60 * second);
         assert_eq!(restart_wait(Some(60 * second), 61 * second), second, "back to 1 s after a minute of running");
+    }
+
+    #[test]
+    fn ids_creates_the_cid_of_each_renderer_once() {
+        let dir = std::env::temp_dir().join(format!("zilloscope-cast-ids-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let options = dir.join("options.json");
+        std::fs::write(&options, format!(r#"{{"data_dir": "{}", "displays": [
+            {{"name": "Megazillo", "width": 192, "height": 64, "universe": 1}},
+            {{"name": "Off", "width": 8, "height": 8, "universe": 50, "cast": false}},
+            {{"name": "Zillominee", "width": 35, "height": 25, "universe": 101}}]}}"#, dir.display())).unwrap();
+        assert_eq!(ids(&options, |_| None), ExitCode::SUCCESS);
+        let megazillo = std::fs::read_to_string(dir.join("megazillo/cid")).unwrap();
+        assert!(cid::parse(megazillo.trim()).is_some());
+        assert!(dir.join("zillominee/cid").is_file());
+        assert!(!dir.join("off").exists(), "a display without its renderer has no CID");
+        assert_eq!(ids(&options, |_| None), ExitCode::SUCCESS);
+        assert_eq!(std::fs::read_to_string(dir.join("megazillo/cid")).unwrap(), megazillo, "kept");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

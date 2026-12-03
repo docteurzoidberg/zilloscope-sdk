@@ -132,8 +132,9 @@ fn input_options(url: &str) -> Vec<String> {
     options
 }
 
-/// ffprobe and ffmpeg decode what the network gives them: never as root (the add-on's container runs as root), as
-/// the user nobody.
+/// ffprobe and ffmpeg decode what the network gives them: never as root. The add-on runs the cast under a user of its
+/// own (run.sh), whose ffmpeg runs as it, confined by the add-on's AppArmor profile; a cast run as root elsewhere
+/// starts them as the user nobody.
 fn unprivileged(command: &mut Command) -> &mut Command {
     use std::os::unix::fs::MetadataExt;
     const NOBODY: u32 = 65534;
