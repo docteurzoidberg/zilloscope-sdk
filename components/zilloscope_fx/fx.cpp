@@ -82,7 +82,7 @@ template<typename Put> int draw_text(float x, float y, const char *str, int sx, 
     sx = 1;
   if (sy < 1)
     sy = sx;
-  const int x0 = int(std::lround(x)), y0 = int(std::lround(y));
+  const int x0 = round_js(x), y0 = round_js(y);
   int cx = x0;
   for (const char *s = str; *s; s++) {
     const int gi = glyph_index(*s);
@@ -211,17 +211,17 @@ void Fb::fill_rect(float x, float y, float w, float h, int r, int g, int b) {
 }
 
 void Fb::line(float fx0, float fy0, float fx1, float fy1, int r, int g, int b, Blend blend) {
-  for_line(int(std::lround(fx0)), int(std::lround(fy0)), int(std::lround(fx1)), int(std::lround(fy1)),
+  for_line(round_js(fx0), round_js(fy0), round_js(fx1), round_js(fy1),
            [&](int x, int y) { plot(float(x), float(y), r, g, b, blend); }, 512);
 }
 
 void Fb::circle(float fcx, float fcy, int rad, int r, int g, int b, Blend blend) {
-  for_circle(int(std::lround(fcx)), int(std::lround(fcy)), rad,
+  for_circle(round_js(fcx), round_js(fcy), rad,
              [&](int x, int y) { plot(float(x), float(y), r, g, b, blend); });
 }
 
 void Fb::fill_circle(float fcx, float fcy, int rad, int r, int g, int b, Blend blend) {
-  for_disc(int(std::lround(fcx)), int(std::lround(fcy)), rad, [&](int x0, int x1, int y) {
+  for_disc(round_js(fcx), round_js(fcy), rad, [&](int x0, int x1, int y) {
     for (int x = x0; x <= x1; x++)
       plot(float(x), float(y), r, g, b, blend);
   });
@@ -230,7 +230,7 @@ void Fb::fill_circle(float fcx, float fcy, int rad, int r, int g, int b, Blend b
 void Fb::blit(const Sprite &s, float fx, float fy, bool flip_x, const uint8_t *pal) {
   if (pal == nullptr)
     pal = s.palette.data();
-  const int x = int(std::lround(fx)), y = int(std::lround(fy));
+  const int x = round_js(fx), y = round_js(fy);
   for (int sy = 0; sy < s.h; sy++)
     for (int sx = 0; sx < s.w; sx++) {
       const uint8_t v = s.data[size_t(sy) * s.w + sx];
@@ -244,7 +244,7 @@ void Fb::blit(const Sprite &s, float fx, float fy, bool flip_x, const uint8_t *p
 void Fb::blit_scaled(const Sprite &s, float fx, float fy, int dw, int dh, bool flip_x, const uint8_t *pal) {
   if (pal == nullptr)
     pal = s.palette.data();
-  const int x = int(std::lround(fx)), y = int(std::lround(fy));
+  const int x = round_js(fx), y = round_js(fy);
   for (int ty = 0; ty < dh; ty++) {
     const int sy = ty * s.h / dh;
     for (int tx = 0; tx < dw; tx++) {

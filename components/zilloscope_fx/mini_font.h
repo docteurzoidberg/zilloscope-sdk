@@ -1,5 +1,7 @@
 // 5x7 bitmap font of the Megazillo animation lab (design/animations/ in Megazillo's original repository), 6 px
 // advance, upper case, digits and punctuation. Generated from the page's FONT_CHARS / FONT_DATA; each byte is a row, bit 4 = left column.
+// Kept apart from the core's Font format on purpose (review of 2026-12-02, decided 2026-12-03): its degree sign takes
+// two cells there, one in the lab, so converting it would move every text that holds one, for no visible gain.
 #pragma once
 #include <cstdint>
 
