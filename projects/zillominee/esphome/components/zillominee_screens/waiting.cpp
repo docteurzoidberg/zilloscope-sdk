@@ -13,8 +13,6 @@ using namespace kit;
 
 namespace {
 
-constexpr Color kLegacy[] = {rgb(0xa2, 0x71, 0xff), rgb(0xff, 0x61, 0xb2), rgb(0x61, 0xd3, 0xe3), rgb(0x71, 0xe3, 0x92),
-                             rgb(0xeb, 0xd3, 0x20), rgb(0xff, 0x79, 0x30), rgb(0xa2, 0x30, 0x00)};
 constexpr Color kAmber = rgb(255, 176, 48), kRed = rgb(255, 40, 20), kDimRed = rgb(70, 10, 5);
 constexpr int kScopeX = 7, kScopeY = 7, kScopeR = 7, kBlips = 3;
 constexpr uint32_t kSweepMs = 3000;
@@ -102,12 +100,12 @@ void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     c = 2 - c;
   for (int i = 0; i < 7; i++) {
     const float d = std::fabs(float(i) - c * 6), k = d < 2 ? 1 - d / 2 : 0;
-    rect(f, i * 5, 17, 4, 2, mix(rgb(26, 24, 16), kLegacy[i], k));
+    rect(f, i * 5, 17, 4, 2, mix(rgb(26, 24, 16), kPalette[i], k));
   }
   // The colour line: 6 px per colour, 0.75 px per 40 ms, the second row at half.
   const int offset = int(uint64_t(t) * 3 / 160);
   for (int x2 = 0; x2 < w; x2++) {
-    const Color &col = kLegacy[((x2 + offset) / 6) % 7];
+    const Color &col = kPalette[((x2 + offset) / 6) % kPaletteSize];
     f.set(float(x2), 23, col);
     f.set(float(x2), 24, {col.r / 2, col.g / 2, col.b / 2});
   }

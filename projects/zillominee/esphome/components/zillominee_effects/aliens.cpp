@@ -13,11 +13,10 @@ using namespace kit;
 
 namespace {
 
+constexpr int kColors = 6;  // the palette's first six colours (kit.h), as the original's
+
 constexpr int kWorld = 160;  // world width; everything loops over it
 constexpr int kCamY = 3;     // rows of world above the screen: the ground's surface, around row 24, shows at row 21
-constexpr Color kPalette[] = {rgb(0xa2, 0x71, 0xff), rgb(0xff, 0x61, 0xb2), rgb(0x61, 0xd3, 0xe3),
-                              rgb(0x71, 0xe3, 0x92), rgb(0xeb, 0xd3, 0x20), rgb(0xff, 0x79, 0x30)};
-constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 
 inline float ease(float f) { return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f); }
 // The shortest way round the world from a to b, and a point that far along it.
@@ -357,8 +356,8 @@ void AliensEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) 
     const std::initializer_list<Key> keys = {
         {'c', rgb(120, 220, 255)}, {'C', rgb(50, 120, 190)}, {'a', rgb(120, 255, 120)}, {'s', rgb(150, 150, 165)},
         {'S', rgb(205, 205, 220)}, {'d', rgb(70, 70, 85)},
-        {'1', kPalette[li % kPaletteSize]}, {'2', kPalette[(li + 1) % kPaletteSize]},
-        {'3', kPalette[(li + 2) % kPaletteSize]}, {'4', kPalette[(li + 3) % kPaletteSize]}};
+        {'1', kPalette[li % kColors]}, {'2', kPalette[(li + 1) % kColors]},
+        {'3', kPalette[(li + 2) % kColors]}, {'4', kPalette[(li + 3) % kColors]}};
     near.at(u.x, w, 14, [&](float sx) { draw(f, kSaucer, keys, sx, u.y - kCamY); });
   }
 

@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "../zillominee_effects/kit.h"
+#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
 namespace zillominee {
@@ -12,8 +13,6 @@ using namespace zilloscope;
 
 namespace {
 
-constexpr Rgb kLegacy[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x61d3e3), Rgb::hex(0x71e392),
-                           Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
 constexpr Rgb kAmber = Rgb::hex(0xffb030), kKhaki = Rgb::hex(0x9fbf6f), kDimKhaki = Rgb::hex(0x4a5a32);
 constexpr Rgb kMast = Rgb::hex(0x6f8a4a), kRed = Rgb::hex(0xff321e), kWhite = Rgb::hex(0xffffff);
 constexpr Rgb kSpark = Rgb::hex(0xffdc78), kPin = Rgb::hex(0xc8c8c8), kSocket = Rgb::hex(0x3c3c38);
@@ -108,7 +107,7 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     const int w = canvas.width(), sweep = int(t / 12) % (w + 24) - 12;
     for (int x = 0; x < w; x++) {
       const int d = std::abs(x - sweep);
-      canvas.set(x, canvas.height() - 1, scale(kLegacy[(x / 5) % 7], level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f)));
+      canvas.set(x, canvas.height() - 1, scale(style::kPalette[(x / 5) % style::kPaletteSize], level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f)));
     }
   }
 }

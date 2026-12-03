@@ -1,4 +1,5 @@
 #include "screens.h"
+#include "style.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,16 +24,6 @@ using namespace zilloscope;
 
 namespace {
 
-// The Zillominee palette (its original line of colours).
-constexpr Rgb kPalette[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x61d3e3), Rgb::hex(0x71e392),
-                            Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
-constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
-// The colour line along the bottom edge, scrolling.
-void color_line(Canvas &canvas, uint32_t now_ms) {
-  const int offset = int(now_ms / 80);
-  for (int x = 0; x < canvas.width(); x++)
-    canvas.set(x, canvas.height() - 1, kPalette[((x + offset) / 5) % kPaletteSize]);
-}
 
 // Weather: the animated icon (Megazillo's set, redrawn for the Zillominee) on the left, the temperature on the right,
 // over it. Options:
@@ -67,7 +58,7 @@ class WeatherView : public zilloscope::WeatherView {
     // In front of the icon, which may cross it (wind, a wide cloud): its lit pixels only, the icon showing between
     // them (a black outline hid the cloud).
     canvas.text(left, kTempY, fonts::HUD_5, text, color, 1, Align::LEFT);
-    color_line(canvas, ctx.now_ms);
+    style::color_line(canvas, canvas.height() - 1, ctx.now_ms, 80);
   }
 
  private:

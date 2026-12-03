@@ -21,8 +21,6 @@ constexpr int kWordTops[] = {2, 11};
 constexpr uint32_t kCrtMs = 450, kFirstLetterMs = 450, kLetterGapMs = 110, kFallMs = 200;
 constexpr int kGround = 19, kBar = 22;
 
-constexpr Color kLegacy[] = {rgb(0xa2, 0x71, 0xff), rgb(0xff, 0x61, 0xb2), rgb(0x61, 0xd3, 0xe3), rgb(0x71, 0xe3, 0x92),
-                             rgb(0xeb, 0xd3, 0x20), rgb(0xff, 0x79, 0x30), rgb(0xa2, 0x30, 0x00)};
 constexpr Color kRuler = rgb(120, 110, 64), kTick = rgb(90, 82, 48), kShadow = rgb(70, 22, 0);
 constexpr Color kDust = rgb(130, 112, 70), kSpark = rgb(190, 240, 255);
 
@@ -225,7 +223,7 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     for (int i = 0; i < 7; i++)
       for (int y = kBar; y < kBar + 2; y++)
         for (int x = i * 5 + ((5 - bw) >> 1); x < i * 5 + ((5 - bw) >> 1) + bw; x++)
-          f.set(float(x), float(y), kLegacy[i]);
+          f.set(float(x), float(y), kPalette[i]);
   }
 
   if (t > 4300) {  // the ordered-dither dissolve

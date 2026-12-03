@@ -10,6 +10,8 @@ using namespace kit;
 
 namespace {
 
+constexpr int kColors = 6;  // the palette's first six colours (kit.h), as the original's
+
 // ---- Santa and his reindeer: the original sprites and palette (display_effect.h, DisplaySnowEffect) ----
 
 const Color kSantaColors[] = {rgb(0xff, 0xff, 0xff), rgb(0xc9, 0x24, 0x64), rgb(0x39, 0x34, 0x57), rgb(0xf7, 0xe4, 0x76),
@@ -51,9 +53,6 @@ void sleigh(Frame &f, uint64_t now_ms) {
 // ---- the tree ----
 
 constexpr int kTreeX = 17;  // its axis
-constexpr Color kPalette[] = {rgb(0xa2, 0x71, 0xff), rgb(0xff, 0x61, 0xb2), rgb(0x61, 0xd3, 0xe3),
-                              rgb(0x71, 0xe3, 0x92), rgb(0xeb, 0xd3, 0x20), rgb(0xff, 0x79, 0x30)};
-constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
 
 // Light snowfall: `count` flakes, each a function of time, falling 2.8 to 4.2 px/s and swaying.
 void snowfall(Frame &f, int h, uint64_t now_ms) {
@@ -108,7 +107,7 @@ void SapinEffect::render(Canvas &canvas, uint32_t elapsed_ms, uint32_t, Rng &) {
     const int half = int(fx::floor(float(j) / 2.1f)) + 1;
     for (int dx = -half; dx <= half; dx += 3, k++) {
       const float on = 0.5f + 0.5f * sine(wave_turn - units(k * 0.7f));
-      const Color c = kPalette[(k + colour_shift) % kPaletteSize];
+      const Color c = kPalette[(k + colour_shift) % kColors];
       const float level = 0.35f + 0.65f * on;
       f.set(float(kTreeX + dx + (j % 4 == 0 ? 1 : 0)), float(3 + j), Color{c.r * level, c.g * level, c.b * level});
     }

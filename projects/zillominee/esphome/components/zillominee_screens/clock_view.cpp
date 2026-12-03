@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "../zillominee_effects/kit.h"
+#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
 namespace zillominee {
@@ -11,8 +12,6 @@ using namespace zilloscope;
 
 namespace {
 
-constexpr Rgb kLegacy[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x61d3e3), Rgb::hex(0x71e392),
-                           Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
 constexpr int kCell = 7;  // a digit's cell: the widest digit's advance
 constexpr int kDialX = 10, kDialY = 12, kDialR = 10;
 
@@ -66,11 +65,8 @@ void ClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext
     analog_(canvas, clock);
   else
     digital_(canvas, clock);
-  if (scroller_) {  // the legacy colour line, 5 px per colour, 1 px per 40 ms
-    const int offset = int(ctx.now_ms / 40);
-    for (int x = 0; x < canvas.width(); x++)
-      canvas.set(x, canvas.height() - 1, kLegacy[((x + offset) / 5) % 7]);
-  }
+  if (scroller_)  // the legacy colour line, 1 px per 40 ms
+    style::color_line(canvas, canvas.height() - 1, ctx.now_ms, 40);
 }
 
 // Megazillo's clock: hours:minutes, the colon blinking, the seconds bar, the date (day/month).

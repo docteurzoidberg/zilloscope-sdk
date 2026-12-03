@@ -1,6 +1,7 @@
 #include "notification.h"
 
 #include "../zillominee_effects/kit.h"
+#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
 namespace zillominee {
@@ -9,8 +10,6 @@ using namespace zilloscope;
 
 namespace {
 
-constexpr Rgb kLegacy[] = {Rgb::hex(0xa271ff), Rgb::hex(0xff61b2), Rgb::hex(0x61d3e3), Rgb::hex(0x71e392),
-                           Rgb::hex(0xebd320), Rgb::hex(0xff7930), Rgb::hex(0xa23000)};
 constexpr Rgb kWhite = Rgb::hex(0xffffff);
 constexpr uint32_t kStillMs = 4000;  // a text that fits stays this long (no timeout given)
 
@@ -96,11 +95,8 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &n, const Scr
       break;
     }
   }
-  if (scroller_) {  // the legacy colour line, 5 px per colour, 1 px per 40 ms
-    const int offset = int(e / 40);
-    for (int x = 0; x < w; x++)
-      canvas.set(x, h - 1, kLegacy[((x + offset) / 5) % 7]);
-  }
+  if (scroller_)  // the legacy colour line, 1 px per 40 ms
+    style::color_line(canvas, h - 1, e, 40);
   return running;
 }
 

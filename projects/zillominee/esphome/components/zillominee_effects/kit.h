@@ -49,6 +49,12 @@ inline float turn_of(float x, float y) {
   return a;
 }
 
+// ---- the Zillominee palette ----
+
+// Its original line of colours, the same in its effects and its screens (zillominee_screens/style.h).
+constexpr uint32_t kPaletteHex[] = {0xa271ff, 0xff61b2, 0x61d3e3, 0x71e392, 0xebd320, 0xff7930, 0xa23000};
+constexpr int kPaletteSize = sizeof(kPaletteHex) / sizeof(kPaletteHex[0]);
+
 // ---- hashing ----
 
 inline uint32_t hash(int x, int y) {
@@ -64,6 +70,10 @@ struct Color {
   float r, g, b;
 };
 constexpr Color rgb(int r, int g, int b) { return {float(r), float(g), float(b)}; }
+constexpr Color rgb(uint32_t hex) { return rgb(int(hex >> 16), int(hex >> 8 & 0xff), int(hex & 0xff)); }
+// The palette as colours of the float frame.
+constexpr Color kPalette[] = {rgb(kPaletteHex[0]), rgb(kPaletteHex[1]), rgb(kPaletteHex[2]), rgb(kPaletteHex[3]),
+                              rgb(kPaletteHex[4]), rgb(kPaletteHex[5]), rgb(kPaletteHex[6])};
 inline Color mix(const Color &a, const Color &b, float f) {
   return {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
 }
