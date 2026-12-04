@@ -1,13 +1,13 @@
-# Format of a review file (`plans/REVIEW-<DOMAIN>.md`)
+# Format of a review file (`plans/REVIEW-<DOMAIN>.md`, or `plans/REVIEW-<THEME>.md`)
 
-One file per domain, written in the user's language (every label below is translated into it). Code,
+One file per domain (or per theme, for a targeted review of form B), written in the user's language (every label below is translated into it). Code,
 identifiers, paths, commands and messages quoted stay exactly as written. References are `path:line` at the
 reviewed commit.
 
 ## Skeleton
 
 ```markdown
-# Review of <domain> (`<main folders>`)
+# Review of <domain> (`<main folders>`)      (a theme: "# Review of <theme>, across <domains>")
 
 Review of <YYYY-MM-DD>, made read-only: **nothing is changed in the repository**. It covers <folders and files,
 about N lines of <languages>>. Commit reviewed: `<hash>` (<"clean working tree", or "working tree with changes in
@@ -19,6 +19,15 @@ tried: Windows, macOS, the hardware.> Findings marked ✓ were verified in the c
 gives the degree of certainty.
 
 Not repeated here: <ids of earlier reviews that cover the same thing, e.g. CT3 (…)>.
+
+Previous version (<`plans/history/reviews-<date>/REVIEW-<DOMAIN>.md`; for a targeted review of form A,
+`plans/history/reviews-<date>/REVIEW-<DOMAIN>-v<N>.md`>): reported again here <old ids → new ids>; corrected since,
+verified: <old ids> <; form A: corrected in the previous version: <ids>>. <Or "none".>
+
+Details of your request: <those the user gave at the confirmation, as the brief states them; the line is left out
+when there are none>.
+
+<A theme review only: its theme and what it looks for; its domains; the reviewers and what each covered, if several.>
 
 ## Inventory of <…>                  (optional, see below)
 
@@ -60,8 +69,10 @@ heading, or step 1 of a later run would count it as an open finding.>
 
 ## Rules
 
-- **Ids**: the domain's prefix and a number, from 1, in the order of the summary table; never reused. A domain with
-  several prefixes (one per theme) numbers each prefix on its own.
+- **Ids**: the prefix of the domain or the theme and a number, from 1, in the order of the summary table; never
+  reused within a series. A targeted review of form A continues after the last number of its prefix (the previous
+  version ended at AD6: the new one starts at AD7). A domain with several prefixes (one per theme) numbers each prefix
+  on its own.
 - **Summary table**: one row per finding, same order as the sections. Nature: bug, security, portability,
   determinism, embedded cost, robustness, latent drift, duplication, tests, tooling, config, cleanup, refactoring,
   spec ambiguity… Priority: high (breaks or exposes something for the user now), medium, low, or "high if confirmed".
@@ -88,8 +99,10 @@ heading, or step 1 of a later run would count it as an open finding.>
 - **Where** names files and lines that exist at the reviewed commit; **Mechanism** or **Scenario** says how it
   happens, with numbers measured when there are some; **Fix** says what to change and which test to add.
 - **Cross references**: a finding already reported by an earlier review of the same series is not repeated; name
-  its id. A finding still open in the archived review of the same domain, and still present, is reported again
-  with its new id and "(was <old id>)" in its text.
+  its id. A theme review quotes in the same way the findings of the series it overlaps, and says only what it adds.
+  A finding still open in the archived review of the same domain (or in its previous version, form A), and still
+  present, is reported again with its new id and "(was <old id>)" in its text; corrected since, it is named in the
+  header, without an id.
 - **Inventory table** (optional): when the domain is about something to enumerate, put the inventory before the
   summary. For cross-language contracts: | Contract | Source of truth | Copies | Detection today |, one row per
   format written in one language and read in another (protocol headers and codes, JSON payloads, packets, ABI of

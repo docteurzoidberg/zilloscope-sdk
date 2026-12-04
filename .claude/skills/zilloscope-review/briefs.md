@@ -11,9 +11,12 @@ file per domain. Work alone: do not start other agents.
 Domains, in this order (review them one after the other; write each file as soon as its domain is done, before
 starting the next):
 <# | domain | folders and files covered | prefix | file plans/REVIEW-<DOMAIN>.md>
-Out of scope for every domain: <what step 3 named out of scope>.
+Out of scope for every domain: <what step 2 named out of scope>.
 
 State: commit <hash>; working tree <clean / with changes in …: review what is on disk, and say so in each header>.
+The user's details, given at the confirmation: <the details, or "none">. They are added to this brief, or replace it
+where they contradict it; recall them in the header of each review ("Details of your request: …", in the language
+of the review files).
 Archived previous reviews, for reference: <plans/history/reviews-<date>/ or "none">. Read the archived review of a
 domain after your own pass on it: a finding still open there and still present in the code is reported again, with
 a new id and "(was <old id>)"; a corrected one is not repeated unless it came back.
@@ -68,7 +71,7 @@ from these files; do not review the code again and do not change any review file
 
 Facts for the header and the origin: date <YYYY-MM-DD>; commit <hash>; the user's request: <one or two lines>;
 previous reviews: <archive folder, their findings and how many were corrected, or "none">; domains, scopes,
-prefixes and order: <table of step 3>.
+prefixes and order: <table of step 2>.
 
 Language: write the overview in <language of the user>. Code, identifiers and paths quoted stay as written.
 
@@ -79,3 +82,52 @@ Report: the total of findings per review and in all, the high-priority ids, the 
 every inconsistency you found in the review files (a summary row without its section or the reverse, an id used
 twice, a ✓ in the table but not in the heading, a count that does not add up).
 ```
+
+## For a targeted review (SKILL.md, "Targeted review")
+
+The same briefs, with these changes; the rest (first read, language, what to check, rules without exception, report)
+does not change.
+
+**Reviewer.** The first paragraph says: "You make a targeted review of <date>: <the domains …, or the theme …>. You are
+<the only reviewer, or reviewer n of N, one after the other>; work alone: do not start other agents." Then, by form:
+
+```text
+(form A) Domains, in this order: <# | domain | folders and files covered | prefix | file plans/REVIEW-<DOMAIN>.md>.
+The whole series: <the reviews table of plans/REVIEWS.md, or "none: your files start it">.
+The other reviews of the series, which you do not redo: <the plans/REVIEW-*.md other than yours>. Read the header
+and summary table of each; refer to their ids instead of reporting the same thing again.
+The previous version of your domains, archived today: <plans/history/reviews-<date>/REVIEW-<DOMAIN>-v<N>.md, per
+domain, or "none">. Read it after your own pass on the domain, never before.
+Ids are never reused within a series: yours continue after the last one of each prefix (<AD: the last is AD6, your
+first is AD7; …>).
+Still open or partly corrected there: <ids>. For each, check whether it is still in the code: if so, report it again
+with a new id and "(was <old id>)" in its text; if not, name it in the header, "Corrected since, verified: …",
+without an id. Already marked corrected there (<ids>): name them in the header, "Corrected in the previous version:
+…", without reporting them again unless they came back. Set aside by the user's decision: <ids, and the decision>;
+do not report these again without a new reason.
+```
+
+```text
+(form B) Theme: <the theme>. What it looks for: <the text of SKILL.md, "Proposed themes", or the one the session
+wrote for a new theme; the user's details, above, are added to it>. In these domains: <all, or the list, with their
+scopes>. You write one file, <plans/REVIEW-<THEME>.md>, with the prefix <RE>; your ids start at <1, or after the
+last id of the file if an earlier reviewer started it>.
+<If several reviewers: the first writes the file for its domains; you read it again, add your rows to the summary,
+your sections and your lots, without changing what is there, and say in the header what your group covered.>
+Of "What to look for", keep what touches your theme; a serious bug seen on the way is reported too, in a section
+of its own.
+The current series: <plans/REVIEWS.md and the plans/REVIEW-*.md, or "none">. Read the header and summary table of
+each. Do not report again what it already reports: quote its id ("Not repeated here" in your header); when your
+theme adds something to one of its findings, your finding says only what it adds, and quotes the id.
+<For the refactorings: each finding has the nature "refactoring" and its three bullets Gain, Risk, Guard
+(review-format.md, "A refactoring"); its lots are of their own, never with a fix.>
+```
+
+**Overview writer** (a fresh agent only beyond the limit of SKILL.md, T4): "You update plans/REVIEWS.md, the overview
+of a set of reviews of the repository at <absolute path>, for <the redone domains, or the theme review> only. Read
+first .claude/skills/zilloscope-review/overview-format.md ("A targeted review"), plans/REVIEWS.md, then in full <the
+files of the targeted review>. Change only: <form A: the rows of these domains in the reviews table, the synthesis,
+the lots not done yet that touch these domains, the count line; form B: one "targeted" row in the reviews table, and
+its findings in the synthesis, the recommended order and the counts>. The progress table keeps its rows." <With no
+series: "You write plans/REVIEWS.md, a minimal overview, in the format of overview-format.md, for these domains
+only.">. Language, rules and report are those of the overview brief, with "write only plans/REVIEWS.md".

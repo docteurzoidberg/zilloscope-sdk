@@ -19,6 +19,7 @@ Made one after the other, in this order (the most useful first):
 |---|---|---|---|---|---|
 | 1 | Contracts between languages | `REVIEW-CONTRACTS.md` | formats written and read in C++, TypeScript, Rust, Python | CT | done: 20 findings (CT1 to CT20), 19 verified, 2 confirmed by a trial |
 | 2 | … | … | … | … | … |
+| targeted | Refactorings | `REVIEW-REFACTORING.md` | every domain | RE | done on <YYYY-MM-DD>: 9 findings (RE1 to RE9), 9 verified, 1 confirmed by a trial |
 
 ## Origin
 
@@ -73,3 +74,19 @@ Corrected: 0 findings out of <N>.
   their own, never mixed with a fix, with their gain, risk and guard; placed after the fixes, except one that
   unblocks a fix (just before it).
 - The progress table starts **empty**, with only its header row, and the count line at 0.
+
+## A targeted review (SKILL.md, "Targeted review", T4)
+
+The overview changes for the rows of the targeted review only; the rest does not move.
+
+- **Form A, domains redone**: the state column of each redone domain becomes "redone on <date>: <n> findings (<first
+  id> to <last id>), <v> verified, <t> confirmed by a trial; previous version:
+  `plans/history/reviews-<date>/REVIEW-<DOMAIN>-v<N>.md` (<m> findings, <k> corrected)". The ids continue after those
+  of the previous version (AD7 to AD15). The synthesis follows; in the recommended order, the lots not done yet of
+  these domains are rewritten from the new "Proposed order". The progress table keeps its rows (their ids are read in
+  the previous version); the count line counts only the files in `plans/`.
+- **Form B, a theme**: one more row in the reviews table, "targeted" in the # column, its scope ("every domain" or
+  their list), its prefix and its state; its findings enter the synthesis, the counts and the "Corrected" line; its
+  lots enter the recommended order in their place (a refactoring in a lot of its own, after the fixes).
+- **A minimal overview** (form A, no series yet): this skeleton, with only the domains reviewed in the reviews table,
+  previous reviews "none", and the progress table empty. A full review or another targeted review adds the others.
