@@ -63,10 +63,21 @@ heading, or step 1 of a later run would count it as an open finding.>
 - **Ids**: the domain's prefix and a number, from 1, in the order of the summary table; never reused. A domain with
   several prefixes (one per theme) numbers each prefix on its own.
 - **Summary table**: one row per finding, same order as the sections. Nature: bug, security, portability,
-  determinism, embedded cost, robustness, latent drift, duplication, tests, tooling, config, cleanup, spec
-  ambiguity… Priority: high (breaks or exposes something for the user now), medium, low, or "high if confirmed".
+  determinism, embedded cost, robustness, latent drift, duplication, tests, tooling, config, cleanup, refactoring,
+  spec ambiguity… Priority: high (breaks or exposes something for the user now), medium, low, or "high if confirmed".
   Effort: small, medium, large (or "small to medium").
-- **Sections by theme** (bugs, security and secrets, tests, duplication, …), numbered; findings inside them can
+- **A refactoring** (nature "refactoring": change the shape of the code without changing what it does) is proposed
+  as a finding, with three more bullets after **Fix**:
+  - **Gain**: what it brings, measured when possible (lines removed, a file going from 1 400 to 600 lines, logic
+    that can finally be tested without the hardware or a running service, home-made code replaced by a library, and
+    what that library costs: its size, its dependencies, its licence, its upkeep, its footprint on the ESP32);
+  - **Risk**: what could change unseen (the pixels drawn on the device, the simulator or the mirrors, a timing, a
+    wire format, a service name or an add-on option read elsewhere);
+  - **Guard**: the test that proves nothing changes, existing or to be written first (a golden output, the same
+    frames drawn before and after, a contract test).
+  Its priority is low or medium, unless it unblocks a high-priority fix (say so). It never shares a lot with a fix:
+  a "refactoring" lot of its own, which changes no behaviour.
+- **Sections by theme** (bugs, security and secrets, tests, duplication, refactoring, …), numbered; findings inside them can
   come in any id order. Several close findings may share one heading (`### TL4, TL5. …`) only if they share a fix.
 - **Each finding is checked**: verified by reading the code it names, or tried when a harmless local test can
   confirm it (an existing unit test, a script in a scratch folder outside the repository). Verified: `✓` after the

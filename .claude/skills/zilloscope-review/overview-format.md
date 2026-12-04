@@ -69,5 +69,7 @@ Corrected: 0 findings out of <N>.
 - **High-priority table**: every finding whose priority is high or "high if confirmed", with "(to be verified)"
   when it is not `✓`.
 - **Order of lots**: start from the "Proposed order" of each review, merge across domains (a fix that touches a
-  shared format goes with the contracts), keep each lot small enough for one commit.
+  shared format goes with the contracts), keep each lot small enough for one commit. Refactorings stay in lots of
+  their own, never mixed with a fix, with their gain, risk and guard; placed after the fixes, except one that
+  unblocks a fix (just before it).
 - The progress table starts **empty**, with only its header row, and the count line at 0.

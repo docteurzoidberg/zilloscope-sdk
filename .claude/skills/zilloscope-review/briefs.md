@@ -31,7 +31,10 @@ What to look for, in each domain: bugs and races, security and exposure on the n
 (Linux, Windows, macOS, paths with spaces, versions), determinism (the device, the simulator and the mirrors must
 draw the same pixels at the same step), cost on the ESP32, robustness at the limits, formats copied between
 languages that can drift, duplication, missing or weak tests, documentation that no longer matches the code (the
-documentation repository `../zilloscope-docs`, if it exists, read-only), cleanup.
+documentation repository `../zilloscope-docs`, if it exists, read-only), cleanup; and the refactorings worth their
+price: a file too large, responsibilities mixed in one module, a missing abstraction (or one too many), dead code,
+home-made code a library would replace. Each one states its gain, its risk and the test that guarantees it changes
+nothing (review-format.md, "A refactoring"); propose one only when the gain is clear, never for taste.
 
 Check every finding: verify it by reading the code it names, or try it when a harmless local test can confirm it
 (an existing unit test, `python3 tools/run_tests.py`, a throwaway program or script in a scratch folder outside the
