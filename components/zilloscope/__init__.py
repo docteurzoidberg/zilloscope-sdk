@@ -201,8 +201,19 @@ SOUND_OPTIONS = cv.Schema(
     }
 )
 
+CONF_ON_TAP = "on_tap"
+
+# The motion capability's action on a tap on the frame (the controller, at the step it is seen): next_effect, in the
+# effects mode. The tap itself is the device's to sense (zilloscope_motion, hardware YAML).
+MOTION_OPTIONS = cv.Schema({cv.Optional(CONF_ON_TAP): cv.one_of(*registry.TAP_ACTIONS[1:], lower=True)})
+
 # Each capability's options; {} for one without any (`motion: {}`, or `motion:` alone)
-CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS, "presence": PRESENCE_OPTIONS, "sound": SOUND_OPTIONS}
+CAPABILITY_OPTIONS = {
+    "light": LIGHT_OPTIONS,
+    "motion": MOTION_OPTIONS,
+    "presence": PRESENCE_OPTIONS,
+    "sound": SOUND_OPTIONS,
+}
 
 
 def _capability_options(capability):
@@ -408,6 +419,7 @@ async def to_code(config):
     cg.add(var.set_capabilities(settings.get("capabilities", 0)))
     cg.add(var.set_auto_brightness(settings.get("auto_brightness", "")))
     cg.add(var.set_absent_off_ms(settings.get("absent_off_ms", 0)))
+    cg.add(var.set_tap_action(settings.get("tap_action", 0)))
     cg.add(
         var.set_sound_rule(
             settings.get("sound_notifications", 0), settings.get("quiet_from_min", -1), settings.get("quiet_to_min", -1)

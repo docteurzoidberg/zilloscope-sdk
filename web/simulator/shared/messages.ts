@@ -159,14 +159,16 @@ export type PageMessage =
   | { t: 'capability'; name: string; present: boolean }
   | { t: 'sensed'; values: Partial<Sensed> };
 
-/* The values the capabilities sense (capabilities.h, Sensed): lux, someone there, acceleration in g (x, y, z), dB */
+/* The values the capabilities sense (capabilities.h, Sensed): lux, someone there, acceleration in g (x, y, z), dB, the
+   taps on the frame so far (a change is a tap) */
 export interface Sensed {
   lux: number;
   presence: boolean;
   acceleration: [number, number, number];
   sound_level: number;
+  taps: number;
 }
-export const NO_SENSED: Sensed = { lux: 0, presence: false, acceleration: [0, 0, 0], sound_level: 0 };
+export const NO_SENSED: Sensed = { lux: 0, presence: false, acceleration: [0, 0, 0], sound_level: 0, taps: 0 };
 
 /* A test bench definition's options as sim/lab.h reads them: one key=value a line (a value's new lines become
    spaces). The simulated device and the mirrors apply the same text. */

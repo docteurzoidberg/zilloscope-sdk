@@ -867,6 +867,62 @@ void test_events_and_sound() {
   check(mirrored.empty(), "events: none in a mirror");
 }
 
+// The motion capability's taps (Sensed::taps, a counter): a change is a tap, a TAP event, and with on_tap:
+// next_effect the next effect in the effects mode; the counter's first value, when the capability comes, is none.
+void test_taps() {
+  const CapabilityMask motion = capability_bit(Capability::MOTION);
+  CapabilityDevice device(motion, false, "", 0,
+                          [](ControllerConfig &config) { config.tap_action = ControllerConfig::TapAction::NEXT_EFFECT; });
+  Controller &c = *device.controller;
+  int taps = 0;
+  c.add_event_listener([&](const Event &event) { taps += event.kind == EventKind::TAP; });
+  device.tick(kStartSteps);
+  c.call("mode", {{"name", "effects"}});
+  c.call("start_effect", {{"name", "tilt"}});
+  device.tick(3);
+  Sensed sensed;
+  sensed.taps = 7;  // counted before: not a tap here
+  c.set_sensed(sensed);
+  c.set_capability_present(Capability::MOTION, true);
+  device.tick(3);
+  const std::string first = c.effect();
+  check(taps == 0, "taps: the counter's first value is none");
+  sensed.taps = 8;
+  c.set_sensed(sensed);
+  device.tick();
+  check(taps == 1 && c.effect() != first, "taps: a tap, the next effect");
+  const std::string second = c.effect();
+  device.tick(10);
+  check(taps == 1 && c.effect() == second, "taps: once per tap");
+  c.call("mode", {{"name", "time"}});
+  device.tick();
+  sensed.taps = 9;
+  c.set_sensed(sensed);
+  device.tick();
+  check(taps == 2 && c.mode() == "time", "taps: outside the effects mode, the event only");
+  c.set_capability_present(Capability::MOTION, false);
+  device.tick();
+  sensed.taps = 10;
+  c.set_sensed(sensed);
+  device.tick();
+  check(taps == 2, "taps: none without the capability");
+
+  CapabilityDevice plain(motion);
+  int plain_taps = 0;
+  plain.controller->add_event_listener([&](const Event &event) { plain_taps += event.kind == EventKind::TAP; });
+  plain.tick(kStartSteps);
+  plain.controller->call("mode", {{"name", "effects"}});
+  plain.controller->call("start_effect", {{"name", "tilt"}});
+  plain.tick();
+  plain.controller->set_sensed(sensed);
+  plain.controller->set_capability_present(Capability::MOTION, true);
+  plain.tick();
+  sensed.taps = 11;
+  plain.controller->set_sensed(sensed);
+  plain.tick();
+  check(plain_taps == 1 && plain.controller->effect() == "tilt", "taps: without on_tap, the event, same effect");
+}
+
 // The presence capability's rule (config.absent_off_ms): dark after that long without anyone, published (brightness
 // 0) and followed by a mirror; lit again when someone comes back; a switch off by hand kept when someone comes back; a
 // switch on by hand during the darkness, which counts the absence again; the sensor gone, lit.
@@ -1067,6 +1123,7 @@ int main() {
     test_auto_brightness();
     test_presence_rule();
     test_events_and_sound();
+    test_taps();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

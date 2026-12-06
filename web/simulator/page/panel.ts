@@ -122,12 +122,24 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   // What the presence capability senses: someone there or not (its rule darkens the display after a while without)
   const someone = el('input', { type: 'checkbox', checked: true,
     onchange: () => send({ t: 'sensed', values: { presence: someone.checked } }) });
+  // What the motion capability senses: the display's tilt (x and y in g, z what gravity leaves), and taps on the frame
+  const tiltX = el('input', { type: 'range', min: '-1', max: '1', step: '0.05', value: '0' });
+  const tiltY = el('input', { type: 'range', min: '-1', max: '1', step: '0.05', value: '0' });
+  let taps = 0;
+  const acceleration = (): [number, number, number] => {
+    const x = Number(tiltX.value), y = Number(tiltY.value);
+    return [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))];
+  };
+  tiltX.oninput = tiltY.oninput = () => send({ t: 'sensed', values: { acceleration: acceleration() } });
+  const tap = el('button', { textContent: 'tap', title: 'a tap on the frame',
+    onclick: () => send({ t: 'sensed', values: { taps: ++taps } }) });
   const capabilityCard = description.capabilities?.length ? [card('Capabilities',
     el('div', { className: 'row' }, ...description.capabilities.map((name) => {
       const box = el('input', { type: 'checkbox',
         onchange: () => {
           if (name === 'light' && box.checked) send({ t: 'sensed', values: { lux: luxOf() } });
           if (name === 'presence' && box.checked) send({ t: 'sensed', values: { presence: someone.checked } });
+          if (name === 'motion' && box.checked) send({ t: 'sensed', values: { acceleration: acceleration() } });
           send({ t: 'capability', name, present: box.checked });
         } });
       capabilityBoxes.set(name, box);
@@ -136,6 +148,9 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     ...(description.capabilities.includes('light')
       ? [el('div', { className: 'row' }, el('label', { title: 'the illuminance the light capability senses' },
         'light', luxSlider, luxValue))] : []),
+    ...(description.capabilities.includes('motion')
+      ? [el('div', { className: 'row' }, el('label', { title: 'the tilt the motion capability senses, in g' },
+        'tilt x', tiltX), el('label', {}, 'y', tiltY), tap)] : []),
     ...(description.capabilities.includes('presence')
       ? [el('div', { className: 'row' }, el('label', { title: 'what the presence capability senses' },
         someone, 'someone there'))] : []))] : [];

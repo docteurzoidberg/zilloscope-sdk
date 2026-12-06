@@ -125,6 +125,10 @@ class ZilloscopeComponent : public Component,
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
   // The presence capability's rule: dark after that long without anyone (0: none).
   void set_absent_off_ms(uint32_t ms) { this->config_.absent_off_ms = ms; }
+  // The motion capability's action on a tap (types.h, ControllerConfig::TapAction).
+  void set_tap_action(uint32_t action) {
+    this->config_.tap_action = ::zilloscope::ControllerConfig::TapAction(action);
+  }
   // The sound capability's rule: the notification types that sound (a mask), the quiet hours (-1: none).
   void set_sound_rule(uint32_t notifications, int from_min, int to_min) {
     this->config_.sound_notifications = notifications;

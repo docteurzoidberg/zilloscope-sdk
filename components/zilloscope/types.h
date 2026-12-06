@@ -86,6 +86,9 @@ struct ControllerConfig {
   uint8_t sound_notifications{0};
   int16_t quiet_from_min{-1};
   int16_t quiet_to_min{-1};
+  // The motion capability's action on a tap on the frame (the shared YAML's on_tap).
+  enum class TapAction : uint8_t { NONE, NEXT_EFFECT };
+  TapAction tap_action{TapAction::NONE};
 };
 
 // The core's events (Controller::add_event_listener), at the step they happen, on the device and in the simulator,
@@ -94,6 +97,7 @@ enum class EventKind : uint8_t {
   NOTIFICATION,  // a notification starts showing: name its type (kNotificationTypeNames), value its number
   MODE,          // a mode is entered: name the mode
   SOUND,         // a sound to play, by the sound capability's rule: name the notification type it announces
+  TAP,           // a tap on the frame (the motion capability), whatever its action
 };
 
 struct Event {

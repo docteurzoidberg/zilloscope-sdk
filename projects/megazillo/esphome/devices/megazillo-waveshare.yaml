@@ -171,6 +171,21 @@ zilloscope_sd:
   present:
     name: SD card
 
+# The board's IMU (QMI8658 at 0x6B on the I2C bus above; the motion capability of megazillo.yaml): read at each display
+# step, its acceleration goes to the effects that tilt, and a knock on the frame is a tap (zilloscope_motion). Its axes
+# are the board's: an axis_map: here once the board's place behind the panels is known.
+motion:
+  - platform: qmi8658
+    id: imu
+    address: 0x6B
+    update_interval: 33ms
+
+zilloscope_motion:
+  motion_id: imu
+  tap_threshold: 0.5g
+  present:
+    name: IMU
+
 # The board's speaker (the sound capability of megazillo.yaml): the ES8311 codec on the I2C bus above and I2S, its
 # amplifier behind IO11, a speaker on the PH2.0 connector. Home Assistant sees a media player (music, announcements,
 # text-to-speech); the core's notifications play their sound on it, as announcements. The amplifier stays off while

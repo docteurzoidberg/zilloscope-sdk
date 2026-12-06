@@ -496,7 +496,8 @@ EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
   }
   return 1;
 }
-EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay, float az, float sound_level) {
+EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay, float az, float sound_level,
+                                    uint32_t taps) {
   zilloscope::Sensed sensed;
   sensed.lux = lux;
   sensed.presence = presence != 0;
@@ -504,6 +505,7 @@ EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay,
   sensed.acceleration[1] = ay;
   sensed.acceleration[2] = az;
   sensed.sound_level = sound_level;
+  sensed.taps = taps;
   g_controller->set_sensed(sensed);
 }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_capabilities_enabled() { return g_controller->capabilities_enabled(); }

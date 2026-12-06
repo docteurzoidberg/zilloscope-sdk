@@ -283,6 +283,12 @@ class DisplayConfiguration(Registered):
         self.assertEqual(settings["quiet_to_min"], 420)
         self.assertNotIn("sound_notifications", registry.configuration(self.full(capabilities={"light": {}})).settings)
 
+    def test_tap_action(self):
+        # the motion capability's on_tap as its number (types.h, TapAction); none without it
+        self.assertEqual(registry.configuration(self.full(capabilities={"motion": {"on_tap": "next_effect"}}))
+                         .settings["tap_action"], 1)
+        self.assertNotIn("tap_action", registry.configuration(self.full(capabilities={"motion": {}})).settings)
+
     def test_absent_off(self):
         # the presence capability's rule, in milliseconds; none without when_absent
         rule = {"when_absent": {"after": 600000, "action": "screen_off"}}

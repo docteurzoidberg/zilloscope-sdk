@@ -31,9 +31,12 @@ zilloscope:
   max_brightness: 60%  # to set from the measured consumption
   # Optional hardware of the Waveshare board (components/zilloscope/capabilities.h), bound in megazillo-waveshare.yaml:
   # the microSD card, a second volume of images (the default one while it is in), the simulator having its own card;
-  # the RTC, which gives the time without the network; the speaker, a sound for warnings and alerts, but not at night.
+  # the RTC, which gives the time without the network; the speaker, a sound for warnings and alerts, but not at night;
+  # the IMU, a knock on the frame for the next effect.
   capabilities:
     clock: {}
+    motion:
+      on_tap: next_effect
     sd: {}
     sound:
       notifications: [warning, alert]

@@ -37,7 +37,8 @@ zilloscope:
       when_absent:
         after: 20s
         action: screen_off
-    motion: {}
+    motion:  # the page's tilt sliders and tap button in the simulator
+      on_tap: next_effect
     sd: {}
   display_state_sensor:
     name: Display state

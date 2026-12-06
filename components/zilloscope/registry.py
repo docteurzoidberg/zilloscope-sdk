@@ -384,6 +384,9 @@ def configuration(full):
     auto = auto_brightness(block.get("capabilities", {}).get("light") or {})
     if auto:
         settings["auto_brightness"] = auto
+    on_tap = (block.get("capabilities", {}).get("motion") or {}).get("on_tap")
+    if on_tap:
+        settings["tap_action"] = TAP_ACTIONS.index(on_tap)
     sound = block.get("capabilities", {}).get("sound")
     if sound is not None:
         settings.update(sound_rule(sound))
@@ -398,6 +401,7 @@ def configuration(full):
 
 
 NOTIFICATION_TYPES = ("info", "warning", "alert", "text")  # types.h, kNotificationTypeNames
+TAP_ACTIONS = ("none", "next_effect")  # types.h, ControllerConfig::TapAction
 
 
 def sound_rule(sound):

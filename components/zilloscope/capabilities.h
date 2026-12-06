@@ -43,6 +43,7 @@ struct Sensed {
   float lux{0};                       // light: illuminance, in lux (whole)
   bool presence{false};               // presence: someone there
   float acceleration[3]{0, 0, 0};     // motion: along the display's x, y and z, in g (1/256 g)
+  uint32_t taps{0};                   // motion: the taps on the frame so far (the binding counts them; a change is one)
   float sound_level{0};               // sound_level: in dB (tenths)
 };
 
@@ -55,6 +56,7 @@ inline Sensed quantize(const Sensed &in) {
   Sensed out;
   out.lux = detail::round_to(in.lux, 1);
   out.presence = in.presence;
+  out.taps = in.taps;
   for (int i = 0; i < 3; i++)
     out.acceleration[i] = detail::round_to(in.acceleration[i], 256);
   out.sound_level = detail::round_to(in.sound_level, 10);

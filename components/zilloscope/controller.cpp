@@ -401,6 +401,18 @@ void Controller::advance_capabilities_() {
   }
   if (config_.absent_off_ms > 0)
     advance_presence_(present);
+  // A tap: the counter moved since the last step (its first value, when the capability comes, is none)
+  if (present & capability_bit(Capability::MOTION)) {
+    if (taps_known_ && sensed_.taps != taps_seen_) {
+      emit_(EventKind::TAP, "tap");
+      if (config_.tap_action == ControllerConfig::TapAction::NEXT_EFFECT)
+        step_effect_(1);
+    }
+    taps_seen_ = sensed_.taps;
+    taps_known_ = true;
+  } else {
+    taps_known_ = false;
+  }
   if (present == present_)
     return;
   const CapabilityMask changed = present ^ present_;

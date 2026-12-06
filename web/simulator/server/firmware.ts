@@ -106,8 +106,8 @@ export class Firmware {
   /* The values the capabilities sense, taken at the next step */
   sensed(values: Sensed): void {
     const [x, y, z] = values.acceleration;
-    this.wasm.ccall('zs_sensed', null, ['number', 'number', 'number', 'number', 'number', 'number'],
-                    [values.lux, values.presence ? 1 : 0, x, y, z, values.sound_level]);
+    this.wasm.ccall('zs_sensed', null, ['number', 'number', 'number', 'number', 'number', 'number', 'number'],
+                    [values.lux, values.presence ? 1 : 0, x, y, z, values.sound_level, values.taps]);
   }
 
   /* As Home Assistant would set them: 0..100 % of max_brightness, and the display power */
