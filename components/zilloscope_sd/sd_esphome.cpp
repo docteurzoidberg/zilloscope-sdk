@@ -7,6 +7,7 @@
 
 #include "driver/gpio.h"
 #include "driver/sdmmc_host.h"
+#include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "esphome/core/log.h"
 #include "sdmmc_cmd.h"
@@ -226,6 +227,10 @@ bool SdImageStore::remove(const std::string &id) {
 void SdImageStore::task_(void *self) { static_cast<SdImageStore *>(self)->run_(); }
 
 void SdImageStore::run_() {
+  // Looking for a card every 2 s while none is in would log ESP-IDF's errors each time: they go, a failure is told once
+  // below
+  for (const char *tag : {"sdmmc_common", "sdmmc_init", "sdmmc_sd", "sdmmc_cmd", "vfs_fat_sdmmc"})
+    esp_log_level_set(tag, ESP_LOG_NONE);
   TickType_t looked = xTaskGetTickCount();
   this->look_for_card_();
   for (;;) {
@@ -344,8 +349,14 @@ bool SdImageStore::mount_() {
   mount.max_files = 3;
   mount.allocation_unit_size = 16 * 1024;
   sdmmc_card_t *card = nullptr;
-  if (esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &card) != ESP_OK)
-    return false;  // no card (looked for again in 2 s), or one without a FAT file system
+  const esp_err_t error = esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &card);
+  if (error != ESP_OK) {  // no card (looked for again in 2 s), or one without a FAT file system
+    if (error != this->mount_error_ && error != ESP_ERR_TIMEOUT)  // a card is in, but not readable: told once
+      ESP_LOGW(TAG, "A card that cannot be mounted (%s): FAT32 only, never formatted here", esp_err_to_name(error));
+    this->mount_error_ = error;
+    return false;
+  }
+  this->mount_error_ = ESP_OK;
   this->card_ = card;
   mkdir(FOLDER, 0775);
   this->files_.reset(new ::zilloscope::FileImageStore(FOLDER, SIZE_MAX));  // the room: the card's (tell_room_)

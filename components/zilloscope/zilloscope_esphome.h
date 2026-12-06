@@ -24,6 +24,7 @@
 #include "esphome/components/text/text.h"
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/core/component.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/preferences.h"
 #include "esphome/core/string_ref.h"
 #ifdef USE_TIME
@@ -243,7 +244,9 @@ class ZilloscopeComponent : public Component,
   std::unique_ptr<::zilloscope::Controller> controller_;
   display::Display *display_{nullptr};
   // The frame as ESPHome's 888 block layout wants it: b, g, r in memory (the canvas is r, g, b).
-  std::vector<uint8_t> frame_bgr_;
+  // In PSRAM when there is some (RAMAllocator): read once per frame, in order, by the driver's copy; the internal RAM
+  // stays for the drivers, the Wi-Fi and the audio
+  std::vector<uint8_t, RAMAllocator<uint8_t>> frame_bgr_;
 #ifdef USE_TIME
   time::RealTimeClock *time_{nullptr};
 #endif

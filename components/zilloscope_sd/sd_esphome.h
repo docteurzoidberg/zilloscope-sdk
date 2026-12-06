@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "esphome/core/component.h"
+#include "esp_err.h"
 #include "sd_protocol_types.h"  // sdmmc_card_t
 
 #include "../zilloscope/capability_esphome.h"
@@ -95,6 +96,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   // The task's
   SdPins pins_{};
   sdmmc_card_t *card_ = nullptr;
+  esp_err_t mount_error_ = ESP_OK;  // the last failure to mount, told once (the task's only)
   std::unique_ptr<::zilloscope::FileImageStore> files_;
   bool writing_ok_ = false;
   // Between the two
