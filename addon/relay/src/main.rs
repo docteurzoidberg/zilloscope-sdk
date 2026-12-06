@@ -12,9 +12,12 @@
 //!   Assistant cards (`relay:` option), which cannot receive UDP: a JSON hello `{"t":"relay","name","width",
 //!   "height","active"}` at connection and at each start or end of a stream, then each frame as raw RGB (width x height x 3
 //!   bytes), at most `max_fps` per second; a card that says `{"t":"frames","tagged":true}` gets each frame after a byte
-//!   that tells what it is (0 the stream, 1 the paint mode's drawing), the others the frames alone;
+//!   that tells what it is (0 the stream, 1 the paint mode's drawing, 2 a message of the live feature), the others
+//!   the frames alone;
 //! - while a card shows a display's paint mode, fetches the drawing from the device's web channel and serves it to
 //!   that card the same way (paint.rs; the card asks with `{"t":"watch","paint":true}`);
+//! - while a card shows a live effect (`{"t":"watch","live":true}`), passes the device's live feature on to it, over
+//!   the same connection to the device (live.rs, paint.rs);
 //! - keeps images for the displays' web pages, for the displays with the `gallery` option (gallery.rs);
 //! - GET /status: what it receives and serves, per display.
 //!
@@ -29,6 +32,7 @@
 mod arbiter;
 mod config;
 mod gallery;
+mod live;
 mod paint;
 mod protocol;
 
@@ -91,6 +95,8 @@ const MAX_CARDS: usize = 16;
 const CARD_PING: Duration = Duration::from_secs(15);
 const CARD_SILENCE: Duration = Duration::from_secs(45);
 const CARD_SEND_TIMEOUT: Duration = Duration::from_secs(10);
+/// The live feature's messages a card may be behind by (~25 s of values); further behind, it gets the cache again.
+const LIVE_QUEUE: usize = 256;
 /// A card's messages are `{"t":"watch",…}`: a few bytes.
 const CARD_MESSAGE_MAX: usize = 4096;
 /// A name resolution gives up after this long; targets are resolved again every RESOLVE_EVERY, every RESOLVE_RETRY
@@ -155,6 +161,11 @@ struct Lane {
     paint_live: watch::Sender<bool>,
     /// Why the relay has no drawing, or "" (said to the watching cards).
     paint_problem: watch::Sender<String>,
+    /// Cards showing a live effect (paint.rs subscribes to the device's live feature while there are some), the
+    /// feature's messages as they come, and what a card arriving needs (live.rs).
+    live_watchers: watch::Sender<usize>,
+    live_messages: tokio::sync::broadcast::Sender<Bytes>,
+    live_cache: Mutex<live::LiveCache>,
 }
 
 impl Lane {
@@ -191,6 +202,9 @@ impl Lane {
             paint_frames: watch::channel(Bytes::new()).0,
             paint_live: watch::channel(false).0,
             paint_problem: watch::channel(String::new()).0,
+            live_watchers: watch::channel(0).0,
+            live_messages: tokio::sync::broadcast::channel(LIVE_QUEUE).0,
+            live_cache: Mutex::new(live::LiveCache::default()),
             display,
         }
     }
@@ -720,7 +734,9 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
     let mut paint_frames = lane.paint_frames.subscribe();
     let mut paint_live = lane.paint_live.subscribe();
     let mut paint_problem = lane.paint_problem.subscribe();
+    let mut live_messages = lane.live_messages.subscribe();
     let mut watching = false;
+    let mut watching_live = false; // only for a card that reads the byte before each frame (tagged)
     let mut tagged = false; // the card reads the byte that says what a frame is
     let mut told_live = false; // the last paint state sent: the drawing only after live, as the card expects
     let mut ping = tokio::time::interval(CARD_PING);
@@ -765,6 +781,19 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
                     }
                     if !send(&mut socket, binary(PAINT_FRAME, &frame, tagged)).await { why = "too slow"; break; }
                 }
+                received = live_messages.recv(), if watching_live => {
+                    let messages = match received {
+                        Ok(message) => vec![message],
+                        // Too far behind: what a card arriving gets, then on from there
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => lane.live_cache.lock().unwrap().messages(),
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    };
+                    let mut sent = true;
+                    for message in &messages {
+                        sent = sent && send(&mut socket, binary(LIVE_MESSAGE, message, true)).await;
+                    }
+                    if !sent { why = "too slow"; break; }
+                }
                 _ = ping.tick() => {
                     if heard.elapsed() >= CARD_SILENCE { why = "silent"; break; }
                     if !send(&mut socket, Message::Ping(Bytes::new())).await { why = "too slow"; break; }
@@ -775,7 +804,23 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
                         None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
                         Some(Ok(Message::Text(text))) => {
                             if frames_request(&text) { tagged = true; continue; }
-                            let Some(wanted) = watch_request(&text) else { continue };
+                            let Some(request) = watch_request(&text) else { continue };
+                            if let Some(wanted) = request.live.filter(|&wanted| wanted != watching_live && tagged) {
+                                watching_live = wanted;
+                                lane.live_watchers.send_modify(|count| if wanted { *count += 1 } else { *count -= 1 });
+                                if wanted {
+                                    // From now on, and at once what the relay keeps (a message in both: the mirror
+                                    // takes it once)
+                                    live_messages = lane.live_messages.subscribe();
+                                    let kept = lane.live_cache.lock().unwrap().messages();
+                                    let mut sent = true;
+                                    for message in &kept {
+                                        sent = sent && send(&mut socket, binary(LIVE_MESSAGE, message, true)).await;
+                                    }
+                                    if !sent { why = "too slow"; break; }
+                                }
+                            }
+                            let Some(wanted) = request.paint else { continue };
                             if wanted == watching { continue; }
                             watching = wanted;
                             lane.paint_watchers.send_modify(|count| if wanted { *count += 1 } else { *count -= 1 });
@@ -801,14 +846,25 @@ async fn card(mut socket: WebSocket, shared: Arc<Shared>, index: usize, remote: 
     if watching {
         lane.paint_watchers.send_modify(|count| *count -= 1);
     }
+    if watching_live {
+        lane.live_watchers.send_modify(|count| *count -= 1);
+    }
     let connected = lane.cards.fetch_sub(1, Ordering::SeqCst) - 1;
     log(&format!("{}: card {why} ({connected} connected)", lane.display.name));
 }
 
-/// `{"t":"watch","paint":<bool>}` from a card.
-fn watch_request(text: &str) -> Option<bool> {
+/// What a card watches, each said or not: `{"t":"watch","paint":<bool>,"live":<bool>}`.
+#[derive(Debug, PartialEq)]
+struct WatchRequest {
+    paint: Option<bool>,
+    live: Option<bool>,
+}
+
+/// A card's `{"t":"watch",…}`, if it says something.
+fn watch_request(text: &str) -> Option<WatchRequest> {
     let message: serde_json::Value = serde_json::from_str(text).ok()?;
-    (message["t"] == "watch").then(|| message["paint"].as_bool()).flatten()
+    let request = WatchRequest { paint: message["paint"].as_bool(), live: message["live"].as_bool() };
+    (message["t"] == "watch" && (request.paint.is_some() || request.live.is_some())).then_some(request)
 }
 
 /// `{"t":"frames","tagged":true}` from a card: it reads the byte before each frame.
@@ -819,6 +875,8 @@ fn frames_request(text: &str) -> bool {
 /// The first byte of a frame to a card that reads it: what the frame is.
 const STREAM_FRAME: u8 = 0;
 const PAINT_FRAME: u8 = 1;
+/// Not a frame: a message of the device's live feature, as it came (live.rs).
+const LIVE_MESSAGE: u8 = 2;
 
 /// A frame to a card: after the byte that says what it is if the card reads it, alone otherwise.
 fn binary(kind: u8, frame: &Bytes, tagged: bool) -> Message {
@@ -892,6 +950,7 @@ fn lane_status(shared: &Shared, lane: &Lane) -> serde_json::Value {
         "paint": json!({"watchers": *lane.paint_watchers.borrow(), "live": *lane.paint_live.borrow(),
             "problem": *lane.paint_problem.borrow(),
             "web": display.web_address().map(|(host, port)| format!("{host}:{port}"))}),
+        "live": json!({"watchers": *lane.live_watchers.borrow(), "kept": lane.live_cache.lock().unwrap().len()}),
         "packets_per_second": inner.rate.pps,
         "frames_per_second": inner.rate.fps,
         "packets": inner.stats.packets,
@@ -991,7 +1050,8 @@ mod tests {
         assert_eq!(paint_hello(true, ""), r#"{"live":true,"t":"paint"}"#);
         let told: serde_json::Value = serde_json::from_str(&paint_hello(false, "protocol version 1")).unwrap();
         assert_eq!(told, json!({"t": "paint", "live": false, "problem": "protocol version 1"}));
-        assert_eq!(watch_request(r#"{"t":"watch","paint":true}"#), Some(true));
+        assert_eq!(watch_request(r#"{"t":"watch","paint":true}"#).and_then(|w| w.paint), Some(true));
+        assert_eq!(watch_request(r#"{"t":"watch"}"#), None, "nothing said");
     }
 
     /* ---- the packet loop and the HTTP routes, with a display of the Zillominee's size */
@@ -1183,14 +1243,18 @@ mod tests {
         assert_eq!(parsed(paint_hello(true, "")), card_json("paint_live"));
         assert_eq!(parsed(paint_hello(false, "protocol version 1")), card_json("paint_problem"));
         assert!(frames_request(&card_vector("frames_tagged").1));
-        assert_eq!(watch_request(&card_vector("watch_paint").1), Some(true));
-        assert_eq!(watch_request(&card_vector("watch_stop").1), Some(false));
+        let watch = |paint, live| Some(WatchRequest { paint, live });
+        assert_eq!(watch_request(&card_vector("watch_paint").1), watch(Some(true), None));
+        assert_eq!(watch_request(&card_vector("watch_stop").1), watch(Some(false), None));
+        assert_eq!(watch_request(&card_vector("watch_live").1), watch(None, Some(true)));
+        assert_eq!(watch_request(&card_vector("watch_live_stop").1), watch(None, Some(false)));
         let frame = |kind, pixels: &'static [u8]| match binary(kind, &Bytes::from_static(pixels), true) {
             Message::Binary(data) => data.to_vec(),
             other => panic!("{other:?}"),
         };
         assert_eq!(frame(STREAM_FRAME, &[255, 0, 0, 0, 255, 0]), card_bytes("stream_frame"));
         assert_eq!(frame(PAINT_FRAME, &[0, 0, 255, 0, 0, 0]), card_bytes("paint_frame"));
+        assert_eq!(frame(LIVE_MESSAGE, &[2, 42, 0, 1, 1, 0, 0, 0, 0]), card_bytes("live_message"));
         let mut differs = card_json("gallery_list");
         differs["images"][0]["saved"] = serde_json::json!("now");
         assert!(!same_shape(&differs, &card_json("gallery_list")), "a value of another kind");

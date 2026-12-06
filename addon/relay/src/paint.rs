@@ -8,6 +8,12 @@
 //! (`{"t":"paint","live":false,"problem":…}`, and /status); a cause that lasts (the device and the relay of different
 //! versions, no paint mode) is tried again less and less often, up to once a minute.
 //!
+//! The same connection serves the live effects (live.rs): while a card shows one (`{"t":"watch","live":true}`), the
+//! relay is connected too, subscribed to the device's live feature (SUBSCRIBE 40, 1; 0 once no card watches), and
+//! passes each SNAPSHOT 41 and SENSED 42 on to those cards, keeping the last snapshot and the values since. It asks
+//! for the canvas only while a card shows the paint mode. A feature the device lacks ends the connection only when no
+//! card watches the other.
+//!
 //! The channel (components/zilloscope_web/protocol.h, components/zilloscope_mode_paint/paint_feature.h): binary
 //! messages, a header (version 2, type, request id: 1 to 255 from the client, echoed by the answer, 0 for the device's
 //! own messages), then the payload. HELLO_REQUEST 2 -> HELLO 1 (the features); PING 3 -> PONG 4; CANVAS_REQUEST 18 ->
@@ -24,13 +30,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::{Instant, MissedTickBehavior, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::live;
 use crate::logging::log;
 use crate::{Lane, Shared};
 
 // The channel's numbers, generated from components/zilloscope_web/protocol.json (tools/gen_protocol.py).
 use crate::protocol::{
-    ERROR, FEATURES, HEADER, HELLO, HELLO_REQUEST, PAINT_CANVAS as CANVAS, PAINT_CANVAS_REQUEST as CANVAS_REQUEST,
-    PAINT_DRAWN as DRAWN, PING, PONG, VERSION,
+    ERROR, FEATURES, HEADER, HELLO, HELLO_REQUEST, LIVE_SUBSCRIBE as SUBSCRIBE, PAINT_CANVAS as CANVAS,
+    PAINT_CANVAS_REQUEST as CANVAS_REQUEST, PAINT_DRAWN as DRAWN, PING, PONG, VERSION,
 };
 
 /// Between two canvas requests, at least.
@@ -71,17 +78,18 @@ fn lasting(message: String) -> Failure {
 /// One display: a connection to the device while cards watch.
 pub async fn run(shared: Arc<Shared>, index: usize) {
     let lane = &shared.lanes[index];
-    let mut watchers = lane.paint_watchers.subscribe();
+    let mut watchers = Watchers { paint: lane.paint_watchers.subscribe(), live: lane.live_watchers.subscribe() };
     let mut address: Option<SocketAddr> = None; // resolved once: a .local name takes seconds in the add-on
     let mut wait = RETRY;
     loop {
-        while *watchers.borrow_and_update() == 0 {
-            if watchers.changed().await.is_err() {
+        while watchers.counts() == (0, 0) {
+            if !watchers.changed().await {
                 return;
             }
         }
         let result = session(lane, &mut watchers, &mut address).await;
         lane.paint_live.send_replace(false);
+        lane.live_cache.lock().unwrap().clear();
         match result {
             Ok(()) => {
                 lane.paint_problem.send_replace(String::new());
@@ -104,11 +112,27 @@ pub async fn run(shared: Arc<Shared>, index: usize) {
     }
 }
 
-async fn session(
-    lane: &Lane,
-    watchers: &mut tokio::sync::watch::Receiver<usize>,
-    address: &mut Option<SocketAddr>,
-) -> Result<(), Failure> {
+/// The cards that show the paint mode, and those that show a live effect.
+struct Watchers {
+    paint: tokio::sync::watch::Receiver<usize>,
+    live: tokio::sync::watch::Receiver<usize>,
+}
+
+impl Watchers {
+    fn counts(&mut self) -> (usize, usize) {
+        (*self.paint.borrow_and_update(), *self.live.borrow_and_update())
+    }
+
+    /// Waits for a change of either count: false once the relay stops.
+    async fn changed(&mut self) -> bool {
+        tokio::select! {
+            changed = self.paint.changed() => changed.is_ok(),
+            changed = self.live.changed() => changed.is_ok(),
+        }
+    }
+}
+
+async fn session(lane: &Lane, watchers: &mut Watchers, address: &mut Option<SocketAddr>) -> Result<(), Failure> {
     let (host, port) = lane.display.web_address().ok_or("no web address (the display's web option, or a target)")?;
     let web = match *address {
         Some(web) => web,
@@ -133,12 +157,19 @@ async fn session(
     let mut requests = Requests::default();
     let send = |kind: u8, id: u8, payload: &[u8]| Message::Binary(frame(kind, id, payload).into());
     out.send(send(HELLO_REQUEST, requests.next(), &[])).await.map_err(|e| e.to_string())?;
+    let (mut painting, mut following) = watchers.counts();
     let mut canvas_id = requests.next(); // the canvas request in flight
-    out.send(send(CANVAS_REQUEST, canvas_id, &[])).await.map_err(|e| e.to_string())?;
+    if painting > 0 {
+        out.send(send(CANVAS_REQUEST, canvas_id, &[])).await.map_err(|e| e.to_string())?;
+    }
     log(&format!("{}: paint: connected to {url}", lane.display.name));
 
-    let mut asking = true; // a canvas request in flight
+    let mut asking = painting > 0; // a canvas request in flight
     let mut stale = false; // strokes drawn since the last canvas asked
+    // What the device's HELLO said it has (None before it): the paint mode, the live feature
+    let mut paints: Option<bool> = None;
+    let mut lives: Option<bool> = None;
+    let mut subscribed = false;
     let mut asked = Instant::now();
     let mut heard = Instant::now();
     let mut alone_since: Option<Instant> = None;
@@ -150,8 +181,16 @@ async fn session(
     loop {
         tokio::select! {
             changed = watchers.changed() => {
-                if changed.is_err() { return Ok(()); }
-                alone_since = (*watchers.borrow_and_update() == 0).then(Instant::now);
+                if !changed { return Ok(()); }
+                let was_painting = painting;
+                (painting, following) = watchers.counts();
+                alone_since = (painting == 0 && following == 0).then(Instant::now);
+                if was_painting == 0 && painting > 0 { stale = true; } // the canvas asked by the tick
+                let subscribe = following > 0 && lives == Some(true);
+                if subscribe != subscribed {
+                    subscribed = subscribe;
+                    out.send(send(SUBSCRIBE, requests.next(), &[subscribe as u8])).await.map_err(|e| e.to_string())?;
+                }
             }
             _ = tick.tick() => {
                 if alone_since.is_some_and(|since| since.elapsed() >= GRACE) {
@@ -163,7 +202,7 @@ async fn session(
                 }
                 // A request lost (the device restarted its paint mode...): asked again after a second.
                 if asking && asked.elapsed() >= Duration::from_secs(1) { stale = true; asking = false; }
-                if stale && !asking && asked.elapsed() >= ASK_EVERY {
+                if stale && !asking && asked.elapsed() >= ASK_EVERY && painting > 0 && paints != Some(false) {
                     canvas_id = requests.next();
                     out.send(send(CANVAS_REQUEST, canvas_id, &[])).await.map_err(|e| e.to_string())?;
                     asking = true;
@@ -189,15 +228,32 @@ async fn session(
                 }
                 let Some((kind, id, payload)) = parse(&data) else { continue };
                 match kind {
-                    HELLO => match feature(payload, "paint") {
-                        None => return Err(lasting("the device's web page has no paint mode".into())),
-                        Some(range) if Some(range) != paint_range() => {
-                            return Err(lasting(format!("the device numbers the paint messages {} to {}, the relay \
-                                {} to {}: update the device or the add-on", range.0, range.1,
-                                paint_range().map_or(0, |r| r.0), paint_range().map_or(0, |r| r.1))));
+                    HELLO => {
+                        let paint = feature_problem(payload, "paint", "the device's web page has no paint mode");
+                        let live = feature_problem(payload, "live", "the device's web channel has no live feature \
+                            (its firmware is older than the add-on): update the device");
+                        // A feature missing ends the connection when no card watches the other
+                        if let Some(problem) = &paint {
+                            if following == 0 { return Err(lasting(problem.clone())); }
+                            lane.paint_problem.send_replace(problem.clone());
                         }
-                        Some(_) => {}
-                    },
+                        if let Some(problem) = &live {
+                            if painting == 0 { return Err(lasting(problem.clone())); }
+                            log(&format!("{}: live: {problem}", lane.display.name));
+                        }
+                        paints = Some(paint.is_none());
+                        lives = Some(live.is_none());
+                        if following > 0 && live.is_none() {
+                            subscribed = true;
+                            out.send(send(SUBSCRIBE, requests.next(), &[1])).await.map_err(|e| e.to_string())?;
+                            log(&format!("{}: live: subscribed", lane.display.name));
+                        }
+                    }
+                    kind if live::is_live(kind) => {
+                        let message = Bytes::from(data.to_vec());
+                        lane.live_cache.lock().unwrap().add(&message);
+                        let _ = lane.live_messages.send(message); // no card listening: dropped
+                    }
                     CANVAS => {
                         asking = false;
                         let frame = canvas(payload, lane.display.width, lane.display.height)
@@ -262,9 +318,23 @@ fn feature(payload: &[u8], wanted: &str) -> Option<(u8, u8)> {
     None
 }
 
-/// The paint feature's range as the relay numbers it (protocol.json).
-fn paint_range() -> Option<(u8, u8)> {
-    FEATURES.iter().find(|(name, _, _)| *name == "paint").map(|&(_, first, last)| (first, last))
+/// A feature's range as the relay numbers it (protocol.json).
+fn range_of(name: &str) -> Option<(u8, u8)> {
+    FEATURES.iter().find(|(feature, _, _)| *feature == name).map(|&(_, first, last)| (first, last))
+}
+
+/// Why the relay cannot use a feature of the device's HELLO (`missing` when it has not got it; other numbers), or
+/// None when it can.
+fn feature_problem(hello: &[u8], name: &str, missing: &str) -> Option<String> {
+    let ours = range_of(name)?;
+    match feature(hello, name) {
+        None => Some(missing.to_string()),
+        Some(range) if range != ours => Some(format!(
+            "the device numbers the {name} messages {} to {}, the relay {} to {}: update the device or the add-on",
+            range.0, range.1, ours.0, ours.1
+        )),
+        Some(_) => None,
+    }
 }
 
 /// CANVAS's payload, if of the display's size: its RGB bytes.
@@ -376,7 +446,7 @@ mod tests {
         let hello = vector("hello");
         let (kind, id, payload) = parse(&hello).unwrap();
         assert_eq!((kind, id), (HELLO, 0));
-        assert_eq!(feature(payload, "paint"), paint_range());
+        assert_eq!(feature(payload, "paint"), range_of("paint"));
         assert_eq!(feature(payload, "home"), Some((24, 29)));
         let error = vector("error_version");
         assert_eq!(parse(&error), Some((ERROR, 0, &[2u8, PING][..])), "ERROR VERSION of a PING");
@@ -448,7 +518,7 @@ mod tests {
         // 35 x 25, two features: home 24..29, paint 16..20
         let hello = [35, 0, 25, 0, 2, 4, b'h', b'o', b'm', b'e', 24, 29, 5, b'p', b'a', b'i', b'n', b't', 16, 20];
         assert_eq!(feature(&hello, "paint"), Some((16, 20)));
-        assert_eq!(feature(&hello, "paint"), paint_range());
+        assert_eq!(feature(&hello, "paint"), range_of("paint"));
         assert_eq!(feature(&hello, "home"), Some((24, 29)));
         assert_eq!(feature(&hello, "draw"), None);
         assert_eq!(feature(&hello[..8], "paint"), None, "truncated");
@@ -513,19 +583,37 @@ mod tests {
     use axum::extract::ws::{Message as DeviceMessage, WebSocketUpgrade};
     use axum::routing::get;
 
-    /// What the fake device answers: the protocol of its info, the size of its canvas.
+    use crate::protocol::{LIVE_SENSED, LIVE_SNAPSHOT};
+
+    /// What the fake device answers: the protocol of its info, the size of its canvas, whether it has the live
+    /// feature (then, subscribed, a snapshot in two parts, a value every 20 ms, a snapshot again every 30 values).
     #[derive(Clone, Copy)]
     struct Device {
         protocol: u8,
         width: u16,
         height: u16,
+        live: bool,
     }
 
-    /// The canvas requests the device received, and whether the relay left.
+    /// The canvas requests the device received, whether the relay left, its subscriptions to the live feature.
     #[derive(Default)]
     struct Seen {
         canvases: AtomicUsize,
         closed: AtomicUsize,
+        subscribed: AtomicUsize,
+        unsubscribed: AtomicUsize,
+    }
+
+    /// A snapshot's two parts (its number, then a byte of data each), and a step's values (one step, mask 0).
+    fn snapshot(number: u8) -> [Vec<u8>; 2] {
+        [0, 1].map(|index| frame(LIVE_SNAPSHOT, 0, &[number, 0, index, 2, 0xa0 + index]))
+    }
+
+    fn sensed(step: u32) -> Vec<u8> {
+        let mut payload = vec![1];
+        payload.extend(step.to_le_bytes());
+        payload.push(0);
+        frame(LIVE_SENSED, 0, &payload)
     }
 
     async fn fake_device(device: Device, seen: Arc<Seen>) -> SocketAddr {
@@ -536,20 +624,60 @@ mod tests {
         let channel = move |upgrade: WebSocketUpgrade| async move {
             upgrade.on_upgrade(move |mut socket| async move {
                 let mut drawn_sent = false;
-                while let Some(Ok(message)) = socket.recv().await {
+                let (mut subscribed, mut step, mut number) = (false, 0u32, 0u8);
+                let mut values = tokio::time::interval(Duration::from_millis(20));
+                loop {
+                    let message = tokio::select! {
+                        message = socket.recv() => message,
+                        _ = values.tick(), if subscribed => {
+                            step += 1;
+                            let mut out = Vec::new();
+                            if step % 30 == 0 {
+                                number += 1;
+                                out.extend(snapshot(number));
+                            }
+                            out.push(sensed(step));
+                            for message in out {
+                                if socket.send(DeviceMessage::Binary(message.into())).await.is_err() { return; }
+                            }
+                            continue;
+                        }
+                    };
+                    let Some(Ok(message)) = message else { break };
                     let DeviceMessage::Binary(data) = message else {
                         seen.closed.fetch_add(1, Ordering::SeqCst);
                         break;
                     };
-                    let Some((kind, id, _)) = parse(&data) else { continue };
+                    let Some((kind, id, payload)) = parse(&data) else { continue };
                     let answer = match kind {
                         HELLO_REQUEST => {
-                            let (first, last) = paint_range().unwrap();
+                            let (first, last) = range_of("paint").unwrap();
                             let mut payload = [device.width.to_le_bytes(), device.height.to_le_bytes()].concat();
-                            payload.extend([1, 5]);
+                            payload.extend([1 + device.live as u8, 5]);
                             payload.extend(b"paint");
                             payload.extend([first, last]);
+                            if device.live {
+                                let (first, last) = range_of("live").unwrap();
+                                payload.push(4);
+                                payload.extend(b"live");
+                                payload.extend([first, last]);
+                            }
                             frame(HELLO, id, &payload)
+                        }
+                        SUBSCRIBE if payload == [1] => {
+                            seen.subscribed.fetch_add(1, Ordering::SeqCst);
+                            subscribed = true;
+                            for part in snapshot(number) {
+                                if socket.send(DeviceMessage::Binary(part.into())).await.is_err() {
+                                    return;
+                                }
+                            }
+                            continue;
+                        }
+                        SUBSCRIBE => {
+                            seen.unsubscribed.fetch_add(1, Ordering::SeqCst);
+                            subscribed = false;
+                            continue;
                         }
                         CANVAS_REQUEST => {
                             let n = seen.canvases.fetch_add(1, Ordering::SeqCst) as u8 + 1;
@@ -577,14 +705,19 @@ mod tests {
 
     /// The relay of one 35 x 25 display whose web page is `web`, with one card watching its paint mode.
     fn watched(web: SocketAddr) -> Arc<Shared> {
+        let shared = relay_of(web);
+        shared.lanes[0].paint_watchers.send_replace(1);
+        shared
+    }
+
+    /// The relay of one 35 x 25 display, "Mini", whose web page is `web`; no card yet.
+    fn relay_of(web: SocketAddr) -> Arc<Shared> {
         let file = std::env::temp_dir().join(format!("zilloscope-paint-test-{}-{}", std::process::id(), web.port()));
         let entry = format!(
             r#"{{"displays": [{{"name": "Mini", "width": 35, "height": 25, "universe": 1, "web": "{web}"}}]}}"#
         );
         std::fs::write(&file, entry).unwrap();
-        let shared = Arc::new(Shared::new(crate::config::Config::load(&file, |_| None).unwrap()));
-        shared.lanes[0].paint_watchers.send_replace(1);
-        shared
+        Arc::new(Shared::new(crate::config::Config::load(&file, |_| None).unwrap()))
     }
 
     async fn until(what: &str, mut done: impl FnMut() -> bool) {
@@ -598,7 +731,7 @@ mod tests {
     #[tokio::test]
     async fn the_drawing_served_asked_again_then_left() {
         let seen = Arc::new(Seen::default());
-        let device = fake_device(Device { protocol: VERSION, width: 35, height: 25 }, seen.clone()).await;
+        let device = fake_device(Device { protocol: VERSION, width: 35, height: 25, live: false }, seen.clone()).await;
         let shared = watched(device);
         tokio::spawn(run(shared.clone(), 0));
         let lane = &shared.lanes[0];
@@ -616,17 +749,88 @@ mod tests {
 
     #[tokio::test]
     async fn another_size_or_another_version_said_to_the_cards() {
-        let device = fake_device(Device { protocol: VERSION, width: 34, height: 25 }, Arc::default()).await;
+        let device =
+            fake_device(Device { protocol: VERSION, width: 34, height: 25, live: false }, Arc::default()).await;
         let shared = watched(device);
         tokio::spawn(run(shared.clone(), 0));
         until("a problem", || !shared.lanes[0].paint_problem.borrow().is_empty()).await;
         assert!(shared.lanes[0].paint_problem.borrow().contains("a canvas of another size than 35 x 25"));
-        let device = fake_device(Device { protocol: VERSION + 1, width: 35, height: 25 }, Arc::default()).await;
+        let device =
+            fake_device(Device { protocol: VERSION + 1, width: 35, height: 25, live: false }, Arc::default()).await;
         let shared = watched(device);
         tokio::spawn(run(shared.clone(), 0));
         until("a problem", || !shared.lanes[0].paint_problem.borrow().is_empty()).await;
         let problem = shared.lanes[0].paint_problem.borrow().clone();
         assert!(problem.starts_with(&format!("protocol version {} on the device", VERSION + 1)), "{problem}");
         assert!(!*shared.lanes[0].paint_live.borrow());
+    }
+
+    /// Only a live effect watched: subscribed, the messages kept and passed on, no canvas asked; unsubscribed, then
+    /// left GRACE after the last card.
+    #[tokio::test]
+    async fn a_live_effect_followed_then_left() {
+        let seen = Arc::new(Seen::default());
+        let device = fake_device(Device { protocol: VERSION, width: 35, height: 25, live: true }, seen.clone()).await;
+        let shared = relay_of(device);
+        let lane = &shared.lanes[0];
+        let mut messages = lane.live_messages.subscribe();
+        lane.live_watchers.send_replace(1);
+        tokio::spawn(run(shared.clone(), 0));
+        until("kept", || lane.live_cache.lock().unwrap().len() >= 6).await;
+        assert_eq!(seen.subscribed.load(Ordering::SeqCst), 1);
+        assert_eq!(seen.canvases.load(Ordering::SeqCst), 0, "no card shows the paint mode: no canvas asked");
+        let first = messages.recv().await.unwrap();
+        assert_eq!(first[1], LIVE_SNAPSHOT, "passed on as they come");
+        let left = Instant::now();
+        lane.live_watchers.send_replace(0);
+        until("unsubscribed", || seen.unsubscribed.load(Ordering::SeqCst) == 1).await;
+        until("left", || seen.closed.load(Ordering::SeqCst) == 1).await;
+        assert!(left.elapsed() >= GRACE - Duration::from_millis(300), "left {:?} after the last card", left.elapsed());
+        until("forgotten", || lane.live_cache.lock().unwrap().len() == 0).await;
+    }
+
+    /// A card arriving while the relay follows: the last snapshot, then every step's values, without a gap.
+    #[tokio::test]
+    async fn a_card_arriving_gets_the_snapshot_then_every_value() {
+        let seen = Arc::new(Seen::default());
+        let device = fake_device(Device { protocol: VERSION, width: 35, height: 25, live: true }, seen.clone()).await;
+        let shared = relay_of(device);
+        let lane = &shared.lanes[0];
+        lane.live_watchers.send_replace(1); // a first card
+        tokio::spawn(run(shared.clone(), 0));
+        until("a second snapshot", || {
+            seen.subscribed.load(Ordering::SeqCst) == 1 && {
+                let kept = lane.live_cache.lock().unwrap().messages();
+                kept.first().is_some_and(|part| part[HEADER] >= 1) && kept.len() >= 5
+            }
+        })
+        .await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let relay = listener.local_addr().unwrap();
+        tokio::spawn(crate::http::serve(listener, crate::app(shared.clone()), Default::default(), Default::default()));
+        let (mut card, _) = tokio_tungstenite::connect_async(format!("ws://{relay}/ws/mini")).await.unwrap();
+        card.send(Message::Text(r#"{"t":"frames","tagged":true}"#.into())).await.unwrap();
+        card.send(Message::Text(r#"{"t":"watch","live":true}"#.into())).await.unwrap();
+        let (mut parts, mut steps) = (Vec::new(), Vec::new());
+        while steps.len() < 60 {
+            let message = timeout(Duration::from_secs(5), card.next()).await.expect("a message").unwrap().unwrap();
+            let Message::Binary(data) = message else { continue };
+            assert_eq!((data[0], data[1]), (2, VERSION), "a live message, tagged 2");
+            match data[2] {
+                LIVE_SNAPSHOT if steps.is_empty() => parts.push(data[HEADER + 3]),
+                LIVE_SNAPSHOT => {}
+                _ => steps.push(u32::from_le_bytes(data[HEADER + 2..HEADER + 6].try_into().unwrap())),
+            }
+        }
+        assert_eq!(parts[..2], [0, 1], "the snapshot's two parts first");
+        assert!(steps[0] % 30 == 0 || steps[0] % 30 == 1, "the values from the snapshot's step: {}", steps[0]);
+        for pair in steps.windows(2) {
+            assert!(pair[1] <= pair[0] + 1, "a gap: {} then {}", pair[0], pair[1]);
+        }
+        assert!(steps.last().unwrap() - steps[0] >= 50);
+        until("two cards", || *lane.live_watchers.borrow() == 2).await;
+        card.send(Message::Close(None)).await.unwrap();
+        until("one card", || *lane.live_watchers.borrow() == 1).await;
+        assert_eq!(seen.unsubscribed.load(Ordering::SeqCst), 0, "a card still watches");
     }
 }
