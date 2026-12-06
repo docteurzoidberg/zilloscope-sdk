@@ -6,6 +6,7 @@
 import type { LedSettings } from './display.js';
 import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
 import { clockShiftAt, labText, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
+import { HEADER, LiveType } from './protocol.js';
 
 type ModuleFactory = () => Promise<unknown>;
 
@@ -34,6 +35,10 @@ const MARGIN_MS = 80;
 const MAX_LAG_MS = 3000;  // later than this: a state sent again (reconnection), not one that just changed...
 const MAX_CLOCK_LAG_MS = 10000;  // ...unless the next ones are as late: this viewer's clock is ahead, followed so far
 const LAG_SAMPLES = 12;
+/* A live effect's values (Mirror.live) must arrive before their step is drawn: the delay is kept above the smallest
+   lag of the last LAG_SAMPLES messages (the smallest: a relay's kept values, seconds old, come in a burst at first),
+   plus the steps a message gathers (4, 132 ms) and some jitter of the network */
+const LIVE_MARGIN_MS = 250;
 /* Catching up after a pause (a hidden tab, a card off screen): the steps run in one frame, adjusted to take about
    CATCH_UP_MS, the rest at the next frames (the page stays responsive; only the last step is shown) */
 const CATCH_UP_MS = 8;
@@ -63,6 +68,8 @@ export class Mirror {
   /* States in a row later than MAX_LAG_MS, and the lag of the last one followed */
   private late = 0;
   private ahead = 0;
+  /* How late the live feature's values arrived (Mirror.live), in ms after their step */
+  private readonly liveLags: number[] = [];
   private delayMs: number;
   /* Time shown shifted (a simulator's test bench), as the simulated device shifts it */
   private clock: ClockShift = NO_CLOCK_SHIFT;
@@ -151,7 +158,13 @@ export class Mirror {
     }
     this.lags.push(lag);
     if (this.lags.length > LAG_SAMPLES) this.lags.shift();
-    const wanted = Math.max(this.baseDelayMs, Math.max(...this.lags) + MARGIN_MS);
+    this.adjustDelay();
+  }
+
+  private adjustDelay(): void {
+    const states = this.lags.length ? Math.max(...this.lags) + MARGIN_MS : 0;
+    const live = this.liveLags.length ? Math.min(...this.liveLags) + LIVE_MARGIN_MS : 0;
+    const wanted = Math.max(this.baseDelayMs, states, live);
     // Up at once (a state arrived too late); down only by a clear margin (each change jumps the animation).
     if (wanted > this.delayMs || wanted < this.delayMs - 4 * MARGIN_MS) this.delayMs = wanted;
   }
@@ -238,9 +251,24 @@ export class Mirror {
   }
 
   /* A message of the display's live feature (a snapshot's part, or values: components/zilloscope_web/live_feature.h),
-     passed on by the add-on's relay or the simulator: what the mirror follows a live effect from. True if taken. */
-  live(message: Uint8Array): boolean {
-    return (this.m.ccall('zsm_live', 'number', ['array', 'number'], [message, message.length]) as number) === 1;
+     passed on by the add-on's relay or the simulator: what the mirror follows a live effect from. True if taken.
+     receivedAt: when it came (Date.now()), for a message received now, not given again from a cache: the delay then
+     follows how late the values come (a device whose clock lags this viewer's, the network). */
+  live(message: Uint8Array, receivedAt?: number): boolean {
+    const taken = (this.m.ccall('zsm_live', 'number', ['array', 'number'], [message, message.length]) as number) === 1;
+    // Received now (not given again from a cache): how late its last step came
+    if (taken && receivedAt !== undefined && message[1] === LiveType.SENSED && message.length >= HEADER + 5) {
+      const count = message[HEADER];
+      const first = new DataView(message.buffer, message.byteOffset + HEADER + 1, 4).getUint32(0, true);
+      const here = Math.floor(receivedAt / this.stepMs) >>> 0;
+      const lag = ((here - ((first + count - 1) >>> 0)) | 0) * this.stepMs;
+      if (lag <= MAX_CLOCK_LAG_MS) {
+        this.liveLags.push(lag);
+        if (this.liveLags.length > LAG_SAMPLES) this.liveLags.shift();
+        this.adjustDelay();
+      }
+    }
+    return taken;
   }
 
   /* A live effect is drawn (one that draws what the display senses): a card then asks the relay for the messages it is

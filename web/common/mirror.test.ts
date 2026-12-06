@@ -29,7 +29,7 @@ function module(abi?: number) {
         return reached;
       }
       return ({ zsm_abi: abi, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_frame_known: 1,
-                zsm_frame_hash: 0, zsm_frame: 0 } as Record<string, unknown>)[name];
+                zsm_frame_hash: 0, zsm_frame: 0, zsm_live: 1 } as Record<string, unknown>)[name];
     },
   };
   if (abi !== undefined) m._zsm_abi = () => abi;
@@ -173,6 +173,30 @@ test('a state that arrives late raises the delay at once; it comes down when the
   assert.equal(mirror.delay, 575);
   for (let i = 0; i < 12; i++) receive(99);
   assert.equal(mirror.delay, 575, 'down only by a clear margin (each change jumps the animation)');
+});
+
+test('a live effect\'s values: the delay follows how late they come, not the old ones of a cache', async () => {
+  const mirror = await Mirror.create(module(MIRROR_ABI).factory, 500);
+  /* SENSED: 4 steps from `first`, each its number and an empty mask */
+  const values = (first: number) => {
+    const bytes = [2, 42, 0, 4];
+    for (let i = 0; i < 4; i++) bytes.push(...new Uint8Array(new Uint32Array([first + i]).buffer), 0);
+    return Uint8Array.from(bytes);
+  };
+  const now = 2_000_000 * 33;  // step 2 000 000
+  for (let i = 0; i < 20; i++) mirror.live(values(2_000_000 - 300 + i * 4));
+  assert.equal(mirror.delay, 500, 'given again from a cache (no time): not measured');
+  // A relay's kept values at first, seconds old, then the live ones, 2 s late (a device whose clock lags)
+  for (let i = 0; i < 8; i++) mirror.live(values(2_000_000 - 150 + i * 4), now);
+  for (let i = 0; i < 12; i++) mirror.live(values(2_000_000 - 63 + i * 4), now + i * 132);
+  assert.equal(mirror.delay, 60 * 33 + 250, 'the smallest lag of the last 12, plus the margin');
+  // The device catches up: the delay comes down once clearly smaller
+  for (let i = 0; i < 12; i++) mirror.live(values(2_000_000 - 3 + i * 4), now + i * 132);
+  assert.equal(mirror.delay, 500);
+  mirror.live(values(2_000_000 - 1000), now);
+  assert.equal(mirror.delay, 500, 'over 10 s late: not followed');
+  mirror.live(Uint8Array.from([2, 41, 0, 1, 0, 0, 1, 7]), now);
+  assert.equal(mirror.delay, 500, 'a snapshot\'s part: no step to measure');
 });
 
 test('the time shown: the device\'s offset from UTC, or this browser\'s zone for an older device', () => {

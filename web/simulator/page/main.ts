@@ -172,7 +172,7 @@ function connect(): void {
     } else if (message.t === 'live') {
       const bytes = liveFromText(message.data);
       live.add(bytes);
-      mirror?.live(bytes);
+      mirror?.live(bytes, Date.now());
     } else if (message.t === 'status') {
       showStatus(message.status);
     } else if (message.t === 'log') {

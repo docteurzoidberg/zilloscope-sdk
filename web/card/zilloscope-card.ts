@@ -133,14 +133,14 @@ class ZilloscopeCard extends HTMLElement {
     this.relay = config.relay ? new RelayLink(config.relay, {
       changed: () => { this.sync(); this.updateWatch(); },
       size: () => this.mirror && this.mirror.width * this.mirror.height * 3,
-      live: (message) => { this.live.add(message); this.mirror?.live(message); },
+      live: (message) => { this.live.add(message); this.mirror?.live(message, Date.now()); },
     }, this.stream) : undefined;
     this.simulator = config.simulator ? new SimulatorLink(config.simulator, {
       described: (base, project, catalog) => this.described(base, project, catalog),
       defined: (d) => { if (this.mirror?.lab(d.kind, d.name, d.type, d.params)) this.labApplied++; },
       clock: (clock) => { this.mirror?.setClock(clock); this.bench?.setClock(clock); },
       frame: (frame) => this.stream.push(frame),
-      live: (message) => { this.live.add(message); this.mirror?.live(message); },
+      live: (message) => { this.live.add(message); this.mirror?.live(message, Date.now()); },
     }) : undefined;
     this.live.clear();
     this.labApplied = 0;
