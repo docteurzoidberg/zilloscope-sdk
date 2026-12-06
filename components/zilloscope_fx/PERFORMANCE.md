@@ -20,13 +20,14 @@ already do, **6 ms at most**. Its effects' computation alone, on the bench (stag
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
-| plasma (neon) | 6.0 ms | 6.0 ms |  | sunset | 2.0 ms | 2.0 ms |
-| plasma (lava) | 5.8 ms | 5.9 ms |  | snow | 1.8 ms | 2.0 ms |
-| plasma | 5.2 ms | 5.3 ms |  | fire | 1.3 ms | 20 ms |
-| fire (block 1) | 5.1 ms | 146 ms |  | matrix | 0.7 ms | 0.8 ms |
-| aurora | 4.4 ms | 4.4 ms |  | trees | 0.6 ms | 0.6 ms |
-| bubbles | 4.0 ms | 4.1 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
-| warp | 2.6 ms | 3.4 ms |  | aliens | 0.5 ms | 0.8 ms |
+| plasma (neon) | 6.0 ms | 6.0 ms |  | warp (colors) | 3.0 ms | 3.9 ms |
+| plasma (lava) | 5.8 ms | 5.9 ms |  | warp (no HUD) | 2.9 ms | 3.8 ms |
+| plasma | 5.2 ms | 5.3 ms |  | warp | 2.6 ms | 3.4 ms |
+| fire (block 1) | 5.1 ms | 146 ms |  | sunset | 2.0 ms | 2.0 ms |
+| aurora | 4.4 ms | 4.4 ms |  | snow | 1.8 ms | 2.0 ms |
+| bubbles | 4.0 ms | 4.1 ms |  | fire | 1.3 ms | 20 ms |
+| warp (tunnel) | 3.6 ms | 5.4 ms |  | matrix | 0.7 ms | 0.8 ms |
+|  |  |  |  | trees, fire (block 4), aliens | 0.5 to 0.6 ms | 0.6 to 3.5 ms |
 
 The fire's max is its first frame: a stepped simulation that replays its last seconds when it starts.
 
@@ -70,6 +71,9 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
    - distances: `sqrt(dx^2 + dy^2)` for every |dx|, |dy| of the display, in `uint16_t` (24 KB at 192 x 64), read
      around a moving centre rounded to a pixel (the neon's rings: no `sqrt` per pixel);
    - inverses: `1 / (d^2 + c)` by steps of d^2 (the lava lamp's blobs: no division per pixel);
+   - and, each frame, a table **per distance** of what depends only on the distance: the warp's tunnel sums its
+     eight rings' light per 1/16 pixel of distance (a few hundred entries), then each pixel reads its distance and
+     adds that light (3.6 ms with the tunnel, 2.9 without, instead of eight rings per pixel);
    - colours: a lookup table from a value to its colour and its blend (the lava's wax: 1024 levels of the field),
      a palette (`fx::gradient`).
 4. **Integers in the inner loop**, in fixed point: a weight x 64 times an inverse x 32768, `>> 11`; a blend

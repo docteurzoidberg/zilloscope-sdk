@@ -76,6 +76,9 @@ zilloscope_effects:
   - aliens: { name: aliens }
   - aurora: { name: aurora }
   - warp: { name: warp }
+  - warp: { name: hyperspace, hud: false }
+  - warp: { name: warp_tunnel, hud: false, tunnel: true }
+  - warp: { name: warp_rainbow, hud: false, colors: true }
   - sunset: { name: sunset }
   - plasma: { name: plasma }
   - plasma: { name: plasma_lava, style: lava }  # a lava lamp in a wide tank
