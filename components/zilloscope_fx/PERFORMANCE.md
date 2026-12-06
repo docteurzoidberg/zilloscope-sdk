@@ -20,14 +20,16 @@ already do, **6 ms at most**. Its effects' computation alone, on the bench (stag
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
-| plasma (neon) | 6.0 ms | 6.0 ms |  | warp (colors) | 3.0 ms | 3.9 ms |
-| plasma (lava) | 5.8 ms | 5.9 ms |  | warp (no HUD) | 2.9 ms | 3.8 ms |
-| plasma | 5.2 ms | 5.3 ms |  | warp | 2.6 ms | 3.4 ms |
-| fire (block 1) | 5.1 ms | 146 ms |  | sunset | 2.0 ms | 2.0 ms |
+| plasma (neon) | 6.0 ms | 6.0 ms |  | warp | 2.6 ms | 3.4 ms |
+| plasma (lava) | 5.8 ms | 5.9 ms |  | sunset (city) | 2.6 ms | 2.6 ms |
+| plasma | 5.2 ms | 5.3 ms |  | sunset (sea) | 2.3 ms | 2.4 ms |
+| fire (block 1) | 5.1 ms | 146 ms |  | sunset, sunset (cycle) | 1.9 ms | 2.0 ms |
 | aurora | 4.4 ms | 4.4 ms |  | snow | 1.8 ms | 2.0 ms |
 | bubbles | 4.0 ms | 4.1 ms |  | fire | 1.3 ms | 20 ms |
 | warp (tunnel) | 3.6 ms | 5.4 ms |  | matrix | 0.7 ms | 0.8 ms |
-|  |  |  |  | trees, fire (block 4), aliens | 0.5 to 0.6 ms | 0.6 to 3.5 ms |
+| warp (colors) | 3.0 ms | 3.9 ms |  | trees | 0.6 ms | 0.6 ms |
+| sunset (city, sea, cycle) | 2.9 ms | 3.0 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
+| warp (no HUD) | 2.9 ms | 3.8 ms |  | aliens | 0.5 ms | 0.8 ms |
 
 The fire's max is its first frame: a stepped simulation that replays its last seconds when it starts.
 

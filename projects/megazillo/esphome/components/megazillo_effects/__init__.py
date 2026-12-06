@@ -21,7 +21,7 @@ FILTER_SOURCE_FILES = registry.source_filter(__name__)
 # fire: Liemmerle's fire effect algorithm (fire.h).
 # block: the fire's cell size in pixels, 2 by default (1 fine, 4 coarse).
 _effect("fire", cv.Schema({cv.Optional("block"): cv.one_of(1, 2, 4, int=True)}))
-for _name in ("bubbles", "snow", "matrix", "trees", "aliens", "aurora", "sunset"):
+for _name in ("bubbles", "snow", "matrix", "trees", "aliens", "aurora"):
     _effect(_name, cv.Schema({}))
 # warp: hud (the HUD, on by default), tunnel (rings rushing past during the jump), colors (rainbow streaks during the
 # jump); they combine freely. speed: pace of the whole scene, 1 = as designed.
@@ -29,6 +29,14 @@ _effect("warp", cv.Schema({
     cv.Optional("hud"): cv.boolean,
     cv.Optional("tunnel"): cv.boolean,
     cv.Optional("colors"): cv.boolean,
+    cv.Optional("speed"): cv.float_range(0.25, 4),
+}))
+# sunset: cycle (the sun sets and rises over 90 s), background (mountains or city), foreground (grid or sea); they
+# combine freely. speed: pace of the whole scene, 1 = as designed.
+_effect("sunset", cv.Schema({
+    cv.Optional("cycle"): cv.boolean,
+    cv.Optional("background"): cv.one_of("mountains", "city", lower=True),
+    cv.Optional("foreground"): cv.one_of("grid", "sea", lower=True),
     cv.Optional("speed"): cv.float_range(0.25, 4),
 }))
 # plasma: style megazillo (Megazillo's own, the default), lava (a lava lamp in a wide tank) or neon (the contour lines

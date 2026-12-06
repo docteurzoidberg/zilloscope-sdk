@@ -80,6 +80,10 @@ zilloscope_effects:
   - warp: { name: warp_tunnel, hud: false, tunnel: true }
   - warp: { name: warp_rainbow, hud: false, colors: true }
   - sunset: { name: sunset }
+  - sunset: { name: sunset_cycle, cycle: true }
+  - sunset: { name: sunset_city, background: city }
+  - sunset: { name: sunset_sea, foreground: sea }
+  - sunset: { name: sunset_all, cycle: true, background: city, foreground: sea }
   - plasma: { name: plasma }
   - plasma: { name: plasma_lava, style: lava }  # a lava lamp in a wide tank
   - plasma: { name: plasma_neon, style: neon }  # the contour lines in neon
