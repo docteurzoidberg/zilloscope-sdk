@@ -1,5 +1,6 @@
 #pragma once
 #include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
 #include "cycles.h"
@@ -15,12 +16,14 @@ namespace megazillo {
 // cycles of their own.
 class FireEffect : public zilloscope::Effect {
  public:
-  explicit FireEffect(int block_size = 2) : block_(block_size == 1 || block_size == 4 ? block_size : 2) {}
+  explicit FireEffect(int block_size = 2, uint32_t pace = 1000)
+      : block_(block_size == 1 || block_size == 4 ? block_size : 2), pace_(pace) {}
   const char *type() const override { return "fire"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
+  uint32_t pace_;  // the speed option, in thousandths
   void step_(uint32_t n);
   void draw_(zilloscope::fx::Fb &fb);
 

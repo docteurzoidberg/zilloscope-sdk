@@ -2,6 +2,8 @@
 // The fire effect algorithm is Liemmerle's; see fire.h.
 #include "fire.h"
 
+#include <cmath>
+
 #include <algorithm>
 
 namespace megazillo {
@@ -115,7 +117,8 @@ void FireEffect::draw_(fx::Fb &fb) {
   }
 }
 
-void FireEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
+void FireEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
+  const uint64_t now_ms = elapsed_ms * pace_ / 1000;  // the speed option
   // The steps due by now; after a gap (a mirror joining), only the last ones: the heat comes from them alone.
   const int64_t due = int64_t(now_ms) * rate_ / 1000;
   if (due - last_step_ > fh_ + 2)
@@ -132,7 +135,7 @@ void FireEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
 
 void register_fire(Registry &registry) {
   registry.effects().add("fire", [](const Params &params, Registry &) {
-    return std::unique_ptr<Effect>(new FireEffect(int(param_int(params, "block", 2))));
+    return std::unique_ptr<Effect>(new FireEffect(int(param_int(params, "block", 2)), uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))));
   });
 }
 

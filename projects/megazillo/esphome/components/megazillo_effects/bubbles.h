@@ -1,5 +1,6 @@
 #pragma once
 #include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
 #include "cycles.h"
@@ -13,11 +14,13 @@ namespace megazillo {
 // late draws the same bubbles.
 class BubblesEffect : public zilloscope::Effect {
  public:
+  explicit BubblesEffect(const zilloscope::Params &params);
   const char *type() const override { return "bubbles"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
+  uint32_t pace_;  // the speed option, in thousandths
   float x_of_(int i, uint32_t rise, int w) const;
 
   static constexpr int kBubbles = 44, kWeeds = 8;

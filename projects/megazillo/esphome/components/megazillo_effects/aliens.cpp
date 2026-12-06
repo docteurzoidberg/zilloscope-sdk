@@ -82,6 +82,8 @@ float wrap(double x, int low, int high) {
 
 }  // namespace
 
+AliensEffect::AliensEffect(const Params &params) : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
+
 void AliensEffect::start(Canvas &canvas, Rng &rng) {
   const int W = canvas.width(), H = canvas.height();
   const AlienSprites &sp = sprites();
@@ -170,7 +172,8 @@ float AliensEffect::krik_spot_(int i, uint32_t cycle) const {
   return float(10 + i * 90 + int(hash32(seed_, 10 + i, cycle) % 71));
 }
 
-void AliensEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
+void AliensEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
+  const uint64_t now_ms = elapsed_ms * pace_ / 1000;  // the speed option
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   const AlienSprites &sp = sprites();
@@ -276,7 +279,7 @@ void AliensEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
 
 void register_aliens(Registry &registry) {
   registry.effects().add("aliens", [](const Params &params, Registry &) {
-    return std::unique_ptr<Effect>(new AliensEffect());
+    return std::unique_ptr<Effect>(new AliensEffect(params));
   });
 }
 

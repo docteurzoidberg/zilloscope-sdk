@@ -58,6 +58,8 @@ const AuroraLut &lut() {
 
 }  // namespace
 
+AuroraEffect::AuroraEffect(const Params &params) : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
+
 void AuroraEffect::start(Canvas &canvas, Rng &rng) {
   const int W = canvas.width();
   lut();
@@ -83,7 +85,8 @@ void AuroraEffect::start(Canvas &canvas, Rng &rng) {
   fx::Fb(canvas).fill(0);
 }
 
-void AuroraEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &rng) {
+void AuroraEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, Rng &rng) {
+  const uint64_t now_ms = elapsed_ms * pace_ / 1000;  // the speed option
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   uint8_t *p = fb.data();
@@ -166,7 +169,7 @@ void AuroraEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, Rng &
 
 void register_aurora(Registry &registry) {
   registry.effects().add("aurora", [](const Params &params, Registry &) {
-    return std::unique_ptr<Effect>(new AuroraEffect());
+    return std::unique_ptr<Effect>(new AuroraEffect(params));
   });
 }
 

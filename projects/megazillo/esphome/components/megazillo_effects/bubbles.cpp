@@ -1,6 +1,8 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "bubbles.h"
 
+#include <cmath>
+
 namespace megazillo {
 
 using namespace zilloscope;
@@ -17,6 +19,8 @@ float BubblesEffect::x_of_(int i, uint32_t rise, int w) const {
   const int vent = kVents[fx::below(rng, 3)];
   return float(vent + fx::below(rng, 9) - 4);
 }
+
+BubblesEffect::BubblesEffect(const Params &params) : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
 
 void BubblesEffect::start(Canvas &canvas, Rng &rng) {
   const int h = canvas.height();
@@ -38,7 +42,8 @@ void BubblesEffect::start(Canvas &canvas, Rng &rng) {
   }
 }
 
-void BubblesEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
+void BubblesEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
+  const uint64_t now_ms = elapsed_ms * pace_ / 1000;  // the speed option
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   uint8_t *p = fb.data();
@@ -131,7 +136,7 @@ void BubblesEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
 
 void register_bubbles(Registry &registry) {
   registry.effects().add("bubbles", [](const Params &params, Registry &) {
-    return std::unique_ptr<Effect>(new BubblesEffect());
+    return std::unique_ptr<Effect>(new BubblesEffect(params));
   });
 }
 

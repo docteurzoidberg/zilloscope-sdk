@@ -1,5 +1,6 @@
 #pragma once
 #include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
 #include "cycles.h"
@@ -12,11 +13,13 @@ namespace megazillo {
 // pre-rendered once in start(); per frame: a copy, ~150 bulbs and a 13x13 halo.
 class TreesEffect : public zilloscope::Effect {
  public:
+  explicit TreesEffect(const zilloscope::Params &params);
   const char *type() const override { return "trees"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
+  uint32_t pace_;  // the speed option, in thousandths
   int tree_(zilloscope::fx::Fb &bg, int cx, int h, int hw, int tiers, int trunk_h, float shade, zilloscope::Rng &rng);
 
   static constexpr int kLights = 240, kTinsel = 400, kFlakes = 50;

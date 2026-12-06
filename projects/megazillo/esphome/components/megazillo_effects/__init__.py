@@ -20,9 +20,14 @@ FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 # fire: Liemmerle's fire effect algorithm (fire.h).
 # block: the fire's cell size in pixels, 2 by default (1 fine, 4 coarse).
-_effect("fire", cv.Schema({cv.Optional("block"): cv.one_of(1, 2, 4, int=True)}))
+# speed: pace of the whole scene, 1 = as designed; the fire's at most 2, as its steps cost each time (twice as many
+# per frame at 2).
+_effect("fire", cv.Schema({
+    cv.Optional("block"): cv.one_of(1, 2, 4, int=True),
+    cv.Optional("speed"): cv.float_range(0.25, 2),
+}))
 for _name in ("bubbles", "trees", "aliens", "aurora"):
-    _effect(_name, cv.Schema({}))
+    _effect(_name, cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 # snow: speed, pace of the whole scene, 1 = as designed.
 _effect("snow", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
 # crystals: six-armed snow crystals spinning as they fall. speed: pace of the whole scene, 1 = as designed.
