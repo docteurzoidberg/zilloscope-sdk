@@ -18,6 +18,7 @@
 #include "../lab.h"
 #include "zilloscope_config.h"
 #include "zilloscope_mode_paint/paint_feature.h"
+#include "zilloscope_web/file_image_store.h"
 #include "zilloscope_web/home_feature.h"
 #include "zilloscope_web/storage_feature.h"
 #include "zilloscope_web/protocol.h"
@@ -119,12 +120,15 @@ void send_notification() {
 // The home feature is always there, as on the device; its states are broadcast at each step (zs_tick), drained by the
 // server now and then (Firmware.webPending): unread, they are dropped past a bound.
 uint32_t g_now_ms = 0;
+std::string g_log;  // log lines for the server (zs_log)
 zilloscope::WebApi g_web;
 zilloscope::HomeFeature g_home;
 std::string g_web_features;
-// The images kept on the display (zilloscope_web storage:): in memory, lost when the simulator restarts.
+// The images kept on the display (zilloscope_web storage:): files in a folder of the host (web_storage_dir, which the
+// server makes; Emscripten's NODERAWFS), the same .zsi files as the device's, kept across restarts.
 size_t g_web_storage = 0;
-std::unique_ptr<zilloscope::MemoryImageStore> g_store;
+std::string g_web_storage_dir;
+std::unique_ptr<zilloscope::FileImageStore> g_store;
 zilloscope::StorageFeature g_storage;
 std::vector<uint8_t> g_web_out;
 constexpr size_t kWebOutLimit = 256 * 1024;
@@ -152,8 +156,13 @@ void setup_web() {
   g_home.attach(g_web, [] { return g_controller.get(); }, hooks);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
-  if (g_web_storage > 0 && !g_store) {  // once: the images stay across a restart of the simulated device
-    g_store.reset(new zilloscope::MemoryImageStore(g_web_storage));
+  if (g_web_storage > 0 && !g_web_storage_dir.empty() && !g_store) {  // once
+    g_store.reset(new zilloscope::FileImageStore(g_web_storage_dir, g_web_storage));
+    if (!g_store->open()) {
+      g_log += "storage: cannot read " + g_web_storage_dir + ", no image storage\n";
+      g_store.reset();
+      return;
+    }
     g_storage.attach(g_web, g_store.get(), [] { return g_now_ms; });
   }
 }
@@ -169,7 +178,6 @@ std::string object_id_of(const std::string &name) {
 uint32_t g_frame_seq = 0;
 std::string g_json;
 std::string g_events;
-std::string g_log;
 std::string g_api_key;          // encryption key kept by the server (base64), empty for none
 std::string g_api_key_change;   // "set:<key>" or "clear:" until the server took it
 uint32_t g_ha_epoch = 0;     // last time given by Home Assistant
@@ -206,7 +214,7 @@ extern "C" {
 
 // Settings from the server, before zs_init (the display's configuration is compiled in). Keys: name,
 // friendly_name, mac (identity), api_key; <option>_name, _icon, _category, _service for each entity of g_entities;
-// the kept states brightness_percent, display_on; web_features, web_storage. 1 for a key it knows, else 0 (the
+// the kept states brightness_percent, display_on; web_features, web_storage, web_storage_dir. 1 for a key it knows, else 0 (the
 // server stops: a setting lost without a word would leave an entity with another name).
 EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
   const std::string k = key;
@@ -241,6 +249,8 @@ EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
     g_web_features = value;  // comma separated
   else if (k == "web_storage")
     g_web_storage = size_t(std::strtoul(value, nullptr, 10));
+  else if (k == "web_storage_dir")
+    g_web_storage_dir = value;
   else
     return 0;
   return 1;

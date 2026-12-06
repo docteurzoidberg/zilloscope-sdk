@@ -59,7 +59,8 @@ endif()
 
 if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
-  foreach(test e131 controller stream_mode zillominee_effects web_protocol home_feature storage_feature paint paint_mode gfx)
+  foreach(test e131 controller stream_mode zillominee_effects web_protocol home_feature storage_feature file_image_store
+               paint paint_mode gfx)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -76,6 +77,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME web_protocol COMMAND zs_web_protocol_test ${ZS_CHANNEL})
   add_test(NAME home_feature COMMAND zs_home_feature_test ${ZS_CHANNEL})
   add_test(NAME storage_feature COMMAND zs_storage_feature_test ${ZS_CHANNEL})
+  add_test(NAME file_image_store COMMAND zs_file_image_store_test)
   add_test(NAME paint COMMAND zs_paint_test ${ZS_TESTS}/paint/vectors.txt)
   add_test(NAME paint_mode COMMAND zs_paint_mode_test ${ZS_CHANNEL})
   add_test(NAME gfx COMMAND zs_gfx_test)
@@ -122,7 +124,7 @@ if(EMSCRIPTEN)
       -sMODULARIZE=1
       -sEXPORT_ES6=1
       -sENVIRONMENT=node
-      -sFILESYSTEM=0
+      -sNODERAWFS=1  # the host's files: the images kept on the display (zilloscope_web/file_image_store.h)
       -sALLOW_MEMORY_GROWTH=0
       -sINITIAL_MEMORY=8388608
       -sSTACK_SIZE=65536

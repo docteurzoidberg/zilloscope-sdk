@@ -6,7 +6,7 @@
    with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
 import type { LedSettings } from '../../common/display.js';
 import { DENIED_FILES } from './access.js';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -77,6 +77,8 @@ export const GENERATED = join(ROOT, 'build/generated', PROJECT);
 export const SIM_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_sim.mjs`);
 export const WEB_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_web.mjs`);
 export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
+/* The display's kept images (zilloscope_web storage:): its flash, a folder of the host; ZS_STORAGE_DIR for another */
+export const STORAGE_DIR = process.env.ZS_STORAGE_DIR ?? join(STATE_DIR, 'storage', 'flash');
 
 /* What the simulator's Vite server may serve: web/ (its page, web/common, node_modules) but DENIED_FILES */
 export const SERVED_FILES = { allow: [join(ROOT, 'web')], deny: DENIED_FILES };
@@ -125,9 +127,14 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
   }
   if (config.web) {
     out.web_features = config.web.features.join(',');
-    // Images kept on the display (zilloscope_web storage:, in bytes): in memory here; ZS_WEB_STORAGE for another size
+    // Images kept on the display (zilloscope_web storage:, in bytes; ZS_WEB_STORAGE for another size): .zsi files, as
+    // on the device, in a folder of the host kept across restarts (STORAGE_DIR)
     const storage = process.env.ZS_WEB_STORAGE ?? config.web.storage;
-    if (storage) out.web_storage = String(storage);
+    if (storage) {
+      mkdirSync(STORAGE_DIR, { recursive: true });
+      out.web_storage = String(storage);
+      out.web_storage_dir = STORAGE_DIR;
+    }
   }
   return out;
 }

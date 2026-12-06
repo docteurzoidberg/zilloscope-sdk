@@ -39,6 +39,13 @@ from .. import zilloscope
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope", "network"]
 
+
+def FILTER_SOURCE_FILES():
+    """The simulator's store of images in a folder of the host (file_image_store.*): not in the device's firmware,
+    which keeps them on its LittleFS partition (image_store_esphome.*)."""
+    return ["file_image_store.cpp"]
+
+
 CONF_WEB_SERVER_BASE_ID = "web_server_base_id"
 CONF_FEATURES = "features"
 CONF_ESPHOME_UI = "esphome_ui"
