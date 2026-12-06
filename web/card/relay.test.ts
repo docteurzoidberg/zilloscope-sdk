@@ -32,9 +32,11 @@ beforeEach(() => {
 
 function link(size: number | null = SIZE) {
   let changes = 0;
-  const relay = new RelayLink(URL, { changed: () => changes++, size: () => size ?? undefined });
+  const live: Uint8Array[] = [];
+  const relay = new RelayLink(URL, { changed: () => changes++, size: () => size ?? undefined,
+                                     live: (message) => live.push(message) });
   relay.open();
-  return { relay, socket: FakeSocket.all.at(-1)!, changes: () => changes };
+  return { relay, socket: FakeSocket.all.at(-1)!, changes: () => changes, live };
 }
 
 test('the hello and the stream frames', () => {
@@ -158,4 +160,32 @@ test('the messages shared with the relay (tests/relay-card/vectors.txt)', () => 
   assert.equal(relay.paintProblem, 'protocol version 1');
   relay.watch(false);
   assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_stop'));
+});
+
+test('the live feature\'s messages (tests/relay-card/vectors.txt): said, passed on to the mirror while watched', () => {
+  const { relay, socket, live } = link(2 * 1 * 3);
+  socket.open();
+  socket.receive(vector<Uint8Array>('live_message'));
+  assert.equal(live.length, 0, 'not watched: dropped');
+  relay.watchLive(true);
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_live'), 'what the card writes');
+  relay.watchLive(true);
+  assert.equal(socket.sent.length, 2, 'said once');
+  socket.receive(vector<Uint8Array>('live_message'));
+  assert.deepEqual([...live[0]], [2, 42, 0, 1, 1, 0, 0, 0, 0], 'the message, after its byte');
+  assert.equal(relay.stream.take(), undefined, 'not a frame');
+  socket.receive(Uint8Array.from([2, 0, 0, 0, 0, 0]));
+  assert.equal(live.length, 1, 'an untagged frame of an older relay that starts with 2: not a live message');
+  assert.deepEqual([...relay.stream.take() ?? []], [2, 0, 0, 0, 0, 0]);
+  relay.watch(true);
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_paint'), 'paint said apart');
+  relay.watchLive(false);
+  assert.deepEqual(JSON.parse(socket.sent.at(-1)!), asJson('watch_live_stop'));
+  socket.drop();
+  mock.timers.tick(3000);
+  const again = FakeSocket.all.at(-1)!;
+  relay.watchLive(true);
+  again.open();
+  assert.deepEqual(again.sent.map((m) => JSON.parse(m)).slice(1), [{ t: 'watch', paint: true }, { t: 'watch', live: true }],
+                   'connected again: what the card watches said again');
 });

@@ -176,6 +176,50 @@ test('a module of another fingerprint: read again, imported again only when its 
   assert.deepEqual(imports().slice(2), [`v=def456&abi=${MIRROR_ABI}&r=2`], 'a new file: imported again, once');
 });
 
+test('a live effect: said to the relay while the mirror draws it, its messages to the mirror, kept for a new one', () => {
+  type Inside = {
+    override(mirror: object): Uint8Array | 'hold' | undefined;
+    modeType: string;
+    mirror?: object;
+    blind: HTMLElement;
+    live: { messages(): Uint8Array[] };
+  };
+  const c = card({ device: 'Zillominee', relay: 'ws://r:8771/ws/live' }) as unknown as Inside;
+  const socket = FakeSocket.to('ws://r:8771/ws/live')[0];
+  socket.open();
+  const given: number[][] = [];
+  const mirror = { frameKnown: false, liveEffect: false, width: 2, height: 1, brightness: 255,
+                   live: (m: Uint8Array) => given.push([...m]) };
+  c.mirror = mirror;
+  c.modeType = 'effects';
+  const watched = () => socket.sent.map((m) => JSON.parse(m)).filter((m) => m.t === 'watch' && 'live' in m);
+  c.override(mirror);
+  assert.deepEqual(watched(), [], 'not a live effect: nothing said');
+  mirror.liveEffect = true;
+  assert.equal(c.override(mirror), 'hold', 'no message yet: the placeholder, over the dark screen drawn before');
+  assert.equal(c.blind.hidden, false);
+  assert.deepEqual(watched(), [{ t: 'watch', live: true }], 'the mirror reaches a live effect: said once');
+  c.override(mirror);
+  assert.equal(watched().length, 1);
+  // The relay's cache, then a step's values: to the mirror, kept for a mirror that loads again
+  const part = [2, 2, 41, 0, 0, 0, 0, 1, 9];
+  const values = [2, 2, 42, 0, 1, 5, 0, 0, 0, 0];
+  socket.receive(Uint8Array.from(part));
+  socket.receive(Uint8Array.from(values));
+  assert.deepEqual(given, [part.slice(1), values.slice(1)]);
+  assert.equal(c.live.messages().length, 2);
+  mirror.frameKnown = true;  // the mirror follows: its own frames
+  assert.equal(c.override(mirror), undefined);
+  assert.equal(c.blind.hidden, true);
+  mirror.frameKnown = false;  // values late beyond a second: the placeholder again
+  c.override(mirror);
+  assert.equal(c.blind.hidden, false);
+  assert.match(c.blind.textContent!, /live.*what the display senses/);
+  mirror.liveEffect = false;
+  c.override(mirror);
+  assert.deepEqual(watched().at(-1), { t: 'watch', live: false }, 'another effect: said');
+});
+
 test('a frame the mirror cannot know: a placeholder over a dark screen, or the frames a simulator sends', () => {
   type Inside = {
     override(mirror: object): Uint8Array | 'hold' | undefined;

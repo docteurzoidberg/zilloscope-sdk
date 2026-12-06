@@ -32,7 +32,7 @@ extern "C" {
 // The version of these calls, as web/common/mirror.ts makes them (its MIRROR_ABI): raised when a call is added,
 // removed or changed, so that a card copied without the new modules refuses them with a message instead of failing
 // at each frame. A module older than this export is of version 1.
-EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 3; }  // 2: zsm_tick_budget; 3: zsm_live
+EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 3; }  // 2: zsm_tick_budget; 3: zsm_live, zsm_live_effect
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
@@ -101,6 +101,9 @@ EMSCRIPTEN_KEEPALIVE const uint8_t *zsm_frame() { return g_controller->frame().d
 EMSCRIPTEN_KEEPALIVE int zsm_live(const uint8_t *message, int length) {
   return length > 0 && g_live.read(*g_controller, message, size_t(length)) ? 1 : 0;
 }
+
+// A live effect is drawn (Controller::live_drawn): the card then asks the relay for the live feature's messages.
+EMSCRIPTEN_KEEPALIVE int zsm_live_effect() { return g_controller->live_drawn() ? 1 : 0; }
 
 EMSCRIPTEN_KEEPALIVE int zsm_frame_known() { return g_controller->frame_known() ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE int zsm_width() { return g_controller->canvas().width(); }

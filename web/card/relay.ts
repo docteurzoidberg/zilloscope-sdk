@@ -2,9 +2,12 @@
    no mirror can compute them) and, while the card shows the paint mode on screen, the device's drawing. The relay
    says `{"t":"relay","name","width","height","active"}` at the connection and at each start or end of a stream,
    `{"t":"paint","live","problem"}` when it has the drawing or no longer has it (and why); the card says
-   `{"t":"watch","paint"}` when it starts or stops showing the paint mode. The card asks for typed frames
-   (`{"t":"frames","tagged":true}`): each comes after a byte, 0 for the stream, 1 for the drawing; a relay older than
-   that sends the frames alone, told apart by what the card watches. Tested with a fake WebSocket (relay.test.ts). */
+   `{"t":"watch","paint"}` when it starts or stops showing the paint mode, `{"t":"watch","live"}` a live effect (one
+   that draws what the display senses: its mirror follows it from the device's live feature, which the relay passes
+   on). The card asks for typed frames (`{"t":"frames","tagged":true}`): each comes after a byte, 0 for the stream, 1
+   for the drawing, 2 for a message of the live feature (components/zilloscope_web/live_feature.h); a relay older than
+   that sends the frames alone, told apart by what the card watches, and nothing of the live feature. Tested with a
+   fake WebSocket (relay.test.ts). */
 
 export interface RelayHello {
   name?: string;
@@ -17,12 +20,15 @@ export interface RelayEvents {
   changed(): void;
   /* The size of the card's display (its mirror's), once known: frames of another size are another display's */
   size(): number | undefined;
+  /* A message of the device's live feature, for the mirror (Mirror.live) */
+  live(message: Uint8Array): void;
 }
 
 const RETRY_MS = 3000;
 const FRESH_MS = 2000;
 const STREAM_FRAME = 0;
 const PAINT_FRAME = 1;
+const LIVE_MESSAGE = 2;
 
 /* The frames of a stream (E1.31) to draw instead of the mirror's placeholder: from the relay, or from a simulator's
    page (a built-in source of its bench reaches no relay) */
@@ -70,6 +76,9 @@ export class RelayLink {
   private failures = 0;
   private watching = false;
   private wanted = false;
+  /* The same for a live effect */
+  private watchingLive = false;
+  private wantedLive = false;
 
   constructor(readonly url: string, private readonly events: RelayEvents, readonly stream = new StreamFrames()) {}
 
@@ -84,7 +93,7 @@ export class RelayLink {
       opened = true;
       this.failures = 0;
       this.refused = '';
-      this.watching = false;
+      this.watching = this.watchingLive = false;
       socket.send(JSON.stringify({ t: 'frames', tagged: true }));
       this.sendWatch();
       this.events.changed();
@@ -93,7 +102,7 @@ export class RelayLink {
     socket.onclose = () => {
       if (this.socket !== socket) return;
       this.socket = undefined;
-      this.watching = false;
+      this.watching = this.watchingLive = false;
       this.dropPaint();
       if (!opened && ++this.failures === 2) {
         this.refused = `relay: ${this.url} does not answer: no such display at the relay (its name in lower case ` +
@@ -111,7 +120,7 @@ export class RelayLink {
     const socket = this.socket;
     this.socket = undefined;
     socket?.close();
-    this.watching = false;
+    this.watching = this.watchingLive = false;
     this.dropPaint();
   }
 
@@ -121,12 +130,24 @@ export class RelayLink {
     this.sendWatch();
   }
 
+  /* The card shows a live effect on screen, or no longer does: the relay follows it from the device meanwhile */
+  watchLive(wanted: boolean): void {
+    this.wantedLive = wanted;
+    this.sendWatch();
+  }
+
   private sendWatch(): void {
     const socket = this.socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN || this.wanted === this.watching) return;
-    socket.send(JSON.stringify({ t: 'watch', paint: this.wanted }));
-    this.watching = this.wanted;
-    if (!this.wanted) this.dropPaint();
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    if (this.wanted !== this.watching) {
+      socket.send(JSON.stringify({ t: 'watch', paint: this.wanted }));
+      this.watching = this.wanted;
+      if (!this.wanted) this.dropPaint();
+    }
+    if (this.wantedLive !== this.watchingLive) {
+      socket.send(JSON.stringify({ t: 'watch', live: this.wantedLive }));
+      this.watchingLive = this.wantedLive;
+    }
   }
 
   private dropPaint(): void {
@@ -164,6 +185,11 @@ export class RelayLink {
     // frame of another size is another display's (a relay of several, /ws without a name): not drawn.
     const size = this.events.size();
     if (size === undefined) return;
+    // A message of the live feature: any length but a frame's (an older relay's untagged frame may start with 2)
+    if (data.byteLength > 1 && data.byteLength !== size && new Uint8Array(data, 0, 1)[0] === LIVE_MESSAGE) {
+      if (this.watchingLive) this.events.live(new Uint8Array(data, 1));
+      return;
+    }
     let kind: number, frame: Uint8Array;
     if (data.byteLength === size + 1) {
       [kind, frame] = [new Uint8Array(data, 0, 1)[0], new Uint8Array(data, 1)];

@@ -99,6 +99,9 @@ class Controller {
   // Whether live_snapshot() would write one now: a live effect that saves its state is drawn. With effect() and
   // effect_since(), what tells the web channel when to send a new snapshot (the effect restarted, or came back).
   bool live_followable() const;
+  // A live effect is drawn (its required capabilities and one of its live ones present): on a mirror too, what the
+  // card tells the add-on's relay it shows, to get the live feature's messages.
+  bool live_drawn() const { return live_drawn_(); }
   uint32_t effect_since() const { return effect_since_; }
   // On a mirror: a snapshot the device took, loaded when the mirror reaches its step (or at once, going back to it,
   // when the mirror is already past it), if the effect is still the one it was taken from; then the values of each

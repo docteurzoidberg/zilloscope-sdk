@@ -133,6 +133,7 @@ class ZilloscopeCard extends HTMLElement {
     this.relay = config.relay ? new RelayLink(config.relay, {
       changed: () => { this.sync(); this.updateWatch(); },
       size: () => this.mirror && this.mirror.width * this.mirror.height * 3,
+      live: (message) => { this.live.add(message); this.mirror?.live(message); },
     }, this.stream) : undefined;
     this.simulator = config.simulator ? new SimulatorLink(config.simulator, {
       described: (base, project, catalog) => this.described(base, project, catalog),
@@ -417,9 +418,11 @@ class ZilloscopeCard extends HTMLElement {
 
   /* What the mirror cannot know, drawn instead of its frame: the paint mode's drawing that the relay brings (drawn
      again only when it or the brightness changes), a stream's frames (the relay's, or a simulator's), the frames a
-     simulator sends of what its mirrors cannot draw (an effect drawing what the display senses). A notification shown
-     over the stream is the mirror's (the relay only sees the stream). Otherwise a placeholder, over a dark screen. */
+     simulator sends of what its mirrors cannot draw (an effect drawing what the display senses that does not save its
+     state). A notification shown over the stream is the mirror's (the relay only sees the stream). Otherwise a
+     placeholder, over a dark screen: a live effect's until the relay's messages let the mirror follow it. */
   private readonly override = (mirror: Mirror): Uint8Array | 'hold' | undefined => {
+    this.relay?.watchLive(this.watchesLive(mirror));  // the mirror reaches a live effect, or leaves it
     const known = mirror.frameKnown;
     const relay = this.relay;
     const painted = !known && !this.offline && this.modeType === 'paint' && !!relay?.paintLive && !!relay.paintFrame;
@@ -460,11 +463,21 @@ class ZilloscopeCard extends HTMLElement {
     return undefined;
   };
 
-  /* The relay connects to the device (one of its few WebSocket places) only while a card shows its paint mode on
-     screen: the card says when it starts and stops. */
+  /* The relay connects to the device (one of its few WebSocket places) only while a card shows its paint mode or a
+     live effect on screen: the card says when it starts and stops. */
   private readonly updateWatch = (): void => {
-    this.relay?.watch(this.modeType === 'paint' && !this.offline && this.visible && !document.hidden && this.isConnected);
+    this.relay?.watch(this.modeType === 'paint' && this.onScreen());
+    this.relay?.watchLive(this.watchesLive(this.mirror));
   };
+
+  private onScreen(): boolean {
+    return !this.offline && this.visible && !document.hidden && this.isConnected;
+  }
+
+  /* The mirror draws a live effect, the card on screen: it follows it from the relay's messages */
+  private watchesLive(mirror: Mirror | undefined): boolean {
+    return !!mirror?.liveEffect && this.onScreen();
+  }
 
   /* ---- test bench of a simulated device */
 
