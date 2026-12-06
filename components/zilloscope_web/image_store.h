@@ -4,6 +4,7 @@
 // store in image_store_esphome.*); in the simulator and the tests, memory. No platform dependency here.
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -38,6 +39,13 @@ class ImageStore {
   virtual size_t total() = 0;
   // False while it cannot be used (a memory card taken out): its images are not listed, nothing is written.
   virtual bool available() { return true; }
+  // A store whose reading would make its caller wait (a memory card, read in a task of its own): read_later() gives
+  // the pixels afterwards, on the caller's thread (the store's own polling), to `done` (nullptr: not read); false if
+  // the read cannot even be asked. read() stays, and may wait.
+  virtual bool reads_later() const { return false; }
+  virtual bool read_later(const std::string &id, size_t length, std::function<void(const uint8_t *pixels)> done) {
+    return false;
+  }
 };
 
 // In memory, up to a number of bytes of pixels: the simulator's store, and the tests'.

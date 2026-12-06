@@ -40,6 +40,16 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
 
   void setup() override;
   void loop() override;
+#if defined(USE_ZILLOSCOPE_WEB_STORAGE) || defined(USE_ZILLOSCOPE_SD)
+  // Another volume of the storage feature (storage_feature.h): the memory card of zilloscope_sd, given before setup
+  // (by the generated code), so that the feature exists even without the flash partition.
+  void add_storage_volume(const std::string &name, ::zilloscope::ImageStore *store, bool removable) {
+    this->storage_.add_volume(name, store, removable);
+    this->other_volumes_ = true;
+  }
+  // A volume was taken out or put back: every client gets the list again.
+  void storage_volumes_changed() { this->storage_.volumes_changed(); }
+#endif
   void dump_config() override;
   // Before web_server (WIFI - 1): our handler comes first.
   float get_setup_priority() const override { return setup_priority::WIFI - 0.5f; }
@@ -94,7 +104,10 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   ::zilloscope::HomeFeature home_;
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
   LittleFsImageStore store_;
+#endif
+#if defined(USE_ZILLOSCOPE_WEB_STORAGE) || defined(USE_ZILLOSCOPE_SD)
   ::zilloscope::StorageFeature storage_;
+  bool other_volumes_{false};
 #endif
   std::string project_;
   bool mirror_{false};

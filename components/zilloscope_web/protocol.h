@@ -219,6 +219,8 @@ class WebApi {
   // To every client but `except` (what one client drew, for the others: the same state in every browser).
   void broadcast(std::vector<uint8_t> message, WebClient except = kBroadcast) const;
   std::vector<uint8_t> hello() const;
+  // ERROR with that code, to a request answered later (its handler returned NONE).
+  void refuse(const WebRequest &request, ErrorCode code) const { this->error_(request, code); }
 
  private:
   void error_(const WebRequest &request, ErrorCode code) const;

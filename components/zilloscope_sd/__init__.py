@@ -1,0 +1,53 @@
+"""Binding of the sd capability (zilloscope: capabilities: sd): a memory card on the ESP-IDF's SDMMC host, 1 line, FAT.
+ESPHome has no component for it: this one drives it, every access in a task of its own (sd_esphome.h). The capability
+is present while a card is mounted; its images are the "sd" volume of the display's page (zilloscope_web storage
+feature), the default one while the card is in. The card is never formatted. Device only: in the hardware YAML.
+
+    zilloscope_sd:
+      clk_pin: 1
+      cmd_pin: 44
+      d0_pin: 17
+      d3_pin: 14          # held high: the card stays in SD mode
+"""
+import esphome.codegen as cg
+from esphome.components.esp32 import add_idf_sdkconfig_option, include_builtin_idf_component
+from esphome.components.zilloscope import capability, zilloscope_ns
+from esphome.components.zilloscope_web import ZilloscopeWebComponent
+import esphome.config_validation as cv
+from esphome import pins
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope", "zilloscope_web", "esp32"]
+AUTO_LOAD = capability.auto_load
+
+CONF_ZILLOSCOPE_WEB_ID = "zilloscope_web_id"
+CONF_CLK_PIN = "clk_pin"
+CONF_CMD_PIN = "cmd_pin"
+CONF_D0_PIN = "d0_pin"
+CONF_D3_PIN = "d3_pin"
+
+SdBinding = zilloscope_ns.class_("SdBinding", capability.CapabilityBinding)
+
+CONFIG_SCHEMA = capability.binding_schema(SdBinding, {
+    cv.GenerateID(CONF_ZILLOSCOPE_WEB_ID): cv.use_id(ZilloscopeWebComponent),
+    cv.Required(CONF_CLK_PIN): pins.internal_gpio_output_pin_number,
+    cv.Required(CONF_CMD_PIN): pins.internal_gpio_output_pin_number,
+    cv.Required(CONF_D0_PIN): pins.internal_gpio_output_pin_number,
+    cv.Optional(CONF_D3_PIN, default=-1): cv.Any(cv.int_range(min=-1, max=-1), pins.internal_gpio_input_pin_number),
+})
+FINAL_VALIDATE_SCHEMA = capability.final_validate("sd")
+
+
+async def to_code(config):
+    var = await capability.register_binding(config)
+    web = await cg.get_variable(config[CONF_ZILLOSCOPE_WEB_ID])
+    cg.add(var.set_pins(config[CONF_CLK_PIN], config[CONF_CMD_PIN], config[CONF_D0_PIN], config[CONF_D3_PIN]))
+    cg.add(var.set_web(web))
+    cg.add(web.add_storage_volume("sd", var.store(), True))  # before setup: the storage feature knows its volumes
+    cg.add_define("USE_ZILLOSCOPE_SD")
+    # ESPHome leaves these out of its builds: the SDMMC host and FAT
+    for component in ("fatfs", "sdmmc", "esp_driver_sdmmc", "esp_driver_sdspi", "wear_levelling"):
+        include_builtin_idf_component(component)
+    # Long names (an image's id may take 9 characters, and .part begins with a dot), and opendir for the list
+    add_idf_sdkconfig_option("CONFIG_FATFS_LFN_HEAP", True)
+    add_idf_sdkconfig_option("CONFIG_VFS_SUPPORT_DIR", True)

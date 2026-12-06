@@ -196,9 +196,25 @@ ErrorCode StorageFeature::handle_(const WebRequest &request, const uint8_t *payl
         return ErrorCode::REFUSED;
       // Built in place: the pixels read from the store straight after the id
       const size_t size = this->image_size_();
+      ImageStore *store = this->volumes_[found].store;
+      // A store read in a task of its own: answered once read (not over HTTP, whose answer is due on return)
+      if (store->reads_later() && request.client != kWebHttpClient) {
+        WebApi *api = this->api_;
+        const bool asked = store->read_later(id, size, [api, request, id, size](const uint8_t *pixels) {
+          if (pixels == nullptr) {
+            api->refuse(request, ErrorCode::REFUSED);
+            return;
+          }
+          auto message = WebApi::begin_message(kImage, 1 + id.size() + size);
+          ByteWriter(message).text(id);
+          message.insert(message.end(), pixels, pixels + size);
+          api->reply(request, std::move(message));
+        });
+        return asked ? ErrorCode::NONE : ErrorCode::REFUSED;
+      }
       auto message = WebApi::begin_message(kImage, 1 + id.size() + size);
       ByteWriter(message).text(id);
-      if (!this->volumes_[found].store->read(id, size, message))
+      if (!store->read(id, size, message))
         return ErrorCode::REFUSED;
       this->api_->reply(request, std::move(message));
       return ErrorCode::NONE;

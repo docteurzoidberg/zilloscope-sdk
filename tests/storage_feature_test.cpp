@@ -3,6 +3,7 @@
 // with their request's number; refused messages (an upload out of order, another client's DATA, no room, unknown ids);
 // another client's upload (BUSY, dropped once left without data); images of another size of the display.
 #include <cstdio>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -265,6 +266,23 @@ struct Card : zilloscope::ImageStore {
   size_t used() override { return this->memory.used(); }
   size_t total() override { return this->memory.total(); }
   bool available() override { return this->in; }
+  // Read later, as the device's card is (its own task): the reads wait for flush()
+  bool later = false;
+  std::vector<std::function<void()>> pending;
+  bool reads_later() const override { return this->later; }
+  bool read_later(const std::string &id, size_t length, std::function<void(const uint8_t *)> done) override {
+    this->pending.push_back([this, id, length, done] {
+      Bytes pixels;
+      done(this->memory.read(id, length, pixels) ? pixels.data() : nullptr);
+    });
+    return true;
+  }
+  void flush() {
+    auto work = std::move(this->pending);
+    this->pending.clear();
+    for (auto &step : work)
+      step();
+  }
 };
 
 // Two volumes: the card is the default one while it is there; its images leave the list when it is taken out (every
@@ -316,6 +334,35 @@ void test_volumes() {
         "volumes: DELETE on its volume only");
   check(upload(d, 1, 1000, "again", 3) && card.list().size() == 1 && card.list()[0].id == "3e8a",
         "volumes: a new id no volume has");
+}
+
+// A card read in its own task: IMAGE once read, with its request number; a failed read refused then; over HTTP, read
+// at once (its answer is due on return).
+void test_read_later() {
+  Device d;
+  Card card(10 * kSize);
+  card.later = true;
+  d.storage.add_volume("sd", &card, true);
+  check(upload(d, 1, 1000, "slow", 9), "read later: saved");
+  d.sent.clear();
+  d.receive(1, StorageFeature::kGet, text("3e8"), 42);
+  check(d.sent.empty() && card.pending.size() == 1, "read later: nothing sent before the read");
+  d.receive(1, StorageFeature::kList, {}, 43);
+  card.flush();
+  check(d.sent.size() == 2 && d.sent[0].type == StorageFeature::kItems && d.sent[0].request == 43 &&
+            d.sent[1].type == StorageFeature::kImage && d.sent[1].request == 42 && d.sent[1].to == 1 &&
+            d.sent[1].payload.size() == 4 + kSize && d.sent[1].payload[4] == 9,
+        "read later: IMAGE once read, to its request, after what came meanwhile");
+  d.receive(1, StorageFeature::kGet, text("3e8"), 44);
+  card.memory.remove("3e8");  // gone from the card before the read
+  d.sent.clear();
+  card.flush();
+  check(d.sent.size() == 1 && d.sent[0].type == 5 && d.sent[0].request == 44, "read later: a failed read refused");
+  check(upload(d, 1, 2000, "again", 8), "read later: another");
+  d.sent.clear();
+  d.receive(zilloscope::kWebHttpClient, StorageFeature::kGet, text("7d0"), 45);
+  check(d.sent.size() == 1 && d.sent[0].type == StorageFeature::kImage && card.pending.empty(),
+        "read later: over HTTP, read at once");
 }
 
 // A card taken out during an upload: the upload ends, the next DATA is refused.
@@ -383,6 +430,7 @@ int main(int argc, char **argv) {
   test_other_size();
   test_volumes();
   test_card_out_while_saving();
+  test_read_later();
   test_vectors(vectors);
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");
   return g_failures ? 1 : 0;

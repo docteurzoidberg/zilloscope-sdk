@@ -29,6 +29,10 @@ zilloscope:
   full_white_watts: 72
   # Brightness: Home Assistant sets 0..100 % of max_brightness (100 % = the driver's 255). Only the panels change.
   max_brightness: 60%  # to set from the measured consumption
+  # Optional hardware of the Waveshare board (components/zilloscope/capabilities.h), bound in megazillo-waveshare.yaml:
+  # the microSD card, a second volume of images (the default one while it is in). The simulator has its own card.
+  capabilities:
+    sd: {}
   mode_sensor:
     name: Current Display Mode
   effect_sensor:

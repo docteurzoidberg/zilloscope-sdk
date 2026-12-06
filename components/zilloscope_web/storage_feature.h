@@ -20,7 +20,7 @@
 //   NEXT    36  device -> client: the offset u32 expected next, after SAVE and each DATA (the client sends one DATA at
 //               a time: the device queues few messages); the whole length once kept, then ITEMS to every client
 //   GET     37  client -> device: id (text), then its volume (text, optional: else the first volume that has the id);
-//               answered by IMAGE
+//               answered by IMAGE (from a memory card, once read: other messages may come before)
 //   IMAGE   38  device -> client: id (text), then the image's RGB bytes
 //   DELETE  39  client -> device: id (text), then its volume (text, optional, as GET); answered by ITEMS, also sent
 //               to the other clients

@@ -86,10 +86,16 @@ void ZilloscopeWebComponent::setup() {
   if (!hooks.set_brightness)
     hooks.set_brightness = [this](float percent) { this->parent_->on_brightness(percent); };
   this->home_.attach(this->api_, [this] { return this->parent_->controller(); }, std::move(hooks));
+#if defined(USE_ZILLOSCOPE_WEB_STORAGE) || defined(USE_ZILLOSCOPE_SD)
+  // The images kept on the display: its flash partition (without it, a firmware sent by OTA: no flash volume), and
+  // other volumes (a memory card). No volume at all: no storage feature.
+  ::zilloscope::ImageStore *flash = nullptr;
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
-  // The images kept on the display: without the partition (a firmware sent by OTA), no storage feature
   if (this->store_.mount("zsimages"))
-    this->storage_.attach(this->api_, &this->store_, [] { return millis(); });
+    flash = &this->store_;
+#endif
+  if (flash != nullptr || this->other_volumes_)
+    this->storage_.attach(this->api_, flash, [] { return millis(); });
 #endif
   this->base_->init();
   this->base_->add_handler(this);
