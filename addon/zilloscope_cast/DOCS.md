@@ -40,7 +40,7 @@ displays:
 | `width`, `height` | — | size of the display in pixels |
 | `universe` | — | first universe **on the relay's input**; each display has its own range (170 pixels per universe), without overlap |
 | `device_universe` | `universe` | first universe of the forwarded packets: the device's `e131_universe` |
-| `web` | `target`'s host, port 80 | the device's web page (`host[:port]`, not a URL: no `http://`, `zilloscope_web`): while a card shows the paint mode, the relay fetches the drawing there and shows it in the card |
+| `web` | `target`'s host, port 80 | the device's web page (`host[:port]`, not a URL: no `http://`, `zilloscope_web`): while a card shows the paint mode, the relay fetches the drawing there and shows it in the card; while a card shows a live effect (one that draws what the display senses, Megazillo's `marbles`), it passes on the effect's state and the values sensed at each step, from which the card draws the display's pixels |
 | `gallery` | no | keep images for the device's web page: its paint tab saves and shows them, from any browser (`http://<ha>:8771/gallery/<name>`, given to the device by `zilloscope_web: gallery:`); kept in the add-on's data, so in Home Assistant's backups |
 | `cast` | yes | a DLNA player for this display |
 | `priority`, `fps`, `fit` | those below | casting settings of this display |
