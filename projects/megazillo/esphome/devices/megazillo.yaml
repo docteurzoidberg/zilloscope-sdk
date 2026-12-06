@@ -70,6 +70,8 @@ zilloscope_web:
 zilloscope_effects:
   - fire: { name: fire }
   - bubbles: { name: bubbles }
+  - aquarium: { name: aquarium }
+  - aquarium: { name: aquarium_full, depth: true, inhabitants: true, life: true }
   - snow: { name: snow }
   - crystals: { name: crystals }
   - matrix: { name: matrix }

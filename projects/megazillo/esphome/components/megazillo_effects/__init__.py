@@ -56,6 +56,16 @@ _effect("plasma", cv.Schema({
     cv.Optional("speed"): cv.float_range(0.25, 4),
 }))
 
+# aquarium: the Zillominee's panorama of a reef and an abyss, scrolling. depth (a near plane in parallax, soft light
+# shafts, tails beating), inhabitants (a wreck, an anglerfish, garden eels, sponges, urchins), life (a second
+# clownfish, a silver shoal, a sea turtle); they combine freely. speed: pace of the whole scene, 1 = as designed.
+_effect("aquarium", cv.Schema({
+    cv.Optional("depth"): cv.boolean,
+    cv.Optional("inhabitants"): cv.boolean,
+    cv.Optional("life"): cv.boolean,
+    cv.Optional("speed"): cv.float_range(0.25, 4),
+}))
+
 # sweep: a bar of light sweeping across the display and back.
 # speed: pace of the sweep, 1 = one way and back in 4 s.
 _effect("sweep", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))

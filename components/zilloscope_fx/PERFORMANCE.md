@@ -20,17 +20,18 @@ already do, **6 ms at most**. Its effects' computation alone, on the bench (stag
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
+| aquarium (depth, inhabitants, life) | 6.1 ms | 6.5 ms |  | warp | 2.6 ms | 3.4 ms |
 | plasma (neon) | 6.0 ms | 6.0 ms |  | sunset (city) | 2.6 ms | 2.6 ms |
 | plasma (lava) | 5.8 ms | 5.9 ms |  | sunset (sea) | 2.3 ms | 2.4 ms |
 | plasma | 5.2 ms | 5.3 ms |  | crystals | 2.0 ms | 2.0 ms |
 | fire (block 1) | 5.1 ms | 146 ms |  | sunset, sunset (cycle) | 1.9 ms | 2.0 ms |
-| aurora | 4.4 ms | 4.4 ms |  | snow | 1.8 ms | 2.0 ms |
-| bubbles | 4.0 ms | 4.1 ms |  | fire | 1.3 ms | 20 ms |
-| warp (tunnel) | 3.6 ms | 5.4 ms |  | matrix (origin) | 1.3 ms | 1.5 ms |
-| warp (colors) | 3.0 ms | 3.9 ms |  | matrix | 0.7 ms | 0.8 ms |
-| sunset (city, sea, cycle) | 2.9 ms | 3.0 ms |  | trees | 0.6 ms | 0.6 ms |
-| warp (no HUD) | 2.9 ms | 3.8 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
-| warp | 2.6 ms | 3.4 ms |  | aliens | 0.5 ms | 0.8 ms |
+| aquarium | 5.1 ms | 5.4 ms |  | snow | 1.8 ms | 2.0 ms |
+| aurora | 4.4 ms | 4.4 ms |  | fire | 1.3 ms | 20 ms |
+| bubbles | 4.0 ms | 4.1 ms |  | matrix (origin) | 1.3 ms | 1.5 ms |
+| warp (tunnel) | 3.6 ms | 5.4 ms |  | matrix | 0.7 ms | 0.8 ms |
+| warp (colors) | 3.0 ms | 3.9 ms |  | trees | 0.6 ms | 0.6 ms |
+| sunset (city, sea, cycle) | 2.9 ms | 3.0 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
+| warp (no HUD) | 2.9 ms | 3.8 ms |  | aliens | 0.5 ms | 0.8 ms |
 
 The fire's max is its first frame: a stepped simulation that replays its last seconds when it starts.
 
@@ -84,11 +85,17 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
 5. **Only where it matters.** An object drawn only within its reach, row by row over the columns of that row (one
    `sqrt` per row and per object gives the span of a circle), the far contributions left out when they are below
    what shows (the lava: under 0.06 of a field whose edge is at 0.8). Skip a `sqrt` when the squared distance
-   already decides (`if (q >= r * r) return ...;`).
+   already decides (`if (q >= r * r) return ...;`). A scene wider than the screen (the aquarium's world of 512 pixels)
+   draws only what is within reach of the screen: 11.9 → 7.4 ms with the water done row by row.
 6. **What changes slowly, at a lower resolution.** The neon's colour drifts over 200 pixels: one per 4 x 4 block,
-   multiplied by the line's brightness per pixel.
+   multiplied by the line's brightness per pixel. The aquarium's water colour, per block of 4 columns and per row;
+   its caustics, from smooth tiles, per pair of columns.
 7. **Write the canvas directly**: `uint8_t *o = canvas.data();`, then `o[0] = r, o[1] = g, o[2] = b; o += 3` along
-   the rows (or `fx::Fb`). 0.7 ms saved on the lava lamp's 12 288 pixels.
+   the rows (or `fx::Fb`). 0.7 ms saved on the lava lamp's 12 288 pixels. On the ESP32-S3 even a near copy costs
+   about 40 cycles per pixel once it reads a few fields per column and tests a branch or two: fewer tests and loads per
+   pixel is what pays. The aquarium's rows above the sand go by blocks of 4 columns that share their colour and
+   their caustics, with the sand's test left to the rows that have sand: 5.9 → 5.1 ms, the same pixels.
+   (`__restrict` on the row pointer changed nothing there: the time was the work, not reloads.)
 8. **Stateless and hashed**: a particle's position as a function of the time and of a hash of its cycle
    (Megazillo's `cycles.h`, the Zillominee's `kit::hashf`) costs nothing to replay, and keeps the mirrors' short
    memory; a simulation stepped frame by frame costs its catch-up when it starts (the fire's first frame).
