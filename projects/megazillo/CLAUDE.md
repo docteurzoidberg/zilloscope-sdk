@@ -20,6 +20,6 @@ explicit request.
 - Simulator: skill `simulator` (`tools/simulator.py megazillo build`, `run`, `test`); ports in
   `esphome/devices/megazillo.simulator.json`.
 - Effects: skill `new-effect`, and the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`, read
-  before designing one: 12 288 pixels on an ESP32-S3, aim at 6 ms at most per frame (the bench firmware runs on
+  before designing one: 12 288 pixels on an ESP32-S3, aim under 15 ms per frame (the bench firmware runs on
   Megazillo's own board, `tools/bench_effects.py megazillo ... --port /dev/ttyACM0`).
 - Language: as the root's `CLAUDE.md` says.

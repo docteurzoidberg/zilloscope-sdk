@@ -18,10 +18,12 @@ has asked for a continuous loop since 2026-12-06, which leaves an effect more ro
 Megazillo's ESP32-S3 is faster but draws 12 288 pixels, 14 times the Zillominee's 875: a cost per pixel is paid 14
 times. **1 µs per pixel is 12 ms per frame**: an inner loop gets about 80 cycles per pixel for the whole of a 5 ms
 effect. Its real loop, measured on the board on 2026-12-06 (without panels; the DMA runs all the same): the HUB75
-output takes **29 ms** a frame (esp-hub75's conversion into bit planes, in PSRAM, whatever the effect; being
-rewritten), the other components about 1.5 ms (the IMU's reading 0.64 ms, 30 times a second), and ESPHome's sleep of
-16 ms after each pass is gone. With the output as it is, the loop shows about 23 frames a second; aim at what its
-effects already do, **6 ms at most**. Its effects' computation alone, on the bench (stage 2 below):
+output takes **11.6 ms** a frame, whatever the effect (the copy of the frame and its conversion into bit planes, in
+PSRAM, by esp-hub75 0.4.0 with a fast whole-frame drawing, Megazillo's fork; 29 ms with 0.4.0 as released), the other
+components about 1.5 ms (the IMU's reading 0.64 ms, 30 times a second), and ESPHome's sleep of 16 ms after each pass is
+gone. All 25 of its effects then hold 30 frames a second without a late step, the heaviest (aquarium, full) at 7.1 ms;
+about 20 ms is left for an effect: aim **under 15 ms**, for the margin. Its effects' computation alone, on the bench
+(stage 2 below):
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
