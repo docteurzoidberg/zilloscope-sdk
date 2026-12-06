@@ -437,6 +437,28 @@ EMSCRIPTEN_KEEPALIVE int zs_width() { return g_controller->canvas().width(); }
 EMSCRIPTEN_KEEPALIVE int zs_height() { return g_controller->canvas().height(); }
 
 EMSCRIPTEN_KEEPALIVE void zs_input(const char *key, const char *value) { g_controller->set_input(key, value); }
+// Capabilities (capabilities.h): the simulator brings its own, case by case (plans: PLAN-CAPABILITIES); without
+// one, a capability is absent. Its presence and its values come from the page, as a binding gives them on the
+// device. 0 for a name the core does not know.
+EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
+  zilloscope::Capability capability;
+  if (!zilloscope::capability_from_name(name, capability))
+    return 0;
+  g_controller->set_capability_present(capability, present != 0);
+  return 1;
+}
+EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay, float az, float sound_level) {
+  zilloscope::Sensed sensed;
+  sensed.lux = lux;
+  sensed.presence = presence != 0;
+  sensed.acceleration[0] = ax;
+  sensed.acceleration[1] = ay;
+  sensed.acceleration[2] = az;
+  sensed.sound_level = sound_level;
+  g_controller->set_sensed(sensed);
+}
+EMSCRIPTEN_KEEPALIVE uint32_t zs_capabilities_enabled() { return g_controller->capabilities_enabled(); }
+EMSCRIPTEN_KEEPALIVE uint32_t zs_capabilities_present() { return g_controller->capabilities_present(); }
 // From the page: as Home Assistant would set them (published to it).
 EMSCRIPTEN_KEEPALIVE void zs_brightness(float percent) { set_brightness_percent(percent); }
 EMSCRIPTEN_KEEPALIVE void zs_display(int on) { set_display_on(on != 0); }

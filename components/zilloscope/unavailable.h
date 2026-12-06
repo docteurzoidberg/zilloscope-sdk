@@ -16,7 +16,7 @@ uint8_t unavailable_pulse(uint64_t now_ms);
 // The amber of the screen at that pulse.
 Rgb unavailable_color(uint64_t now_ms);
 // "NO", then the labels of the missing capabilities (kCapabilityLabels), one per line, centred on (cx, top); in the
-// display's widest font that fits. Returns the height drawn.
+// core's smallest font, twice as large when it fits. Returns the height drawn.
 int draw_missing_labels(Canvas &canvas, int cx, int top, CapabilityMask missing, Rgb color);
 // A circle crossed by a diagonal, centred on (cx, cy).
 void draw_crossed_circle(Canvas &canvas, int cx, int cy, int radius, Rgb color);

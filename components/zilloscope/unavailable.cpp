@@ -19,16 +19,14 @@ int missing_lines(CapabilityMask missing, const char *lines[], int most) {
   return count;
 }
 
-// The widest font whose lines all fit the canvas's width (the smallest one otherwise: the lines are cut).
-const Font &font_for(const Canvas &canvas, const char *const lines[], int count) {
-  for (const Font *font : {&fonts::PIXELMIX_8, &fonts::HUD_5}) {
-    int widest = 0;
-    for (int i = 0; i < count; i++)
-      widest = std::max(widest, text_width(*font, lines[i]));
-    if (widest <= canvas.width() - 2 && count * font->line_height <= canvas.height())
-      return *font;
-  }
-  return fonts::HUD_5;
+// One font, the screens' smallest (every display already has it): twice as large when the lines still fit, as they do
+// on a large display (else 1: the lines are cut).
+const Font &kFont = fonts::HUD_5;
+int scale_for(const Canvas &canvas, const char *const lines[], int count) {
+  int widest = 0;
+  for (int i = 0; i < count; i++)
+    widest = std::max(widest, text_width(kFont, lines[i], 2));
+  return widest <= canvas.width() - 2 && count * kFont.line_height * 2 <= canvas.height() - 2 ? 2 : 1;
 }
 
 }  // namespace
@@ -47,10 +45,10 @@ Rgb unavailable_color(uint64_t now_ms) {
 int draw_missing_labels(Canvas &canvas, int cx, int top, CapabilityMask missing, Rgb color) {
   const char *lines[kCapabilityCount + 1];
   const int count = missing_lines(missing, lines, int(kCapabilityCount) + 1);
-  const Font &font = font_for(canvas, lines, count);
+  const int scale = scale_for(canvas, lines, count);
   for (int i = 0; i < count; i++)
-    canvas.text(cx, top + i * font.line_height, font, lines[i], color, 1, Align::CENTER);
-  return count * font.line_height;
+    canvas.text(cx, top + i * kFont.line_height * scale, kFont, lines[i], color, scale, Align::CENTER);
+  return count * kFont.line_height * scale;
 }
 
 void draw_crossed_circle(Canvas &canvas, int cx, int cy, int radius, Rgb color) {
@@ -64,7 +62,7 @@ void draw_unavailable(Canvas &canvas, CapabilityMask missing, uint64_t now_ms) {
   const Rgb color = unavailable_color(now_ms);
   const char *lines[kCapabilityCount + 1];
   const int count = missing_lines(missing, lines, int(kCapabilityCount) + 1);
-  const int text_height = count * font_for(canvas, lines, count).line_height;
+  const int text_height = count * kFont.line_height * scale_for(canvas, lines, count);
   // The circle when it fits above the text with a margin: not on a small display.
   const int radius = std::min(int(canvas.width()), int(canvas.height())) / 8;
   const bool icon = radius >= 4 && text_height + 2 * radius + 4 <= canvas.height() - 2;

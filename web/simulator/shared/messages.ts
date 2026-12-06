@@ -148,7 +148,21 @@ export type PageMessage =
   /* Test bench: the time shown, offset_ms from the real time (0: the real time) */
   | { t: 'clock'; offset_ms: number }
   /* A simulated OTA: the progress over ota_ms, then a reboot (success) or, from 60 %, an error and back */
-  | { t: 'ota'; outcome: 'success' | 'error' };
+  | { t: 'ota'; outcome: 'success' | 'error' }
+  /* Capabilities (components/zilloscope/capabilities.h) the simulator brings itself: whether one is present, and the
+     values they sense, as a binding gives them on the device (kept across restarts). One the YAML does not enable
+     stays absent. */
+  | { t: 'capability'; name: string; present: boolean }
+  | { t: 'sensed'; values: Partial<Sensed> };
+
+/* The values the capabilities sense (capabilities.h, Sensed): lux, someone there, acceleration in g (x, y, z), dB */
+export interface Sensed {
+  lux: number;
+  presence: boolean;
+  acceleration: [number, number, number];
+  sound_level: number;
+}
+export const NO_SENSED: Sensed = { lux: 0, presence: false, acceleration: [0, 0, 0], sound_level: 0 };
 
 /* A test bench definition's options as sim/lab.h reads them: one key=value a line (a value's new lines become
    spaces). The simulated device and the mirrors apply the same text. */

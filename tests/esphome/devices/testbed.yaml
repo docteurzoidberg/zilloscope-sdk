@@ -20,6 +20,12 @@ zilloscope:
     stream_remote: { type: test_screen, label: STREAM REMOTE }
     offline: { type: test_screen, label: OFFLINE, color: 0x100808 }
   full_white_watts: 72
+  # Capabilities of the test project's effects tilt (motion, light) and glow (sd): the simulator brings none of them
+  # yet, so they are absent until its page says otherwise.
+  capabilities:
+    light: {}
+    motion: {}
+    sd: {}
   display_state_sensor:
     name: Display state
   display_notification_sensor:
@@ -58,3 +64,5 @@ zilloscope_web:
 zilloscope_effects:
   - sparks: { name: sparks }
   - fill: { name: fill, color: 0x405060 }
+  - tilt: { name: tilt }  # motion missing: the core's unavailable screen
+  - glow: { name: glow }

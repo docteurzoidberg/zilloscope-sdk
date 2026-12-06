@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-import { labText, type Description } from '../shared/messages.js';
+import { labText, type Description, type Sensed } from '../shared/messages.js';
 import { firmwareCrypto } from './crypto.js';
 import { parseEvents } from './events.js';
 import { SIM_MODULE } from './project.js';
@@ -95,6 +95,19 @@ export class Firmware {
 
   input(key: string, value: string): void {
     this.wasm.ccall('zs_input', null, ['string', 'string'], [key, value]);
+  }
+
+  /* A capability the simulator brings (components/zilloscope/capabilities.h): present or not; false for a name the
+     core does not know. The controller takes it at the next step, and only if the YAML enables it. */
+  capability(name: string, present: boolean): boolean {
+    return this.wasm.ccall('zs_capability', 'number', ['string', 'number'], [name, present ? 1 : 0]) === 1;
+  }
+
+  /* The values the capabilities sense, taken at the next step */
+  sensed(values: Sensed): void {
+    const [x, y, z] = values.acceleration;
+    this.wasm.ccall('zs_sensed', null, ['number', 'number', 'number', 'number', 'number', 'number'],
+                    [values.lux, values.presence ? 1 : 0, x, y, z, values.sound_level]);
   }
 
   /* As Home Assistant would set them: 0..100 % of max_brightness, and the display power */

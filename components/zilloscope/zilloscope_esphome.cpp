@@ -321,6 +321,7 @@ void ZilloscopeComponent::loop() {
     this->report_effect_timing_(step);
   this->last_step_ = step;
   this->update_time_();
+  this->update_capabilities_();
   this->controller_->tick(step);
   this->display_->update();  // runs the writer above, then flips the buffers of hub75
 }
@@ -425,6 +426,18 @@ void ZilloscopeComponent::report_e131_() {
              expected > 0 ? 100.0f * float(lost) / float(expected) : 0.0f, (unsigned) late, seconds);
   }
   last = E131Report{now, datagrams, packets, counts.missing, counts.late};
+}
+
+// The capabilities as their bindings last gave them: the controller takes them at the start of the step.
+void ZilloscopeComponent::update_capabilities_() {
+  if (this->config_.capabilities == 0)
+    return;
+  for (size_t i = 0; i < ::zilloscope::kCapabilityCount; i++) {
+    const auto capability = ::zilloscope::Capability(i);
+    const bool present = (this->capabilities_present_ & ::zilloscope::capability_bit(capability)) != 0;
+    this->controller_->set_capability_present(capability, present);
+  }
+  this->controller_->set_sensed(this->sensed_);
 }
 
 void ZilloscopeComponent::update_time_() {

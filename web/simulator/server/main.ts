@@ -9,8 +9,8 @@ import { createServer as createViteServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parse } from 'yaml';
 
-import { clockShiftAt, NO_CLOCK_SHIFT, type ClockShift, type LabDefinition, type PageMessage, type ServerMessage,
-  type Status } from '../shared/messages.js';
+import { clockShiftAt, NO_CLOCK_SHIFT, NO_SENSED, type ClockShift, type LabDefinition, type PageMessage,
+  type Sensed, type ServerMessage, type Status } from '../shared/messages.js';
 import { startApi } from './api.js';
 import { startE131 } from './e131.js';
 import { BuiltinSources } from './e131-source.js';
@@ -56,6 +56,10 @@ let keyKept = existsSync(KEY_FILE) ? readFileSync(KEY_FILE, 'utf8').trim() : '';
 const storedKey = () => keyKept;
 
 let inputs: Record<string, string> = {};
+/* Capabilities the simulator brings (shared/messages.ts): their presence by name and their values, kept across
+   restarts */
+let capabilities: Record<string, boolean> = {};
+let sensed: Sensed = NO_SENSED;
 /* Test bench definitions, applied again after each restart (until lab_reset) */
 let lab: LabDefinition[] = [];
 /* Test bench: the time shown, shifted (kept across restarts until set back to the real time) */
@@ -75,6 +79,8 @@ async function boot(): Promise<void> {
   if (Object.keys(inputs).length === 0) inputs = startInputs(firmware.describe().inputs, settings);
   keptDisplay = '';
   for (const [key, value] of Object.entries(inputs)) firmware.input(key, value);
+  for (const [name, present] of Object.entries(capabilities)) firmware.capability(name, present);
+  firmware.sensed(sensed);
   bootedAt = Date.now();
 }
 
@@ -177,6 +183,14 @@ wss.on('connection', (ws) => {
         break;
       case 'brightness':
         firmware.brightness(Math.max(0, Math.min(100, Math.round(message.value))));
+        break;
+      case 'capability':  // the mirrors learn it from the display state
+        if (firmware.capability(message.name, message.present)) capabilities[message.name] = message.present;
+        else apiLog(`capability ${message.name}: unknown`);
+        break;
+      case 'sensed':
+        sensed = { ...sensed, ...message.values };
+        firmware.sensed(sensed);
         break;
       case 'display':
         firmware.setDisplayOn(message.on);

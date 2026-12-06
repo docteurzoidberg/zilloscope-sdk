@@ -122,6 +122,15 @@ class ZilloscopeComponent : public Component,
   void set_max_watts(float watts) { this->config_.max_watts = watts; }
   // The capabilities the YAML enables (zilloscope: capabilities:), a CapabilityMask.
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
+  // Capabilities (capabilities.h): their bindings (zilloscope_<capability> components, capability_esphome.h) say
+  // here, at any time, whether each one is present and what it senses; each step hands both to the controller.
+  void set_capability_present(::zilloscope::Capability capability, bool present) {
+    if (present)
+      this->capabilities_present_ |= ::zilloscope::capability_bit(capability);
+    else
+      this->capabilities_present_ &= ~::zilloscope::capability_bit(capability);
+  }
+  ::zilloscope::Sensed &sensed() { return this->sensed_; }
   void set_identity(const std::string &project, const std::string &fingerprint) {
     this->config_.project = project;
     this->config_.fingerprint = fingerprint;
@@ -184,6 +193,7 @@ class ZilloscopeComponent : public Component,
   bool configure_();
   void subscribe_inputs_();
   void update_time_();
+  void update_capabilities_();
   void apply_brightness_();
   void setup_e131_();
   void read_e131_();
@@ -204,6 +214,8 @@ class ZilloscopeComponent : public Component,
 
   ::zilloscope::ControllerConfig config_;
   ::zilloscope::Registry registry_;
+  ::zilloscope::CapabilityMask capabilities_present_{0};  // as the bindings last said
+  ::zilloscope::Sensed sensed_;
   std::vector<Configured> screens_, modes_, effects_;  // from the YAML, applied in setup()
   std::unique_ptr<socket::UDPSocket> e131_socket_;
   uint8_t e131_buffer_[1460];  // one datagram (an E1.31 data packet is at most 638 bytes)
