@@ -95,6 +95,8 @@ class ZilloscopeCard extends HTMLElement {
   private paintDrawn = false;
   private paintBrightness = -1;
   private blind?: HTMLElement;
+  /* The dark screen behind the placeholder, drawn once */
+  private blankDrawn = false;
   private screen?: HTMLCanvasElement;
 
   setConfig(config: CardConfig): void {
@@ -138,7 +140,7 @@ class ZilloscopeCard extends HTMLElement {
     this.labApplied = 0;
     this.bench = undefined;
     this.controls = undefined;
-    this.paintDrawn = false;
+    this.paintDrawn = this.blankDrawn = false;
     this.seen.clear();
   }
 
@@ -408,21 +410,33 @@ class ZilloscopeCard extends HTMLElement {
   }
 
   /* What the mirror cannot know, drawn instead of its frame: the paint mode's drawing that the relay brings (drawn
-     again only when it or the brightness changes), a stream's frames (the relay's, or a simulator's). A notification
-     shown over the stream is the mirror's (the relay only sees the stream). */
+     again only when it or the brightness changes), a stream's frames (the relay's, or a simulator's), the frames a
+     simulator sends of what its mirrors cannot draw (an effect drawing what the display senses). A notification shown
+     over the stream is the mirror's (the relay only sees the stream). Otherwise a placeholder, over a dark screen. */
   private readonly override = (mirror: Mirror): Uint8Array | 'hold' | undefined => {
     const known = mirror.frameKnown;
     const relay = this.relay;
     const painted = !known && !this.offline && this.modeType === 'paint' && !!relay?.paintLive && !!relay.paintFrame;
+    const relayed = !known && !painted && !this.offline && !!this.simulator && this.stream.live;
     const blind = this.blind;
-    if (blind && blind.hidden !== (known || painted)) blind.hidden = known || painted;
-    // What the placeholder says: an update (the device publishes nothing until it reboots), or the paint mode
-    const why = this.displayState === 'ota' ? 'ota' : 'paint';
+    const shown = known || painted || relayed;
+    if (blind && blind.hidden !== shown) blind.hidden = shown;
+    // What the placeholder says: an update (the device publishes nothing until it reboots), an effect that draws what
+    // the display senses (live), or the paint mode
+    const why = this.displayState === 'ota' ? 'ota' : this.modeType === 'effects' ? 'live' : 'paint';
     if (blind && blind.dataset.why !== why) {
       blind.dataset.why = why;
       blind.innerHTML = why === 'ota' ? 'update<small>the display installs a new firmware</small>'
-        : 'paint<small>drawn from the display\'s web page</small>';
+        : why === 'live' ? 'live<small>drawn from what the display senses</small>'
+          : 'paint<small>drawn from the display\'s web page</small>';
     }
+    if (relayed) return this.stream.take() ?? 'hold';
+    if (!shown) {  // the mirror's own frame would be a guess (an effect without the values it draws)
+      if (this.blankDrawn) return 'hold';
+      this.blankDrawn = true;
+      return new Uint8Array(mirror.width * mirror.height * 3);
+    }
+    this.blankDrawn = false;
     if (painted) {
       if (this.paintDrawn && !relay!.paintNew && this.paintBrightness === mirror.brightness) return 'hold';
       this.paintDrawn = true;

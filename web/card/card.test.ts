@@ -174,3 +174,31 @@ test('a module of another fingerprint: read again, imported again only when its 
   await settle();
   assert.deepEqual(imports().slice(2), ['v=def456&abi=2&r=2'], 'a new file: imported again, once');
 });
+
+test('a frame the mirror cannot know: a placeholder over a dark screen, or the frames a simulator sends', () => {
+  type Inside = {
+    override(mirror: object): Uint8Array | 'hold' | undefined;
+    modeType: string;
+    simulator?: object;
+    stream: { push(frame: Uint8Array): void };
+    blind: HTMLElement;
+  };
+  const c = card({ device: 'Zillominee' }) as unknown as Inside;
+  const mirror = { frameKnown: false, width: 2, height: 1, brightness: 255 };
+  c.modeType = 'effects';
+  const dark = c.override(mirror);
+  assert.deepEqual(dark, new Uint8Array(6), 'an effect drawing what the display senses: a dark screen');
+  assert.equal(c.override(mirror), 'hold', 'drawn once');
+  assert.equal(c.blind.hidden, false);
+  assert.match(c.blind.textContent!, /live.*what the display senses/);
+  c.modeType = 'paint';
+  c.override(mirror);
+  assert.match(c.blind.textContent!, /paint/, 'the paint mode says so');
+  c.modeType = 'effects';
+  c.simulator = {};  // a card with a simulator's test bench: the simulator sends the device's frames
+  const sent = new Uint8Array([1, 2, 3, 4, 5, 6]);
+  c.stream.push(sent);
+  assert.equal(c.override(mirror), sent, 'the simulator\'s frame');
+  assert.equal(c.blind.hidden, true);
+  assert.equal(c.override({ ...mirror, frameKnown: true }), undefined, 'known again: the mirror\'s frame');
+});
