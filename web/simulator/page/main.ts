@@ -4,6 +4,7 @@
 import { Mirror } from '../../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { LedDisplay } from '../../common/display.js';
+import { LiveCache, liveFromText } from '../../common/live-cache.js';
 import { MirrorView } from '../../common/mirror-view.js';
 import { StreamTimeline } from '../../common/stream-timeline.js';
 import { buildPanel } from './panel.js';
@@ -28,6 +29,9 @@ let compared = 0, differed = 0;
 let relayFrame: Uint8Array | undefined;
 let relayAt = 0;
 const streams = new StreamTimeline();
+/* A live effect that saves its state: the live feature's messages the mirror follows it from, kept for a mirror that
+   loads again (the server sends the last snapshot and the values since when the page connects) */
+const live = new LiveCache();
 const RELAY_FRESH_MS = 300;   // frames coming: the device streams now
 const RELAY_KEPT_MS = 2000;   // the last frame, while the mirror still draws the stream's steps
 const relayActive = () => {
@@ -79,7 +83,8 @@ function showStatus(status: Status): void {
     `${status.state.toUpperCase()} · mode ${status.mode || '-'} · effect ${status.effect} · ` +
     `${status.power_w.toFixed(1)} W est.` + (status.queue ? ` · ${status.queue} queued` : '') +
     ` · HA ${status.api_clients ? 'connected' : 'offline'}${status.api_encrypted ? ' (encrypted)' : ''}`;
-  if (status.mode !== 'stream' && status.mirrorable !== false && !relayActive() && !offlineTest)
+  const followed = status.mirrorable !== false || status.live_followable === true;  // a live effect: from its snapshot
+  if (status.mode !== 'stream' && followed && !relayActive() && !offlineTest)
     pending.set(status.step >>> 0, status.frame_hash >>> 0);
   // The display's own web page (zilloscope_web), served by the simulator on its own port
   const webpage = document.getElementById('webpage') as HTMLAnchorElement | null;
@@ -123,6 +128,7 @@ function connect(): void {
       (document.getElementById('project') as HTMLElement).textContent = description.project.toUpperCase();
       const generation = published.begin();
       streams.clear();
+      live.clear();
       streams.push(message.display.state);
       void Mirror.load(`/zilloscope/${description.project}.js?v=${description.fingerprint}`, presentationDelayMs).then((m) => {
         if (!published.isCurrent(generation)) return;  // a newer description came meanwhile: its own load follows
@@ -134,6 +140,7 @@ function connect(): void {
         for (const d of message.lab) m.lab(d.kind, d.name, d.type, d.params);
         m.setClock(clock);
         published.applyTo(m, generation, message.display);  // with what the device published since
+        for (const bytes of live.messages()) m.live(bytes);
         m.setOffline(offlineTest);
       });
     } else if (message.t === 'event') {
@@ -162,6 +169,10 @@ function connect(): void {
       pending.clear();
       compared = differed = 0;  // the comparison starts again with the new definition
       sync = '';
+    } else if (message.t === 'live') {
+      const bytes = liveFromText(message.data);
+      live.add(bytes);
+      mirror?.live(bytes);
     } else if (message.t === 'status') {
       showStatus(message.status);
     } else if (message.t === 'log') {

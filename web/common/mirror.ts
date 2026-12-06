@@ -12,7 +12,7 @@ type ModuleFactory = () => Promise<unknown>;
 /* The version of the calls this code makes to a mirror module (sim/mirror/mirror.cpp, zsm_abi): raised with them. A
    module older than zsm_abi is of version 1. The card puts it in the module's address too: a card of another version
    reads its own module, not the browser's copy of another one. */
-export const MIRROR_ABI = 2;  // 2: zsm_tick_budget
+export const MIRROR_ABI = 3;  // 2: zsm_tick_budget; 3: zsm_live
 
 /* The display named by a "2;" display state: the module to load and the configuration it must be built from */
 export interface DisplayHeader {
@@ -235,6 +235,12 @@ export class Mirror {
   /* The simulated device shows another time (test bench, ServerMessage clock): the same shift, from the same step */
   setClock(clock: ClockShift): void {
     this.clock = clock;
+  }
+
+  /* A message of the display's live feature (a snapshot's part, or values: components/zilloscope_web/live_feature.h),
+     passed on by the add-on's relay or the simulator: what the mirror follows a live effect from. True if taken. */
+  live(message: Uint8Array): boolean {
+    return (this.m.ccall('zsm_live', 'number', ['array', 'number'], [message, message.length]) as number) === 1;
   }
 
   /* False while the device shows a mode whose pixels the mirror does not receive (the paint mode, drawn from the

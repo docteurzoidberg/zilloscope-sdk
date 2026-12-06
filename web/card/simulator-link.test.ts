@@ -15,13 +15,15 @@ beforeEach(() => {
 function link(option: string | string[]) {
   const seen: string[] = [];
   const frames: Uint8Array[] = [];
+  const live: Uint8Array[] = [];
   const simulator = new SimulatorLink(option, {
     described: (base, project) => seen.push(`described ${base} ${project}`),
     defined: (d) => seen.push(`defined ${d.name}`),
     clock: () => seen.push('clock'),
     frame: (f) => frames.push(f),
+    live: (m) => live.push(m),
   });
-  return { simulator, seen, frames };
+  return { simulator, seen, frames, live };
 }
 
 const definition = (name: string): LabDefinition => ({ kind: 'effect', name, type: 'fire', params: {} });
@@ -62,7 +64,7 @@ test('all refused: tried again; closed: no more tries, a late answer ignored', (
 });
 
 test('frames and messages that are not the simulator\'s', () => {
-  const { simulator, frames, seen } = link('http://a:1');
+  const { simulator, frames, seen, live } = link('http://a:1');
   simulator.open();
   const socket = FakeSocket.all[0];
   socket.open();
@@ -71,6 +73,8 @@ test('frames and messages that are not the simulator\'s', () => {
   socket.receive('{not json');
   socket.receive(JSON.stringify({ t: 'clock', clock: NO_CLOCK_SHIFT }));
   assert.deepEqual(seen, ['clock']);
+  socket.receive(JSON.stringify({ t: 'live', data: 'AiogBA==' }));
+  assert.deepEqual([...live[0]], [2, 42, 32, 4], 'a live feature\'s message, from base64');
   simulator.send({ t: 'restart' } as never);
   assert.equal(socket.sent.length, 1);
   socket.drop();

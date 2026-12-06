@@ -1,9 +1,10 @@
 /* The card's link to a simulated device's page (option `simulator:`, web/simulator/server): its WebSocket brings the
    test bench's catalog, the definitions tried there (from any page or card), the shifted clock, and the stream frames
    of its built-in sources. Several addresses are tried together, the first to open is kept: the PC's browser may not
-   reach WSL by the PC's own address. Tested with a fake WebSocket (simulator-link.test.ts). */
+   reach WSL by the PC's own address. A live effect's snapshot and values come the same way. Tested with a fake WebSocket (simulator-link.test.ts). */
 import { NO_CLOCK_SHIFT, type Catalog, type ClockShift, type LabDefinition, type PageMessage,
   type ServerMessage } from '../simulator/shared/messages.js';
+import { liveFromText } from '../common/live-cache.js';
 
 export interface SimulatorEvents {
   /* The simulator described itself (at the connection, after a restart or "back to the YAML"): its project, its
@@ -14,6 +15,8 @@ export interface SimulatorEvents {
   clock(clock: ClockShift): void;
   /* A frame of the simulated device's stream */
   frame(frame: Uint8Array): void;
+  /* A message of its live feature (common/live-cache.ts), for the mirror */
+  live(message: Uint8Array): void;
 }
 
 const RETRY_MS = 3000;
@@ -95,6 +98,8 @@ export class SimulatorLink {
       } else if (message.t === 'clock') {
         this.clock = message.clock;
         this.events.clock(this.clock);
+      } else if (message.t === 'live') {
+        this.events.live(liveFromText(message.data));
       } else if (message.t === 'lab') {
         const d = message.definition;
         this.lab = [...this.lab.filter((x) => x.kind !== d.kind || x.name !== d.name), d];

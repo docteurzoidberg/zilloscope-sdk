@@ -33,6 +33,7 @@ import { currentEntity, notificationEntity, offlineSince, readHeader, stubConfig
   type Hass } from './entities.js';
 import { RelayLink, StreamFrames, relayMismatch } from './relay.js';
 import { SimulatorLink } from './simulator-link.js';
+import { LiveCache } from '../common/live-cache.js';
 import { StreamTimeline } from '../common/stream-timeline.js';
 import { STYLE } from './style.js';
 
@@ -89,6 +90,8 @@ class ZilloscopeCard extends HTMLElement {
   private streams = new StreamTimeline();
   private relay?: RelayLink;
   private simulator?: SimulatorLink;
+  /* A live effect's snapshot and values (from the simulator), for a mirror that loads (common/live-cache.ts) */
+  private readonly live = new LiveCache();
   private labApplied = 0;  // definitions applied to the current mirror instance
   private bench?: LabNode;
   private controls?: Controls;
@@ -136,7 +139,9 @@ class ZilloscopeCard extends HTMLElement {
       defined: (d) => { if (this.mirror?.lab(d.kind, d.name, d.type, d.params)) this.labApplied++; },
       clock: (clock) => { this.mirror?.setClock(clock); this.bench?.setClock(clock); },
       frame: (frame) => this.stream.push(frame),
+      live: (message) => { this.live.add(message); this.mirror?.live(message); },
     }) : undefined;
+    this.live.clear();
     this.labApplied = 0;
     this.bench = undefined;
     this.controls = undefined;
@@ -265,6 +270,7 @@ class ZilloscopeCard extends HTMLElement {
       for (const d of lab) mirror.lab(d.kind, d.name, d.type, d.params);
       this.labApplied = lab.length;
       mirror.setClock(this.simulator?.clock ?? NO_CLOCK_SHIFT);
+      for (const message of this.live.messages()) mirror.live(message);
       this.controls?.build(mirror);
       this.controls?.highlight(this.mode, this.modeType, this.effect);
       this.sync();

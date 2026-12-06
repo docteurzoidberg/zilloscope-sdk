@@ -11,6 +11,7 @@
 #include <string>
 
 #include "../lab.h"
+#include "zilloscope_web/live_feature.h"
 #include "zilloscope_config.h"
 
 using zilloscope::Controller;
@@ -22,6 +23,7 @@ ControllerConfig g_config = zilloscope_config::controller_config();
 zilloscope::Registry g_registry;
 std::unique_ptr<Controller> g_controller;
 std::string g_text;
+zilloscope::LiveReader g_live;
 
 }  // namespace
 
@@ -30,7 +32,7 @@ extern "C" {
 // The version of these calls, as web/common/mirror.ts makes them (its MIRROR_ABI): raised when a call is added,
 // removed or changed, so that a card copied without the new modules refuses them with a message instead of failing
 // at each frame. A module older than this export is of version 1.
-EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 2; }  // 2: zsm_tick_budget
+EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 3; }  // 2: zsm_tick_budget; 3: zsm_live
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
@@ -94,6 +96,12 @@ EMSCRIPTEN_KEEPALIVE uint32_t zsm_tick_budget(double epoch_ms, uint32_t steps) {
 
 EMSCRIPTEN_KEEPALIVE const uint8_t *zsm_frame() { return g_controller->frame().data(); }
 // 0 while the device shows a mode a mirror cannot draw (the paint mode): the card shows a placeholder.
+// A message of the display's live feature (zilloscope_web/live_feature.h: a snapshot's part, or values), as the
+// add-on's relay or the simulator pass it on: what a live effect is followed from. 1 if it was taken.
+EMSCRIPTEN_KEEPALIVE int zsm_live(const uint8_t *message, int length) {
+  return length > 0 && g_live.read(*g_controller, message, size_t(length)) ? 1 : 0;
+}
+
 EMSCRIPTEN_KEEPALIVE int zsm_frame_known() { return g_controller->frame_known() ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE int zsm_width() { return g_controller->canvas().width(); }
 EMSCRIPTEN_KEEPALIVE int zsm_height() { return g_controller->canvas().height(); }

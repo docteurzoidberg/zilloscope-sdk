@@ -112,6 +112,8 @@ export interface Status {
   e131_pps: number;
   /* False while the device shows a mode its mirrors cannot draw (paint): the server then sends its frames */
   mirrorable: boolean;
+  /* A live effect that saves its state runs: the mirrors follow it from the {t: 'live'} messages, no frames sent */
+  live_followable?: boolean;
   /* Port of the display's own web page (zilloscope_web), when the YAML has it */
   web_port?: number;
   /* The capabilities present (components/zilloscope/capabilities.h), of those the YAML enables */
@@ -133,6 +135,9 @@ export type ServerMessage =
   | { t: 'lab'; definition: LabDefinition }
   | { t: 'status'; status: Status }
   | { t: 'event'; key: string; value: string }
+  /* A message of the display's live feature (components/zilloscope_web/live_feature.h), base64: to the mirror
+     (Mirror.live). A page or card that connects gets the last snapshot and the values since (common/live-cache.ts). */
+  | { t: 'live'; data: string }
   | { t: 'log'; line: string };
 
 export type PageMessage =

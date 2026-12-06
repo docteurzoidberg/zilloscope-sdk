@@ -140,4 +140,51 @@ void LiveFeature::send_all_(const std::vector<uint8_t> &message) const {
     this->api_->send(client, message);
 }
 
+bool LiveReader::read(Controller &mirror, const uint8_t *message, size_t length) {
+  if (length < kWebHeader || message[0] != kWebProtocolVersion)
+    return false;
+  const uint8_t type = message[1];
+  ByteReader in(message + kWebHeader, length - kWebHeader);
+  if (type == LiveFeature::kSnapshot) {
+    const uint16_t number = in.u16();
+    const uint8_t index = in.u8(), count = in.u8();
+    if (!in.ok() || count == 0 || index >= count)
+      return false;
+    if (index == 0) {
+      this->parts_.clear();
+      this->number_ = number;
+    } else if (number != this->number_ || index != this->next_) {
+      this->next_ = 0;  // a part missed: this snapshot is lost
+      this->parts_.clear();
+      return false;
+    }
+    this->parts_.insert(this->parts_.end(), in.rest(), in.rest() + in.left());
+    this->next_ = uint8_t(index + 1);
+    if (this->next_ < count)
+      return true;
+    this->next_ = 0;
+    const bool taken = mirror.live_state(this->parts_.data(), this->parts_.size());
+    this->parts_.clear();
+    if (taken)
+      this->snapshots_++;
+    else
+      this->refused_++;
+    return taken;
+  }
+  if (type != LiveFeature::kSensed)
+    return false;
+  const size_t count = in.u8();
+  StateReader values(in.rest(), in.left());
+  if (!in.ok() || count == 0 || count > LiveFeature::kStepsPerMessage)
+    return false;
+  for (size_t i = 0; i < count; i++) {
+    const uint32_t step = values.u32();
+    const Sensed sensed = read_sensed(values);
+    if (!values.ok())
+      return false;
+    mirror.live_sensed(step, sensed);
+  }
+  return values.at_end();
+}
+
 }  // namespace zilloscope

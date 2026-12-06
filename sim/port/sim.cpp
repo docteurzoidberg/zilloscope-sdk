@@ -20,6 +20,7 @@
 #include "zilloscope_mode_paint/paint_feature.h"
 #include "zilloscope_web/file_image_store.h"
 #include "zilloscope_web/home_feature.h"
+#include "zilloscope_web/live_feature.h"
 #include "zilloscope_web/storage_feature.h"
 #include "zilloscope_web/protocol.h"
 
@@ -123,6 +124,13 @@ uint32_t g_now_ms = 0;
 std::string g_log;  // log lines for the server (zs_log)
 zilloscope::WebApi g_web;
 zilloscope::HomeFeature g_home;
+// The live feature, as on the device: the clients of web_port subscribe to it (the add-on's relay); and the server's
+// own page and the cards linked to it get it too, through a client of the channel that is not a WebSocket's
+// (kPageClient, subscribed from the start): its messages wait in g_live_out for zs_live_output, as records
+// [length u32][bytes], and the server sends them on (web/simulator/server/main.ts).
+zilloscope::LiveFeature g_live;
+constexpr zilloscope::WebClient kPageClient = 0x40000000;
+std::vector<uint8_t> g_live_out;
 std::string g_web_features;
 // The images kept on the display (zilloscope_web storage:): files in a folder of the host (web_storage_dir, which the
 // server makes; Emscripten's NODERAWFS), the same .zsi files as the device's, kept across restarts.
@@ -139,19 +147,26 @@ bool g_storage_attached = false;
 std::vector<uint8_t> g_web_out;
 constexpr size_t kWebOutLimit = 256 * 1024;
 
-void web_append_u32(uint32_t value) {
+void web_append_u32(std::vector<uint8_t> &out, uint32_t value) {
   for (int i = 0; i < 4; i++)
-    g_web_out.push_back(uint8_t(value >> (8 * i)));
+    out.push_back(uint8_t(value >> (8 * i)));
 }
 
 void setup_web() {
   g_web.set_size(g_config.width, g_config.height);
   g_web.set_sender([](zilloscope::WebClient to, zilloscope::WebClient except, std::vector<uint8_t> &&message) {
+    if (to == kPageClient) {
+      if (g_live_out.size() > kWebOutLimit)
+        g_live_out.clear();
+      web_append_u32(g_live_out, uint32_t(message.size()));
+      g_live_out.insert(g_live_out.end(), message.begin(), message.end());
+      return;
+    }
     if (g_web_out.size() > kWebOutLimit)
       g_web_out.clear();
-    web_append_u32(uint32_t(to));
-    web_append_u32(uint32_t(except));
-    web_append_u32(uint32_t(message.size()));
+    web_append_u32(g_web_out, uint32_t(to));
+    web_append_u32(g_web_out, uint32_t(except));
+    web_append_u32(g_web_out, uint32_t(message.size()));
     g_web_out.insert(g_web_out.end(), message.begin(), message.end());
   });
   zilloscope::HomeFeature::Hooks hooks;
@@ -160,6 +175,9 @@ void setup_web() {
   hooks.set_power = [](bool on) { set_display_on(on); };
   hooks.set_brightness = [](float percent) { set_brightness_percent(percent); };
   g_home.attach(g_web, [] { return g_controller.get(); }, hooks);
+  g_live.attach(g_web, [] { return g_controller.get(); });
+  const uint8_t subscribe[] = {zilloscope::kWebProtocolVersion, zilloscope::LiveFeature::kSubscribe, 0, 1};
+  g_web.handle(kPageClient, subscribe, sizeof subscribe);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
   if (g_storage_attached)  // once
@@ -451,6 +469,7 @@ EMSCRIPTEN_KEEPALIVE void zs_tick(double epoch_ms, uint32_t dt_ms) {
   zsapi::tick(g_now_ms);
   g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
   g_home.update();
+  g_live.update();
   g_frame_seq++;
 }
 
@@ -601,6 +620,7 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
            (g_controller->display_on() ? "true" : "false") + ",\"power_w\":" + power +
            ",\"queue\":" + std::to_string(g_controller->pending_notifications()) +
            ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") +
+           ",\"live_followable\":" + (g_controller->live_followable() ? "true" : "false") +
            ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_present())) + "}";
   return g_json.c_str();
 }
@@ -614,6 +634,10 @@ EMSCRIPTEN_KEEPALIVE void zs_web_closed(int client) { g_web.closed(client); }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_web_output_length() { return uint32_t(g_web_out.size()); }
 EMSCRIPTEN_KEEPALIVE const uint8_t *zs_web_output() { return g_web_out.data(); }
 EMSCRIPTEN_KEEPALIVE void zs_web_sent() { g_web_out.clear(); }
+// The live feature's messages to the page's client (kPageClient): [length u32][bytes] records.
+EMSCRIPTEN_KEEPALIVE uint32_t zs_live_output_length() { return uint32_t(g_live_out.size()); }
+EMSCRIPTEN_KEEPALIVE const uint8_t *zs_live_output() { return g_live_out.data(); }
+EMSCRIPTEN_KEEPALIVE void zs_live_sent() { g_live_out.clear(); }
 EMSCRIPTEN_KEEPALIVE int zs_web_protocol() { return zilloscope::kWebProtocolVersion; }
 // What /zilloscope/info says, as the device writes it (protocol.h, web_info_json): the server gives what the device
 // knows from ESPHome (its name, the WebSocket's port, the add-on's gallery). ESPHome's interface is not simulated.

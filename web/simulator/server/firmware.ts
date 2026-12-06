@@ -212,6 +212,24 @@ export class Firmware {
     return out;
   }
 
+  /* The live feature's messages to the server's own client (sim/port/sim.cpp, kPageClient): for the page and the
+     cards linked to the simulator */
+  livePending(): Uint8Array[] {
+    const length = this.wasm.ccall('zs_live_output_length', 'number', [], []) as number;
+    const out: Uint8Array[] = [];
+    if (length === 0) return out;
+    const base = this.wasm.ccall('zs_live_output', 'number', [], []) as number;
+    const bytes = this.wasm.HEAPU8.slice(base, base + length);
+    this.wasm.ccall('zs_live_sent', null, [], []);
+    const view = new DataView(bytes.buffer);
+    for (let at = 0; at < bytes.length;) {
+      const size = view.getUint32(at, true);
+      out.push(bytes.slice(at + 4, at + 4 + size));
+      at += 4 + size;
+    }
+    return out;
+  }
+
   get webProtocol(): number {
     return this.wasm.ccall('zs_web_protocol', 'number', [], []) as number;
   }

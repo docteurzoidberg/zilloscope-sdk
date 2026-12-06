@@ -138,49 +138,16 @@ struct Device : Display {
   }
 };
 
-// A client of the channel (the relay) that hands what it gets to a mirror: the snapshots, put together from their
-// parts, and the values of each step.
+// A client of the channel (the relay) that hands what it gets to a mirror, through LiveReader.
 struct Follower {
   Display mirror{true};
-  std::map<uint16_t, Bytes> parts_of;
-  int snapshots{0}, steps{0}, bad{0};
+  zilloscope::LiveReader reader;
+  int bad{0};
 
   void read(const Bytes &message) {
-    const uint8_t *p = message.data() + zilloscope::kWebHeader;
-    const size_t length = message.size() - zilloscope::kWebHeader;
-    if (message[1] == LiveFeature::kSnapshot) {
-      if (length < 4 || message.size() > zilloscope::kWebMaxMessage) {
-        bad++;
-        return;
-      }
-      const uint16_t number = uint16_t(p[0] | p[1] << 8);
-      const uint8_t index = p[2], count = p[3];
-      Bytes &bytes = parts_of[number];
-      if (index == 0)
-        bytes.clear();
-      bytes.insert(bytes.end(), p + 4, p + length);
-      if (index + 1 == count) {
-        snapshots++;
-        if (!mirror.controller->live_state(bytes.data(), bytes.size()))
-          bad++;
-        parts_of.erase(number);
-      }
-    } else if (message[1] == LiveFeature::kSensed) {
-      zilloscope::StateReader in(p, length);
-      const size_t count = in.u8();
-      if (count == 0 || count > LiveFeature::kStepsPerMessage)
-        bad++;
-      for (size_t i = 0; i < count; i++) {
-        const uint32_t at = in.u32();
-        const Sensed values = zilloscope::read_sensed(in);
-        mirror.controller->live_sensed(at, values);
-        steps++;
-      }
-      if (!in.ok() || !in.at_end())
-        bad++;
-    } else {
+    if (message.size() > zilloscope::kWebMaxMessage ||
+        !reader.read(*mirror.controller, message.data(), message.size()))
       bad++;
-    }
   }
 };
 
@@ -323,9 +290,56 @@ void test_follow(const std::string &effect, size_t parts) {
   check(f.bad == 0 && snapshot_parts == parts && largest <= zilloscope::kWebMaxMessage,
         effect + ": snapshots in " + std::to_string(snapshot_parts) + " part(s), messages of " +
             std::to_string(largest) + " bytes at most");
-  check(compared > 1000 && different == 0 && unknown == 0 && f.snapshots >= 5,
+  check(compared > 1000 && different == 0 && unknown == 0 && f.reader.snapshots() >= 5,
         effect + ": a mirror fed by the messages draws the device's frames (" + std::to_string(different) +
-            " different, " + std::to_string(unknown) + " unknown, " + std::to_string(f.snapshots) + " snapshots)");
+            " different, " + std::to_string(unknown) + " unknown, " + std::to_string(f.reader.snapshots()) +
+            " snapshots)");
+}
+
+// The reader: parts out of order, a part missed, a truncated or foreign message.
+void test_reader() {
+  Device d;
+  d.live_effect("marbles");
+  d.tick(5);
+  d.subscribe(5, 1);
+  std::vector<Bytes> parts;
+  for (const auto &s : d.sent)
+    if (s.type() == LiveFeature::kSnapshot)
+      parts.push_back(s.message);
+  check(parts.size() == 2, "reader: 80 marbles in two parts");
+  if (parts.size() != 2)
+    return;
+  Display mirror(true);
+  zilloscope::LiveReader reader;
+  Controller &m = *mirror.controller;
+  check(!reader.read(m, parts[1].data(), parts[1].size()) && reader.snapshots() == 0,
+        "reader: a second part without the first, dropped");
+  check(reader.read(m, parts[0].data(), parts[0].size()) && reader.snapshots() == 0, "reader: a first part, kept");
+  Bytes other = parts[1];
+  other[zilloscope::kWebHeader] ^= 1;  // another snapshot's number
+  check(!reader.read(m, other.data(), other.size()) && reader.snapshots() == 0,
+        "reader: a part of another snapshot, both dropped");
+  check(!reader.read(m, parts[1].data(), parts[1].size()) && reader.snapshots() == 0,
+        "reader: the rest of a dropped snapshot, dropped");
+  check(reader.read(m, parts[0].data(), parts[0].size()) && reader.read(m, parts[1].data(), parts[1].size()) &&
+            reader.snapshots() == 1,
+        "reader: both parts in order, a snapshot");
+  Bytes truncated = parts[0];
+  truncated.resize(zilloscope::kWebHeader + 2);
+  check(!reader.read(m, truncated.data(), truncated.size()), "reader: a truncated part refused");
+  d.sent.clear();
+  d.tick(4);
+  Bytes sensed;
+  for (const auto &s : d.sent)
+    if (s.type() == LiveFeature::kSensed)
+      sensed = s.message;
+  check(!sensed.empty() && reader.read(m, sensed.data(), sensed.size()), "reader: values read");
+  sensed.push_back(0);
+  check(!reader.read(m, sensed.data(), sensed.size()), "reader: values with a byte more refused");
+  sensed.resize(sensed.size() - 3);
+  check(!reader.read(m, sensed.data(), sensed.size()), "reader: truncated values refused");
+  const Bytes hello = WebApi::message(zilloscope::MessageType::PING, Bytes{1, 2, 3, 4}.data(), 4);
+  check(!reader.read(m, hello.data(), hello.size()), "reader: another type refused");
 }
 
 }  // namespace
@@ -336,6 +350,7 @@ int main(int argc, char **argv) {
   test_cadence();
   test_follow("roll", 1);
   test_follow("marbles", 2);
+  test_reader();
   std::printf("live feature: %d failure(s)\n", g_failures);
   return g_failures ? 1 : 0;
 }

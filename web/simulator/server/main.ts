@@ -19,6 +19,7 @@ import { startWeb } from './web.js';
 import { deviceSettings, PROJECT, projectConfig, SERVED_FILES, simulatorSettings, startInputs, STATE_DIR,
   WEB_MODULE } from './project.js';
 import { originCheck } from './access.js';
+import { LiveCache, liveToText } from '../../common/live-cache.js';
 
 const config = projectConfig();
 const settings = simulatorSettings();
@@ -68,6 +69,8 @@ let clock: ClockShift = NO_CLOCK_SHIFT;
 let noTimeUntil = 0;
 let firmware: Firmware;
 let bootedAt = 0;
+/* The live feature's messages for the page and the cards: what one that connects needs (common/live-cache.ts) */
+const live = new LiveCache();
 
 async function boot(): Promise<void> {
   firmware = await Firmware.load({ ...deviceSettings(config, settings), ...storedDisplay(), api_key: storedKey() });
@@ -76,6 +79,7 @@ async function boot(): Promise<void> {
   // A first step at once: the display state a page receives on (re)connection is then the splash's, at its step,
   // not the not-yet-started one (step 0).
   firmware.step(0, Date.now());
+  live.clear();
   if (Object.keys(inputs).length === 0) inputs = startInputs(firmware.describe().inputs, settings);
   keptDisplay = '';
   for (const [key, value] of Object.entries(inputs)) firmware.input(key, value);
@@ -164,6 +168,7 @@ function broadcast(message: ServerMessage | Uint8Array): void {
 wss.on('connection', (ws) => {
   send(ws, describeMessage());
   for (const line of logHistory) send(ws, { t: 'log', line });
+  for (const message of live.messages()) send(ws, { t: 'live', data: liveToText(message) });
   ws.on('message', async (data, isBinary) => {
     if (isBinary) return;
     let message: PageMessage;
@@ -354,10 +359,18 @@ setInterval(() => {
   }
   const deviceStatus = firmware.status();
   keepDisplay(deviceStatus);
+  // A live effect that saves its state: the mirrors follow it from the live feature's messages, as a card follows the
+  // device through the add-on's relay (no frames)
+  const liveMessages = firmware.livePending();
+  if (!deviceStatus.live_followable) live.clear();
+  for (const message of liveMessages) live.add(message);
   if (wss.clients.size === 0) return;
+  for (const message of liveMessages) broadcast({ t: 'live', data: liveToText(message) });
   // Stream mode: the frames come from outside, the mirrors cannot compute them; they get them from here (relay).
-  // The same for a mode they cannot draw (paint: its drawing comes from the display's web page).
-  if (deviceStatus.mode === 'stream' || ota || !deviceStatus.mirrorable) broadcast(firmware.frame());
+  // The same for a mode they cannot draw (paint: its drawing comes from the display's web page), and a live effect
+  // that does not save its state.
+  const followed = deviceStatus.mirrorable || deviceStatus.live_followable;
+  if (deviceStatus.mode === 'stream' || ota || !followed) broadcast(firmware.frame());
   if (now - statusAt >= 250) {
     statusAt = now;
     const status: Status = {

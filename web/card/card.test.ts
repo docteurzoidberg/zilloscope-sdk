@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 
 import { Window } from 'happy-dom';
 
+import { MIRROR_ABI } from '../common/mirror';
 import { FakeSocket } from './fake-socket';
 import type { Hass } from './entities';
 
@@ -114,10 +115,10 @@ test('a module that does not load: said, with a retry button', async () => {
 const FAKE = `globalThis.zsFakeImports = [...(globalThis.zsFakeImports ?? []), import.meta.url.split('?')[1]];
 export default async () => {
   globalThis.zsFakeMirrors = (globalThis.zsFakeMirrors ?? 0) + 1;
-  const answers = { zsm_abi: 2, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_inputs: '',
+  const answers = { zsm_abi: ${MIRROR_ABI}, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_inputs: '',
     zsm_led: '{}', zsm_list: '', zsm_fingerprint: 'abc123', zsm_project: 'zillominee', zsm_mode_type: 'clock',
     zsm_brightness: 255, zsm_frame_known: 1, zsm_frame_hash: 0, zsm_frame: 0 };
-  return { HEAPU8: new Uint8Array(35 * 25 * 3), _zsm_abi: () => 2, ccall: (name) => answers[name] };
+  return { HEAPU8: new Uint8Array(35 * 25 * 3), _zsm_abi: () => ${MIRROR_ABI}, ccall: (name) => answers[name] };
 };
 `;
 const folder = mkdtempSync(join(tmpdir(), 'zs-card-test-'));
@@ -162,7 +163,7 @@ test('a module of another fingerprint: read again, imported again only when its 
   };
   await settle();
   assert.match(message(c).textContent!, /built from another configuration or code than the device \(def456\)/);
-  assert.deepEqual(imports(), ['v=def456&abi=2', 'v=def456&abi=2&r=1'], 'the module, then once read again (its first text)');
+  assert.deepEqual(imports(), [`v=def456&abi=${MIRROR_ABI}`, `v=def456&abi=${MIRROR_ABI}&r=1`], 'the module, then once read again (its first text)');
   for (let minute = 1; minute <= 10; minute++) {
     now += 60_000;
     await settle();
@@ -172,7 +173,7 @@ test('a module of another fingerprint: read again, imported again only when its 
   text = `${FAKE}// copied again\n`;
   now += 8 * 60_000;
   await settle();
-  assert.deepEqual(imports().slice(2), ['v=def456&abi=2&r=2'], 'a new file: imported again, once');
+  assert.deepEqual(imports().slice(2), [`v=def456&abi=${MIRROR_ABI}&r=2`], 'a new file: imported again, once');
 });
 
 test('a frame the mirror cannot know: a placeholder over a dark screen, or the frames a simulator sends', () => {

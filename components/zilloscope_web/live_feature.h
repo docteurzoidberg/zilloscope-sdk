@@ -16,6 +16,7 @@
 //   SENSED     42  device -> subscribers: the values the effect drew from, step by step: a count u8 (kStepsPerMessage
 //                  at most), then for each step its number u32 and its values (write_sensed: the mask of the effect's
 //                  live capabilities, then their values).
+// A mirror reads them with LiveReader, below.
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -71,6 +72,24 @@ class LiveFeature {
   std::string effect_;
   uint32_t since_{0};
   uint32_t snapshot_step_{0};  // the step of the last snapshot sent to every subscriber
+};
+
+// The other end, a mirror's (the simulator page, the card; the messages come through the relay or the simulator):
+// a snapshot's parts put together and given to the controller (Controller::live_state), the values given step by
+// step (live_sensed). A part out of order drops the snapshot it belongs to: the next one comes within 10 s.
+class LiveReader {
+ public:
+  // A whole message of the feature, its header included. False if it is not SNAPSHOT nor SENSED, or malformed.
+  bool read(Controller &mirror, const uint8_t *message, size_t length);
+  // Snapshots given to the controller, and refused by it, since the start (for the tests and the page's status).
+  uint32_t snapshots() const { return this->snapshots_; }
+  uint32_t refused() const { return this->refused_; }
+
+ private:
+  std::vector<uint8_t> parts_;
+  uint16_t number_{0};
+  uint8_t next_{0};  // the part expected; 0: none being put together
+  uint32_t snapshots_{0}, refused_{0};
 };
 
 }  // namespace zilloscope
