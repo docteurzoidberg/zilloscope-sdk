@@ -51,3 +51,8 @@ async def to_code(config):
     # Long names (an image's id may take 9 characters, and .part begins with a dot), and opendir for the list
     add_idf_sdkconfig_option("CONFIG_FATFS_LFN_HEAP", True)
     add_idf_sdkconfig_option("CONFIG_VFS_SUPPORT_DIR", True)
+    # Looking for a missing card every 2 s logs ESP-IDF's errors each time: the task silences their tags, which needs
+    # the levels per tag (ESPHome builds ESP-IDF without them)
+    add_idf_sdkconfig_option("CONFIG_LOG_DYNAMIC_LEVEL_CONTROL", True)
+    add_idf_sdkconfig_option("CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST", True)
+    add_idf_sdkconfig_option("CONFIG_LOG_TAG_LEVEL_IMPL_NONE", False)

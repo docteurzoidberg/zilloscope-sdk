@@ -31,6 +31,7 @@ from esphome.const import (
     UNIT_PERCENT,
 )
 from esphome.core import CORE
+from esphome.coroutine import CoroPriority, coroutine_with_priority
 import esphome.final_validate as fv
 
 from . import registry
@@ -395,7 +396,24 @@ def _final_validate(config):
 FINAL_VALIDATE_SCHEMA = _final_validate
 
 
+@coroutine_with_priority(CoroPriority.LATE)
+async def _blocks_in_psram():
+    """With PSRAM (psram: in the YAML), blocks of 16 KB and more from malloc and new go there: the core's frames (a
+    canvas of 192 x 64 is 36 KB), the larger effects, the frame's copy for the panels. ESPHome's psram component lets
+    only what asks for PSRAM use it; the internal RAM, shared with the drivers, Wi-Fi and audio, then runs out (an
+    effect of ~20 KB failed to start on Megazillo's board). The small blocks stay internal, 32 KB of it kept for DMA
+    and the drivers. After psram's own options (CoroPriority.LATE), which it replaces."""
+    from esphome.components.esp32 import add_idf_sdkconfig_option
+
+    add_idf_sdkconfig_option("CONFIG_SPIRAM_USE_CAPS_ALLOC", False)
+    add_idf_sdkconfig_option("CONFIG_SPIRAM_USE_MALLOC", True)
+    add_idf_sdkconfig_option("CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL", 16384)
+    add_idf_sdkconfig_option("CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL", 32768)
+
+
 async def to_code(config):
+    if "psram" in CORE.config:
+        CORE.add_job(_blocks_in_psram)
     # No fused multiply-add: the ESP32's FPU has one, WebAssembly not; without it the device computes the effects'
     # floats bit for bit like its simulator and mirrors (which are built with the same flag, CMakeLists.txt). A C++
     # flag: the native ESP-IDF build drops general build flags other than -D, -W and -Wl, (all this code is C++).

@@ -36,6 +36,7 @@ esp32:
     sdkconfig_options:
       CONFIG_HUB75_EXTERNAL_FRAMEBUFFERS: y   # esp-hub75 >= 0.4.0, ESP32-S3 needs octal PSRAM at 80 MHz
 
+# With PSRAM, the core puts its frames and the larger effects in it (zilloscope: _blocks_in_psram).
 psram:
   mode: octal
   speed: 80MHz   # esp-hub75 advice for external framebuffers (the IDF default is 40 MHz)
