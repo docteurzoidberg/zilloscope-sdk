@@ -12,11 +12,16 @@ computation alone on its own board (ESP32-S3 at 240 MHz, 192 x 64) on 2026-12-06
 
 On the Zillominee, in its real loop, an effect's render of **8 ms** never missed a step; **14 ms** missed 3 % of them,
 **16 ms** about 20 %, **24 ms** all of them (about 13 frames per second instead of 30). Aim under **8 ms** there.
+These were measured while ESPHome's loop still slept 16 ms after each pass (its `loop_interval`); the core's binding
+has asked for a continuous loop since 2026-12-06, which leaves an effect more room: to measure again.
 
 Megazillo's ESP32-S3 is faster but draws 12 288 pixels, 14 times the Zillominee's 875: a cost per pixel is paid 14
 times. **1 µs per pixel is 12 ms per frame**: an inner loop gets about 80 cycles per pixel for the whole of a 5 ms
-effect. Its budget in the real loop (the HUB75 output, the network) is not measured yet; aim at what its effects
-already do, **6 ms at most**. Its effects' computation alone, on the bench (stage 2 below):
+effect. Its real loop, measured on the board on 2026-12-06 (without panels; the DMA runs all the same): the HUB75
+output takes **29 ms** a frame (esp-hub75's conversion into bit planes, in PSRAM, whatever the effect; being
+rewritten), the other components about 1.5 ms (the IMU's reading 0.64 ms, 30 times a second), and ESPHome's sleep of
+16 ms after each pass is gone. With the output as it is, the loop shows about 23 frames a second; aim at what its
+effects already do, **6 ms at most**. Its effects' computation alone, on the bench (stage 2 below):
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|

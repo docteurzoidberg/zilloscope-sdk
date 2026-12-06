@@ -261,6 +261,9 @@ class ZilloscopeComponent : public Component,
   bool epoch_valid_{false};
   uint64_t epoch_ms_{0};  // of the last current_step_() call
   uint32_t last_step_{0};
+  // The loop runs without ESPHome's sleep between two passes (loop_interval, 16 ms): a step must not wait for it, or a
+  // pass that ends just before a step sleeps past it (a frame shown up to 16 ms late, or one in two missed).
+  HighFrequencyLoopRequester high_frequency_;
   // effect_timing: loop ticks and those that caught up more than one step, since the last report (ms)
   bool effect_timing_{false};
   uint32_t timing_ticks_{0}, timing_late_{0}, timing_since_{0};

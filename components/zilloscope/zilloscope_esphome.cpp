@@ -70,6 +70,7 @@ void ZilloscopeComponent::setup() {
     this->mark_failed();
     return;
   }
+  this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
   this->controller_->set_state_listener([this](const char *key, const std::string &value) {

@@ -60,11 +60,13 @@ ota:
   - platform: esphome
     encryption: {}   # same key as the API
 
-# The board's sensors and RTC share one I2C bus (IO47 SDA, IO48 SCL, 1.8 V through a level shifter: slow).
+# The board's sensors, codecs and RTC share one I2C bus (IO47 SDA, IO48 SCL, 1.8 V through a level shifter). At
+# 400 kHz on the board, all answer (codec, ADC, RTC, IMU): an IMU reading, 30 times a second in the display's loop,
+# takes 0.64 ms there, 1.86 ms at 100 kHz.
 i2c:
   sda: 47
   scl: 48
-  frequency: 100kHz
+  frequency: 400kHz
 
 time:
   - platform: homeassistant
