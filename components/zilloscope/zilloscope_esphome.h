@@ -122,6 +122,8 @@ class ZilloscopeComponent : public Component,
   void set_max_watts(float watts) { this->config_.max_watts = watts; }
   // The capabilities the YAML enables (zilloscope: capabilities:), a CapabilityMask.
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
+  // The presence capability's rule: dark after that long without anyone (0: none).
+  void set_absent_off_ms(uint32_t ms) { this->config_.absent_off_ms = ms; }
   // The light capability's curve (auto_brightness.h), "" for none: its text checked by the YAML's validation.
   void set_auto_brightness(const char *text) {
     if (*text != '\0')

@@ -119,11 +119,15 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const showLux = () => { luxValue.textContent = `${luxOf()} lx`; };
   luxSlider.oninput = () => { showLux(); send({ t: 'sensed', values: { lux: luxOf() } }); };
   showLux();
+  // What the presence capability senses: someone there or not (its rule darkens the display after a while without)
+  const someone = el('input', { type: 'checkbox', checked: true,
+    onchange: () => send({ t: 'sensed', values: { presence: someone.checked } }) });
   const capabilityCard = description.capabilities?.length ? [card('Capabilities',
     el('div', { className: 'row' }, ...description.capabilities.map((name) => {
       const box = el('input', { type: 'checkbox',
         onchange: () => {
           if (name === 'light' && box.checked) send({ t: 'sensed', values: { lux: luxOf() } });
+          if (name === 'presence' && box.checked) send({ t: 'sensed', values: { presence: someone.checked } });
           send({ t: 'capability', name, present: box.checked });
         } });
       capabilityBoxes.set(name, box);
@@ -131,7 +135,10 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     })),
     ...(description.capabilities.includes('light')
       ? [el('div', { className: 'row' }, el('label', { title: 'the illuminance the light capability senses' },
-        'light', luxSlider, luxValue))] : []))] : [];
+        'light', luxSlider, luxValue))] : []),
+    ...(description.capabilities.includes('presence')
+      ? [el('div', { className: 'row' }, el('label', { title: 'what the presence capability senses' },
+        someone, 'someone there'))] : []))] : [];
 
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;

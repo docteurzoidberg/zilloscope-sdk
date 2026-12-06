@@ -71,7 +71,11 @@ class Controller {
   // Brightness as Home Assistant sets it, a percentage of config.max_brightness, and the display power.
   // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
   void set_brightness_percent(float percent);
+  // The display's power as Home Assistant sets it. Switched on, it also ends a darkness of the presence rule (and its
+  // count starts again); switched off, it stays off when someone comes back.
   void set_display_on(bool on);
+  // Dark for want of anyone (the presence capability's rule, config.absent_off_ms), the power switch left on.
+  bool absent_off() const { return absent_off_; }
   // Capabilities (capabilities.h): the platform tells whether each enabled one is present, and gives their values; the
   // controller takes both at the start of the next step (a mirror gets the presence from the display state, and no
   // values: the effects that draw them are not mirrored). A capability the YAML does not enable is never present.
@@ -302,6 +306,10 @@ class Controller {
   uint8_t brightness_{255};
   float brightness_percent_{100};
   bool display_on_{true};
+  // The presence rule: dark since nobody was there for config.absent_off_ms, and the step someone was last there
+  bool absent_off_{false};
+  uint32_t last_seen_step_{0};
+  void advance_presence_(CapabilityMask present);
   // estimated_power_w's light per channel value after the driver's gamma (0..65535), built for power_table_gamma_.
   uint16_t power_table_[256]{};
   float power_table_gamma_{0};

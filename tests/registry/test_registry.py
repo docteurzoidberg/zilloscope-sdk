@@ -272,6 +272,13 @@ class DisplayConfiguration(Registered):
         self.assertEqual(with_curve.settings["auto_brightness"], "0:10,150.5:60;10000;5;3")
         self.assertNotIn("auto_brightness", registry.configuration(self.full(capabilities={"light": {}})).settings)
 
+    def test_absent_off(self):
+        # the presence capability's rule, in milliseconds; none without when_absent
+        rule = {"when_absent": {"after": 600000, "action": "screen_off"}}
+        self.assertEqual(registry.configuration(self.full(capabilities={"presence": rule})).settings["absent_off_ms"],
+                         600000)
+        self.assertNotIn("absent_off_ms", registry.configuration(self.full(capabilities={"presence": {}})).settings)
+
     def test_fnv1a(self):
         self.assertEqual(registry.fnv1a(""), 0x811C9DC5)
         self.assertEqual(registry.fnv1a("a"), 0xE40C292C)

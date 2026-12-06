@@ -658,11 +658,13 @@ struct CapabilityDevice {
   std::unique_ptr<Controller> controller;
   uint32_t step{kStart};
 
-  explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false, const std::string &auto_brightness = "") {
+  explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false, const std::string &auto_brightness = "",
+                            uint32_t absent_off_ms = 0) {
     register_all(registry);
     ControllerConfig config = make_config();
     config.capabilities = enabled;
     parse_auto_brightness(auto_brightness, config.auto_brightness);
+    config.absent_off_ms = absent_off_ms;
     controller.reset(new Controller(config, registry));
     configure(*controller);
     controller->add_effect("tilt", "tilt", {});
@@ -766,6 +768,73 @@ void test_auto_brightness() {
   plain.controller->set_capability_present(Capability::LIGHT, true);
   plain.tick();
   check(plain.controller->brightness() == 255, "auto brightness: none without a curve");
+}
+
+// The presence capability's rule (config.absent_off_ms): dark after that long without anyone, published (brightness
+// 0) and followed by a mirror; lit again when someone comes back; a switch off by hand kept when someone comes back; a
+// switch on by hand during the darkness, which counts the absence again; the sensor gone, lit.
+void test_presence_rule() {
+  const CapabilityMask presence = capability_bit(Capability::PRESENCE);
+  const uint32_t after = 10 * 1000;  // 10 s
+  const uint32_t steps = after / kStepMs + 1;
+  CapabilityDevice device(presence, false, "", after);
+  Controller &c = *device.controller;
+  device.tick(kStartSteps);
+  Sensed sensed;
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  c.set_capability_present(Capability::PRESENCE, true);
+  device.tick(steps * 2);
+  check(c.brightness() == 255 && !c.absent_off(), "presence: someone there, lit");
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(steps - 2);
+  check(c.brightness() == 255, "presence: lit until the delay");
+  device.tick(2);
+  check(c.absent_off() && c.brightness() == 0 && c.display_on() && device.state().brightness == 0,
+        "presence: dark after the delay, the switch still on, published");
+  CapabilityDevice mirror(presence, true);
+  mirror.controller->mirror(c.display_state(), c.notification_text());
+  mirror.controller->tick(device.step);
+  check(mirror.controller->brightness() == 0, "presence: the mirror dark too");
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  device.tick();
+  check(!c.absent_off() && c.brightness() == 255, "presence: someone back, lit at once");
+
+  // Switched off by hand, then nobody, then someone: off still
+  c.set_display_on(false);
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(steps + 5);
+  check(!c.absent_off() && c.brightness() == 0, "presence: switched off by hand, not the rule's darkness");
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  device.tick();
+  check(c.brightness() == 0 && !c.display_on(), "presence: someone back does not switch on what the hand switched off");
+
+  // Dark by the rule, switched on by hand: lit, and the absence counted again from there
+  c.set_display_on(true);
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(steps + 1);
+  check(c.absent_off(), "presence: dark again");
+  c.set_display_on(true);
+  check(!c.absent_off() && c.brightness() == 255, "presence: switched on by hand, lit");
+  device.tick(steps - 2);
+  check(c.brightness() == 255, "presence: the absence counted from the switch");
+  device.tick(2);
+  check(c.absent_off(), "presence: and dark after the delay again");
+  c.set_capability_present(Capability::PRESENCE, false);
+  device.tick();
+  check(!c.absent_off() && c.brightness() == 255, "presence: the sensor gone, lit");
+
+  CapabilityDevice plain(presence);
+  plain.tick(kStartSteps);
+  plain.controller->set_sensed(sensed);
+  plain.controller->set_capability_present(Capability::PRESENCE, true);
+  plain.tick(steps * 3);
+  check(plain.controller->brightness() == 255, "presence: no rule, never dark");
 }
 
 // Capabilities (capabilities.h, effect.h): presence taken at a step and published, the running effect restarted when
@@ -898,6 +967,7 @@ int main() {
     test_time_past_32_bits();
     test_capabilities();
     test_auto_brightness();
+    test_presence_rule();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

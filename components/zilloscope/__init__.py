@@ -166,8 +166,27 @@ LIGHT_OPTIONS = cv.Schema(
     }
 )
 
+CONF_WHEN_ABSENT = "when_absent"
+CONF_AFTER = "after"
+CONF_ACTION = "action"
+
+# The presence capability's rule (controller.h, absent_off): dark after that long without anyone, lit again when
+# someone comes back (not after a switch off by hand). screen_off is its only action yet.
+PRESENCE_OPTIONS = cv.Schema(
+    {
+        cv.Optional(CONF_WHEN_ABSENT): cv.Schema(
+            {
+                cv.Required(CONF_AFTER): cv.All(
+                    cv.positive_time_period_milliseconds, cv.Range(min=cv.TimePeriod(seconds=1))
+                ),
+                cv.Optional(CONF_ACTION, default="screen_off"): cv.one_of("screen_off", lower=True),
+            }
+        ),
+    }
+)
+
 # Each capability's options; {} for one without any (`motion: {}`, or `motion:` alone)
-CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS}
+CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS, "presence": PRESENCE_OPTIONS}
 
 
 def _capability_options(capability):
@@ -372,6 +391,7 @@ async def to_code(config):
     cg.add(var.set_max_brightness(settings["max_brightness"]))
     cg.add(var.set_capabilities(settings.get("capabilities", 0)))
     cg.add(var.set_auto_brightness(settings.get("auto_brightness", "")))
+    cg.add(var.set_absent_off_ms(settings.get("absent_off_ms", 0)))
     cg.add(var.set_identity(identity.project, identity.fingerprint))
     if config[CONF_EFFECT_TIMING]:
         cg.add(var.set_effect_timing(True))

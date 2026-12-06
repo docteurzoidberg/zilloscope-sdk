@@ -78,6 +78,9 @@ struct ControllerConfig {
   CapabilityMask capabilities{0};
   // The light capability's curve (auto_brightness.h): none, no automatic brightness.
   AutoBrightness auto_brightness;
+  // The presence capability's rule: the display dark after that long without anyone (0: never), lit again when
+  // someone comes back, unless it was switched off meanwhile.
+  uint32_t absent_off_ms{0};
 };
 
 }  // namespace zilloscope

@@ -221,6 +221,10 @@ void Controller::set_brightness_percent(float percent) {
 
 void Controller::set_display_on(bool on) {
   display_on_ = on;
+  if (on) {  // switched on by hand while nobody is there: lit, and the absence counted from now
+    absent_off_ = false;
+    last_seen_step_ = step_;
+  }
   update_brightness_();
 }
 
@@ -228,7 +232,7 @@ void Controller::update_brightness_() {
   uint8_t brightness = 0;
   // Home Assistant's percentage, the ceiling of the automatic brightness when there is one
   const float percent = std::min(brightness_percent_, auto_brightness_.limit());
-  if (display_on_ && percent > 0)  // 1 at least: a low percentage must not look like "off"
+  if (display_on_ && !absent_off_ && percent > 0)  // 1 at least: a low percentage must not look like "off"
     brightness = uint8_t(std::max(1L, std::lround(config_.max_brightness * percent / 100.0f)));
   if (brightness == brightness_)
     return;
@@ -375,6 +379,8 @@ void Controller::advance_capabilities_() {
     if (auto_brightness_.limit() != before)
       update_brightness_();
   }
+  if (config_.absent_off_ms > 0)
+    advance_presence_(present);
   if (present == present_)
     return;
   const CapabilityMask changed = present ^ present_;
@@ -383,6 +389,24 @@ void Controller::advance_capabilities_() {
   const EffectCapabilities &uses = effect_capabilities_;
   if (effect_ && (changed & (uses.required | uses.optional)) != 0)
     start_effect_at_(effect_index_, step_);
+}
+
+// The presence rule (config.absent_off_ms): dark once nobody has been there that long, lit again when someone comes
+// back. Without its sensor, no rule: lit, and the absence counted from its return.
+void Controller::advance_presence_(CapabilityMask present) {
+  const bool sensor = (present & capability_bit(Capability::PRESENCE)) != 0;
+  const bool was_sensor = (present_ & capability_bit(Capability::PRESENCE)) != 0;
+  bool off = absent_off_;
+  if (!sensor || !was_sensor || sensed_.presence) {
+    last_seen_step_ = step_;
+    off = false;
+  } else if (uint64_t(step_ - last_seen_step_) * kStepMs >= config_.absent_off_ms) {
+    off = display_on_;  // switched off by hand: not this rule's darkness (nothing to wake)
+  }
+  if (off != absent_off_) {
+    absent_off_ = off;
+    update_brightness_();
+  }
 }
 
 void Controller::run_step_(uint32_t step) {

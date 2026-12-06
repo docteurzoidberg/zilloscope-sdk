@@ -30,6 +30,10 @@ zilloscope:
         - { lux: 500, brightness: 100% }
       smoothing: 3s
       floor: 5%
+    presence:  # the page's "someone there" box in the simulator
+      when_absent:
+        after: 20s
+        action: screen_off
     motion: {}
     sd: {}
   display_state_sensor:

@@ -384,6 +384,10 @@ def configuration(full):
     auto = auto_brightness(block.get("capabilities", {}).get("light") or {})
     if auto:
         settings["auto_brightness"] = auto
+    absent = (block.get("capabilities", {}).get("presence") or {}).get("when_absent")
+    if absent:
+        after = absent["after"]
+        settings["absent_off_ms"] = int(getattr(after, "total_milliseconds", after))
     project = str(block["project"])
     code = code_digest()
     text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
