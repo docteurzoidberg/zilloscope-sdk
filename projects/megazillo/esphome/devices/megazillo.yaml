@@ -71,7 +71,9 @@ zilloscope_effects:
   - fire: { name: fire }
   - bubbles: { name: bubbles }
   - snow: { name: snow }
+  - crystals: { name: crystals }
   - matrix: { name: matrix }
+  - matrix: { name: matrix_origin, style: origin }
   - trees: { name: trees }
   - aliens: { name: aliens }
   - aurora: { name: aurora }

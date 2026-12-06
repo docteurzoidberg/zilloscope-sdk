@@ -1,5 +1,6 @@
 #pragma once
 #include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
 #include "cycles.h"
@@ -11,8 +12,12 @@ namespace megazillo {
 // animation lab (MatrixAnim). Each column falls once per period of its own, its speed, fade and depth drawn for that
 // fall (cycles.h): a cell's brightness is the time since the head last passed it, so that a mirror joining late draws
 // the same rain.
+// Options: style megazillo (this rain, the default) or origin (the Zillominee's original effect, its integer noise: lines
+// falling over a dark green background, scaled to 64 rows: 20 to 80 rows long, the longer falling faster; per column
+// the lines are found first, a few hashes, then only their pixels drawn); speed.
 class MatrixEffect : public zilloscope::Effect {
  public:
+  explicit MatrixEffect(const zilloscope::Params &params);
   const char *type() const override { return "matrix"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
@@ -25,6 +30,11 @@ class MatrixEffect : public zilloscope::Effect {
     int dim;
   };
   Fall fall_(int c, uint32_t cycle) const;
+  void origin_(zilloscope::Canvas &canvas, uint64_t now);
+
+  bool origin_on_;
+  uint32_t pace_;  // the speed option, in thousandths
+  uint8_t line_[4][80][2]{};  // origin: a line's red and green, per length (20, 40, 60, 80) and distance
 
   static constexpr int kCols = 48, kRows = 11, kGlyphs = 48;
   static constexpr uint32_t kGlyphChangeMs = 20000;  // a lit cell changes its glyph about this often

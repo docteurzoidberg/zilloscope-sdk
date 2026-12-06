@@ -61,6 +61,9 @@ constexpr int kSpawnAbove = 2;  // a flake falls again from this many pixels abo
 
 }  // namespace
 
+SnowEffect::SnowEffect(const Params &params)
+    : pace_(uint32_t(std::max(1L, std::lround(param_float(params, "speed", 1.0f) * 1000)))) {}
+
 void SnowEffect::start(Canvas &canvas, Rng &rng) {
   const int W = canvas.width(), H = canvas.height();
   sprites();
@@ -199,7 +202,8 @@ void SnowEffect::sleigh_(fx::Fb &fb, uint64_t now_ms) {
   }
 }
 
-void SnowEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
+void SnowEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
+  const uint64_t now_ms = elapsed_ms * pace_ / 1000;
   fx::Fb fb(canvas);
   const int W = fb.width(), H = fb.height();
   std::memcpy(fb.data(), bg_.data(), bg_.size());
@@ -243,7 +247,7 @@ void SnowEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
 
 void register_snow(Registry &registry) {
   registry.effects().add("snow", [](const Params &params, Registry &) {
-    return std::unique_ptr<Effect>(new SnowEffect());
+    return std::unique_ptr<Effect>(new SnowEffect(params));
   });
 }
 

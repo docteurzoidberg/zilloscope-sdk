@@ -21,8 +21,18 @@ FILTER_SOURCE_FILES = registry.source_filter(__name__)
 # fire: Liemmerle's fire effect algorithm (fire.h).
 # block: the fire's cell size in pixels, 2 by default (1 fine, 4 coarse).
 _effect("fire", cv.Schema({cv.Optional("block"): cv.one_of(1, 2, 4, int=True)}))
-for _name in ("bubbles", "snow", "matrix", "trees", "aliens", "aurora"):
+for _name in ("bubbles", "trees", "aliens", "aurora"):
     _effect(_name, cv.Schema({}))
+# snow: speed, pace of the whole scene, 1 = as designed.
+_effect("snow", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+# crystals: six-armed snow crystals spinning as they fall. speed: pace of the whole scene, 1 = as designed.
+_effect("crystals", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+# matrix: style megazillo (Megazillo's glyph rain, the default) or origin (the Zillominee's original effect, scaled to
+# 64 rows). speed: pace of the whole scene, 1 = as designed.
+_effect("matrix", cv.Schema({
+    cv.Optional("style"): cv.one_of("megazillo", "origin", lower=True),
+    cv.Optional("speed"): cv.float_range(0.25, 4),
+}))
 # warp: hud (the HUD, on by default), tunnel (rings rushing past during the jump), colors (rainbow streaks during the
 # jump); they combine freely. speed: pace of the whole scene, 1 = as designed.
 _effect("warp", cv.Schema({

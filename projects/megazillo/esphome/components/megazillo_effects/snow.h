@@ -1,5 +1,6 @@
 #pragma once
 #include "../zilloscope/effect.h"
+#include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
 #include "cycles.h"
@@ -11,9 +12,10 @@ namespace megazillo {
 // background (sky, moon, hills, houses) is built once in start() and copied each frame. Everything that moves is a
 // function of the time (cycles.h): a flake falls again from the top at another place, the wind pushes the flakes by
 // its integral since the start, the sleigh crosses once per cycle and its sparkles are numbered from its start; so a
-// mirror joining late draws the same sky.
+// mirror joining late draws the same sky. Option: speed.
 class SnowEffect : public zilloscope::Effect {
  public:
+  explicit SnowEffect(const zilloscope::Params &params);
   const char *type() const override { return "snow"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
@@ -22,6 +24,7 @@ class SnowEffect : public zilloscope::Effect {
   void sleigh_(zilloscope::fx::Fb &fb, uint64_t now_ms);
 
   static constexpr int kFlakes = 150, kStars = 36;
+  uint32_t pace_;  // the speed option, in thousandths
   static constexpr uint32_t kSleighCycle = 26000;  // ms: one crossing per cycle
   std::vector<uint8_t> bg_;
   uint32_t seed_{0};
