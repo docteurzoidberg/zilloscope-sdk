@@ -45,6 +45,42 @@ void MarblesEffect::start(Canvas &canvas, Rng &rng) {
   taps_known_ = false;
 }
 
+// 16 bytes a marble (its colour is its rank's), and the taps: ~550 bytes for 34, ~1.3 KB for 80.
+void MarblesEffect::save_state(StateWriter &out) const {
+  out.u16(uint16_t(marbles_.size()));
+  for (const Marble &m : marbles_) {
+    out.f32(m.x);
+    out.f32(m.y);
+    out.f32(m.vx);
+    out.f32(m.vy);
+  }
+  out.u32(taps_);
+  out.u8(taps_known_ ? 1 : 0);
+}
+
+bool MarblesEffect::load_state(StateReader &in) {
+  if (in.u16() != marbles_.size())
+    return false;  // another count: another configuration
+  std::vector<Marble> loaded = marbles_;
+  for (Marble &m : loaded) {
+    m.x = in.f32();
+    m.y = in.f32();
+    m.vx = in.f32();
+    m.vy = in.f32();
+  }
+  const uint32_t taps = in.u32();
+  const bool known = in.u8() != 0;
+  if (!in.ok() || !in.at_end())
+    return false;
+  for (const Marble &m : loaded)  // nothing that is not a number reaches an int (the drawing's pixel coordinates)
+    if (!std::isfinite(m.x) || !std::isfinite(m.y) || !std::isfinite(m.vx) || !std::isfinite(m.vy))
+      return false;
+  marbles_ = loaded;
+  taps_ = taps;
+  taps_known_ = known;
+  return true;
+}
+
 void MarblesEffect::draw_step(Canvas &canvas, const EffectContext &ctx) {
   // The gravity on the canvas (its y goes down), from the accelerometer's reading (capabilities.h, Sensed)
   const float gx = -ctx.sensed.acceleration[0], gy = ctx.sensed.acceleration[1];

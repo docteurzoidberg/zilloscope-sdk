@@ -10,8 +10,8 @@ namespace megazillo {
 
 // Glass marbles on green felt: they roll with the display's tilt, knock into each other and bounce off the edges; a
 // tap on the frame makes them jump. The motion capability is required, and live: a small simulation stepped at every
-// step from the gravity the IMU senses, which the mirrors do not receive (they show a placeholder), so it keeps its
-// state from step to step.
+// step from the gravity the IMU senses, keeping its state from step to step; a mirror follows it from a snapshot of
+// that state and the values the device sensed since.
 class MarblesEffect : public zilloscope::Effect {
  public:
   explicit MarblesEffect(const zilloscope::Params &params);
@@ -19,6 +19,10 @@ class MarblesEffect : public zilloscope::Effect {
   zilloscope::EffectCapabilities capabilities() const override;
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
   void draw_step(zilloscope::Canvas &canvas, const zilloscope::EffectContext &ctx) override;
+  // A mirror follows it from a snapshot (zilloscope/live_state.h): each marble's place and speed, the taps seen.
+  bool saves_state() const override { return true; }
+  void save_state(zilloscope::StateWriter &out) const override;
+  bool load_state(zilloscope::StateReader &in) override;
 
  private:
   struct Marble {
