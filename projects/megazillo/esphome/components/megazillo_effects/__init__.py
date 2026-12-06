@@ -24,4 +24,8 @@ _effect("fire", cv.Schema({cv.Optional("block"): cv.one_of(1, 2, 4, int=True)}))
 for _name in ("bubbles", "snow", "matrix", "trees", "aliens", "aurora", "warp", "sunset", "plasma"):
     _effect(_name, cv.Schema({}))
 
+# sweep: a bar of light sweeping across the display and back.
+# speed: pace of the sweep, 1 = one way and back in 4 s.
+_effect("sweep", cv.Schema({cv.Optional("speed"): cv.float_range(0.25, 4)}))
+
 CONFIG_SCHEMA = cv.Schema({})
