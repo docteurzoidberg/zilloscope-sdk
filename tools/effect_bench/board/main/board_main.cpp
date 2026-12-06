@@ -1,5 +1,7 @@
 // The effect bench on a bare board of the display's chip (tools/bench_effects.py --port): no ESPHome, no LEDs, no
-// network; the results on the serial console, then again every minute (a console opened late still gets them).
+// network; the results on the serial console, then again every minute (a console opened late still gets them). The
+// first round waits a few seconds: a console on the chip's own USB (the ESP32-S3's USB Serial/JTAG) disappears at the
+// reset and the computer needs that long to open it again (through usbipd on WSL).
 #include <cstdio>
 
 #include "esp_timer.h"
@@ -24,6 +26,7 @@ void pause() { vTaskDelay(1); }  // lets the idle task feed the watchdog; outsid
 extern "C" void app_main() {
   zilloscope::Registry registry;
   register_effects(registry);
+  vTaskDelay(pdMS_TO_TICKS(5000));
   for (unsigned round = 1;; round++) {
     std::printf("BENCH begin %u steps %u\n", round, (unsigned) kSteps);
     zilloscope_bench::run(registry, kEffects, kWidth, kHeight, kSteps, {clock_us, report, pause});

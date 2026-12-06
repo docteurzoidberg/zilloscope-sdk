@@ -6,6 +6,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <type_traits>
 
 #include "../components/zilloscope_fonts/font_hud_5.h"
 #include "../components/zilloscope_fx/fx.h"
@@ -174,6 +175,11 @@ void test_colors() {
 // The interpolated sine: its quarters, its wrapping, close to std::sin, and a long time phase stays exact.
 void test_sin_phase() {
   const uint32_t period = 9425;
+  // fx::min / fx::max: integers of two types (uint32_t is unsigned long on the ESP32)
+  static_assert(fx::min(uint32_t(9000), 7000u) == 7000u && fx::max(uint32_t(3), 1u) == 3u, "fx::min, fx::max");
+  static_assert(fx::min(uint64_t(1) << 40, 7000u) == 7000u && fx::max(-3, int64_t(-5)) == -3, "fx::min, fx::max");
+  static_assert(std::is_same_v<decltype(fx::min(uint8_t(1), uint64_t(2))), uint64_t>, "fx::min: the wider type");
+  check(fx::min(5ul, 6u) == 5u && fx::max(5ul, 6u) == 6u, "fx::min, fx::max: unsigned long");
   check(fx::sin_phase(0, period) == 0.0f && fx::cos_phase(0, period) == 1.0f, "sin_phase: at 0");
   check(std::fabs(fx::sin_phase(period / 4, period) - 1.0f) < 1e-3f &&
             std::fabs(fx::sin_phase(3 * period / 4, period) + 1.0f) < 1e-3f,

@@ -1,0 +1,5 @@
+# The Zillominee's ESP32 (ESPHome's sdkconfig of zillominee-esp32.yaml): the flash read in DIO at 40 MHz (code runs
+# from it through the cache), 4 MB; the console on UART0 (the board's USB bridge).
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

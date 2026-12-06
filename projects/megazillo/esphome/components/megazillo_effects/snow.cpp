@@ -183,7 +183,7 @@ void SnowEffect::sleigh_(fx::Fb &fb, uint64_t now_ms) {
   // Sparkles: one every kEmitMs while the sleigh flies, each with its own draws; the last ones still alive.
   const uint32_t last = std::min(t, kCrossing) / kEmitMs, first = t > kTrailLife ? (t - kTrailLife) / kEmitMs : 1;
   const uint32_t frame = now_ms / kStepMs;
-  for (uint32_t e = std::max(first, 1u); e <= last; e++) {
+  for (uint32_t e = fx::max(first, 1u); e <= last; e++) {
     const uint32_t at = e * kEmitMs;
     if (x_at(at) > 200)
       break;

@@ -64,7 +64,7 @@ witness).
 | Kit | What it has | For |
 |---|---|---|
 | `components/zilloscope_gfx/` (namespace `zilloscope`) | `Canvas` (`set`, `get`, `clear`, `fill_rect`, `rect`, `hline`, `vline`, `line`, `circle`, `fill_circle`, `text` with a `Font` and `Align`, `text_width`); `Rgb` with `hsv`, `scale`, `mix` (0..255 integers, `color.h`); `Rng` (xorshift32: `next`, `below`, `range`); `raster.h`: `for_line`, `for_circle`, `for_disc` for any surface | plain shapes and text on the RGB888 canvas |
-| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`, the animation lab's kit) | maths: `floor` (exact, no library call), `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` (between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `below(rng, n)`, `rangef(rng, low, high)`; `gradient({Stop...}, n)`; sprites: `make_sprite(rows, keys)`, `make_palette`; `Fb` over a canvas or any buffer: `set`, `add` (saturating), `max`, `plot` with `Blend`, `fill`, `fill_rect`, `line`, `circle`, `fill_circle`, `blit`, `blit_scaled`, `text` (5 x 7 font); `mask_text`, `text_width` | integer pixel work, ports of the lab (Megazillo's effects use `Fb`, `below`, `isin`, `tmul`, `rangef`, `gradient`, sprites) |
+| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`, the animation lab's kit) | maths: `floor` (exact, no library call), `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` (between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `min` / `max` of two integer types, `below(rng, n)`, `rangef(rng, low, high)`; `gradient({Stop...}, n)`; sprites: `make_sprite(rows, keys)`, `make_palette`; `Fb` over a canvas or any buffer: `set`, `add` (saturating), `max`, `plot` with `Blend`, `fill`, `fill_rect`, `line`, `circle`, `fill_circle`, `blit`, `blit_scaled`, `text` (5 x 7 font); `mask_text`, `text_width` | integer pixel work, ports of the lab (Megazillo's effects use `Fb`, `below`, `isin`, `tmul`, `rangef`, `gradient`, sprites) |
 | Zillominee: `zillominee_effects/kit.h` (namespace `zillominee::kit`) | time as angles: `turn(now, period_ms)`, `kUnits` / `units(radians)`, `sine`, `cosine`, `wave`, `wrapf`, `wrapi`, `turn_of(x, y)` (an arctangent in turns); `hash(x, y)`, `hashf(x, y)` in [0, 1); float colours: `Color`, `rgb`, `mix`, `hsvf`; `Frame` over a member `std::vector<float>` (`put`, `set`, `mix`, `add`, `out(canvas)` rounds once); `Key` and `sprite(frame, rows, keys, x, y, left)` | the Zillominee's stateless style: soft blends in floats, supersampled scenes, hashes in place of random draws |
 | Megazillo: `megazillo_effects/cycles.h` and `palette.h` (namespace `megazillo`) | `mix32`, `hash32(seed, a, b, c)`, `rng_of(seed, a, b, c)`, `cycle_at(now, period, offset)` → `{index, at}`; `kLegacy[7][3]` (the legacy multicolour line) | effects with particles or events: one seed taken in `start`, every draw from a hash of that seed and of a cycle or a step |
 
@@ -94,6 +94,8 @@ does: `pace_` in thousandths, `now = elapsed_ms * pace_ / 1000`.
   `std::cos`, `std::exp`, `std::pow`, `std::atan2`, `std::log`, `std::hypot`: the sine table (`fx::isin`, `fx::wave`,
   `fx::sin_phase`), `kit::turn_of`, or a table of constants written out. A long time in float loses its fraction: an
   integer phase (`sin_phase(now, period)`, `now % period`) instead of `now / 1500.0f`.
+- **`uint32_t` is `unsigned long` on the ESP32 and the ESP32-S3**, `unsigned int` natively: `std::min(t, 7000u)`
+  builds on the PC and fails for the device; `fx::min(t, 7000u)` / `fx::max` take two integer types.
 - **No NaN nor infinity to an `int`**: converting one is undefined, and the ESP32, the PC and WebAssembly do not
   agree. The kits' pixel calls (`fx::Fb`, the Zillominee's `kit::Frame`) draw nothing for such a coordinate; any other
   `int(x)` of a value that may not be finite (a division by an option or a distance that can be 0) is guarded first.
@@ -123,14 +125,17 @@ does: `pace_` in thousandths, `now = elapsed_ms * pace_ / 1000`.
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
 short comment; the list's order is the effects' order. A variant chosen in the mock-up is a line with its options.
+Each effect of the YAML also has its icon in `EFFECT_ICONS` of `projects/<p>/home-assistant/dashboard.py` (a test
+compares the two lists).
 Firmware: `python3 tools/toolchain.py run esphome config <yaml>` only; **never compile nor flash without the user's
 explicit request**.
 
 ## 5. Make it fast
 
 **Budget**: on the Zillominee (ESP32, 875 LEDs) aim **under 8 ms** per 33 ms step, in the device's loop (8 ms never
-missed a step; 14 ms missed 3 %, 24 ms all of them: the image stutters at about 13 frames per second). Megazillo's ESP32-S3 is faster but not measured yet, and it has 12 288 pixels:
-measure (section 5b).
+missed a step; 14 ms missed 3 %, 24 ms all of them: the image stutters at about 13 frames per second). Megazillo's
+ESP32-S3 drives 12 288 pixels; its effects' computation alone takes 0.5 to 5.2 ms on the bench (`PERFORMANCE.md`), its
+budget in the real loop is not measured yet: measure (section 5b).
 
 **First line of every effect source file**: `#include "../zilloscope_fx/hot.h"`, before any other include: the file
 is then compiled with `-O2` in ESPHome's `-Os` firmware (same pixels). Under `-Os` the small helpers of the inner
@@ -170,15 +175,18 @@ An optimisation must leave **every pixel witness identical** (`tests/witness_tes
 
 1. **Native bench on the PC** (seconds, no hardware): `python3 tools/bench_effects.py <project> [effect ...]`: the
    working tree's effects against the last commit's, the same frames or not (a hash of every frame; exit 1 when they
-   changed), and the render times before → after. It does not give the device's milliseconds (the ratio PC / ESP32 depends on how much float work there
+   changed), and the render times before → after. A name that is not in the YAML but is a type of the project's
+   components is benched as that type with its default options: an effect is measured before it is added to the
+   YAML (this works for stage 2 too). It does not give the device's milliseconds (the ratio PC / ESP32 depends on how much float work there
    is), but it ranks the effects and proves the pixels unchanged.
 2. **The bench firmware on a dedicated test board** (see `PERFORMANCE.md`), optional: **offer it** with
    `AskUserQuestion` (load it with `ToolSearch` if it is deferred), a yes / no question: "measure the effect's
    performance on a test ESP of the same chip as the display?"; on "no", skip this stage. It is a plain ESP-IDF
    firmware (`tools/effect_bench/`), not ESPHome, built from the effects' sources with the ESP-IDF ESPHome installs and
-   the displays' settings, on a spare board of the display's chip (ESP32 for the Zillominee; the bench targets the
-   ESP32 for now), flashed over USB: only the computation, no LEDs, no Wi-Fi. `python3 tools/bench_effects.py
-   <project> [effect ...] --port /dev/ttyUSB0` (on WSL, attach the board first: `usbipd attach --wsl --busid <id>`)
+   the display's settings, on a spare board of the display's chip (ESP32 for the Zillominee, ESP32-S3 for Megazillo:
+   the chip of the hardware YAML, `--chip` to force it), flashed over USB: only the computation, no LEDs, no Wi-Fi. `python3 tools/bench_effects.py
+   <project> [effect ...] --port /dev/ttyUSB0` (on WSL, attach the board first: `usbipd attach --wsl --busid <id>`;
+   an ESP32-S3 on its own USB is `/dev/ttyACM0`, attached with `--auto-attach` since it disappears at each reset)
    prints each effect's render times and whether the chip draws the same frames as the PC. The display itself is not
    touched; the board's times are about 15 % under the display's loop. Compare with the budget above (about 8 ms on the ESP32, measured on the real
    Zillominee, which stays the reference).

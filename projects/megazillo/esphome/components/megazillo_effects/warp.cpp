@@ -33,13 +33,13 @@ float speed_at(uint64_t now_ms) {
 double flown_in_cycle(uint32_t c) {
   auto ramp = [](float u) { return double(u * u * u - u * u * u * u / 2) * 1.8; };
   double d = 0;
-  d += kCruise * std::min(c, 7000u) / 1000.0;
+  d += kCruise * fx::min(c, 7000u) / 1000.0;
   if (c > 7000)
-    d += kCruise * std::min(c - 7000, 1800u) / 1000.0 + (kJump - kCruise) * ramp(std::min(c - 7000, 1800u) / 1800.0f);
+    d += kCruise * fx::min(c - 7000, 1800u) / 1000.0 + (kJump - kCruise) * ramp(fx::min(c - 7000, 1800u) / 1800.0f);
   if (c > 8800)
-    d += kJump * std::min(c - 8800, 2000u) / 1000.0;
+    d += kJump * fx::min(c - 8800, 2000u) / 1000.0;
   if (c > 10800)
-    d += kJump * std::min(c - 10800, 1800u) / 1000.0 - (kJump - kCruise) * ramp(std::min(c - 10800, 1800u) / 1800.0f);
+    d += kJump * fx::min(c - 10800, 1800u) / 1000.0 - (kJump - kCruise) * ramp(fx::min(c - 10800, 1800u) / 1800.0f);
   if (c > 12600)
     d += kCruise * (c - 12600) / 1000.0;
   return d;

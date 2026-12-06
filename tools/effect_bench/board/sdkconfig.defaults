@@ -1,0 +1,6 @@
+# The displays' firmware settings that change how fast code runs, common to the chips (ESPHome's sdkconfig of the
+# displays): optimised for size (-Os), the CPU at 240 MHz. The chip's own (flash, PSRAM, caches, console) are in
+# sdkconfig.defaults.<chip>, which ESP-IDF reads after this file for the target set.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

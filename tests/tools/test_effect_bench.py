@@ -20,6 +20,14 @@ class EffectBenchTest(unittest.TestCase):
         self.assertEqual([effect_bench.option_text(v) for v in (True, False, 1.5, 4.0, 3, "glyphs")],
                          ["true", "false", "1.5", "4", "3", "glyphs"])
 
+    def test_chip_of_a_project(self):
+        # From the hardware YAML: Megazillo's esp32: block names its variant, the Zillominee's only a board
+        self.assertEqual(effect_bench.chip_of("megazillo"), "esp32s3")
+        self.assertEqual(effect_bench.chip_of("zillominee"), "esp32")
+        self.assertEqual(effect_bench.chip_of("testbed"), "esp32")  # no hardware file
+        self.assertTrue(all((ROOT / "tools" / "effect_bench" / "board" / f"sdkconfig.defaults.{chip}").is_file()
+                            for chip in effect_bench.CHIPS))
+
     def test_effects_of_a_project(self):
         width, height, effects = effect_bench.effects_of(effect_bench.project_yaml("zillominee"), [])
         self.assertEqual((width, height), (35, 25))
@@ -30,6 +38,10 @@ class EffectBenchTest(unittest.TestCase):
         self.assertEqual(sorted(e[0] for e in chosen), ["aurora", "feu"])
         with self.assertRaises(SystemExit):
             effect_bench.effects_of(effect_bench.project_yaml("zillominee"), ["nothing"])
+        # A type of the project's components, not in its YAML: benched with its default options
+        self.assertIn("sweep", effect_bench.effect_types(effect_bench.project_yaml("megazillo")))
+        _, _, typed = effect_bench.effects_of(effect_bench.project_yaml("megazillo"), ["plasma", "sweep"])
+        self.assertEqual(typed, [("plasma", "plasma", {}), ("sweep", "sweep", {})])
 
     def test_stage_registers_every_effect_type(self):
         with tempfile.TemporaryDirectory() as folder:

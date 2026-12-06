@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <type_traits>
 #include <vector>
 
 #include "../zilloscope_gfx/canvas.h"
@@ -44,6 +45,23 @@ float cos_phase(uint64_t phase, uint32_t period);
 
 // The lab's (now * num / den) | 0 on a millisecond time, exact for any uptime (no float rounding of large times).
 inline uint32_t tmul(uint64_t now_ms, uint32_t num, uint32_t den) { return uint32_t(now_ms * num / den); }
+
+// std::min and std::max of two integers of different types, such as a uint32_t and an unsigned literal: uint32_t is
+// unsigned long on the ESP32's Xtensa (ESP-IDF 5) but unsigned int on the PC and in WebAssembly, so std::min(t, 7000u)
+// builds natively and fails for the device. Both of the same signedness (mixed, they would compare as unsigned); the
+// result has the wider type, the value is std::min's.
+template<typename A, typename B> constexpr std::common_type_t<A, B> min(A a, B b) {
+  static_assert(std::is_integral_v<A> && std::is_integral_v<B> && std::is_signed_v<A> == std::is_signed_v<B>,
+                "fx::min: two integers of the same signedness");
+  using C = std::common_type_t<A, B>;
+  return C(a) < C(b) ? C(a) : C(b);
+}
+template<typename A, typename B> constexpr std::common_type_t<A, B> max(A a, B b) {
+  static_assert(std::is_integral_v<A> && std::is_integral_v<B> && std::is_signed_v<A> == std::is_signed_v<B>,
+                "fx::max: two integers of the same signedness");
+  using C = std::common_type_t<A, B>;
+  return C(a) < C(b) ? C(b) : C(a);
+}
 
 // The lab's Math.round: halves round up (toward +infinity), also for negative values.
 inline int round_js(float v) { return int(floor(v + 0.5f)); }
