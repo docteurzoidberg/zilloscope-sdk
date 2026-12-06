@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Writes build/dashboards/megazillo.yaml: Megazillo's Home Assistant dashboard (the "Megazillo" dashboard,
-lovelace-tests), laid out like the Zillominee's, with one view per entry of VIEWS: its simulator for now; the real
-device's view (the same template with the megazillo_* entities and esphome.megazillo_* services) is to add once it
-runs the firmware. The effects are read from esphome/devices/megazillo.yaml.
+lovelace-tests), laid out like the Zillominee's, with one view per entry of VIEWS: the real device (the megazillo_*
+entities, the esphome.megazillo_* services) and its simulator. The effects are read from esphome/devices/megazillo.yaml.
 
 The labels are in the language of --lang, else of ZS_LANG (.env), else English; the layout and the translations are
 in tools/zstool/dashboard.py, shared with the other projects.
@@ -22,6 +21,13 @@ SIMULATOR = dashboard.simulator_pages(SIMULATOR_JSON)
 # Each view: the card's device (its name in Home Assistant: the entities' IDs are made of it and of the names the
 # YAML gives them, tools/zstool/dashboard.py), the relay stream, the ESPHome service prefix, the display's web page.
 VIEWS = [
+    {
+        "kind": "device",
+        "device": "Megazillo",
+        "stream": "megazillo",
+        "services": "megazillo",
+        "web": dashboard.device_page("megazillo"),
+    },
     {
         "kind": "simulator",
         "device": "Megazillo Simulator",

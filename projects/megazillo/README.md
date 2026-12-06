@@ -13,7 +13,7 @@ and the studies stay there too.
 | `esphome/devices/megazillo.yaml` | shared YAML: screens, modes `clock`, `weather`, `effects`, the 12 effects under their original names, entities |
 | `esphome/devices/megazillo-waveshare.yaml` | hardware: ESP32-S3, octal PSRAM, `hub75` (with esp-hub75 0.4.0 from [Megazillo's fork](https://github.com/docteurzoidberg/esp-hub75/tree/fast-draw), tag `v0.4.0-fastdraw.1`: a fast whole-frame drawing, 11.6 ms a frame instead of 29), Wi-Fi, API, OTA, time, diagnostics (device only) |
 | `esphome/devices/megazillo.simulator.json` | simulator: page 8773, E1.31 5588; the identity of the former simulator, which HA knows ("Megazillo Simulator": API 6054, MAC `02:4D:5A:00:00:01`, mDNS) |
-| `home-assistant/` | `dashboard.py` writes `build/dashboards/megazillo.yaml` (out of git, addresses taken from the root's `.env`; labels in the language of `--lang` or `ZS_LANG`), HA's "Megazillo" dashboard (`/lovelace-tests`): the `zilloscope-card` card (`device: Megazillo Simulator`, relay `/ws/megazillo_sim`), commands, modes, effects |
+| `home-assistant/` | `dashboard.py` writes `build/dashboards/megazillo.yaml` (out of git, addresses taken from the root's `.env`; labels in the language of `--lang` or `ZS_LANG`), HA's "Megazillo" dashboard (`/lovelace-tests`), one view for the device (`device: Megazillo`, relay `/ws/megazillo`) and one for its simulator (`device: Megazillo Simulator`, relay `/ws/megazillo_sim`): the `zilloscope-card` card, commands, modes, effects |
 | `tests/witness/` | `scenario.txt` and `megazillo-port.witness`, the port's witness |
 
 ## Witness
@@ -66,13 +66,10 @@ about every 26 s instead of 18 to 27 s and 18 to 26 s.
 
 ## In Home Assistant
 
+- **Device**: the ESPHome device "Megazillo" (`megazillo.local`): entities `*.megazillo_*`, services
+  `esphome.megazillo_*`, the media player `media_player.megazillo_speaker`.
 - **Simulator**: an ESPHome device "Megazillo Simulator" (name, MAC and port from
   `esphome/devices/megazillo.simulator.json`): entities `*.megazillo_simulator_*`, services `esphome.megazillo_sim_*`.
 - **Card**: `custom:zilloscope-card` and the mirror module `megazillo.js` (`tools/deploy_card.py`).
 - **"Zilloscope Cast" add-on**: one entry per display in `displays`, for example `Megazillo` (universes 1 to 73) and
   `Megazillo Sim` (the simulator, E1.31 port 5588 of the PC); one DLNA player for each.
-
-## To do
-
-- The real device's view in `dashboard.py`, once the firmware is on the Waveshare board (compiling and flashing only
-  on request).
