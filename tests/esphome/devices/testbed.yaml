@@ -30,6 +30,9 @@ zilloscope:
         - { lux: 500, brightness: 100% }
       smoothing: 3s
       floor: 5%
+    sound:  # a tone in the simulator's page, "sound:" in its log
+      notifications: [warning, alert]
+      quiet_hours: { from: "22:00", to: "07:00" }
     presence:  # the page's "someone there" box in the simulator
       when_absent:
         after: 20s

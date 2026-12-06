@@ -171,5 +171,68 @@ zilloscope_sd:
   present:
     name: SD card
 
+# The board's speaker (the sound capability of megazillo.yaml): the ES8311 codec on the I2C bus above and I2S, its
+# amplifier behind IO11, a speaker on the PH2.0 connector. Home Assistant sees a media player (music, announcements,
+# text-to-speech); the core's notifications play their sound on it, as announcements. The amplifier stays off while
+# nothing plays (the panels' scan would hiss in it).
+i2s_audio:
+  - id: i2s_bus
+    i2s_lrclk_pin: 38
+    i2s_bclk_pin: 43
+    i2s_mclk_pin: 12
+
+audio_dac:
+  - platform: es8311
+    id: codec
+    address: 0x18
+
+speaker:
+  - platform: i2s_audio
+    id: board_speaker
+    i2s_audio_id: i2s_bus
+    i2s_dout_pin: 21
+    dac_type: external
+    audio_dac: codec
+    channel: mono
+    sample_rate: 16000
+
+output:
+  - platform: gpio
+    id: amplifier
+    pin: 11
+
+media_player:
+  - platform: speaker
+    id: speaker_player
+    name: Speaker
+    announcement_pipeline:
+      speaker: board_speaker
+      format: WAV
+      num_channels: 1
+      sample_rate: 16000
+    # The notification sounds (sounds/make_sounds.py): synthesized chimes, a few kilobytes each
+    files:
+      - id: sound_info
+        file: sounds/info.wav
+      - id: sound_warning
+        file: sounds/warning.wav
+      - id: sound_alert
+        file: sounds/alert.wav
+    on_play:
+      - output.turn_on: amplifier
+    on_announcement:
+      - output.turn_on: amplifier
+    on_idle:
+      - output.turn_off: amplifier
+
+zilloscope_sound:
+  media_player_id: speaker_player
+  sounds:
+    info: { file: sound_info }
+    warning: { file: sound_warning }
+    alert: { file: sound_alert }
+  present:
+    name: Sound
+
 packages:
   megazillo: !include megazillo.yaml

@@ -105,6 +105,11 @@ class Controller {
   void on_ota_resume();
   void on_shutdown() { set_state_(State::SHUTDOWN); }
   void set_state_listener(StateListener listener) { listener_ = std::move(listener); }
+  // The core's events (types.h, Event), to as many listeners as want them: none in mirror mode.
+  using EventListener = std::function<void(const Event &)>;
+  void add_event_listener(EventListener listener) { event_listeners_.push_back(std::move(listener)); }
+  // Within the sound capability's quiet hours at the time set (types.h, quiet_from_min): no sound then.
+  bool quiet_hours() const;
 
   // Stream mode: E1.31 (sACN) frames own the display while a source sends. The platform hands over every UDP
   // payload of the E1.31 port (kE131Port); the controller checks it, arbitrates between the sources
@@ -289,6 +294,8 @@ class Controller {
   Inputs inputs_;
   WallClock clock_;
   StateListener listener_;
+  std::vector<EventListener> event_listeners_;
+  void emit_(EventKind kind, const std::string &name, int value = 0);
   bool mirror_{false};
   uint32_t step_budget_{0};  // mirror: steps run by one tick at most (0: no bound)
   bool started_{false};

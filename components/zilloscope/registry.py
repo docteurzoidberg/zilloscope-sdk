@@ -384,6 +384,9 @@ def configuration(full):
     auto = auto_brightness(block.get("capabilities", {}).get("light") or {})
     if auto:
         settings["auto_brightness"] = auto
+    sound = block.get("capabilities", {}).get("sound")
+    if sound is not None:
+        settings.update(sound_rule(sound))
     absent = (block.get("capabilities", {}).get("presence") or {}).get("when_absent")
     if absent:
         after = absent["after"]
@@ -392,6 +395,21 @@ def configuration(full):
     code = code_digest()
     text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
     return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code)
+
+
+NOTIFICATION_TYPES = ("info", "warning", "alert", "text")  # types.h, kNotificationTypeNames
+
+
+def sound_rule(sound):
+    """The sound capability's rule as the controller takes it (types.h): the mask of the notification types that sound
+    (bit n for NOTIFICATION_TYPES[n]; all by default) and the quiet hours in minutes of the day, when there are some."""
+    names = (sound or {}).get("notifications", NOTIFICATION_TYPES)
+    rule = {"sound_notifications": sum(1 << NOTIFICATION_TYPES.index(name) for name in set(names))}
+    quiet = (sound or {}).get("quiet_hours")
+    if quiet:
+        rule["quiet_from_min"] = quiet["from"]["hour"] * 60 + quiet["from"]["minute"]
+        rule["quiet_to_min"] = quiet["to"]["hour"] * 60 + quiet["to"]["minute"]
+    return rule
 
 
 def auto_brightness(light):

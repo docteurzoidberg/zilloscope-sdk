@@ -347,6 +347,8 @@ setInterval(() => {
     if (key.startsWith('input.')) {
       inputs[key.slice(6)] = value;
       apiLog(`ha: ${key.slice(6)} = ${value}`);
+    } else if (key === 'sound') {
+      apiLog(`sound: ${value} (the device plays its sound for it)`);
     }
     broadcast({ t: 'event', key, value });
   }

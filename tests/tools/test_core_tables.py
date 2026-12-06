@@ -208,6 +208,7 @@ class Settings(unittest.TestCase):
   zilloscope_zilloscope->set_capabilities(0);
   zilloscope_zilloscope->set_auto_brightness("");
   zilloscope_zilloscope->set_absent_off_ms(0);
+  zilloscope_zilloscope->set_sound_rule(0, -1, -1);
 """
     SETTINGS = {"width": 35, "height": 25, "default_mode": "time", "splash": True, "waiting_min_ms": 3000,
                 "seed": 0x4D5A4C4F, "e131_universe": 1, "full_white_watts": 158.0, "power_gamma": 1.8,

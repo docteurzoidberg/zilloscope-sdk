@@ -258,6 +258,22 @@ void Controller::publish_(const char *key, const std::string &value) {
     listener_(key, value);
 }
 
+void Controller::emit_(EventKind kind, const std::string &name, int value) {
+  if (mirror_)
+    return;
+  const Event event{kind, name, value, change_step_()};  // a call between two steps: the next one
+  for (const EventListener &listener : event_listeners_)
+    listener(event);
+}
+
+bool Controller::quiet_hours() const {
+  const int from = config_.quiet_from_min, to = config_.quiet_to_min;
+  if (from < 0 || to < 0 || from == to || !clock_.valid)
+    return false;
+  const int now = clock_.hour * 60 + clock_.minute;
+  return from < to ? now >= from && now < to : now >= from || now < to;
+}
+
 std::string Controller::effect() const {
   return effect_ && effect_index_ >= 0 ? effects_[effect_index_].name : std::string(kNoEffect);
 }
@@ -634,6 +650,7 @@ void Controller::enter_mode_(const std::string &name) {
   mode_ = name;
   changed_();
   publish_("mode", mode_);
+  emit_(EventKind::MODE, mode_);
   if (effects_mode_() && (restart || !effect_))
     start_effect_(effect_index_ >= 0 ? effect_index_ : last_effect_index_);
   publish_("effect", effect());
@@ -683,6 +700,16 @@ void Controller::show_next_notification_() {
   current_.since_step = change_step_();
   notification_done_ = false;
   changed_();
+  int index = -1;
+  for (size_t i = 0; i < kNotificationTypeCount; i++)
+    if (kNotificationTypeValues[i] == current_.type)
+      index = int(i);
+  if (index < 0)
+    return;
+  emit_(EventKind::NOTIFICATION, kNotificationTypeNames[index], current_.type);
+  // The sound capability's rule: this type sounds, outside the quiet hours, while the capability is present
+  if ((present_ & capability_bit(Capability::SOUND)) && (config_.sound_notifications >> index & 1) && !quiet_hours())
+    emit_(EventKind::SOUND, kNotificationTypeNames[index], current_.type);
 }
 
 // ---- display state and mirror

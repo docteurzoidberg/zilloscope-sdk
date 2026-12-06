@@ -185,8 +185,24 @@ PRESENCE_OPTIONS = cv.Schema(
     }
 )
 
+CONF_NOTIFICATIONS = "notifications"
+CONF_QUIET_HOURS = "quiet_hours"
+
+# The sound capability's rule (controller.cpp, show_next_notification_): the notification types that sound (all by
+# default), never during the quiet hours. What each one plays is the device's (zilloscope_sound, hardware YAML).
+SOUND_OPTIONS = cv.Schema(
+    {
+        cv.Optional(CONF_NOTIFICATIONS, default=NOTIFICATION_TYPES): cv.ensure_list(
+            cv.one_of(*NOTIFICATION_TYPES, lower=True)
+        ),
+        cv.Optional(CONF_QUIET_HOURS): cv.Schema(
+            {cv.Required("from"): cv.time_of_day, cv.Required("to"): cv.time_of_day}
+        ),
+    }
+)
+
 # Each capability's options; {} for one without any (`motion: {}`, or `motion:` alone)
-CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS, "presence": PRESENCE_OPTIONS}
+CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS, "presence": PRESENCE_OPTIONS, "sound": SOUND_OPTIONS}
 
 
 def _capability_options(capability):
@@ -392,6 +408,11 @@ async def to_code(config):
     cg.add(var.set_capabilities(settings.get("capabilities", 0)))
     cg.add(var.set_auto_brightness(settings.get("auto_brightness", "")))
     cg.add(var.set_absent_off_ms(settings.get("absent_off_ms", 0)))
+    cg.add(
+        var.set_sound_rule(
+            settings.get("sound_notifications", 0), settings.get("quiet_from_min", -1), settings.get("quiet_to_min", -1)
+        )
+    )
     cg.add(var.set_identity(identity.project, identity.fingerprint))
     if config[CONF_EFFECT_TIMING]:
         cg.add(var.set_effect_timing(True))

@@ -157,10 +157,12 @@ SETTERS = {
     "set_capabilities": ("capabilities",),
     "set_auto_brightness": ("auto_brightness",),
     "set_absent_off_ms": ("absent_off_ms",),
+    "set_sound_rule": ("sound_notifications", "quiet_from_min", "quiet_to_min"),
 }
 # The settings left out of registry.configuration when they hold their default (so that the fingerprint of a display
 # without them stays what it was), and that default.
-OPTIONAL_SETTINGS = {"capabilities": 0, "auto_brightness": "", "absent_off_ms": 0}
+OPTIONAL_SETTINGS = {"capabilities": 0, "auto_brightness": "", "absent_off_ms": 0, "sound_notifications": 0,
+                     "quiet_from_min": -1, "quiet_to_min": -1}
 
 
 def cpp_value(text):
@@ -328,6 +330,9 @@ inline zilloscope::ControllerConfig controller_config() {{
   config.capabilities = 0x{settings.get('capabilities', 0):X};
   zilloscope::parse_auto_brightness({cpp_string(settings.get('auto_brightness', ''))}, config.auto_brightness);
   config.absent_off_ms = {settings.get('absent_off_ms', 0)};
+  config.sound_notifications = {settings.get('sound_notifications', 0)};
+  config.quiet_from_min = {settings.get('quiet_from_min', -1)};
+  config.quiet_to_min = {settings.get('quiet_to_min', -1)};
   return config;
 }}
 

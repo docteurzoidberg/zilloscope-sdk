@@ -81,6 +81,26 @@ struct ControllerConfig {
   // The presence capability's rule: the display dark after that long without anyone (0: never), lit again when
   // someone comes back, unless it was switched off meanwhile.
   uint32_t absent_off_ms{0};
+  // The sound capability's rule: the notification types that sound (bit n for kNotificationTypeNames[n]), and the quiet
+  // hours, in minutes of the local day (from == to, or negative: none; from > to: across midnight).
+  uint8_t sound_notifications{0};
+  int16_t quiet_from_min{-1};
+  int16_t quiet_to_min{-1};
+};
+
+// The core's events (Controller::add_event_listener), at the step they happen, on the device and in the simulator,
+// never in a mirror: what other features follow (the sound capability, embedded automations), apart from the pixels.
+enum class EventKind : uint8_t {
+  NOTIFICATION,  // a notification starts showing: name its type (kNotificationTypeNames), value its number
+  MODE,          // a mode is entered: name the mode
+  SOUND,         // a sound to play, by the sound capability's rule: name the notification type it announces
+};
+
+struct Event {
+  EventKind kind;
+  std::string name;
+  int value{0};
+  uint32_t step{0};
 };
 
 }  // namespace zilloscope

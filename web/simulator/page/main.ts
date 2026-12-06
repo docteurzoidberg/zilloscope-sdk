@@ -148,6 +148,8 @@ function connect(): void {
         mirror?.input(message.key.slice(6), message.value);
         published.input(message.key.slice(6), message.value);
         panel?.setInput(message.key.slice(6), message.value);
+      } else if (message.key === 'sound') {
+        tone(message.value);
       }
     } else if (message.t === 'clock') {
       mirror?.setClock(message.clock);
@@ -174,3 +176,23 @@ function connect(): void {
 
 connect();
 view.start();
+
+// The sound capability's sound for a notification type (the device plays its own file): a short tone, higher for an
+// alert. The browser plays it once the page has been clicked.
+const TONES: Record<string, number> = { info: 660, warning: 520, alert: 880, text: 440 };
+let audio: AudioContext | undefined;
+function tone(type: string): void {
+  try {
+    audio ??= new AudioContext();
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.frequency.value = TONES[type] ?? 600;
+    gain.gain.setValueAtTime(0.15, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.4);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start();
+    oscillator.stop(audio.currentTime + 0.4);
+  } catch {
+    // no audio in this browser: the server's log still says it
+  }
+}

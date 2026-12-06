@@ -124,6 +124,12 @@ class ZilloscopeComponent : public Component,
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
   // The presence capability's rule: dark after that long without anyone (0: none).
   void set_absent_off_ms(uint32_t ms) { this->config_.absent_off_ms = ms; }
+  // The sound capability's rule: the notification types that sound (a mask), the quiet hours (-1: none).
+  void set_sound_rule(uint32_t notifications, int from_min, int to_min) {
+    this->config_.sound_notifications = notifications;
+    this->config_.quiet_from_min = from_min;
+    this->config_.quiet_to_min = to_min;
+  }
   // The light capability's curve (auto_brightness.h), "" for none: its text checked by the YAML's validation.
   void set_auto_brightness(const char *text) {
     if (*text != '\0')

@@ -272,6 +272,17 @@ class DisplayConfiguration(Registered):
         self.assertEqual(with_curve.settings["auto_brightness"], "0:10,150.5:60;10000;5;3")
         self.assertNotIn("auto_brightness", registry.configuration(self.full(capabilities={"light": {}})).settings)
 
+    def test_sound_rule(self):
+        # the notification types that sound as a mask (all by default), the quiet hours in minutes, when given
+        self.assertEqual(registry.sound_rule({}), {"sound_notifications": 0b1111})
+        rule = {"notifications": ["alert", "info"], "quiet_hours": {"from": {"hour": 22, "minute": 30, "second": 0},
+                                                                  "to": {"hour": 7, "minute": 0, "second": 0}}}
+        self.assertEqual(registry.sound_rule(rule),
+                         {"sound_notifications": 0b0101, "quiet_from_min": 1350, "quiet_to_min": 420})
+        settings = registry.configuration(self.full(capabilities={"sound": rule})).settings
+        self.assertEqual(settings["quiet_to_min"], 420)
+        self.assertNotIn("sound_notifications", registry.configuration(self.full(capabilities={"light": {}})).settings)
+
     def test_absent_off(self):
         # the presence capability's rule, in milliseconds; none without when_absent
         rule = {"when_absent": {"after": 600000, "action": "screen_off"}}

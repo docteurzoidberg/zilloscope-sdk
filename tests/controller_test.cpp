@@ -2,9 +2,11 @@
 // configuration checks, lifecycle, modes and their views, effects, notifications, offline screen, and a mirror
 // drawing the same frames as the device, from the start or joining late.
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "test_project.h"
 
@@ -659,12 +661,15 @@ struct CapabilityDevice {
   uint32_t step{kStart};
 
   explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false, const std::string &auto_brightness = "",
-                            uint32_t absent_off_ms = 0) {
+                            uint32_t absent_off_ms = 0,
+                            const std::function<void(ControllerConfig &)> &tweak = nullptr) {
     register_all(registry);
     ControllerConfig config = make_config();
     config.capabilities = enabled;
     parse_auto_brightness(auto_brightness, config.auto_brightness);
     config.absent_off_ms = absent_off_ms;
+    if (tweak)
+      tweak(config);
     controller.reset(new Controller(config, registry));
     configure(*controller);
     controller->add_effect("tilt", "tilt", {});
@@ -768,6 +773,74 @@ void test_auto_brightness() {
   plain.controller->set_capability_present(Capability::LIGHT, true);
   plain.tick();
   check(plain.controller->brightness() == 255, "auto brightness: none without a curve");
+}
+
+// The core's events (types.h, Event): a notification shown and its type, a mode entered; the sound capability's rule
+// (the types that sound, the quiet hours, the capability present); none in a mirror.
+void test_events_and_sound() {
+  const CapabilityMask sound = capability_bit(Capability::SOUND);
+  CapabilityDevice device(sound, false, "", 0, [](ControllerConfig &config) {
+    config.sound_notifications = 0b0101;  // info, alert
+    config.quiet_from_min = 22 * 60;     // 22:00 to 07:00
+    config.quiet_to_min = 7 * 60;
+  });
+  Controller &c = *device.controller;
+  std::vector<Event> events;
+  c.add_event_listener([&](const Event &event) { events.push_back(event); });
+  device.tick(kStartSteps);
+  auto count = [&](EventKind kind) {
+    int n = 0;
+    for (const Event &e : events)
+      n += e.kind == kind;
+    return n;
+  };
+  auto notify = [&](int type) {
+    events.clear();
+    c.call("notify_timed", {{"type", std::to_string(type)}, {"content", "HI"}, {"timeout", "1"}});
+    device.tick(60);  // shown, and gone after its second
+  };
+  notify(2);
+  check(count(EventKind::NOTIFICATION) == 1 && events[0].name == "alert" && events[0].value == 2 &&
+            count(EventKind::SOUND) == 0,
+        "events: a notification and its type; no sound without the capability present");
+  c.set_capability_present(Capability::SOUND, true);
+  device.tick();
+  notify(2);
+  check(count(EventKind::SOUND) == 1 && events.back().kind == EventKind::SOUND && events.back().name == "alert",
+        "events: the alert sounds, the capability present");
+  notify(1);
+  check(count(EventKind::NOTIFICATION) == 1 && count(EventKind::SOUND) == 0, "events: a warning does not, not listed");
+  WallClock night = noon();
+  night.hour = 23;
+  c.set_time(night);
+  check(c.quiet_hours(), "events: 23:00 within the quiet hours across midnight");
+  notify(0);
+  check(count(EventKind::NOTIFICATION) == 1 && count(EventKind::SOUND) == 0, "events: no sound in the quiet hours");
+  night.hour = 7;
+  night.minute = 0;
+  c.set_time(night);
+  check(!c.quiet_hours(), "events: 07:00, the quiet hours over");
+  notify(0);
+  check(count(EventKind::SOUND) == 1 && events.back().name == "info", "events: info sounds again");
+  c.set_time(noon());
+
+  events.clear();
+  c.call("mode", {{"name", "effects"}});
+  device.tick();
+  check(count(EventKind::MODE) == 1 && events[0].name == "effects" && events[0].step == device.step,
+        "events: a mode entered, at its step");
+
+  CapabilityDevice mirror(sound, true);
+  std::vector<Event> mirrored;
+  mirror.controller->add_event_listener([&](const Event &event) { mirrored.push_back(event); });
+  c.call("notify_timed", {{"type", "2"}, {"content", "HI"}, {"timeout", "1"}});
+  for (int i = 0; i < 40; i++) {
+    device.tick();
+    mirror.controller->set_time(noon());
+    mirror.controller->mirror(c.display_state(), c.notification_text());
+    mirror.controller->tick(device.step);
+  }
+  check(mirrored.empty(), "events: none in a mirror");
 }
 
 // The presence capability's rule (config.absent_off_ms): dark after that long without anyone, published (brightness
@@ -968,6 +1041,7 @@ int main() {
     test_capabilities();
     test_auto_brightness();
     test_presence_rule();
+    test_events_and_sound();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

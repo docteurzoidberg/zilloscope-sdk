@@ -317,6 +317,11 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
     sensor.object_id = e.declared() ? object_id_of(e.name) : std::string();
   }
   g_publish_paused = false;
+  // The sound capability's sounds: told to the server (its log, and a tone in the page), no player here
+  g_controller->add_event_listener([](const zilloscope::Event &event) {
+    if (event.kind == zilloscope::EventKind::SOUND)
+      g_events += "sound=" + event.name + "\n";
+  });
   g_controller->set_state_listener([](const char *key, const std::string &value) {
     if (g_publish_paused)
       return;
