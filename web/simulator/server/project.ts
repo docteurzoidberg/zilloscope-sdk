@@ -79,6 +79,8 @@ export const WEB_MODULE = join(ROOT, 'build/wasm', `${PROJECT}_web.mjs`);
 export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
 /* The display's kept images (zilloscope_web storage:): its flash, a folder of the host; ZS_STORAGE_DIR for another */
 export const STORAGE_DIR = process.env.ZS_STORAGE_DIR ?? join(STATE_DIR, 'storage', 'flash');
+/* Its memory card (the sd capability): another folder; ZS_SD_STORAGE_DIR for another */
+export const SD_STORAGE_DIR = process.env.ZS_SD_STORAGE_DIR ?? join(STATE_DIR, 'storage', 'sd');
 
 /* What the simulator's Vite server may serve: web/ (its page, web/common, node_modules) but DENIED_FILES */
 export const SERVED_FILES = { allow: [join(ROOT, 'web')], deny: DENIED_FILES };
@@ -135,6 +137,11 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
       out.web_storage = String(storage);
       out.web_storage_dir = STORAGE_DIR;
     }
+    // Its memory card, if the YAML enables the sd capability (the simulator decides): another folder, in while the
+    // page says the capability is present; ZS_SD_STORAGE for another size (64 MB)
+    mkdirSync(SD_STORAGE_DIR, { recursive: true });
+    out.web_sd_storage = process.env.ZS_SD_STORAGE ?? String(64 * 1024 * 1024);
+    out.web_sd_storage_dir = SD_STORAGE_DIR;
   }
   return out;
 }

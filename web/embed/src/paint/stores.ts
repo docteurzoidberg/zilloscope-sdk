@@ -16,6 +16,8 @@ export interface StoredImage {
   lazy?: boolean;
   /* Saved on the display for another size of it (its YAML changed since): listed, to delete, not to show */
   otherSize?: boolean;
+  /* The display's volume that has it ("flash", "sd"), when the display has more than one */
+  volume?: string;
 }
 
 export interface ImageStore {
@@ -28,8 +30,10 @@ export interface ImageStore {
   pixels(image: StoredImage): Promise<Uint8Array>;
   /* The png of a lazy image, read when the drawer shows it */
   thumbnail?(image: StoredImage): Promise<string>;
-  /* The room used and in all, when the store knows it (the display's, after a list) */
+  /* The room used and in all, when the store knows it (the display's, after a list: its default volume) */
   readonly room?: { used: number; total: number };
+  /* The display's volumes there, when it has more than one: each one's room, the default one (where Save goes) */
+  readonly volumes?: DeviceVolume[];
 }
 
 export class BrowserStore implements ImageStore {
@@ -142,6 +146,17 @@ export interface DeviceRoom {
   total: number;
 }
 
+/* A volume of the display (storage_feature.h): "flash", "sd" (a memory card, listed while it is in) */
+export interface DeviceVolume extends DeviceRoom {
+  name: string;
+  default: boolean;
+}
+
+/* What the drawer calls a volume */
+export function volumeLabel(name: string): string {
+  return name === 'sd' ? 'SD card' : name === 'flash' ? 'Flash' : name;
+}
+
 function text(value: string): Uint8Array {
   const bytes = new TextEncoder().encode(value).slice(0, 255);
   return new Uint8Array([bytes.length, ...bytes]);
@@ -163,6 +178,7 @@ export class DeviceStore implements ImageStore {
   readonly label = 'Display';
   readonly title = 'Images on the display';
   room: DeviceRoom = { used: 0, total: 0 };
+  volumes: DeviceVolume[] = [];
   private queue = Promise.resolve();
   /* A LIST waiting for its turn: the next callers get the same one, not another behind it */
   private listing: Promise<StoredImage[]> | null = null;
@@ -196,45 +212,57 @@ export class DeviceStore implements ImageStore {
 
   remove(image: StoredImage): Promise<void> {
     return this.exclusive(async () => {
-      await this.ask(StorageType.DELETE, text(image.id), StorageType.ITEMS);
-      this.thumbnails.delete(image.id);
-      this.drawn.delete(image.id);
+      await this.ask(StorageType.DELETE, this.which(image), StorageType.ITEMS);
+      this.thumbnails.delete(key(image));
+      this.drawn.delete(key(image));
     });
   }
 
   pixels(image: StoredImage): Promise<Uint8Array> {
     if (image.otherSize) return Promise.reject(new Error('this image was saved for another size of the display'));
-    return this.exclusive(() => this.read(image.id));
+    return this.exclusive(() => this.read(image));
   }
 
   thumbnail(image: StoredImage): Promise<string> {
-    let png = this.thumbnails.get(image.id);
+    let png = this.thumbnails.get(key(image));
     if (!png) {
       png = this.pixels(image).then((pixels) => {
         const drawn = this.draw(this.width, this.height, pixels);
-        this.drawn.set(image.id, drawn);
+        this.drawn.set(key(image), drawn);
         return drawn;
       });
-      this.thumbnails.set(image.id, png);
-      png.catch(() => this.thumbnails.delete(image.id));  // asked again next time
+      this.thumbnails.set(key(image), png);
+      png.catch(() => this.thumbnails.delete(key(image)));  // asked again next time
     }
     return png;
   }
 
   private images(items: Uint8Array): StoredImage[] {
-    const parsed = JSON.parse(new TextDecoder().decode(items)) as
-      { images: { id: string; name: string; saved: number; other_size?: boolean }[]; used: number; total: number };
+    const parsed = JSON.parse(new TextDecoder().decode(items)) as {
+      images: { id: string; name: string; saved: number; volume?: string; other_size?: boolean }[];
+      used: number; total: number; volumes?: DeviceVolume[];
+    };
     this.room = { used: parsed.used, total: parsed.total };
+    this.volumes = parsed.volumes ?? [];  // none from a display before the volumes
+    const several = this.volumes.length > 1;
     return parsed.images.map((image) => {
       const saved = image.saved * 1000;
-      if (image.other_size) return { id: image.id, name: image.name, saved, png: '', otherSize: true };
-      const png = this.drawn.get(image.id);
-      return png ? { id: image.id, name: image.name, saved, png } : { id: image.id, name: image.name, saved, png: '', lazy: true };
+      const out: StoredImage = { id: image.id, name: image.name, saved, png: '' };
+      if (several && image.volume) out.volume = image.volume;
+      if (image.other_size) return { ...out, otherSize: true };
+      const png = this.drawn.get(key(out));
+      return png ? { ...out, png } : { ...out, lazy: true };
     });
   }
 
-  private async read(id: string): Promise<Uint8Array> {
-    const answer = await this.ask(StorageType.GET, text(id), StorageType.IMAGE);
+  /* GET's and DELETE's payload: the id, then its volume when the display has more than one (the same id may be on
+     two of them) */
+  private which(image: StoredImage): Uint8Array {
+    return image.volume ? new Uint8Array([...text(image.id), ...text(image.volume)]) : text(image.id);
+  }
+
+  private async read(image: StoredImage): Promise<Uint8Array> {
+    const answer = await this.ask(StorageType.GET, this.which(image), StorageType.IMAGE);
     return answer.slice(1 + answer[0]);
   }
 
@@ -274,6 +302,11 @@ export class DeviceStore implements ImageStore {
     this.queue = run.then(() => undefined, () => undefined);
     return run;
   }
+}
+
+/* An image's key among the display's: its volume and its id */
+function key(image: StoredImage): string {
+  return `${image.volume ?? ''}/${image.id}`;
 }
 
 export function imageStores(width: number, height: number, info: { gallery?: string; features: string[] },

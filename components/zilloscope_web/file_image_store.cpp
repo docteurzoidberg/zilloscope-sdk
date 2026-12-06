@@ -48,6 +48,15 @@ bool read_zsi_header(FILE *file, StoredImageInfo &info) {
   return true;
 }
 
+void FileImageStore::set_available(bool available) {
+  if (available == this->available_)
+    return;
+  this->abort();
+  this->index_.clear();
+  this->used_ = 0;
+  this->available_ = available && this->open();
+}
+
 bool FileImageStore::open() {
   this->abort();
   std::remove(this->part_().c_str());
@@ -83,6 +92,8 @@ bool FileImageStore::exists(const std::string &id) {
 
 bool FileImageStore::begin(const StoredImageInfo &info, size_t length) {
   this->abort();
+  if (!this->available_)
+    return false;
   const std::vector<uint8_t> head = zsi_header(info);
   // An image of the same id replaces its file: its room comes back.
   size_t used = this->used_;

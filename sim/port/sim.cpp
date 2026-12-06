@@ -129,7 +129,13 @@ std::string g_web_features;
 size_t g_web_storage = 0;
 std::string g_web_storage_dir;
 std::unique_ptr<zilloscope::FileImageStore> g_store;
+// Its memory card (the sd capability, a removable volume "sd"): another folder (web_sd_storage_dir, web_sd_storage
+// bytes), in while the capability is present, as the page says (zs_capability)
+size_t g_web_sd_storage = 0;
+std::string g_web_sd_storage_dir;
+std::unique_ptr<zilloscope::FileImageStore> g_sd_store;
 zilloscope::StorageFeature g_storage;
+bool g_storage_attached = false;
 std::vector<uint8_t> g_web_out;
 constexpr size_t kWebOutLimit = 256 * 1024;
 
@@ -156,14 +162,24 @@ void setup_web() {
   g_home.attach(g_web, [] { return g_controller.get(); }, hooks);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
-  if (g_web_storage > 0 && !g_web_storage_dir.empty() && !g_store) {  // once
+  if (g_storage_attached)  // once
+    return;
+  if (g_web_storage > 0 && !g_web_storage_dir.empty()) {
     g_store.reset(new zilloscope::FileImageStore(g_web_storage_dir, g_web_storage));
     if (!g_store->open()) {
       g_log += "storage: cannot read " + g_web_storage_dir + ", no image storage\n";
       g_store.reset();
-      return;
     }
+  }
+  const bool sd = (g_config.capabilities & zilloscope::capability_bit(zilloscope::Capability::SD)) != 0;
+  if (sd && g_web_sd_storage > 0 && !g_web_sd_storage_dir.empty()) {
+    g_sd_store.reset(new zilloscope::FileImageStore(g_web_sd_storage_dir, g_web_sd_storage));
+    g_sd_store->set_available(false);  // out until the page puts it in
+    g_storage.add_volume("sd", g_sd_store.get(), true);
+  }
+  if (g_store || g_sd_store) {
     g_storage.attach(g_web, g_store.get(), [] { return g_now_ms; });
+    g_storage_attached = true;
   }
 }
 
@@ -201,6 +217,15 @@ std::string json_list(const std::vector<std::string> &items) {
   return out + "]";
 }
 
+// The names of the capabilities of a mask (capabilities.h)
+std::vector<std::string> capability_names(zilloscope::CapabilityMask mask) {
+  std::vector<std::string> names;
+  for (size_t i = 0; i < zilloscope::kCapabilityCount; i++)
+    if (mask & zilloscope::capability_bit(zilloscope::Capability(i)))
+      names.push_back(zilloscope::kCapabilityNames[i]);
+  return names;
+}
+
 std::vector<std::string> input_keys() {
   std::vector<std::string> keys;
   for (const auto &spec : g_controller->inputs())
@@ -214,7 +239,8 @@ extern "C" {
 
 // Settings from the server, before zs_init (the display's configuration is compiled in). Keys: name,
 // friendly_name, mac (identity), api_key; <option>_name, _icon, _category, _service for each entity of g_entities;
-// the kept states brightness_percent, display_on; web_features, web_storage, web_storage_dir. 1 for a key it knows, else 0 (the
+// the kept states brightness_percent, display_on; web_features, web_storage, web_storage_dir, web_sd_storage,
+// web_sd_storage_dir. 1 for a key it knows, else 0 (the
 // server stops: a setting lost without a word would leave an entity with another name).
 EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
   const std::string k = key;
@@ -251,6 +277,10 @@ EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
     g_web_storage = size_t(std::strtoul(value, nullptr, 10));
   else if (k == "web_storage_dir")
     g_web_storage_dir = value;
+  else if (k == "web_sd_storage")
+    g_web_sd_storage = size_t(std::strtoull(value, nullptr, 10));
+  else if (k == "web_sd_storage_dir")
+    g_web_sd_storage_dir = value;
   else
     return 0;
   return 1;
@@ -455,6 +485,10 @@ EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
   if (!zilloscope::capability_from_name(name, capability))
     return 0;
   g_controller->set_capability_present(capability, present != 0);
+  if (capability == zilloscope::Capability::SD && g_sd_store) {  // the card put in or taken out
+    g_sd_store->set_available(present != 0);
+    g_storage.volumes_changed();
+  }
   return 1;
 }
 EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay, float az, float sound_level) {
@@ -543,7 +577,8 @@ EMSCRIPTEN_KEEPALIVE const char *zs_describe() {
   out += "],\"modes\":" + json_list(g_controller->modes()) + ",\"effects\":" + json_list(g_controller->effects()) +
          ",\"width\":" + std::to_string(zs_width()) + ",\"height\":" + std::to_string(zs_height()) +
          ",\"project\":\"" + escape(zilloscope_config::kProject) + "\",\"fingerprint\":\"" +
-         zilloscope_config::kFingerprint + "\",\"inputs\":" + json_list(input_keys()) + "}";
+         zilloscope_config::kFingerprint + "\",\"inputs\":" + json_list(input_keys()) +
+         ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_enabled())) + "}";
   g_json = out;
   return g_json.c_str();
 }
@@ -558,7 +593,8 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
            std::to_string(int(std::lround(g_controller->brightness_percent()))) + ",\"display_on\":" +
            (g_controller->display_on() ? "true" : "false") + ",\"power_w\":" + power +
            ",\"queue\":" + std::to_string(g_controller->pending_notifications()) +
-           ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") + "}";
+           ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") +
+           ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_present())) + "}";
   return g_json.c_str();
 }
 

@@ -109,6 +109,17 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     el('div', { className: 'row' }, el('label', {}, hideRelay, 'hide the relayed frames (stream: as a card without relay)')));
   const labCard = description.catalog ? [buildLab(description.catalog, send)] : [];
 
+  // Capabilities the YAML enables (components/zilloscope/capabilities.h): present or not, as their binding would say
+  // on the device; sd is the memory card, in or out (the display's "sd" volume of images).
+  const capabilityBoxes = new Map<string, HTMLInputElement>();
+  const capabilityCard = description.capabilities?.length ? [card('Capabilities',
+    el('div', { className: 'row' }, ...description.capabilities.map((name) => {
+      const box = el('input', { type: 'checkbox',
+        onchange: () => send({ t: 'capability', name, present: box.checked }) });
+      capabilityBoxes.set(name, box);
+      return el('label', { title: `the ${name} capability present` }, box, name === 'sd' ? 'SD card in' : name);
+    })))] : [];
+
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;
   const preset = el('select', {}, el('option', { value: '', textContent: 'custom' }),
@@ -152,7 +163,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const log = card('Native API log', logList);
   log.classList.add('wide');
 
-  root.replaceChildren(modes, effects, notify, ...inputCards, device, testCard, ...labCard, leds, log);
+  root.replaceChildren(modes, effects, notify, ...inputCards, device, ...capabilityCard, testCard, ...labCard, leds, log);
 
   return {
     update(status: Status) {
@@ -163,6 +174,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
       if (document.activeElement !== brightness) brightness.value = String(status.brightness_percent);
       percent.textContent = `${status.brightness_percent} %`;
       power.checked = status.display_on;
+      for (const [name, box] of capabilityBoxes) box.checked = status.capabilities?.includes(name) ?? false;
     },
     /* A line of the ESPHome native API, newest first */
     log(line: string) {

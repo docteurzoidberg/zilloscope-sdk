@@ -8,7 +8,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { emit } from '../../events';
 import { icons } from '../../icons';
 import { theme } from '../../style';
-import type { StoredImage } from '../../paint/stores';
+import { volumeLabel, type DeviceVolume, type StoredImage } from '../../paint/stores';
 
 export interface StoreTab {
   id: string;
@@ -25,6 +25,7 @@ export class PaintFiles extends LitElement {
     store: {},
     loading: { type: Boolean },
     room: { attribute: false },
+    volumes: { attribute: false },
     thumbnail: { attribute: false },
   };
 
@@ -33,6 +34,8 @@ export class PaintFiles extends LitElement {
   declare store: string;
   declare loading: boolean;
   declare room: { used: number; total: number } | undefined;
+  /* The display's volumes, when it has more than one: a room line each */
+  declare volumes: DeviceVolume[] | undefined;
   /* The png of a lazy image (its store's thumbnail()) */
   declare thumbnail: ((image: StoredImage) => Promise<string>) | undefined;
   private readonly drawn = new WeakMap<StoredImage, string>();
@@ -88,6 +91,13 @@ export class PaintFiles extends LitElement {
       .finally(() => this.requestUpdate());
   }
 
+  private roomLine(room: { used: number; total: number }, title: string, label: string) {
+    if (!room.total) return nothing;
+    return html`<p class="room" title=${title}>
+      <span class="bar"><span style=${`width: ${Math.min(100, (100 * room.used) / room.total).toFixed(1)}%`}></span></span>
+      ${label}${kb(room.used)} of ${kb(room.total)}</p>`;
+  }
+
   private picture(image: StoredImage) {
     if (image.otherSize) return html`<span class="size">another size</span>`;
     const png = image.png || this.drawn.get(image);
@@ -111,9 +121,10 @@ export class PaintFiles extends LitElement {
             <input type="file" accept="image/*" hidden @change=${this.picked}></label>
           <button class="btn" title="Download the drawing as PNG" @click=${() => emit(this, 'image-export')}>${icons.export}Export</button>
         </div>
-        ${this.room?.total ? html`<p class="room" title="Room used on the display">
-          <span class="bar"><span style=${`width: ${Math.min(100, (100 * this.room.used) / this.room.total).toFixed(1)}%`}></span></span>
-          ${kb(this.room.used)} of ${kb(this.room.total)}</p>` : nothing}
+        ${this.volumes && this.volumes.length > 1
+          ? this.volumes.map((v) => this.roomLine(v, `${volumeLabel(v.name)}${v.default ? ' (Save goes here)' : ''}`,
+            `${volumeLabel(v.name)}: `))
+          : this.room?.total ? this.roomLine(this.room, 'Room used on the display', '') : nothing}
         ${this.loading ? html`<p class="empty">loading...</p>`
           : this.images.length ? nothing : html`<p class="empty">No image yet: save the drawing, or import a picture.</p>`}
         <ul>${this.images.map((image) => html`<li class=${image.otherSize ? 'other' : ''}
@@ -126,7 +137,7 @@ export class PaintFiles extends LitElement {
             emit(this, 'image-show', image);
           }}>
           ${this.picture(image)}
-          <span>${image.name}</span>
+          <span>${image.name}${image.volume === 'sd' ? html` <span class="tag" title="On the SD card">SD</span>` : nothing}</span>
           <button class="del" title="Delete" aria-label="Delete" @click=${(e: Event) => this.deleteClicked(image, e)}>${icons.trash}</button>
         </li>`)}</ul>
       </div>
@@ -144,6 +155,7 @@ export class PaintFiles extends LitElement {
     .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
     .actions .btn { font-size: 11px; padding: 4px 8px; }
     .empty { color: var(--dim); font-weight: 400; }
+    .tag { font-size: 9px; padding: 0 3px; border: 1px solid var(--dim); border-radius: 3px; color: var(--dim); }
     .room { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 11px; font-weight: 400; color: var(--dim); }
     .bar { flex: 1; height: 8px; background: var(--field); border: 2px solid var(--dark); }
     .bar span { display: block; height: 100%; background: var(--on); }

@@ -36,6 +36,8 @@ class ImageStore {
   // Bytes used and in all (0 in all: unknown).
   virtual size_t used() = 0;
   virtual size_t total() = 0;
+  // False while it cannot be used (a memory card taken out): its images are not listed, nothing is written.
+  virtual bool available() { return true; }
 };
 
 // In memory, up to a number of bytes of pixels: the simulator's store, and the tests'.

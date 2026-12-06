@@ -1,21 +1,29 @@
 #pragma once
-// The "storage" feature of the web channel (protocol.h): the images a display keeps itself (zilloscope_web storage:,
-// a LittleFS partition; image_store.h), for every browser of its page. Present only when the display has its store.
+// The "storage" feature of the web channel (protocol.h): the images a display keeps itself, for every browser of its
+// page. Present only when the display has a store. Its stores (image_store.h) are its volumes: "flash" (zilloscope_web
+// storage:, a LittleFS partition), "sd" (a memory card, the sd capability), each with its own images and room. A
+// volume that can be taken out is the default one while it is there (SAVE goes to it), the first other one otherwise;
+// taken out, its images leave the list (volumes_changed()).
 //
 // Message types, from 32 (payloads little endian; a text: its length u8, then its bytes):
 //   LIST    32  client -> device: no payload; answered by ITEMS
-//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved"}],"used","total"} (newest first; saved: seconds
-//               since the epoch, as SAVE gave it; used and total: bytes of the partition); an image
+//   ITEMS   33  device -> client: JSON {"images":[{"id","name","saved","volume"}],"used","total","volumes":[{"name",
+//               "used","total","default"}]} (images newest first, of the volumes there; saved: seconds since the epoch,
+//               as SAVE gave it; used and total: bytes of the default volume, then of each volume there); an image
 //               saved for another size of the display (its YAML changed since) has "other_size":true, and GET
-//               refuses it. Sent to the other clients after a change (request 0)
+//               refuses it. Sent to the other clients after a change (request 0), and to every client when a
+//               volume is taken out or put back
 //   SAVE    34  client -> device: saved u32 (seconds since the epoch), name (text, 64 bytes at most): an image of
-//               the display's size (width x height RGB bytes, rows from the top) follows in DATA messages
+//               the display's size (width x height RGB bytes, rows from the top) follows in DATA messages; kept on
+//               the default volume, with an id no volume has
 //   DATA    35  client -> device: offset u32, then bytes (in order, from 0)
 //   NEXT    36  device -> client: the offset u32 expected next, after SAVE and each DATA (the client sends one DATA at
 //               a time: the device queues few messages); the whole length once kept, then ITEMS to every client
-//   GET     37  client -> device: id (text); answered by IMAGE
+//   GET     37  client -> device: id (text), then its volume (text, optional: else the first volume that has the id);
+//               answered by IMAGE
 //   IMAGE   38  device -> client: id (text), then the image's RGB bytes
-//   DELETE  39  client -> device: id (text); answered by ITEMS, also sent to the other clients
+//   DELETE  39  client -> device: id (text), then its volume (text, optional, as GET); answered by ITEMS, also sent
+//               to the other clients
 // A refused message (no room, an unknown id, a DATA out of order) is answered by ERROR REFUSED (protocol.h); a
 // refused SAVE or DATA ends the upload. One upload at a time: a SAVE while another client's upload goes on is
 // answered by ERROR BUSY, unless that upload got no DATA for kStaleMs (its page gone without closing): it is dropped.
@@ -24,6 +32,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "image_store.h"
 #include "protocol.h"
@@ -40,9 +49,14 @@ class StorageFeature {
   static constexpr size_t kMaxName = 64;
   static constexpr uint32_t kStaleMs = 10000;
 
-  // `clock`: the platform's milliseconds, to drop an upload left without data (none: an upload holds until its
-  // client leaves).
-  bool attach(WebApi &api, ImageStore *store, std::function<uint32_t()> clock = nullptr);
+  // `flash`: the "flash" volume, or none. `clock`: the platform's milliseconds, to drop an upload left without data
+  // (none: an upload holds until its client leaves).
+  bool attach(WebApi &api, ImageStore *flash, std::function<uint32_t()> clock = nullptr);
+  // Another volume, before or after attach(). `removable`: it can be taken out (store->available()), and is the
+  // default volume while it is there.
+  void add_volume(const std::string &name, ImageStore *store, bool removable);
+  // A volume was taken out or put back: an upload to it ends, and every client gets ITEMS.
+  void volumes_changed();
   std::string items() const;
 
  private:
@@ -51,11 +65,21 @@ class StorageFeature {
   ErrorCode data_(const WebRequest &request, ByteReader &in);
   void send_next_(const WebRequest &request, uint32_t offset) const;
   void end_upload_();
+  struct Volume {
+    std::string name;
+    ImageStore *store;
+    bool removable;
+  };
+  int default_volume_() const;  // -1: none there
+  // The volume of an image: the one named, else the first there that has the id; -1 if none
+  int find_(const std::string &id, const std::string &volume) const;
+  bool taken_(const std::string &id) const;  // by an image of a volume there
   uint32_t now_() const { return this->clock_ ? this->clock_() : 0; }
   size_t image_size_() const { return size_t(this->api_->width()) * this->api_->height() * 3; }
 
   WebApi *api_ = nullptr;
-  ImageStore *store_ = nullptr;
+  std::vector<Volume> volumes_;
+  int upload_volume_ = -1;
   std::function<uint32_t()> clock_;
   bool uploading_ = false;
   WebClient uploader_ = 0;

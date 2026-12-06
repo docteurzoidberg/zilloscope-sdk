@@ -86,6 +86,8 @@ export interface Description {
   led?: LedSettings;
   /* Test bench (config.json, catalog) */
   catalog?: Catalog;
+  /* The capabilities the YAML enables (components/zilloscope/capabilities.h), that the page can make present */
+  capabilities: string[];
 }
 
 export interface Status {
@@ -112,6 +114,8 @@ export interface Status {
   mirrorable: boolean;
   /* Port of the display's own web page (zilloscope_web), when the YAML has it */
   web_port?: number;
+  /* The capabilities present (components/zilloscope/capabilities.h), of those the YAML enables */
+  capabilities?: string[];
 }
 
 /* The device's display state and notification text, as its display_state / display_notification sensors */

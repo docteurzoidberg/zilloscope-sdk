@@ -1,7 +1,8 @@
 // Native tests of the image store in a folder (components/zilloscope_web/file_image_store.h), the simulator's: an image
 // written in pieces, its file byte for byte the device's .zsi, read back after the store is opened again; the list
-// newest first; an image half written forgotten (abort, or left as .part at the next open); the capacity, given back
-// by a replaced or removed image; refused reads (unknown id, another size); a folder that cannot be read.
+// newest first; an image half written forgotten (abort, or left as .part at the next open); taken out and put
+// back; the capacity, given back by a replaced or removed image; refused reads (unknown id, another size); a folder
+// that cannot be read.
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -132,6 +133,23 @@ void test_half_written(const std::string &folder) {
   check(other.open() && !file_exists(folder + "/.part") && !other.exists("p2"), "a .part is forgotten at open");
 }
 
+// A volume taken out (the simulator's card): nothing listed nor written, the writing forgotten; back, its folder read
+// again.
+void test_taken_out(const std::string &folder) {
+  FileImageStore store(folder, 100000);
+  check(store.open() && save(store, info("k1", 10, "kept"), 100, 5), "taken out: an image");
+  check(store.begin(info("k2", 20, "cut"), 100), "taken out: a writing begun");
+  store.set_available(false);
+  check(!store.available() && store.list().empty() && !store.exists("k1") && store.used() == 0, "taken out: empty");
+  check(!file_exists(folder + "/.part"), "taken out: the writing forgotten");
+  check(!store.begin(info("k3", 30, "no"), 100), "taken out: nothing written");
+  Bytes out;
+  check(!store.read("k1", 100, out) && !store.remove("k1"), "taken out: nothing read nor removed");
+  store.set_available(true);
+  check(store.available() && store.list().size() == 1 && store.exists("k1") && store.used() == 9 + 4 + 100,
+        "put back: its images again");
+}
+
 void test_capacity(const std::string &folder) {
   FileImageStore store(folder, 1000);
   check(store.open(), "open");
@@ -157,6 +175,9 @@ int main() {
   mkdir(folder.c_str(), 0700);
   test_save_reopen(folder);
   test_half_written(folder);
+  remove_folder(folder);
+  mkdir(folder.c_str(), 0700);
+  test_taken_out(folder);
   remove_folder(folder);
   mkdir(folder.c_str(), 0700);
   test_capacity(folder);

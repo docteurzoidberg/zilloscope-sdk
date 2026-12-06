@@ -35,12 +35,17 @@ class FileImageStore : public ImageStore {
   bool remove(const std::string &id) override;
   size_t used() override { return this->used_; }
   size_t total() override { return this->capacity_; }
+  bool available() override { return this->available_; }
+  // A volume that can be taken out (the simulator's memory card): out, it forgets what it was writing and lists
+  // nothing; back in, it reads its folder again (open()).
+  void set_available(bool available);
 
  private:
   std::string path_(const std::string &id) const { return this->folder_ + "/" + id + ".zsi"; }
   std::string part_() const { return this->folder_ + "/.part"; }
   std::string folder_;
   size_t capacity_;
+  bool available_ = true;
   std::vector<StoredImageInfo> index_;  // newest first
   size_t used_ = 0;                     // the files' bytes, headers included
   StoredImageInfo writing_info_;

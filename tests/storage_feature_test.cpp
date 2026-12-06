@@ -239,13 +239,96 @@ void test_other_size() {
   check(upload(d, 1, 1000, "now", 3), "other size: an image of the display's size");
   d.receive(1, StorageFeature::kList, {});
   const std::string items = str(d.last()->payload);
-  check(items.find("{\"id\":\"old\",\"name\":\"before\",\"saved\":5,\"other_size\":true}") != std::string::npos,
+  check(items.find("{\"id\":\"old\",\"name\":\"before\",\"saved\":5,\"volume\":\"flash\",\"other_size\":true}") !=
+            std::string::npos,
         "other size: flagged in ITEMS");
-  check(items.find("\"saved\":1000}") != std::string::npos, "other size: not the display's own size");
+  check(items.find("\"saved\":1000,\"volume\":\"flash\"}") != std::string::npos, "other size: not the display's own size");
   d.receive(1, StorageFeature::kGet, text("old"));
   check(d.last()->type == 5, "other size: GET refused");
   d.receive(1, StorageFeature::kDelete, text("old"));
   check(d.last()->type == StorageFeature::kItems && d.store.list().size() == 1, "other size: deleted");
+}
+
+// A memory card: a store that can be taken out (around a memory store: the library has no RTTI to derive from it here).
+struct Card : zilloscope::ImageStore {
+  MemoryImageStore memory;
+  bool in = true;
+  explicit Card(size_t capacity) : memory(capacity) {}
+  std::vector<zilloscope::StoredImageInfo> list() override { return this->memory.list(); }
+  bool exists(const std::string &id) override { return this->memory.exists(id); }
+  bool begin(const zilloscope::StoredImageInfo &info, size_t length) override { return this->memory.begin(info, length); }
+  bool append(const uint8_t *data, size_t length) override { return this->memory.append(data, length); }
+  bool commit() override { return this->memory.commit(); }
+  void abort() override { this->memory.abort(); }
+  bool read(const std::string &id, size_t length, Bytes &out) override { return this->memory.read(id, length, out); }
+  bool remove(const std::string &id) override { return this->memory.remove(id); }
+  size_t used() override { return this->memory.used(); }
+  size_t total() override { return this->memory.total(); }
+  bool available() override { return this->in; }
+};
+
+// Two volumes: the card is the default one while it is there; its images leave the list when it is taken out (every
+// client told), and come back with it; GET and DELETE by id, with or without the volume; an id no volume has.
+void test_volumes() {
+  Device d;
+  Card card(10 * kSize);
+  d.storage.add_volume("sd", &card, true);
+  check(upload(d, 1, 1000, "on the card", 1), "volumes: saved");
+  check(card.list().size() == 1 && d.store.list().empty(), "volumes: on the card, the default volume");
+  d.receive(1, StorageFeature::kList, {});
+  std::string items = str(d.last()->payload);
+  check(items.find("\"volume\":\"sd\"") != std::string::npos &&
+            items.find("{\"name\":\"flash\",\"used\":0,\"total\":" + std::to_string(10 * kSize) +
+                       ",\"default\":false}") != std::string::npos &&
+            items.find("{\"name\":\"sd\",\"used\":" + std::to_string(kSize) + ",\"total\":" +
+                       std::to_string(10 * kSize) + ",\"default\":true}") != std::string::npos &&
+            items.find("\"used\":" + std::to_string(kSize) + ",\"total\"") != std::string::npos,
+        "volumes: ITEMS gives each image's volume, each volume's room, the default's at the top");
+
+  card.in = false;
+  d.sent.clear();
+  d.storage.volumes_changed();
+  check(d.sent.size() == 1 && d.sent[0].to == zilloscope::kBroadcast && d.sent[0].type == StorageFeature::kItems &&
+            str(d.sent[0].payload).find("\"images\":[]") != std::string::npos &&
+            str(d.sent[0].payload).find("\"sd\"") == std::string::npos,
+        "volumes: card out, its images and its volume leave ITEMS, sent to every client");
+  check(upload(d, 1, 1000, "on the flash", 2), "volumes: saved without the card");
+  check(d.store.list().size() == 1 && d.store.list()[0].id == "3e8", "volumes: on the flash, with the same time's id");
+  d.receive(1, StorageFeature::kGet, text("3e8"));
+  check(d.last()->type == StorageFeature::kImage && d.last()->payload[4] == 2, "volumes: GET without the card");
+
+  card.in = true;
+  d.storage.volumes_changed();
+  d.receive(1, StorageFeature::kList, {});
+  items = str(d.last()->payload);
+  check(items.find("\"id\":\"3e8\",\"name\":\"on the card\",\"saved\":1000,\"volume\":\"sd\"") != std::string::npos &&
+            items.find("\"id\":\"3e8\",\"name\":\"on the flash\",\"saved\":1000,\"volume\":\"flash\"") !=
+                std::string::npos,
+        "volumes: card back, both images listed (the same id on two volumes: written while the card was out)");
+  d.receive(1, StorageFeature::kGet, cat(text("3e8"), text("flash")));
+  check(d.last()->type == StorageFeature::kImage && d.last()->payload[4] == 2, "volumes: GET with the volume");
+  d.receive(1, StorageFeature::kGet, text("3e8"));
+  check(d.last()->type == StorageFeature::kImage && d.last()->payload[4] == 2, "volumes: GET without: the first there (flash)");
+  d.receive(1, StorageFeature::kGet, cat(text("3e8"), text("usb")));
+  check(d.last()->type == 5, "volumes: GET of an unknown volume refused");
+  d.receive(1, StorageFeature::kDelete, cat(text("3e8"), text("sd")));
+  check(d.last()->type == StorageFeature::kItems && card.list().empty() && d.store.list().size() == 1,
+        "volumes: DELETE on its volume only");
+  check(upload(d, 1, 1000, "again", 3) && card.list().size() == 1 && card.list()[0].id == "3e8a",
+        "volumes: a new id no volume has");
+}
+
+// A card taken out during an upload: the upload ends, the next DATA is refused.
+void test_card_out_while_saving() {
+  Device d;
+  Card card(10 * kSize);
+  d.storage.add_volume("sd", &card, true);
+  d.receive(1, StorageFeature::kSave, cat(u32(50), text("cut")));
+  check(next_offset(d) == 0, "card out: upload begun");
+  card.in = false;
+  d.storage.volumes_changed();
+  d.receive(1, StorageFeature::kData, cat(u32(0), Bytes(100, 7)));
+  check(d.last()->type == 5 && card.list().empty() && d.store.list().empty(), "card out: the upload ended");
 }
 
 // SAVE as tests/web-channel/vectors.txt has it, the bytes the page writes: saved at 300 s, "left"; the display
@@ -298,6 +381,8 @@ int main(int argc, char **argv) {
   test_busy();
   test_busy_over_http();
   test_other_size();
+  test_volumes();
+  test_card_out_while_saving();
   test_vectors(vectors);
   std::printf("storage feature: %s\n", g_failures ? "FAILED" : "OK");
   return g_failures ? 1 : 0;

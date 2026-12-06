@@ -475,7 +475,7 @@ export class PaintView extends LitElement {
     <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images} .store=${this.store}
       .thumbnail=${this.thumbnailOf}
       .stores=${this.stores.map(({ id, label, title }) => ({ id, label, title }))} ?loading=${this.loading}
-      .room=${this.current?.room}
+      .room=${this.current?.room} .volumes=${this.current?.volumes}
       @store-select=${(e: CustomEvent<string>) => this.selectStore(e.detail)}
       @image-save=${this.save} @image-export=${this.exportPng}
       @image-import=${(e: CustomEvent<File>) => this.importFile(e.detail)}

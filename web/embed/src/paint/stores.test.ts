@@ -189,3 +189,36 @@ test('the display store: the list reads no image; a thumbnail read when asked, o
   const listed = await store.list();
   assert.deepEqual(listed.map((i) => [i.id, i.png, i.lazy]), [['a', 'png:7', undefined]], 'known: shown at once');
 });
+
+test('the display store with two volumes: each image\'s volume, each volume\'s room, GET and DELETE name the volume', async () => {
+  const items = {
+    images: [{ id: '3e8', name: 'card', saved: 1000, volume: 'sd' }, { id: '3e8', name: 'flash', saved: 1000, volume: 'flash' }],
+    used: 3, total: 30,
+    volumes: [{ name: 'flash', used: 3, total: 60, default: false }, { name: 'sd', used: 3, total: 30, default: true }],
+  };
+  const sent: { type: number; payload: Uint8Array }[] = [];
+  const listeners = new Map<number, (p: Uint8Array, request: number) => void>();
+  const channel: StorageChannel = {
+    nextRequest: () => 7,
+    on: (type, l) => { listeners.set(type, l); return () => listeners.delete(type); },
+    onError: () => () => {},
+    send: (type, payload = new Uint8Array(), request = 0) => {
+      sent.push({ type, payload });
+      const answer = type === StorageType.GET
+        ? [StorageType.IMAGE, new Uint8Array([3, ...new TextEncoder().encode('3e8'), payload.at(-1)!, 0, 0])] as const
+        : [StorageType.ITEMS, new TextEncoder().encode(JSON.stringify(items))] as const;
+      queueMicrotask(() => listeners.get(answer[0])?.(answer[1], request));
+      return true;
+    },
+  };
+  const store = bareStore(channel, 1, 1);
+  const images = await store.list();
+  assert.deepEqual(images.map(({ volume }) => volume), ['sd', 'flash']);
+  assert.deepEqual(store.room, { used: 3, total: 30 }, 'the default volume\'s room');
+  assert.deepEqual(store.volumes.map(({ name, default: chosen }) => [name, chosen]), [['flash', false], ['sd', true]]);
+  assert.equal(await store.thumbnail(images[0]), 'png:100', 'sd: its own thumbnail');
+  assert.equal(await store.thumbnail(images[1]), 'png:104', 'flash: another one, though the id is the same');
+  assert.deepEqual([...sent[1].payload], [3, ...new TextEncoder().encode('3e8'), 2, ...new TextEncoder().encode('sd')]);
+  await store.remove(images[1]);
+  assert.deepEqual([...sent.at(-1)!.payload], [3, ...new TextEncoder().encode('3e8'), 5, ...new TextEncoder().encode('flash')]);
+});
