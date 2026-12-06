@@ -154,7 +154,11 @@ SETTERS = {
     "set_power_gamma": ("power_gamma",),
     "set_max_watts": ("max_watts",),
     "set_max_brightness": ("max_brightness",),
+    "set_capabilities": ("capabilities",),
 }
+# The settings left out of registry.configuration when they hold their default (so that the fingerprint of a display
+# without them stays what it was), and that default.
+OPTIONAL_SETTINGS = {"capabilities": 0}
 
 
 def cpp_value(text):
@@ -177,7 +181,7 @@ def settings_differences(main, settings):
             continue
         values = [cpp_value(v) for v in re.split(r",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", match.group(1))]
         for key, value in zip(keys, values):
-            ours = settings[key]
+            ours = settings.get(key, OPTIONAL_SETTINGS[key]) if key in OPTIONAL_SETTINGS else settings[key]
             same = abs(value - ours) < 1e-6 if isinstance(ours, float) else value == ours
             if not same:
                 differences.append(f"{key}: device {value!r}, simulator {ours!r}")
@@ -319,6 +323,7 @@ inline zilloscope::ControllerConfig controller_config() {{
   config.power_gamma = {settings['power_gamma']!r}f;
   config.max_watts = {settings['max_watts']!r}f;
   config.e131_universe = {settings['e131_universe']};
+  config.capabilities = 0x{settings.get('capabilities', 0):X};
   return config;
 }}
 

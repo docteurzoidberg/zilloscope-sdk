@@ -1,0 +1,84 @@
+#include "unavailable.h"
+
+#include <algorithm>
+
+#include "../zilloscope_fonts/fonts.h"
+#include "effect.h"
+
+namespace zilloscope {
+
+namespace {
+
+// The lines the screen writes: "NO", then each missing capability's label.
+int missing_lines(CapabilityMask missing, const char *lines[], int most) {
+  int count = 0;
+  lines[count++] = "NO";
+  for (size_t i = 0; i < kCapabilityCount && count < most; i++)
+    if (missing & capability_bit(Capability(i)))
+      lines[count++] = kCapabilityLabels[i];
+  return count;
+}
+
+// The widest font whose lines all fit the canvas's width (the smallest one otherwise: the lines are cut).
+const Font &font_for(const Canvas &canvas, const char *const lines[], int count) {
+  for (const Font *font : {&fonts::PIXELMIX_8, &fonts::HUD_5}) {
+    int widest = 0;
+    for (int i = 0; i < count; i++)
+      widest = std::max(widest, text_width(*font, lines[i]));
+    if (widest <= canvas.width() - 2 && count * font->line_height <= canvas.height())
+      return *font;
+  }
+  return fonts::HUD_5;
+}
+
+}  // namespace
+
+uint8_t unavailable_pulse(uint64_t now_ms) {
+  const uint32_t phase = uint32_t(now_ms % 2000);
+  const uint32_t up = phase < 1000 ? phase : 2000 - phase;  // 0 to 1000 and back
+  return uint8_t(96 + up * 159 / 1000);
+}
+
+Rgb unavailable_color(uint64_t now_ms) {
+  const uint8_t level = unavailable_pulse(now_ms);
+  return Rgb(level, uint8_t(level * 144 / 255), 0);
+}
+
+int draw_missing_labels(Canvas &canvas, int cx, int top, CapabilityMask missing, Rgb color) {
+  const char *lines[kCapabilityCount + 1];
+  const int count = missing_lines(missing, lines, int(kCapabilityCount) + 1);
+  const Font &font = font_for(canvas, lines, count);
+  for (int i = 0; i < count; i++)
+    canvas.text(cx, top + i * font.line_height, font, lines[i], color, 1, Align::CENTER);
+  return count * font.line_height;
+}
+
+void draw_crossed_circle(Canvas &canvas, int cx, int cy, int radius, Rgb color) {
+  canvas.circle(cx, cy, radius, color);
+  const int d = radius * 7 / 10;  // the diagonal, inside the circle
+  canvas.line(cx - d, cy + d, cx + d, cy - d, color);
+}
+
+void draw_unavailable(Canvas &canvas, CapabilityMask missing, uint64_t now_ms) {
+  canvas.clear();
+  const Rgb color = unavailable_color(now_ms);
+  const char *lines[kCapabilityCount + 1];
+  const int count = missing_lines(missing, lines, int(kCapabilityCount) + 1);
+  const int text_height = count * font_for(canvas, lines, count).line_height;
+  // The circle when it fits above the text with a margin: not on a small display.
+  const int radius = std::min(int(canvas.width()), int(canvas.height())) / 8;
+  const bool icon = radius >= 4 && text_height + 2 * radius + 4 <= canvas.height() - 2;
+  const int block = text_height + (icon ? 2 * radius + 4 : 0);
+  int top = (canvas.height() - block) / 2;
+  if (icon) {
+    draw_crossed_circle(canvas, canvas.width() / 2, top + radius, radius, color);
+    top += 2 * radius + 4;
+  }
+  draw_missing_labels(canvas, canvas.width() / 2, top, missing, color);
+}
+
+void Effect::render_unavailable(Canvas &canvas, const EffectContext &ctx, CapabilityMask missing) {
+  draw_unavailable(canvas, missing, ctx.now_ms);
+}
+
+}  // namespace zilloscope

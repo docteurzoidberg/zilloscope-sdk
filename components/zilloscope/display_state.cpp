@@ -1,5 +1,6 @@
 #include "display_state.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <vector>
 
@@ -29,6 +30,7 @@ enum Field : size_t {
   CLOCK,
   SHIFT,
   UTC_OFFSET,
+  CAPABILITIES,
   COUNT,
 };
 constexpr char kVersion[] = "2";
@@ -90,6 +92,9 @@ std::string encode_display_state(const DisplayState &s) {
   field(s.clock ? "1" : "0");
   field(std::to_string(s.shift));
   field(std::to_string(s.utc_offset));
+  char capabilities[9];
+  std::snprintf(capabilities, sizeof(capabilities), "%x", unsigned(s.capabilities));
+  field(capabilities);
   return out;
 }
 
@@ -117,6 +122,7 @@ bool decode_display_state(const std::string &text, DisplayState &s) {
   s.shift = f.size() > SHIFT ? number(f[SHIFT]) : 0;
   s.utc_offset_known = f.size() > UTC_OFFSET && !f[UTC_OFFSET].empty();
   s.utc_offset = s.utc_offset_known ? int16_t(std::atoi(f[UTC_OFFSET].c_str())) : 0;
+  s.capabilities = f.size() > CAPABILITIES ? number(f[CAPABILITIES], 16) : 0;
   return true;
 }
 

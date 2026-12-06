@@ -120,6 +120,8 @@ class ZilloscopeComponent : public Component,
   void set_full_white_watts(float watts) { this->config_.full_white_watts = watts; }
   void set_power_gamma(float gamma) { this->config_.power_gamma = gamma; }
   void set_max_watts(float watts) { this->config_.max_watts = watts; }
+  // The capabilities the YAML enables (zilloscope: capabilities:), a CapabilityMask.
+  void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
   void set_identity(const std::string &project, const std::string &fingerprint) {
     this->config_.project = project;
     this->config_.fingerprint = fingerprint;

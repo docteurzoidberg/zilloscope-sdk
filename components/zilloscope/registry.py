@@ -88,6 +88,11 @@ def _check_capabilities(capabilities, what):
     return checked
 
 
+def capability_mask(names):
+    """The CapabilityMask of capabilities.h for these names: bit n for CAPABILITIES[n]."""
+    return sum(1 << index for index, capability in enumerate(CAPABILITIES) if capability in names)
+
+
 def needs(capability, validator):
     """An option's validator, marked as needing a capability: a YAML that sets the option on a display without the
     capability is refused (check_capabilities). The option's value is validated by `validator`."""
@@ -371,9 +376,9 @@ def configuration(full):
         "max_watts": float(block.get("max_watts", 0)),
         "e131_universe": int(block["e131_universe"]),
     }
-    # The enabled capabilities, in CAPABILITIES order; absent without any, so that the fingerprint of a display without
-    # them stays what it was.
-    capabilities = [capability for capability in CAPABILITIES if capability in block.get("capabilities", {})]
+    # The enabled capabilities, as the controller takes them: a mask, bit n for CAPABILITIES[n] (capabilities.h);
+    # absent without any, so that the fingerprint of a display without them stays what it was.
+    capabilities = capability_mask(block.get("capabilities", {}))
     if capabilities:
         settings["capabilities"] = capabilities
     project = str(block["project"])

@@ -2,7 +2,7 @@
    components/zilloscope/display_state.h writes them. Only the mirror module (WebAssembly) decodes it whole; the web
    code reads a few fields through these names.
    "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-    seed;live;clock;shift;utc_offset" */
+    seed;live;clock;shift;utc_offset;capabilities" */
 
 export const DISPLAY_STATE_VERSION = '2';
 
@@ -27,6 +27,7 @@ export const Field = {
   CLOCK: 17,
   SHIFT: 18,
   UTC_OFFSET: 19,
+  CAPABILITIES: 20,  // those present, a mask in hexadecimal (components/zilloscope/capabilities.h)
 } as const;
 
 /* The fields of a display state of this version, undefined for another or a truncated one */

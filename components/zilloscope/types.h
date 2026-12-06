@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "capabilities.h"
+
 namespace zilloscope {
 
 // In order: the controller reads them back by name from SPLASH to SHUTDOWN (a mirror).
@@ -71,6 +73,8 @@ struct ControllerConfig {
   float max_watts{0};
   // Stream mode: first E1.31 universe (width x height lights, 170 per universe).
   uint16_t e131_universe{1};
+  // The capabilities the display enables (capabilities.h), from its YAML: only these can be present.
+  CapabilityMask capabilities{0};
 };
 
 }  // namespace zilloscope

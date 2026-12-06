@@ -403,6 +403,7 @@ void test_display_state() {
   s.clock = false;
   s.shift = 100000;
   s.utc_offset = -300;
+  s.capabilities = 0x5a;
   DisplayState d;
   const std::string text = encode_display_state(s);
   check(decode_display_state(text, d) && d.project == s.project && d.width == 192 && d.height == 64 &&
@@ -410,7 +411,7 @@ void test_display_state() {
             d.mode == "effects" && d.effect == "sparks" && d.effect_since == 456 && d.notification_type == 3 &&
             d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
             d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000 && d.utc_offset_known &&
-            d.utc_offset == -300,
+            d.utc_offset == -300 && d.capabilities == 0x5a,
         "display state: every field back (" + text + ")");
   s.notification_type = -1;
   check(decode_display_state(encode_display_state(s), d) && d.notification_type == -1,
@@ -428,6 +429,7 @@ void test_display_state() {
   big.notification_type = -1;
   big.width = big.height = 65535;
   big.utc_offset = -32768;
+  big.capabilities = kAllCapabilities;
   const size_t length = encode_display_state(big).size();
   check(length <= kMaxDisplayState, "display state: the longest is " + std::to_string(length) + " characters, under " +
                                         std::to_string(kMaxDisplayState));
@@ -436,7 +438,11 @@ void test_display_state() {
   const std::string old = text.substr(0, text.find(";0;0;100000"));
   check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0 && !d.utc_offset_known,
         "display state: an older device's");
-  const std::string before_offset = text.substr(0, text.rfind(';'));
+  const std::string before_capabilities = text.substr(0, text.rfind(';'));
+  check(decode_display_state(before_capabilities, d) && d.utc_offset_known && d.utc_offset == -300 &&
+            d.capabilities == 0,
+        "display state: a device before the capabilities, none present");
+  const std::string before_offset = before_capabilities.substr(0, before_capabilities.rfind(';'));
   check(decode_display_state(before_offset, d) && d.shift == 100000 && !d.utc_offset_known,
         "display state: a device before the offset from UTC, its mirrors in their own zone");
   check(!decode_display_state("1;5;main;0;time;none;0;-1;0;0;255;4d5a4c4f", d), "display state: version 1 refused");
@@ -645,6 +651,149 @@ void test_power() {
   check(near(power_of(0x202020, 158, 1.8f, 59), 158 * std::pow(32 / 255.0f, 1.8f)), "power: under the cap, untouched");
 }
 
+// A device (or a mirror) of the test project with capabilities enabled, and its two effects that use them: "tilt"
+// (motion required, light optional, both drawn: live) and "glow" (the SD card optional, not drawn: mirrored).
+struct CapabilityDevice {
+  Registry registry;
+  std::unique_ptr<Controller> controller;
+  uint32_t step{kStart};
+
+  explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false) {
+    register_all(registry);
+    ControllerConfig config = make_config();
+    config.capabilities = enabled;
+    controller.reset(new Controller(config, registry));
+    configure(*controller);
+    controller->add_effect("tilt", "tilt", {});
+    controller->add_effect("glow", "glow", {});
+    controller->set_time(noon());
+    controller->setup();
+    if (mirror)
+      controller->set_mirror_mode();
+  }
+  void tick(uint32_t steps = 1) {
+    for (uint32_t i = 0; i < steps; i++)
+      controller->tick(++step);
+  }
+  DisplayState state() const {
+    DisplayState d;
+    decode_display_state(controller->display_state(), d);
+    return d;
+  }
+  Rgb pixel(int x, int y) const {
+    const uint8_t *p = controller->frame().data() + (size_t(y) * g_width + x) * 3;
+    return Rgb(p[0], p[1], p[2]);
+  }
+};
+
+// Capabilities (capabilities.h, effect.h): presence taken at a step and published, the running effect restarted when
+// one it uses comes or goes, the unavailable screen while a required one is missing, live effects not mirrored.
+void test_capabilities() {
+  const CapabilityMask motion = capability_bit(Capability::MOTION), light = capability_bit(Capability::LIGHT),
+                       sd = capability_bit(Capability::SD);
+  CapabilityDevice device(motion | light | sd);
+  Controller &c = *device.controller;
+  device.tick(kStartSteps);
+  c.call("mode", {{"name", "effects"}});
+  c.call("start_effect", {{"name", "tilt"}});
+  device.tick(3);
+  check(c.effect() == "tilt" && c.capabilities_enabled() == (motion | light | sd) && c.capabilities_present() == 0 &&
+            device.state().capabilities == 0,
+        "capabilities: enabled, none present yet");
+
+  // Motion missing: the core's unavailable screen, black around amber text, drawn from the step's time (mirrored).
+  int lit = 0, amber = 0;
+  for (int y = 0; y < g_height; y++)
+    for (int x = 0; x < g_width; x++) {
+      const Rgb p = device.pixel(x, y);
+      if (p.r || p.g || p.b) {
+        lit++;
+        amber += p.r > 0 && p.b == 0 && p.g <= p.r;
+      }
+    }
+  check(lit > 20 && amber == lit && device.pixel(0, 0).r == 0, "capabilities: the unavailable screen, " +
+                                                                    std::to_string(lit) + " lit pixels");
+  check(c.mirrorable(), "capabilities: the unavailable screen is mirrored");
+
+  // Motion comes: taken at the next step, which restarts the effect there; its values drawn, so not mirrored.
+  c.set_capability_present(Capability::MOTION, true);
+  check(c.capabilities_present() == 0, "capabilities: presence waits for the next step");
+  device.tick();
+  DisplayState d = device.state();
+  check(c.capabilities_present() == motion && d.capabilities == motion && d.effect_since == device.step &&
+            d.at == device.step,
+        "capabilities: motion present from this step, the effect restarted at it");
+  check(device.pixel(0, 0).r == 128 && device.pixel(0, 0).g == 0 && !c.mirrorable(),
+        "capabilities: the effect draws, at rest, without light; live: not mirrored");
+
+  // Values: rounded, taken at the start of the next step.
+  Sensed sensed;
+  sensed.acceleration[0] = 0.5f + 1e-4f;  // under 1/256 g: rounded away
+  sensed.lux = 40.3f;
+  c.set_sensed(sensed);
+  device.tick();
+  check(c.sensed().acceleration[0] == 0.5f && c.sensed().lux == 40 && device.pixel(0, 0).r == 178 &&
+            device.pixel(0, 0).g == 0,
+        "capabilities: values rounded, light not drawn while absent");
+
+  // An optional one restarts the effect too; one it does not use, or one not enabled, does not.
+  const uint32_t since = device.state().effect_since;
+  c.set_capability_present(Capability::SD, true);
+  c.set_capability_present(Capability::SOUND, true);  // not enabled: never present
+  device.tick();
+  check(c.capabilities_present() == (motion | sd) && device.state().effect_since == since,
+        "capabilities: a capability the effect does not use leaves it running; one not enabled stays absent");
+  c.set_capability_present(Capability::LIGHT, true);
+  device.tick();
+  check(device.state().effect_since == device.step && device.pixel(0, 0).g == 40,
+        "capabilities: an optional capability restarts the effect, which then draws it");
+
+  // Motion goes: the unavailable screen again, mirrored again.
+  c.set_capability_present(Capability::MOTION, false);
+  device.tick();
+  check(device.state().effect_since == device.step && device.pixel(0, 0).r == 0 && c.mirrorable(),
+        "capabilities: a required one gone, the unavailable screen from this step");
+
+  // A mirror (and a late one) follow the presence: "glow" draws dots that stay, of a colour that depends on the SD
+  // card, so a mirror must restart and replay it exactly when the device did.
+  CapabilityDevice source(sd);
+  CapabilityDevice mirror(sd, true), late(sd, true);
+  source.tick(kStartSteps);
+  source.controller->call("mode", {{"name", "effects"}});
+  source.controller->call("start_effect", {{"name", "glow"}});
+  int compared = 0, differences = 0, late_differences = 0;
+  auto run = [&](uint32_t steps, bool with_late) {
+    for (uint32_t i = 0; i < steps; i++) {
+      source.tick();
+      for (CapabilityDevice *m : {&mirror, &late}) {
+        if (m == &late && !with_late)
+          continue;
+        m->controller->set_time(noon());
+        m->controller->mirror(source.controller->display_state(), source.controller->notification_text());
+        m->controller->tick(source.step);
+      }
+      compared++;
+      differences += frame_hash(mirror.controller->frame()) != frame_hash(source.controller->frame());
+      if (with_late)
+        late_differences += frame_hash(late.controller->frame()) != frame_hash(source.controller->frame());
+    }
+  };
+  run(40, false);
+  source.controller->set_capability_present(Capability::SD, true);
+  run(30, false);
+  run(30, true);  // joins after the card came: replays the effect from its restart
+  source.controller->set_capability_present(Capability::SD, false);
+  run(40, true);
+  check(compared == 140 && differences == 0 && late_differences == 0 &&
+            mirror.controller->capabilities_present() == 0 && mirror.controller->frame_known(),
+        "capabilities: mirrors follow the presence, the same frames (" + std::to_string(differences) + ", " +
+            std::to_string(late_differences) + " different)");
+  // The live effect on a mirror: a placeholder while motion is present.
+  source.controller->set_capability_present(Capability::MOTION, true);  // not enabled on this display
+  run(2, false);
+  check(mirror.controller->frame_known(), "capabilities: a capability the display does not enable changes nothing");
+}
+
 int main() {
   const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
   for (const auto &size : sizes) {
@@ -665,6 +814,7 @@ int main() {
     test_ota_not_mirrored();
     test_utc_offset();
     test_time_past_32_bits();
+    test_capabilities();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

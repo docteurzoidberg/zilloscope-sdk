@@ -332,6 +332,7 @@ async def to_code(config):
     cg.add(var.set_power_gamma(settings["power_gamma"]))
     cg.add(var.set_max_watts(settings["max_watts"]))
     cg.add(var.set_max_brightness(settings["max_brightness"]))
+    cg.add(var.set_capabilities(settings.get("capabilities", 0)))
     cg.add(var.set_identity(identity.project, identity.fingerprint))
     if config[CONF_EFFECT_TIMING]:
         cg.add(var.set_effect_timing(True))

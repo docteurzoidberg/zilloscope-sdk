@@ -72,6 +72,19 @@ class Controller {
   // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
   void set_brightness_percent(float percent);
   void set_display_on(bool on);
+  // Capabilities (capabilities.h): the platform tells whether each enabled one is present, and gives their values; the
+  // controller takes both at the start of the next step (a mirror gets the presence from the display state, and no
+  // values: the effects that draw them are not mirrored). A capability the YAML does not enable is never present.
+  void set_capability_present(Capability capability, bool present) {
+    if (present)
+      present_next_ |= capability_bit(capability);
+    else
+      present_next_ &= ~capability_bit(capability);
+  }
+  void set_sensed(const Sensed &values) { sensed_next_ = quantize(values); }
+  CapabilityMask capabilities_enabled() const { return config_.capabilities; }
+  CapabilityMask capabilities_present() const { return present_; }
+  const Sensed &sensed() const { return sensed_; }
   // OTA: its start, its progress (0 to 1, smoothed by the platform), its end. The OTA screen gets the progress in
   // ScreenContext::progress and its outcome in the status ("" while running, "DONE" or "ERROR").
   void on_ota_start() {
@@ -153,11 +166,12 @@ class Controller {
   // What the display shows: the controller's canvas, or the offline screen.
   const Canvas &frame() const { return offline_ ? offline_canvas_ : canvas_; }
   const Canvas &canvas() const { return canvas_; }
-  // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode) or updates
-  // (OTA): frame() is not what the device shows, the card and the simulator page show a placeholder instead.
+  // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode), an effect
+  // drawing values of its capabilities (EffectCapabilities::live), or updates (OTA): frame() is not what the device
+  // shows, the card and the simulator page show a placeholder instead.
   bool frame_known() const;
-  // False while the controller shows a mode that is not mirrored, or an update: its mirrors cannot know the frame
-  // (the simulator then sends its frames to its page, as for the stream mode).
+  // False while the controller shows a mode that is not mirrored, a live effect or an update: its mirrors cannot know
+  // the frame (the simulator then sends its frames to its page, as for the stream mode).
   bool mirrorable() const;
   // The first mode of a type, or nullptr (a feature finds its mode: the paint page its paint mode).
   Mode *find_mode_of_type(const std::string &type) const;
@@ -198,6 +212,7 @@ class Controller {
   uint32_t change_step_() const { return in_step_ ? step_ : step_ + 1; }
   void changed_() { changed_at_ = change_step_(); }
   void advance_effect_();
+  void advance_capabilities_();
   void advance_stream_();
   uint32_t now_ms_() const { return step_ * kStepMs; }  // wraps around: E131Arbiter takes differences
   // Leaves the stream mode for the mode before it.
@@ -299,6 +314,7 @@ class Controller {
   int last_effect_index_{0};
   uint32_t effect_since_{0};
   std::unique_ptr<Effect> effect_;
+  EffectCapabilities effect_capabilities_;  // the running effect's
   Rng effect_rng_;
   uint32_t (*timing_clock_)(){nullptr};
   EffectTiming timing_;
@@ -321,6 +337,9 @@ class Controller {
   bool clock_published_{false};
   int16_t utc_offset_published_{0};
   std::string mode_before_stream_;
+  // Capabilities: as the platform last said (present_next_, sensed_next_), and as the current step has them.
+  CapabilityMask present_next_{0}, present_{0};
+  Sensed sensed_next_, sensed_;
 
   std::deque<Notification> queue_;
   Notification current_;

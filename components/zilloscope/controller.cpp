@@ -184,7 +184,11 @@ bool Controller::mirrorable() const {
   if (offline_ || state_ != State::MAIN)
     return true;
   const Mode *mode = current_mode_();
-  return mode == nullptr || mode->mirrored();
+  if (mode != nullptr && !mode->mirrored())
+    return false;
+  // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen).
+  const EffectCapabilities &uses = effect_capabilities_;
+  return !(effect_ && effects_mode_() && (uses.live & present_) != 0 && (uses.required & ~present_) == 0);
 }
 
 Mode *Controller::find_mode_of_type(const std::string &type) const {
@@ -340,13 +344,34 @@ void Controller::advance_effect_() {
   if (!effect_ || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
     return;
   const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
-  effect_->render(effect_canvas_, elapsed_ms_(effect_since_), kStepMs, effect_rng_);
+  const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_};
+  const CapabilityMask missing = effect_capabilities_.required & ~present_;
+  if (missing != 0)
+    effect_->render_unavailable(effect_canvas_, ctx, missing);
+  else
+    effect_->draw_step(effect_canvas_, ctx);
   if (timing_clock_ != nullptr) {
     const uint32_t us = timing_clock_() - start;
     timing_.renders++;
     timing_.total_us += us;
     timing_.max_us = std::max(timing_.max_us, us);
   }
+}
+
+// The capabilities' presence and values, as the platform last gave them, taken for this step. A change of presence
+// that concerns the running effect restarts it here: its state then never depends on when a capability came or went,
+// and a mirror replays it from this step with the presence the display state gives.
+void Controller::advance_capabilities_() {
+  sensed_ = sensed_next_;
+  const CapabilityMask present = present_next_ & config_.capabilities;
+  if (present == present_)
+    return;
+  const CapabilityMask changed = present ^ present_;
+  present_ = present;
+  changed_();
+  const EffectCapabilities &uses = effect_capabilities_;
+  if (effect_ && (changed & (uses.required | uses.optional)) != 0)
+    start_effect_at_(effect_index_, step_);
 }
 
 void Controller::run_step_(uint32_t step) {
@@ -361,6 +386,7 @@ void Controller::run_step_(uint32_t step) {
         utc_offset_published_ = clock_.utc_offset_min;
       changed_();
     }
+    advance_capabilities_();
     advance_lifecycle_();
     advance_stream_();
   }
@@ -585,6 +611,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
     return;
   index = (index % int(effects_.size()) + int(effects_.size())) % int(effects_.size());
   effect_ = registry_.effects().make(effects_[index].type, effects_[index].params, registry_);
+  effect_capabilities_ = effect_ ? effect_->capabilities() : EffectCapabilities();
   effect_index_ = effect_ ? index : -1;
   changed_();
   if (effect_) {
@@ -600,6 +627,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
 void Controller::stop_effect_() {
   changed_();
   effect_.reset();
+  effect_capabilities_ = EffectCapabilities();
   effect_index_ = -1;
   publish_("effect", effect());
 }
@@ -646,6 +674,7 @@ std::string Controller::display_state() const {
   s.clock = clock_published_;
   s.shift = seed_shift_;
   s.utc_offset = utc_offset_published_;
+  s.capabilities = present_;
   return encode_display_state(s);
 }
 
@@ -715,6 +744,8 @@ void Controller::apply_mirror_(const PendingState &p) {
   published_live_ = d.live;
   clock_published_ = d.clock;
   utc_offset_published_ = d.utc_offset;
+  // A change that concerns the running effect restarts it on the device: the display state says so (effect_since).
+  present_ = d.capabilities;
 
   State state = state_;
   for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)
@@ -734,6 +765,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   const uint32_t effect_since = d.effect_since;
   if (d.effect == kNoEffect) {
     effect_.reset();
+    effect_capabilities_ = EffectCapabilities();
     effect_index_ = -1;
   } else if (d.effect != effect() || effect_since != effect_since_) {
     for (size_t i = 0; i < effects_.size(); i++)

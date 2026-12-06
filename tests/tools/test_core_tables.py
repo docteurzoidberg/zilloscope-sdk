@@ -121,6 +121,14 @@ class Tables(unittest.TestCase):
                 self.assertIn(name, services, f"{where}: {name}")
             self.assertLessEqual(keys, set().union(*(services[n] for n in names)), f"{where}: {names} {keys}")
 
+    def test_capabilities(self):
+        """registry.py's CAPABILITIES: the names and the order (the mask's bits) of capabilities.h, a label each"""
+        tree = ast.parse((CORE / "registry.py").read_text(encoding="utf-8"))
+        names = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+                     and any(getattr(target, "id", None) == "CAPABILITIES" for target in node.targets))
+        self.assertEqual(list(names), cpp_strings("capabilities.h", "kCapabilityNames"))
+        self.assertEqual(len(cpp_strings("capabilities.h", "kCapabilityLabels")), len(names))
+
     def test_defaults(self):
         for option in ("seed", "waiting_min_ms"):
             self.assertEqual(python_default(option), cpp_default(option), option)
@@ -197,6 +205,7 @@ class Settings(unittest.TestCase):
   zilloscope_zilloscope->set_power_gamma(1.8f);
   zilloscope_zilloscope->set_max_watts(59.0f);
   zilloscope_zilloscope->set_max_brightness(255);
+  zilloscope_zilloscope->set_capabilities(0);
 """
     SETTINGS = {"width": 35, "height": 25, "default_mode": "time", "splash": True, "waiting_min_ms": 3000,
                 "seed": 0x4D5A4C4F, "e131_universe": 1, "full_white_watts": 158.0, "power_gamma": 1.8,
@@ -208,6 +217,12 @@ class Settings(unittest.TestCase):
     def test_different(self):
         self.assertEqual(settings_differences(self.MAIN, {**self.SETTINGS, "seed": 1, "height": 24}),
                          ["height: device 25, simulator 24", "seed: device 1297763407, simulator 1"])
+
+    def test_capabilities(self):
+        """Left out of the settings without any (registry.configuration): 0, as the device sets it"""
+        main = self.MAIN.replace("set_capabilities(0)", "set_capabilities(20)")
+        self.assertEqual(settings_differences(main, {**self.SETTINGS, "capabilities": 20}), [])
+        self.assertEqual(settings_differences(main, self.SETTINGS), ["capabilities: device 20, simulator 0"])
 
     def test_missing(self):
         self.assertEqual(settings_differences(self.MAIN.replace("set_splash(true)", "x()"), self.SETTINGS),

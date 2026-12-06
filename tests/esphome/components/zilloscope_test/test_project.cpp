@@ -21,6 +21,8 @@ void test_project_register(Registry &registry) {
   registry.effects().add("fill", [](const Params &p, Registry &) -> std::unique_ptr<Effect> {
     return std::unique_ptr<Effect>(new FillEffect(p));
   });
+  registry.effects().add("tilt", [](const Params &, Registry &) { return std::unique_ptr<Effect>(new TiltEffect()); });
+  registry.effects().add("glow", [](const Params &, Registry &) { return std::unique_ptr<Effect>(new GlowEffect()); });
 }
 
 }  // namespace zilloscope_test

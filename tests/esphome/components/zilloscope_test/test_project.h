@@ -1,8 +1,8 @@
 #pragma once
 // Test project of the core, valid at any size: one screen per slot, a notification screen, a clock view, a weather
-// view and two effects. Each draws something that depends on its inputs and its generator (and its name in clear),
-// so that a frame tells which screen drew it and whether a mirror follows the device. Used by the native tests
-// (tests/test_project.h) and by the test display tests/esphome/devices/testbed.yaml.
+// view and four effects (two of them using capabilities). Each draws something that depends on its inputs and its
+// generator (and its name in clear), so that a frame tells which screen drew it and whether a mirror follows the
+// device. Used by the native tests (tests/test_project.h) and by the test display tests/esphome/devices/testbed.yaml.
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -103,6 +103,37 @@ class FillEffect : public Effect {
 
  private:
   Rgb color_;
+};
+
+// Capabilities: requires motion, uses light if present, and draws both (live): red = the acceleration along x (128 at
+// rest), green = the illuminance, plus a dot from its generator. Without motion, the core's unavailable screen.
+class TiltEffect : public Effect {
+ public:
+  const char *type() const override { return "tilt"; }
+  EffectCapabilities capabilities() const override {
+    const CapabilityMask motion = capability_bit(Capability::MOTION), light = capability_bit(Capability::LIGHT);
+    return {motion, light, motion | light};
+  }
+  void draw_step(Canvas &canvas, const EffectContext &ctx) override {
+    const float x = ctx.sensed.acceleration[0];
+    canvas.clear(Rgb(uint8_t(std::lround(128 + 100 * x)), ctx.has(Capability::LIGHT) ? uint8_t(ctx.sensed.lux) : 0,
+                     0x20));
+    canvas.set(int(ctx.rng.next() % uint32_t(canvas.width())), int(ctx.rng.next() % uint32_t(canvas.height())),
+               Rgb::hex(0xffffff));
+  }
+};
+
+// Capabilities: uses the SD card if present, without drawing its values (mirrored): dots that stay, blue with the
+// card, red without; its state is its canvas, so a mirror has to replay it with the presence the device had.
+class GlowEffect : public Effect {
+ public:
+  const char *type() const override { return "glow"; }
+  EffectCapabilities capabilities() const override { return {0, capability_bit(Capability::SD), 0}; }
+  void draw_step(Canvas &canvas, const EffectContext &ctx) override {
+    const uint8_t level = uint8_t(64 + ctx.rng.next() % 192);
+    canvas.set(int(ctx.rng.next() % uint32_t(canvas.width())), int(ctx.rng.next() % uint32_t(canvas.height())),
+               ctx.has(Capability::SD) ? Rgb(0, 0, level) : Rgb(level, 0, 0));
+  }
 };
 
 void test_project_register(Registry &registry);

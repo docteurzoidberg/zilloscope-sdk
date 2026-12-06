@@ -256,9 +256,10 @@ class DisplayConfiguration(Registered):
         without = registry.configuration(self.full())
         self.assertNotIn("capabilities", without.settings)
         self.assertEqual(registry.configuration(self.full(capabilities={})).fingerprint, without.fingerprint)
-        # enabled: in CAPABILITIES order, whatever the YAML's
+        # enabled: a mask, bit n for CAPABILITIES[n] (clock 0, sd 4), whatever the YAML's order
         enabled = registry.configuration(self.full(capabilities={"sd": {}, "clock": {}}))
-        self.assertEqual(enabled.settings["capabilities"], ["clock", "sd"])
+        self.assertEqual(enabled.settings["capabilities"], 0b10001)
+        self.assertEqual(registry.capability_mask(registry.CAPABILITIES), 0x7F)
         self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
     def test_fnv1a(self):
