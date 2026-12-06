@@ -47,6 +47,8 @@ EFFECT_ICONS = {
     "warp": "mdi:rocket-launch",
     "sunset": "mdi:weather-sunset",
     "plasma": "mdi:blur",
+    "plasma_lava": "mdi:lava-lamp",
+    "plasma_neon": "mdi:sine-wave",
     "fire_fine": "mdi:fire-circle",
     "fire_coarse": "mdi:campfire",
 }
