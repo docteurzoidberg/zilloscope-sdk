@@ -195,7 +195,7 @@ speaker:
     audio_dac: codec
     channel: mono
     sample_rate: 16000
-    buffer_duration: 100ms   # short chimes and announcements; the internal RAM is short
+    buffer_duration: 500ms   # in PSRAM: a long frame of the core (up to ~80 ms) must not starve it (crackles)
 
 output:
   - platform: gpio
@@ -207,6 +207,11 @@ media_player:
     id: speaker_player
     name: Speaker
     task_stack_in_psram: true   # the internal RAM goes to the panels' driver and the Wi-Fi
+    # Home Assistant's 0-100 % onto the ES8311's volume register, linear in dB (0.5 bit per step): 0.75 is 0 dB,
+    # above it a digital gain up to +32 dB that clipped the sound; 0.55 is -26 dB, the quietest still heard.
+    volume_min: 0.55
+    volume_max: 0.75
+    volume_initial: 0.7
     announcement_pipeline:
       speaker: board_speaker
       format: WAV
