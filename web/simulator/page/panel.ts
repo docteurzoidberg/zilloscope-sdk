@@ -133,6 +133,12 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   tiltX.oninput = tiltY.oninput = () => send({ t: 'sensed', values: { acceleration: acceleration() } });
   const tap = el('button', { textContent: 'tap', title: 'a tap on the frame',
     onclick: () => send({ t: 'sensed', values: { taps: ++taps } }) });
+  // What the sound_level capability senses: the microphone's level in dBFS, -80 (silence) to 0 (the loudest)
+  const soundSlider = el('input', { type: 'range', min: '-80', max: '0', step: '1', value: '-50' });
+  const soundValue = el('span', {});
+  const showSound = () => { soundValue.textContent = `${soundSlider.value} dBFS`; };
+  soundSlider.oninput = () => { showSound(); send({ t: 'sensed', values: { sound_level: Number(soundSlider.value) } }); };
+  showSound();
   const capabilityCard = description.capabilities?.length ? [card('Capabilities',
     el('div', { className: 'row' }, ...description.capabilities.map((name) => {
       const box = el('input', { type: 'checkbox',
@@ -140,6 +146,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
           if (name === 'light' && box.checked) send({ t: 'sensed', values: { lux: luxOf() } });
           if (name === 'presence' && box.checked) send({ t: 'sensed', values: { presence: someone.checked } });
           if (name === 'motion' && box.checked) send({ t: 'sensed', values: { acceleration: acceleration() } });
+          if (name === 'sound_level' && box.checked) send({ t: 'sensed', values: { sound_level: Number(soundSlider.value) } });
           send({ t: 'capability', name, present: box.checked });
         } });
       capabilityBoxes.set(name, box);
@@ -151,6 +158,9 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
     ...(description.capabilities.includes('motion')
       ? [el('div', { className: 'row' }, el('label', { title: 'the tilt the motion capability senses, in g' },
         'tilt x', tiltX), el('label', {}, 'y', tiltY), tap)] : []),
+    ...(description.capabilities.includes('sound_level')
+      ? [el('div', { className: 'row' }, el('label', { title: 'the level the sound_level capability senses' },
+        'sound level', soundSlider, soundValue))] : []),
     ...(description.capabilities.includes('presence')
       ? [el('div', { className: 'row' }, el('label', { title: 'what the presence capability senses' },
         someone, 'someone there'))] : []))] : [];

@@ -44,7 +44,7 @@ struct Sensed {
   bool presence{false};               // presence: someone there
   float acceleration[3]{0, 0, 0};     // motion: along the display's x, y and z, in g (1/256 g)
   uint32_t taps{0};                   // motion: the taps on the frame so far (the binding counts them; a change is one)
-  float sound_level{0};               // sound_level: in dB (tenths)
+  float sound_level{0};               // sound_level: in dBFS, 0 the loudest, negative below (tenths)
 };
 
 namespace detail {

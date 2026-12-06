@@ -40,6 +40,7 @@ zilloscope:
     motion:  # the page's tilt sliders and tap button in the simulator
       on_tap: next_effect
     sd: {}
+    sound_level: {}  # the page's sound level slider in the simulator
   display_state_sensor:
     name: Display state
   display_notification_sensor:

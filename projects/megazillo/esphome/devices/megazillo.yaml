@@ -41,6 +41,7 @@ zilloscope:
     sound:
       notifications: [warning, alert]
       quiet_hours: { from: "22:00", to: "08:00" }
+    sound_level: {}
   mode_sensor:
     name: Current Display Mode
   effect_sensor:

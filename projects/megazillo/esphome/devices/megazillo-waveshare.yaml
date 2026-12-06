@@ -138,6 +138,18 @@ sensor:
     name: Uptime
   - platform: internal_temperature
     name: ESP Temperature
+  - platform: sound_level      # the microphone below
+    passive: false             # keeps the microphone running
+    measurement_duration: 100ms
+    microphone: board_microphone
+    rms:
+      id: room_sound
+      internal: true           # ten values a second: the effects', not Home Assistant's
+  - platform: copy
+    source_id: room_sound
+    name: Sound Level
+    filters:
+      - throttle_average: 5s
 
 text_sensor:
   - platform: version
@@ -196,6 +208,7 @@ i2s_audio:
     i2s_lrclk_pin: 38
     i2s_bclk_pin: 43
     i2s_mclk_pin: 12
+    full_duplex: true   # the microphone below listens while the speaker plays, on the same clocks
 
 audio_dac:
   - platform: es8311
@@ -256,6 +269,31 @@ zilloscope_sound:
     alert: { file: sound_alert }
   present:
     name: Sound
+
+# The board's microphones (the sound_level capability of megazillo.yaml): the ES7210 ADC on the I2C bus above, its
+# data on IO39 of the speaker's I2S bus (same rate and sample size: full duplex). ESPHome's sound_level measures the
+# level every 100 ms for the effects; Home Assistant gets a 5 s average.
+audio_adc:
+  - platform: es7210
+    id: microphone_adc
+    address: 0x40
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+microphone:
+  - platform: i2s_audio
+    id: board_microphone
+    i2s_audio_id: i2s_bus
+    adc_type: external
+    i2s_din_pin: 39
+    channel: left            # MIC1
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+zilloscope_sound_level:
+  sensor_id: room_sound
+  present:
+    name: Microphone
 
 packages:
   megazillo: !include megazillo.yaml
