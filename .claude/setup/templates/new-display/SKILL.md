@@ -54,7 +54,8 @@ Required slots: `splash` (with `duration_ms() > 0`), `waiting`, `notification`, 
 refused.
 
 **Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the
-render budget, the measurements. Here, only what the skeleton gives. A pair `<type>.cpp` / `<type>.h` and a function
+render budget, the measurements; and read the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`,
+before designing one (what costs on the ESP32, how to make it cheaper). Here, only what the skeleton gives. A pair `<type>.cpp` / `<type>.h` and a function
 `register_<type>` per effect, declared by the
 skeleton's `_effect(name, schema)` (`sources=…`, `component=__name__`) with `FILTER_SOURCE_FILES =
 registry.source_filter(__name__)`: the device compiles only the effects its YAML names, the simulator all of them

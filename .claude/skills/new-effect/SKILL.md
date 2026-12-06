@@ -11,6 +11,11 @@ in the project's `esphome/components/<project>_effects/`, a `register_<type>` fu
 mirror, which must draw **the same pixels at the same step**. The core's rules are in `CLAUDE.md` at the root; to
 create a whole display, the `new-display` skill.
 
+**Read `components/zilloscope_fx/PERFORMANCE.md` before designing the effect**: what costs on the ESP32, the ways to
+make it cheaper (tables per row and column, tables built in `start()`, integers in the inner loop, objects drawn only
+within their reach, direct canvas writes), the sine table, the budgets and the measurement. Section 5 below is its
+summary; when an optimisation teaches something new, add it to the sheet (with its measurement).
+
 ```
 1 ask ─► 2 mock-ups, the user chooses ─► 3 write it on the kits ─► 4 register, YAML ─► 5 make it fast, measure
   ─► 6 tests, simulator, mirror ─► 7 illustrations, documentation
@@ -46,6 +51,9 @@ earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
   check with `git check-ignore -v <path>` before writing elsewhere.
 - **Code and page text in English** (the repository's rule for code); the notes and the conversation in the user's
   language.
+- **Write the variants the way the C++ will be fast** (`PERFORMANCE.md`): one sample per pixel at 192 x 64, terms of
+  x, of y and of x + y that can become tables, objects with a limited reach. A port from a smaller display is
+  redrawn for the size, not scaled: the Zillominee's float effects would cost 12 to 50 ms at 192 x 64.
 - **Serve it** for the user, bound to this machine, in the background, and stop it once they have chosen:
   `python3 -m http.server 8791 --bind 127.0.0.1` in the folder (any free port), then
   `http://localhost:8791/<effect>.html`. From WSL, a Windows browser reaches it through `localhost`.
@@ -132,10 +140,12 @@ explicit request**.
 
 ## 5. Make it fast
 
+The full sheet: `components/zilloscope_fx/PERFORMANCE.md` (read it first); this section is its summary.
+
 **Budget**: on the Zillominee (ESP32, 875 LEDs) aim **under 8 ms** per 33 ms step, in the device's loop (8 ms never
 missed a step; 14 ms missed 3 %, 24 ms all of them: the image stutters at about 13 frames per second). Megazillo's
-ESP32-S3 drives 12 288 pixels; its effects' computation alone takes 0.5 to 5.2 ms on the bench (`PERFORMANCE.md`), its
-budget in the real loop is not measured yet: measure (section 5b).
+ESP32-S3 drives 12 288 pixels (1 µs per pixel is 12 ms a frame); its effects' computation alone takes 0.5 to 6 ms on
+the bench: aim at **6 ms at most** there; its budget in the real loop is not measured yet (section 5b).
 
 **First line of every effect source file**: `#include "../zilloscope_fx/hot.h"`, before any other include: the file
 is then compiled with `-O2` in ESPHome's `-Os` firmware (same pixels). Under `-Os` the small helpers of the inner
@@ -148,7 +158,11 @@ and table work, about 200 times slower when it is float-heavy. The ESP32's FPU i
 - float division, `std::sqrt`, `std::floor` (a library call: use `fx::floor`, exact) and float/int conversions are
   expensive; 64-bit integer division is a library call on a 32-bit CPU too (fine once per frame, not per pixel);
 - integer and table code is cheap: Megazillo's plasma on an 8-bit sine table takes 0.4 ms on the Zillominee's 875
-  LEDs (ESP32, `PERFORMANCE.md`); 192 x 64 is 14 times as many pixels, and Megazillo's ESP32-S3 is not measured yet.
+  LEDs (ESP32), 5.2 ms on its own 12 288 pixels (ESP32-S3);
+- tables built once in `start()` replace a `sqrt` or a division per pixel (distances, inverses), a lookup table
+  replaces a colour computed per pixel, fixed point keeps the inner loop in integers, and `canvas.data()` written
+  directly saves `canvas.set`'s call per pixel: Megazillo's lava lamp 14.6 → 5.8 ms (`PERFORMANCE.md`, worked
+  example).
 
 **Supersampling multiplies everything**: 3 x 3 samples per LED are 7 875 samples per frame on 35 x 25.
 

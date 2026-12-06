@@ -1,8 +1,9 @@
-# Effects on the ESP32: budget, measurement, what makes them fast
+# Fast effects on the ESP32: what costs, how to make it cheaper, how to measure
 
-An effect renders once per 33 ms step, on the device and in its mirrors. On the device the step also carries the
-rest of the loop (the LED output, the network), and an effect that takes too long makes the controller catch up
-missed steps in the next loop: the image stutters. The mirrors do not notice (same pixels, late), the room does.
+Read this before writing, porting or speeding up an effect (the `new-effect` skill sends here). An effect renders once
+per 33 ms step, on the device and in its mirrors. On the device the step also carries the rest of the loop (the LED
+output, the network), and an effect that takes too long makes the controller catch up missed steps in the next loop:
+the image stutters. The mirrors do not notice (same pixels, late), the room does.
 
 The numbers below were measured on the Zillominee (ESP32 at 240 MHz, 35 x 25 WS2815) on 2026-12-03, and Megazillo's
 computation alone on its own board (ESP32-S3 at 240 MHz, 192 x 64) on 2026-12-06.
@@ -10,50 +11,152 @@ computation alone on its own board (ESP32-S3 at 240 MHz, 192 x 64) on 2026-12-06
 ## The budget
 
 On the Zillominee, in its real loop, an effect's render of **8 ms** never missed a step; **14 ms** missed 3 % of them,
-**16 ms** about 20 %, **24 ms** all of them (about 13 frames per second instead of 30). Aim under **8 ms** there. The
-ESP32-S3 of Megazillo is faster but drives 12 288 pixels, and its budget in the real loop (the HUB75 output, the
-network) is not measured yet; its effects' computation alone, on the bench (stage 2):
+**16 ms** about 20 %, **24 ms** all of them (about 13 frames per second instead of 30). Aim under **8 ms** there.
+
+Megazillo's ESP32-S3 is faster but draws 12 288 pixels, 14 times the Zillominee's 875: a cost per pixel is paid 14
+times. **1 µs per pixel is 12 ms per frame**: an inner loop gets about 80 cycles per pixel for the whole of a 5 ms
+effect. Its budget in the real loop (the HUB75 output, the network) is not measured yet; aim at what its effects
+already do, **6 ms at most**. Its effects' computation alone, on the bench (stage 2 below):
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
-| plasma | 5.2 ms | 5.3 ms |  | snow | 1.8 ms | 2.0 ms |
-| fire (block 1) | 5.1 ms | 146 ms |  | fire | 1.3 ms | 20 ms |
-| aurora | 4.4 ms | 4.4 ms |  | matrix | 0.7 ms | 0.8 ms |
-| bubbles | 4.0 ms | 4.1 ms |  | trees | 0.6 ms | 0.6 ms |
-| warp | 2.6 ms | 3.4 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
-| sunset | 2.0 ms | 2.0 ms |  | aliens | 0.5 ms | 0.8 ms |
+| plasma (neon) | 6.0 ms | 6.0 ms |  | sunset | 2.0 ms | 2.0 ms |
+| plasma (lava) | 5.8 ms | 5.9 ms |  | snow | 1.8 ms | 2.0 ms |
+| plasma | 5.2 ms | 5.3 ms |  | fire | 1.3 ms | 20 ms |
+| fire (block 1) | 5.1 ms | 146 ms |  | matrix | 0.7 ms | 0.8 ms |
+| aurora | 4.4 ms | 4.4 ms |  | trees | 0.6 ms | 0.6 ms |
+| bubbles | 4.0 ms | 4.1 ms |  | fire (block 4) | 0.5 ms | 3.5 ms |
+| warp | 2.6 ms | 3.4 ms |  | aliens | 0.5 ms | 0.8 ms |
 
 The fire's max is its first frame: a stepped simulation that replays its last seconds when it starts.
+
+A port from a smaller display is **redrawn for its size**, not scaled: the Zillominee's effects, in floats and often
+supersampled, would take 12 to 50 ms each at 192 x 64.
+
+## What costs
+
+| What | Cost on the ESP32 / ESP32-S3 | Instead |
+|---|---|---|
+| integer add, multiply, shift, compare; a table read | about a cycle | the inner loop's material |
+| float add, multiply | a few cycles (single-precision FPU) | fine, in moderation |
+| float / int conversion | a few cycles | once per row or per object, not per pixel and per object |
+| float division, `std::sqrt` | several to tens of cycles (no hardware divider) | a table of inverses or of distances; compare squared distances |
+| `double`, a literal without `f` (`0.5`) | computed in software | `0.5f`; never `double` in an effect |
+| `std::floor`, `std::fmod` | a call into newlib | `fx::floor` (the same float, no call) |
+| `std::sin`, `cos`, `exp`, `pow`, `atan2`, `log` | hundreds of cycles, and **not the same float** on the ESP32, the PC and WebAssembly | forbidden: the sine table, `kit::turn_of`, a table written out |
+| 64-bit division or modulo | a library call on a 32-bit CPU | once per frame, not per pixel |
+| a small helper in the inner loop, under `-Os` | a real function call | `hot.h` (below) |
+| `canvas.set(x, y, c)` per pixel | a call and a bounds check | write `canvas.data()` (below) |
+| per pixel, a loop over N objects | N x the pixel count | each object drawn only within its reach |
+| supersampling n x n | everything inside paid n^2 times | one sample per pixel: a 192 x 64 pixel is finer than the Zillominee's 2 x 2 samples per LED |
+| a per-pixel float buffer | 48 KB at 192 x 64 | `uint16_t` or `uint8_t` in fixed point |
+
+Integer and table code is cheap: the Zillominee's fire, all integers, takes 2.8 ms on 875 LEDs; Megazillo's plasma
+on an 8-bit sine table, 0.4 ms there, 5.2 ms on 12 288 pixels.
+
+## How to make it cheaper
+
+In order of what to try first. Most keep the pixels identical (an optimisation of an existing effect must: see
+"Checking" below).
+
+1. **`hot.h` first.** The first line of every effect source file is `#include "../zilloscope_fx/hot.h"`: the file is
+   compiled with `-O2` in ESPHome's `-Os` firmware (GCC only; same pixels, `-ffp-contract=off` still holds). Aurora
+   11.9 -> 7.6 ms, sapin 1.8 -> 0.65 ms; flash +37 KB for the Zillominee's 21 effects.
+2. **Out of the pixel loop, what does not depend on the pixel.** Per frame (phases, positions), per row, per column,
+   per diagonal (`x + y`): a table filled before the loop. A term `wave(x * k + p)` is a table per column; a sum of
+   terms of x, of y and of x + y is three tables (Megazillo's and the Zillominee's neon plasma).
+3. **Tables computed once in `start()`**, for what depends on no time:
+   - the sine table (next section);
+   - distances: `sqrt(dx^2 + dy^2)` for every |dx|, |dy| of the display, in `uint16_t` (24 KB at 192 x 64), read
+     around a moving centre rounded to a pixel (the neon's rings: no `sqrt` per pixel);
+   - inverses: `1 / (d^2 + c)` by steps of d^2 (the lava lamp's blobs: no division per pixel);
+   - colours: a lookup table from a value to its colour and its blend (the lava's wax: 1024 levels of the field),
+     a palette (`fx::gradient`).
+4. **Integers in the inner loop**, in fixed point: a weight x 64 times an inverse x 32768, `>> 11`; a blend
+   `(a * (256 - k) + b * k) >> 8`. Floats stay outside the loop (per row, per object).
+5. **Only where it matters.** An object drawn only within its reach, row by row over the columns of that row (one
+   `sqrt` per row and per object gives the span of a circle), the far contributions left out when they are below
+   what shows (the lava: under 0.06 of a field whose edge is at 0.8). Skip a `sqrt` when the squared distance
+   already decides (`if (q >= r * r) return ...;`).
+6. **What changes slowly, at a lower resolution.** The neon's colour drifts over 200 pixels: one per 4 x 4 block,
+   multiplied by the line's brightness per pixel.
+7. **Write the canvas directly**: `uint8_t *o = canvas.data();`, then `o[0] = r, o[1] = g, o[2] = b; o += 3` along
+   the rows (or `fx::Fb`). 0.7 ms saved on the lava lamp's 12 288 pixels.
+8. **Stateless and hashed**: a particle's position as a function of the time and of a hash of its cycle
+   (Megazillo's `cycles.h`, the Zillominee's `kit::hashf`) costs nothing to replay, and keeps the mirrors' short
+   memory; a simulation stepped frame by frame costs its catch-up when it starts (the fire's first frame).
+9. **Last, a coarser grid** for a smooth field (cells of 2 x 2 pixels, interpolated): it changes the picture, and
+   the steps above usually give as much. The lava lamp: 14.6 ms -> 5.9 ms on a 2 x 2 grid, 5.8 ms at full
+   resolution with steps 3 to 5 and 7.
+
+### Worked example: Megazillo's lava lamp
+
+Thirteen blobs of wax, a metaball field (each blob adds `r^2 / (d^2 + 0.5)`), the wax's colour by the field's value.
+
+| Version | ESP32-S3 |
+|---|---|
+| per pixel, every blob: floats, a division, `canvas.set` | 14.6 ms |
+| each blob only within 16 units, per row the span of its circle; d^2 from per-column and per-row integer squares; the inverse from a table; weight x inverse in fixed point; the colour from a 1024-level table; `canvas.data()` | 5.8 ms |
+
+`projects/megazillo/esphome/components/megazillo_effects/plasma.cpp`, `lava_`.
+
+## The sine table
+
+Never `std::sin` in an effect: it is slow and does not give the same float on the three platforms. The core's table
+does both jobs (`fx.h`):
+
+| Helper | What |
+|---|---|
+| `fx::isin(a)`, `fx::icos(a)` | a float sine, 256 steps per turn, `a` any `int` (`a & 255`: the wrap is free) |
+| `fx::isin8(a)` | the same, -127..127, for integer code |
+| `fx::wave(a)` | the table read between its steps, at a fractional angle (smooth motion) |
+| `fx::sin_phase(phase, period)`, `fx::cos_phase` | the sine of a time: `phase / period` of a turn, exact for any uptime (a 64-bit time, no wrap) |
+| `fx::tmul(now, num, den)` | `now * num / den` on a millisecond time, exact |
+
+- **Angles as integers**: 256 per turn, in a `uint8_t` or an `int` masked by 255: adding a phase and wrapping cost
+  nothing. Megazillo's plasma keeps its own 8-bit table (`uint8_t(127.5 + 127.5 * fx::isin(i))`, built in `start()`)
+  and works only in `uint8_t`.
+- **Time as a phase, not a float**: `now_ms / 1500.0f` loses its fraction after a few days. `fx::sin_phase(now,
+  period)`, or an integer phase kept within a turn (`now * rate / 1000 % 256000` in thousandths of a step, the
+  plasmas' `phase()`), stays exact.
+- **A table per row or column of a wave**, filled each frame, replaces one `wave()` per pixel (item 2 above).
+
+## Integer types
+
+`uint32_t` is `unsigned long` on the ESP32 and the ESP32-S3 (ESP-IDF 5), `unsigned int` on the PC and in WebAssembly:
+`std::min(t, 7000u)` builds natively and fails for the device. `fx::min` / `fx::max` take two integers of different
+types (the bench firmware catches the others: it builds the effects for the chip).
 
 ## Measure, cheapest first
 
 1. **On the PC** (seconds, no hardware):
 
    ```bash
-   tools/bench_effects.py zillominee [effect ...]
+   tools/bench_effects.py <project> [effect ...]
    ```
 
-   Builds the working tree's effects and the last commit's side by side and renders each effect alone (an effect
-   named but not in the YAML: the project's type of that name, with its default options) (1000 steps
+   Builds the working tree's effects and the last commit's side by side and renders each effect alone (1000 steps
    from 0 ms, a day and 23 days): whether its frames changed (a hash of every frame; exit 1 when they did) and the
-   render time before and after. The PC is 50 to 200 times faster than the ESP32 (more so on float code): use it to
-   compare two versions, not for the budget.
+   render time before and after. An effect named but not in the YAML is the project's type of that name, with its
+   default options. The PC is 40 to 200 times faster than the ESP32 (more so on float code): use it to compare two
+   versions, not for the budget.
 
-2. **On a test board of the display's chip** (a bare ESP32 DevKit for the Zillominee; for Megazillo an ESP32-S3,
-   its own board before it is in service), by USB:
+2. **On a board of the display's chip** (a bare ESP32 DevKit for the Zillominee; for Megazillo an ESP32-S3, its own
+   board before it is in service), by USB:
 
    ```bash
-   tools/bench_effects.py zillominee [effect ...] --port /dev/ttyUSB0
+   tools/bench_effects.py <project> [effect ...] --port /dev/ttyUSB0
    ```
 
    A plain ESP-IDF firmware (`tools/effect_bench/board/`): no ESPHome, no LEDs, no network, the effects' code built
    with the ESP-IDF ESPHome installs and the display's settings (`-Os`, 240 MHz, no fused multiply-add; the chip's
    own in `sdkconfig.defaults.<chip>`: flash in DIO at 40 MHz on the ESP32, octal flash and PSRAM at 80 MHz on the
-   ESP32-S3). The chip is the one of the project's hardware YAML (`--chip esp32s3` to force it). It prints the render time of the computation alone, and whether the chip draws the same frames as
-   the PC (it did, for all 21 effects of the Zillominee). About 15 % under the times in the device's loop. It flashes
-   the board: a test board, never a display in use. On WSL, attach it first (`usbipd attach --wsl --busid <id>`); the
-   ESP32-S3's console is the chip's own USB (`/dev/ttyACM0`), which disappears at each reset: attach it with
-   `--auto-attach`. Compile an ESP32 display once before, for ESPHome to install its ESP-IDF.
+   ESP32-S3). The chip is the one of the project's hardware YAML (`--chip esp32s3` to force it). It prints the render
+   time of the computation alone, and whether the chip draws the same frames as the PC (it did for every effect of
+   both projects). About 15 % under the times in the device's loop. It flashes the board: a test board, never a
+   display in use. On WSL, attach it first (`usbipd attach --wsl --busid <id>`); the ESP32-S3's console is the chip's
+   own USB (`/dev/ttyACM0`), which disappears at each reset: attach it with `--auto-attach`. Compile an ESP32 display
+   once before, for ESPHome to install its ESP-IDF.
 
 3. **On the display**, last, with the user's agreement (it means flashing it): a measurement build with
    `effect_timing: true` in the `zilloscope:` block logs every 10 s the running effect's render times and the loop
@@ -67,23 +170,18 @@ The fire's max is its first frame: a stepped simulation that replays its last se
    is the device's alone (the fingerprint does not change). Flash the regular firmware afterwards (built from the
    last commit: a `git worktree` of HEAD when the working tree has changes).
 
-## What costs, on the ESP32
+## Checking
 
-- **Floats.** The FPU is single precision; a `double` is computed in software (never in an effect). Float division,
-  `std::sqrt`, float/int conversions cost several to tens of cycles. Integer and table code is cheap: the
-  Zillominee's fire, all integers, takes 2.8 ms; Megazillo's plasma on an 8-bit sine table, 0.4 ms on 875 LEDs.
-- **`-Os`.** ESPHome builds for size: the small helpers of the inner loops (`fx::floor`, `wave`, `std::min`) stay
-  function calls. `zilloscope_fx/hot.h`, included first by an effect's source file, compiles it with `-O2` (GCC
-  only; same pixels: `-ffp-contract=off` still holds). Aurora 11.9 -> 7.6 ms, sapin 1.8 -> 0.65 ms; flash +37 KB
-  for the Zillominee's 21 effects.
-- **`uint32_t` is `unsigned long`** on the ESP32 and the ESP32-S3 (ESP-IDF 5), `unsigned int` on the PC and in
-  WebAssembly: `std::min(t, 7000u)` builds natively and fails for the device. `fx::min` / `fx::max` take two integers
-  of different types (the bench firmware catches the others: it builds the effects for the chip).
-- **Library calls.** `std::floor` is a call into newlib: `fx::floor` gives the same float for every input, without
-  it (`wave` and `round_js` use it).
-- **Supersampling.** 3 x 3 samples per LED are 7 875 samples per frame on 35 x 25: everything inside is paid 9 times.
+An optimisation of an existing effect keeps its pixels. The rule that keeps them: compute once what depends only on
+a row, a column or the frame, **with the very same float expression, its operands in the same order**. A table of
+`wave(x * k + p)` per column gives the same floats as computing it per pixel; `a + b + c` summed in another order does
+not.
 
-## What worked, at identical pixels
+Then `tools/bench_effects.py <project>` says `same` for every effect, the pixel witnesses of `tools/run_tests.py`
+stay identical, and `tools/simulator.py <project> test mirror` shows no difference. A new effect has no reference
+yet: its first C++ version is the reference, the bench's `frames vs PC` must say `same`.
+
+### What worked, at identical pixels
 
 Measured on the test board, before -> after (the Zillominee, `-Os` then `hot.h`):
 
@@ -94,14 +192,7 @@ Measured on the test board, before -> after (the Zillominee, `-Os` then `hot.h`)
 | aurora | 16 ms | 7.6 ms | the sky per sample row; `hot.h` |
 | aquarium, plasma rainbow | 8.6, 4.7 ms | 3.4, 2.0 ms | `fx::floor`; `hot.h` |
 
-The rule that keeps the pixels: compute once what depends only on a row, a column or the frame, **with the very same
-float expression, its operands in the same order**. A table of `wave(x * k + p)` per column gives the same floats as
-computing it per pixel; `a + b + c` summed in another order does not.
-
-Check: `tools/bench_effects.py <project>` says `same` for every effect, the pixel witnesses of `tools/run_tests.py`
-stay identical, and `tools/simulator.py <project> test mirror` shows no difference.
-
-## Approximations: tried, not kept
+### Approximations: tried, not kept
 
 They change pixels (the witnesses are then recorded again, `tools/run_tests.py --record-witness`, with the user's
 agreement). Worth it only for a large gain:
@@ -114,4 +205,6 @@ agreement). Worth it only for a large gain:
 
 ## Writing a new effect
 
-The `new-effect` skill (`.claude/skills/new-effect/`) goes through it: mock-ups, the kits, the rules, these stages.
+The `new-effect` skill (`.claude/skills/new-effect/`) goes through it: mock-ups, the kits, the rules, this sheet's
+costs and stages. The developer guide's pages "An effect, step by step" and "Fast on the ESP32" (the
+`zilloscope-docs` site) tell it to a reader.

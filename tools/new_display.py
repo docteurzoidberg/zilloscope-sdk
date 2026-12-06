@@ -343,6 +343,8 @@ Skeleton made by `tools/new_display.py` (skill `new-display`).
 - YAML shared by the device and the simulator: `esphome/devices/@NAME@.yaml`; the hardware in a separate file.
 - Simulator: skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`); ports in
   `esphome/devices/@NAME@.simulator.json`.
+- Effects: skill `new-effect`, and the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`, read
+  before designing one (what costs on the ESP32, how to make it cheaper, the measurement on the display's chip).
 - Language: as the root's `CLAUDE.md` says.
 '''
 
