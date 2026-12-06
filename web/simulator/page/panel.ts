@@ -122,15 +122,20 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   // What the presence capability senses: someone there or not (its rule darkens the display after a while without)
   const someone = el('input', { type: 'checkbox', checked: true,
     onchange: () => send({ t: 'sensed', values: { presence: someone.checked } }) });
-  // What the motion capability senses: the display's tilt (x and y in g, z what gravity leaves), and taps on the frame
-  const tiltX = el('input', { type: 'range', min: '-1', max: '1', step: '0.05', value: '0' });
-  const tiltY = el('input', { type: 'range', min: '-1', max: '1', step: '0.05', value: '0' });
+  // What the motion capability senses, and taps on the frame. The display's attitude in two angles: its roll (turned
+  // clockwise as the viewer sees it, its right side down) and its lean (back from upright, 90 lying face up); the
+  // reading is an accelerometer's along the display's axes (capabilities.h, Sensed): (0, 1, 0) upright.
+  const roll = el('input', { type: 'range', min: '-90', max: '90', step: '1', value: '0' });
+  const lean = el('input', { type: 'range', min: '0', max: '90', step: '1', value: '0' });
+  const attitude = el('span', {});
   let taps = 0;
   const acceleration = (): [number, number, number] => {
-    const x = Number(tiltX.value), y = Number(tiltY.value);
-    return [x, y, Math.sqrt(Math.max(0, 1 - x * x - y * y))];
+    const r = Number(roll.value) * Math.PI / 180, l = Number(lean.value) * Math.PI / 180;
+    return [-Math.sin(r) * Math.cos(l), Math.cos(r) * Math.cos(l), Math.sin(l)];
   };
-  tiltX.oninput = tiltY.oninput = () => send({ t: 'sensed', values: { acceleration: acceleration() } });
+  const showAttitude = () => { attitude.textContent = `${roll.value}° ${lean.value}°`; };
+  roll.oninput = lean.oninput = () => { showAttitude(); send({ t: 'sensed', values: { acceleration: acceleration() } }); };
+  showAttitude();
   const tap = el('button', { textContent: 'tap', title: 'a tap on the frame',
     onclick: () => send({ t: 'sensed', values: { taps: ++taps } }) });
   // What the sound_level capability senses: the microphone's level in dBFS, -80 (silence) to 0 (the loudest)
@@ -156,8 +161,9 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
       ? [el('div', { className: 'row' }, el('label', { title: 'the illuminance the light capability senses' },
         'light', luxSlider, luxValue))] : []),
     ...(description.capabilities.includes('motion')
-      ? [el('div', { className: 'row' }, el('label', { title: 'the tilt the motion capability senses, in g' },
-        'tilt x', tiltX), el('label', {}, 'y', tiltY), tap)] : []),
+      ? [el('div', { className: 'row' }, el('label', { title: 'the display turned clockwise, its right side down' },
+        'roll', roll), el('label', { title: 'the display leaning back from upright (90: lying face up)' }, 'lean', lean),
+        attitude, tap)] : []),
     ...(description.capabilities.includes('sound_level')
       ? [el('div', { className: 'row' }, el('label', { title: 'the level the sound_level capability senses' },
         'sound level', soundSlider, soundValue))] : []),

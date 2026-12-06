@@ -868,7 +868,8 @@ void test_events_and_sound() {
 }
 
 // The motion capability's taps (Sensed::taps, a counter): a change is a tap, a TAP event, and with on_tap:
-// next_effect the next effect in the effects mode; the counter's first value, when the capability comes, is none.
+// next_effect the next effect in the effects mode, unless the effect uses the motion capability (it takes the taps);
+// the counter's first value, when the capability comes, is none.
 void test_taps() {
   const CapabilityMask motion = capability_bit(Capability::MOTION);
   CapabilityDevice device(motion, false, "", 0,
@@ -881,31 +882,37 @@ void test_taps() {
   c.call("start_effect", {{"name", "tilt"}});
   device.tick(3);
   Sensed sensed;
-  sensed.taps = 7;  // counted before: not a tap here
+  sensed.taps = 6;  // counted before: not a tap here
   c.set_sensed(sensed);
   c.set_capability_present(Capability::MOTION, true);
   device.tick(3);
-  const std::string first = c.effect();
   check(taps == 0, "taps: the counter's first value is none");
+  sensed.taps = 7;
+  c.set_sensed(sensed);
+  device.tick();
+  check(taps == 1 && c.effect() == "tilt", "taps: an effect that uses motion keeps them");
+  c.call("start_effect", {{"name", "glow"}});
+  device.tick(3);
+  const std::string first = c.effect();
   sensed.taps = 8;
   c.set_sensed(sensed);
   device.tick();
-  check(taps == 1 && c.effect() != first, "taps: a tap, the next effect");
+  check(taps == 2 && c.effect() != first, "taps: a tap, the next effect");
   const std::string second = c.effect();
   device.tick(10);
-  check(taps == 1 && c.effect() == second, "taps: once per tap");
+  check(taps == 2 && c.effect() == second, "taps: once per tap");
   c.call("mode", {{"name", "time"}});
   device.tick();
   sensed.taps = 9;
   c.set_sensed(sensed);
   device.tick();
-  check(taps == 2 && c.mode() == "time", "taps: outside the effects mode, the event only");
+  check(taps == 3 && c.mode() == "time", "taps: outside the effects mode, the event only");
   c.set_capability_present(Capability::MOTION, false);
   device.tick();
   sensed.taps = 10;
   c.set_sensed(sensed);
   device.tick();
-  check(taps == 2, "taps: none without the capability");
+  check(taps == 3, "taps: none without the capability");
 
   CapabilityDevice plain(motion);
   int plain_taps = 0;

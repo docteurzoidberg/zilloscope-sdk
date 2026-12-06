@@ -68,6 +68,7 @@ EFFECT_ICONS = {
     "plasma_neon": "mdi:sine-wave",
     "fire_fine": "mdi:fire-circle",
     "fire_coarse": "mdi:campfire",
+    "marbles": "mdi:billiards",
 }
 
 

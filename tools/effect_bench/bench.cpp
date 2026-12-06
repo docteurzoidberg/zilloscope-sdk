@@ -25,8 +25,16 @@ void run(zilloscope::Registry &registry, const std::vector<BenchEffect> &effects
         zilloscope::Rng rng(12345);
         effect->start(canvas, rng);
         for (uint32_t i = 0; i < steps; i++) {
+          // Every capability present; the IMU rocks the display (+-0.39 g sideways, a saw over 400 steps, exact in
+          // binary: the same floats on the board) and a tap comes every 150 steps
+          zilloscope::Sensed sensed;
+          sensed.acceleration[0] = float(int(i % 400) - 200) / 512.0f;
+          sensed.acceleration[1] = 0.875f;
+          sensed.taps = i / 150;
+          const zilloscope::EffectContext ctx{start + uint64_t(i) * kStepMs, kStepMs, rng, zilloscope::kAllCapabilities,
+                                              sensed};
           const uint32_t t0 = host.clock_us();
-          effect->render(canvas, start + i * kStepMs, kStepMs, rng);
+          effect->draw_step(canvas, ctx);
           const uint32_t us = host.clock_us() - t0;
           result.renders++;
           result.total_us += us;

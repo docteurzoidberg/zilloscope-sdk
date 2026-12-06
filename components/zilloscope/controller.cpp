@@ -401,11 +401,15 @@ void Controller::advance_capabilities_() {
   }
   if (config_.absent_off_ms > 0)
     advance_presence_(present);
-  // A tap: the counter moved since the last step (its first value, when the capability comes, is none)
+  // A tap: the counter moved since the last step (its first value, when the capability comes, is none). An effect
+  // that uses the motion capability takes the taps itself: the on_tap action then waits for another effect.
   if (present & capability_bit(Capability::MOTION)) {
     if (taps_known_ && sensed_.taps != taps_seen_) {
       emit_(EventKind::TAP, "tap");
-      if (config_.tap_action == ControllerConfig::TapAction::NEXT_EFFECT)
+      const EffectCapabilities &uses = effect_capabilities_;
+      const bool effect_taps = effect_ && effects_mode_() &&
+                               ((uses.required | uses.optional) & capability_bit(Capability::MOTION)) != 0;
+      if (config_.tap_action == ControllerConfig::TapAction::NEXT_EFFECT && !effect_taps)
         step_effect_(1);
     }
     taps_seen_ = sensed_.taps;

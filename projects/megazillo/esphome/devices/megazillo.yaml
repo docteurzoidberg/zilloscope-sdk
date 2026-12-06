@@ -106,3 +106,4 @@ zilloscope_effects:
   - plasma: { name: plasma_neon, style: neon }  # the contour lines in neon
   - fire: { name: fire_fine, block: 1 }    # 1 x 1 cells
   - fire: { name: fire_coarse, block: 4 }  # 4 x 4 cells
+  - marbles: { name: marbles }            # rolls with the tilt, jumps at a tap (motion)

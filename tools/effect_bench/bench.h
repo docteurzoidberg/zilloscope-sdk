@@ -31,7 +31,8 @@ struct BenchHost {
   void (*pause)();                            // between batches of renders (a board's watchdog), or nullptr
 };
 
-// Each effect, started as the controller starts one (start(), then render() from 0 ms): `steps` steps of 33 ms from the start, then as many a day later and 23 days later (large times: phases
+// Each effect, started as the controller starts one (start(), then draw_step() from 0 ms, every capability present,
+// the sensed values of bench.cpp): `steps` steps of 33 ms from the start, then as many a day later and 23 days later (large times: phases
 // that grow, 32-bit wraps), with the same Rng seed for every effect.
 void run(zilloscope::Registry &registry, const std::vector<BenchEffect> &effects, uint16_t width, uint16_t height,
          uint32_t steps, const BenchHost &host);

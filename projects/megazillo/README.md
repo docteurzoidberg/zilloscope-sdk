@@ -40,6 +40,7 @@ Re-recorded since:
 |---|---|---|
 | 2026-12-02 | the precipitation of `weather_rainy`, `weather_pouring`, `weather_snowy`, `weather_snowy_rainy`, `weather_lightning_rainy` | the time in 64 bits (no overflow after 49 days) |
 | 2026-12-02 | `effects_first`, `effect_fire`, `effect_bubbles`, `effect_snow`, `effect_matrix`, `effect_trees`, `effect_aliens`, `effect_warp`, `effect_fire_fine`, `effect_fire_coarse`, `effect_next`, `effect_previous` | the effects drawn from the time, for a mirror joining late (section below) |
+| 2026-12-06 | `effect_next` | `marbles` after `fire_coarse` in the list: the next effect is it (its unavailable screen, no IMU in the scenario), no longer `fire` |
 
 No more calls to `std::sin`, `std::cos` or `std::exp`: the ESP32 and the WebAssembly mirrors compute the same pixels.
 

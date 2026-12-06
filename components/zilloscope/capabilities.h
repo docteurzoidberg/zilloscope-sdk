@@ -42,7 +42,11 @@ inline bool capability_from_name(const char *name, Capability &capability) {
 struct Sensed {
   float lux{0};                       // light: illuminance, in lux (whole)
   bool presence{false};               // presence: someone there
-  float acceleration[3]{0, 0, 0};     // motion: along the display's x, y and z, in g (1/256 g)
+  // motion: along the display's x, y and z, in g (1/256 g), as an accelerometer reads it (the axes of a phone): x
+  // to the right of the picture, y up it, z out of it towards the viewer; still, it reads the reverse of the gravity,
+  // (0, 1, 0) for a display standing upright, (0, 0, 1) for one lying face up. The gravity on the canvas (whose y goes
+  // down) is then (-x, y). The hardware YAML's axis_map brings the IMU's axes to these.
+  float acceleration[3]{0, 0, 0};
   uint32_t taps{0};                   // motion: the taps on the frame so far (the binding counts them; a change is one)
   float sound_level{0};               // sound_level: in dBFS, 0 the loudest, negative below (tenths)
 };
