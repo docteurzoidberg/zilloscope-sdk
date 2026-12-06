@@ -11,6 +11,10 @@ namespace zilloscope {
 namespace {
 constexpr uint32_t kMaxQueue = 16;
 constexpr uint32_t kMaxStepsPerTick = 30;  // a device late by more than ~1 s shifts its scenes instead
+// A step back by at most this (10 s: a clock corrected a little) waits for the time to catch up; further back, it is a
+// clock jump like a forward one. The steps before the time (numbered from the start) jump to those of the epoch, which
+// go round 2^32 every 1.6 days: half the time that jump looks like a step back of more than 2^31.
+constexpr uint32_t kMaxStepsBack = 300;
 
 // text cut to at most max bytes, before a UTF-8 character rather than inside it
 std::string cut_utf8(const std::string &text, size_t max) {
@@ -342,7 +346,7 @@ void Controller::advance_(uint32_t step) {
     return;
   }
   uint32_t gap = step - step_;
-  if (gap == 0 || gap > 0x80000000u)  // same step, or a step from the past: nothing to do
+  if (gap == 0 || uint32_t(step_ - step) < kMaxStepsBack)  // same step, or a little in the past: nothing to do
     return;
   if (gap > kMaxStepsPerTick) {
     // Time jump (clock set, device stalled): the scenes go on where they were, with the same generators.

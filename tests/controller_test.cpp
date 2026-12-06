@@ -592,6 +592,30 @@ void test_time_past_32_bits() {
   check(after.r == 0 && after.g == 1, "time: past 2^32 ms, not back to 0");
 }
 
+// A start without the time: the steps are numbered from the start, then jump to those of the epoch when the time
+// comes. A jump that looks like more than 2^31 steps back (the epoch's steps go round 2^32 every 1.6 days) is a clock
+// jump, not a step from the past: the display leaves its waiting screen. A step a little back still waits.
+void test_time_comes_late() {
+  for (const uint32_t target : {0x10000000u, 0xAD000000u}) {  // the jump forward, and seemingly back
+    Device device;
+    Controller &c = device.controller;
+    c.set_time(WallClock{});
+    device.step = 100;
+    device.tick(kSplashSteps + 40);
+    DisplayState d;
+    check(decode_display_state(c.display_state(), d) && d.state == "waiting", "late time: waiting");
+    c.set_time(noon());
+    device.step = target;
+    device.tick(3);
+    check(decode_display_state(c.display_state(), d) && d.state == "main" && c.mode() == "time",
+          "late time: the time come, the clock shown, whatever the jump");
+    const uint32_t at = d.at;
+    device.step -= 100;  // the clock corrected back by 3 s: the steps wait for it
+    device.tick(3);
+    check(decode_display_state(c.display_state(), d) && d.at == at, "late time: a step a little back, ignored");
+  }
+}
+
 // The offset from UTC of the time shown is published once the time is there, and again when it changes (summer
 // time): a new display state, from the step of the change.
 void test_utc_offset() {
@@ -1038,6 +1062,7 @@ int main() {
     test_ota_not_mirrored();
     test_utc_offset();
     test_time_past_32_bits();
+    test_time_comes_late();
     test_capabilities();
     test_auto_brightness();
     test_presence_rule();
