@@ -26,6 +26,9 @@ from .displays import displays
 BENCH = ROOT / "tools" / "effect_bench"
 OUT = ROOT / "build" / "effect-bench"
 CORE_SOURCES = ("zilloscope_fx", "zilloscope_gfx", "zilloscope_fonts")  # their .cpp are compiled; the others' headers
+# The few sources of the other core folders that every effect links with: Effect::render_unavailable, the base class's
+# only virtual function defined out of line.
+CORE_FILES = {"zilloscope": ("unavailable.cpp",)}
 REGISTER = re.compile(r"^\s*void\s+(register_\w+)\s*\(\s*zilloscope::Registry\s*&", re.M)
 ADD_EFFECT = re.compile(r'effects\(\)\s*\.add\(\s*"(\w+)"')
 NAMESPACE = re.compile(r"^namespace\s+(\w+)\s*\{", re.M)
@@ -119,7 +122,7 @@ def stage(tree: Path, project: str, src: Path, width: int, height: int, effects:
         for path in folder.iterdir():
             if "_esphome." in path.name or not path.is_file():
                 continue
-            if path.suffix == ".h" or (sources and path.suffix == ".cpp"):
+            if path.suffix == ".h" or (sources and path.suffix == ".cpp") or path.name in CORE_FILES.get(folder.name, ()):
                 shutil.copy2(path, target / path.name)
 
     for folder in sorted((tree / "components").glob("zilloscope*")):
