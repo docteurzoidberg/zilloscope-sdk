@@ -658,10 +658,11 @@ struct CapabilityDevice {
   std::unique_ptr<Controller> controller;
   uint32_t step{kStart};
 
-  explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false) {
+  explicit CapabilityDevice(CapabilityMask enabled, bool mirror = false, const std::string &auto_brightness = "") {
     register_all(registry);
     ControllerConfig config = make_config();
     config.capabilities = enabled;
+    parse_auto_brightness(auto_brightness, config.auto_brightness);
     controller.reset(new Controller(config, registry));
     configure(*controller);
     controller->add_effect("tilt", "tilt", {});
@@ -685,6 +686,87 @@ struct CapabilityDevice {
     return Rgb(p[0], p[1], p[2]);
   }
 };
+
+// Automatic brightness (auto_brightness.h): the setting's text; the curve, on a logarithmic scale of lux; the follower
+// (smoothing, hysteresis, the curve's ends reached, the floor, no wavering on a noisy sensor); in the controller,
+// Home Assistant's percentage as the ceiling, the limit gone with the light capability, published to the mirrors.
+void test_auto_brightness() {
+  AutoBrightness a;
+  check(parse_auto_brightness("0:10,100:60,1000:100;10000;5;3", a) && a.count == 3 && a.lux[1] == 100 &&
+            a.percent[2] == 100 && a.smoothing_ms == 10000 && a.hysteresis == 5 && a.floor == 3,
+        "auto brightness: parsed");
+  AutoBrightness kept = a;
+  check(!parse_auto_brightness("", kept) && !parse_auto_brightness("10:5,5:20;0;0;0", kept) &&
+            !parse_auto_brightness("0:120;0;0;0", kept) && !parse_auto_brightness("0:10;0;0", kept) &&
+            !parse_auto_brightness("0:10;0;0;0;", kept) && kept.count == 3 && kept.lux[1] == 100,
+        "auto brightness: malformed texts refused, nothing set");
+  const float ten = auto_brightness_curve(a, 10);  // log10(11) / log10(101) of the way from 10 to 60
+  check(auto_brightness_curve(a, 0) == 10 && auto_brightness_curve(a, 100) == 60 &&
+            auto_brightness_curve(a, 5000) == 100 &&
+            std::fabs(ten - (10 + 50 * std::log10(11.0f) / std::log10(101.0f))) < 0.01f,
+        "auto brightness: the curve, logarithmic in lux");
+
+  AutoBrightness fast = a;
+  fast.smoothing_ms = 0;
+  AutoBrightnessFollower f;
+  check(f.limit() == 100 && f.step(fast, 100, kStepMs) == 60, "auto brightness: the first value taken at once");
+  check(f.step(fast, 110, kStepMs) == 60, "auto brightness: less than the hysteresis, unchanged");
+  check(f.step(fast, 300, kStepMs) > 70, "auto brightness: more, followed");
+  f.step(fast, 0.5f, kStepMs);  // 14.4 %: within the hysteresis of 10 %
+  const float low = f.limit();
+  check(low > 10 && low - 10 < 5 && f.step(fast, 0, kStepMs) == 10, "auto brightness: the curve's end reached");
+  int moves = 0;
+  float last = f.step(fast, 100, kStepMs);
+  for (int i = 0; i < 300; i++) {  // a sensor wavering by 20 %
+    const float now = f.step(fast, i % 2 ? 90 : 110, kStepMs);
+    moves += now != last;
+    last = now;
+  }
+  check(moves == 0, "auto brightness: no wavering on a noisy sensor");
+  AutoBrightness floored = fast;
+  floored.floor = 30;
+  AutoBrightnessFollower g;
+  check(g.step(floored, 0, kStepMs) == 30, "auto brightness: never below the floor");
+  AutoBrightnessFollower slow;
+  slow.step(a, 0, kStepMs);
+  slow.step(a, 1000, kStepMs);
+  check(slow.limit() < 15, "auto brightness: smoothed, a sudden light not followed at once");
+  for (int i = 0; i < 2000; i++)
+    slow.step(a, 1000, kStepMs);
+  check(slow.limit() == 100, "auto brightness: then reached, the curve's end at last");
+  g.reset();
+  check(g.limit() == 100, "auto brightness: reset, no limit");
+
+  // In the controller: max_brightness 255, so a percentage p gives round(2.55 p)
+  const CapabilityMask light = capability_bit(Capability::LIGHT);
+  CapabilityDevice device(light, false, "0:10,100:60,1000:100;0;5;0");
+  Controller &c = *device.controller;
+  device.tick(kStartSteps);
+  check(c.brightness() == 255, "auto brightness: no light yet, Home Assistant's percentage");
+  Sensed sensed;
+  sensed.lux = 100;
+  c.set_sensed(sensed);
+  c.set_capability_present(Capability::LIGHT, true);
+  device.tick();
+  check(c.brightness() == 153 && device.state().brightness == 153 && c.brightness_percent() == 100,
+        "auto brightness: the curve's 60 %, published; Home Assistant's number unchanged");
+  c.set_brightness_percent(40);
+  check(c.brightness() == 102, "auto brightness: Home Assistant's 40 % is the ceiling");
+  c.set_brightness_percent(100);
+  sensed.lux = 0;
+  c.set_sensed(sensed);
+  device.tick();
+  check(c.brightness() == 26, "auto brightness: dark, 10 %");
+  c.set_capability_present(Capability::LIGHT, false);
+  device.tick();
+  check(c.brightness() == 255, "auto brightness: the sensor gone, Home Assistant's percentage again");
+  CapabilityDevice plain(light);
+  plain.tick(kStartSteps);
+  plain.controller->set_sensed(sensed);
+  plain.controller->set_capability_present(Capability::LIGHT, true);
+  plain.tick();
+  check(plain.controller->brightness() == 255, "auto brightness: none without a curve");
+}
 
 // Capabilities (capabilities.h, effect.h): presence taken at a step and published, the running effect restarted when
 // one it uses comes or goes, the unavailable screen while a required one is missing, live effects not mirrored.
@@ -815,6 +897,7 @@ int main() {
     test_utc_offset();
     test_time_past_32_bits();
     test_capabilities();
+    test_auto_brightness();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

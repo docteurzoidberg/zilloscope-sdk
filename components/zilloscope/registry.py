@@ -381,10 +381,28 @@ def configuration(full):
     capabilities = capability_mask(block.get("capabilities", {}))
     if capabilities:
         settings["capabilities"] = capabilities
+    auto = auto_brightness(block.get("capabilities", {}).get("light") or {})
+    if auto:
+        settings["auto_brightness"] = auto
     project = str(block["project"])
     code = code_digest()
     text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
     return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code)
+
+
+def auto_brightness(light):
+    """The light capability's curve as the controller parses it (auto_brightness.h, parse_auto_brightness):
+    "lux:percent,...;smoothing_ms;hysteresis;floor", percentages from 0 to 100; "" without a curve."""
+    if not light.get("curve"):
+        return ""
+
+    def number(value):
+        return f"{round(float(value), 3):g}"
+
+    points = ",".join(f"{number(p['lux'])}:{number(p['brightness'] * 100)}" for p in light["curve"])
+    smoothing = light["smoothing"]
+    smoothing_ms = int(getattr(smoothing, "total_milliseconds", smoothing))
+    return f"{points};{smoothing_ms};{number(light['hysteresis'] * 100)};{number(light['floor'] * 100)}"
 
 
 LOGIC_SUFFIXES = (".c", ".cpp", ".h")

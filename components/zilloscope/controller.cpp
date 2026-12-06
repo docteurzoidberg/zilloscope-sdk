@@ -226,8 +226,10 @@ void Controller::set_display_on(bool on) {
 
 void Controller::update_brightness_() {
   uint8_t brightness = 0;
-  if (display_on_ && brightness_percent_ > 0)  // 1 at least: a low percentage must not look like "off"
-    brightness = uint8_t(std::max(1L, std::lround(config_.max_brightness * brightness_percent_ / 100.0f)));
+  // Home Assistant's percentage, the ceiling of the automatic brightness when there is one
+  const float percent = std::min(brightness_percent_, auto_brightness_.limit());
+  if (display_on_ && percent > 0)  // 1 at least: a low percentage must not look like "off"
+    brightness = uint8_t(std::max(1L, std::lround(config_.max_brightness * percent / 100.0f)));
   if (brightness == brightness_)
     return;
   brightness_ = brightness;
@@ -364,6 +366,15 @@ void Controller::advance_effect_() {
 void Controller::advance_capabilities_() {
   sensed_ = sensed_next_;
   const CapabilityMask present = present_next_ & config_.capabilities;
+  if (config_.auto_brightness.count > 0) {
+    const float before = auto_brightness_.limit();
+    if (present & capability_bit(Capability::LIGHT))
+      auto_brightness_.step(config_.auto_brightness, sensed_.lux, kStepMs);
+    else
+      auto_brightness_.reset();
+    if (auto_brightness_.limit() != before)
+      update_brightness_();
+  }
   if (present == present_)
     return;
   const CapabilityMask changed = present ^ present_;

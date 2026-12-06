@@ -122,6 +122,11 @@ class ZilloscopeComponent : public Component,
   void set_max_watts(float watts) { this->config_.max_watts = watts; }
   // The capabilities the YAML enables (zilloscope: capabilities:), a CapabilityMask.
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
+  // The light capability's curve (auto_brightness.h), "" for none: its text checked by the YAML's validation.
+  void set_auto_brightness(const char *text) {
+    if (*text != '\0')
+      ::zilloscope::parse_auto_brightness(text, this->config_.auto_brightness);
+  }
   // Capabilities (capabilities.h): their bindings (zilloscope_<capability> components, capability_esphome.h) say
   // here, at any time, whether each one is present and what it senses; each step hands both to the controller.
   void set_capability_present(::zilloscope::Capability capability, bool present) {

@@ -23,7 +23,13 @@ zilloscope:
   # Capabilities of the test project's effects tilt (motion, light) and glow (sd): the simulator brings none of them
   # yet, so they are absent until its page says otherwise.
   capabilities:
-    light: {}
+    light:  # automatic brightness: the page's lux slider in the simulator
+      curve:
+        - { lux: 0, brightness: 10% }
+        - { lux: 50, brightness: 40% }
+        - { lux: 500, brightness: 100% }
+      smoothing: 3s
+      floor: 5%
     motion: {}
     sd: {}
   display_state_sensor:

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_brightness.h"
 #include "capabilities.h"
 
 namespace zilloscope {
@@ -75,6 +76,8 @@ struct ControllerConfig {
   uint16_t e131_universe{1};
   // The capabilities the display enables (capabilities.h), from its YAML: only these can be present.
   CapabilityMask capabilities{0};
+  // The light capability's curve (auto_brightness.h): none, no automatic brightness.
+  AutoBrightness auto_brightness;
 };
 
 }  // namespace zilloscope

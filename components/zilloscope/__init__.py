@@ -20,6 +20,7 @@ import esphome.codegen as cg
 from esphome.components import button, display, light, number, select, switch, text, text_sensor, time
 import esphome.config_validation as cv
 from esphome.const import (
+    CONF_BRIGHTNESS,
     CONF_DISPLAY_ID,
     CONF_HEIGHT,
     CONF_ID,
@@ -134,14 +135,51 @@ def item_name(value):
     return value
 
 
-def _capability_options(value):
-    """A capability's options: none yet (`motion: {}`, or `motion:` alone)."""
-    return cv.Schema({})({} if value is None else value)
+CONF_CURVE = "curve"
+CONF_LUX = "lux"
+CONF_SMOOTHING = "smoothing"
+CONF_HYSTERESIS = "hysteresis"
+CONF_FLOOR = "floor"
+
+
+def _increasing_lux(points):
+    luxes = [point[CONF_LUX] for point in points]
+    if any(b <= a for a, b in zip(luxes, luxes[1:])):
+        raise cv.Invalid("the curve's points go by increasing lux")
+    return points
+
+
+# The light capability's automatic brightness (auto_brightness.h): with a curve, the illuminance sets the brightness,
+# Home Assistant's Brightness number its ceiling.
+LIGHT_OPTIONS = cv.Schema(
+    {
+        cv.Optional(CONF_CURVE): cv.All(
+            cv.ensure_list(
+                cv.Schema({cv.Required(CONF_LUX): cv.float_range(min=0), cv.Required(CONF_BRIGHTNESS): cv.percentage})
+            ),
+            cv.Length(min=1, max=8),
+            _increasing_lux,
+        ),
+        cv.Optional(CONF_SMOOTHING, default="10s"): cv.positive_time_period_milliseconds,
+        cv.Optional(CONF_HYSTERESIS, default="5%"): cv.percentage,
+        cv.Optional(CONF_FLOOR, default="0%"): cv.percentage,
+    }
+)
+
+# Each capability's options; {} for one without any (`motion: {}`, or `motion:` alone)
+CAPABILITY_OPTIONS = {"light": LIGHT_OPTIONS}
+
+
+def _capability_options(capability):
+    schema = CAPABILITY_OPTIONS.get(capability, cv.Schema({}))
+    return lambda value: schema({} if value is None else value)
 
 
 # The capabilities the display enables (registry.CAPABILITIES), each with its options: shared with the simulator and
 # the mirrors (in the fingerprint). The device binds each one to its hardware in its own YAML.
-CAPABILITIES_SCHEMA = cv.Schema({cv.Optional(capability): _capability_options for capability in registry.CAPABILITIES})
+CAPABILITIES_SCHEMA = cv.Schema(
+    {cv.Optional(capability): _capability_options(capability) for capability in registry.CAPABILITIES}
+)
 
 SCREENS_SCHEMA = cv.Schema(
     {
@@ -333,6 +371,7 @@ async def to_code(config):
     cg.add(var.set_max_watts(settings["max_watts"]))
     cg.add(var.set_max_brightness(settings["max_brightness"]))
     cg.add(var.set_capabilities(settings.get("capabilities", 0)))
+    cg.add(var.set_auto_brightness(settings.get("auto_brightness", "")))
     cg.add(var.set_identity(identity.project, identity.fingerprint))
     if config[CONF_EFFECT_TIMING]:
         cg.add(var.set_effect_timing(True))

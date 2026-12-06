@@ -340,6 +340,7 @@ class Controller {
   // Capabilities: as the platform last said (present_next_, sensed_next_), and as the current step has them.
   CapabilityMask present_next_{0}, present_{0};
   Sensed sensed_next_, sensed_;
+  AutoBrightnessFollower auto_brightness_;  // the limit the light capability sets (auto_brightness.h)
 
   std::deque<Notification> queue_;
   Notification current_;

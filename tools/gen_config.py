@@ -155,10 +155,11 @@ SETTERS = {
     "set_max_watts": ("max_watts",),
     "set_max_brightness": ("max_brightness",),
     "set_capabilities": ("capabilities",),
+    "set_auto_brightness": ("auto_brightness",),
 }
 # The settings left out of registry.configuration when they hold their default (so that the fingerprint of a display
 # without them stays what it was), and that default.
-OPTIONAL_SETTINGS = {"capabilities": 0}
+OPTIONAL_SETTINGS = {"capabilities": 0, "auto_brightness": ""}
 
 
 def cpp_value(text):
@@ -324,6 +325,7 @@ inline zilloscope::ControllerConfig controller_config() {{
   config.max_watts = {settings['max_watts']!r}f;
   config.e131_universe = {settings['e131_universe']};
   config.capabilities = 0x{settings.get('capabilities', 0):X};
+  zilloscope::parse_auto_brightness({cpp_string(settings.get('auto_brightness', ''))}, config.auto_brightness);
   return config;
 }}
 

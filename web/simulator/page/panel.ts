@@ -112,13 +112,26 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   // Capabilities the YAML enables (components/zilloscope/capabilities.h): present or not, as their binding would say
   // on the device; sd is the memory card, in or out (the display's "sd" volume of images).
   const capabilityBoxes = new Map<string, HTMLInputElement>();
+  // What the light capability senses: lux on a logarithmic slider, 0 to 10 000 (the automatic brightness's curve)
+  const luxSlider = el('input', { type: 'range', min: '0', max: '4', step: '0.02', value: '2' });
+  const luxValue = el('span', {});
+  const luxOf = () => Math.round(10 ** Number(luxSlider.value) - 1);
+  const showLux = () => { luxValue.textContent = `${luxOf()} lx`; };
+  luxSlider.oninput = () => { showLux(); send({ t: 'sensed', values: { lux: luxOf() } }); };
+  showLux();
   const capabilityCard = description.capabilities?.length ? [card('Capabilities',
     el('div', { className: 'row' }, ...description.capabilities.map((name) => {
       const box = el('input', { type: 'checkbox',
-        onchange: () => send({ t: 'capability', name, present: box.checked }) });
+        onchange: () => {
+          if (name === 'light' && box.checked) send({ t: 'sensed', values: { lux: luxOf() } });
+          send({ t: 'capability', name, present: box.checked });
+        } });
       capabilityBoxes.set(name, box);
       return el('label', { title: `the ${name} capability present` }, box, name === 'sd' ? 'SD card in' : name);
-    })))] : [];
+    })),
+    ...(description.capabilities.includes('light')
+      ? [el('div', { className: 'row' }, el('label', { title: 'the illuminance the light capability senses' },
+        'light', luxSlider, luxValue))] : []))] : [];
 
   // LED look of this page only: try it here, then write it in <project>.simulator.json ("led").
   const look = display.currentLook;

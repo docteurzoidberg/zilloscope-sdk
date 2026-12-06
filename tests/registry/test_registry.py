@@ -262,6 +262,16 @@ class DisplayConfiguration(Registered):
         self.assertEqual(registry.capability_mask(registry.CAPABILITIES), 0x7F)
         self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
+    def test_auto_brightness(self):
+        # the light capability's curve, as the controller parses it (auto_brightness.h); none without a curve
+        light = {"curve": [{"lux": 0, "brightness": 0.1}, {"lux": 150.5, "brightness": 0.6}], "smoothing": 10000,
+                 "hysteresis": 0.05, "floor": 0.03}
+        self.assertEqual(registry.auto_brightness(light), "0:10,150.5:60;10000;5;3")
+        self.assertEqual(registry.auto_brightness({"smoothing": 10000, "hysteresis": 0.05, "floor": 0}), "")
+        with_curve = registry.configuration(self.full(capabilities={"light": light}))
+        self.assertEqual(with_curve.settings["auto_brightness"], "0:10,150.5:60;10000;5;3")
+        self.assertNotIn("auto_brightness", registry.configuration(self.full(capabilities={"light": {}})).settings)
+
     def test_fnv1a(self):
         self.assertEqual(registry.fnv1a(""), 0x811C9DC5)
         self.assertEqual(registry.fnv1a("a"), 0xE40C292C)
