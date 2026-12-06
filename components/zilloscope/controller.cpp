@@ -178,9 +178,11 @@ Mode *Controller::current_mode_() const {
   return index < 0 ? nullptr : modes_[index].get();
 }
 
-bool Controller::frame_known() const { return !mirror_ || mirrorable(); }
+bool Controller::frame_known() const { return !mirror_ || known_(live_following_); }
 
-bool Controller::mirrorable() const {
+bool Controller::mirrorable() const { return known_(false); }
+
+bool Controller::known_(bool live_followed) const {
   // An update: the device publishes nothing until it reboots (its loop busy with the OTA), so a mirror would draw the
   // OTA screen stuck at 0 %; it shows a placeholder instead, the simulator its own frames.
   if (!offline_ && state_ == State::OTA)
@@ -190,9 +192,85 @@ bool Controller::mirrorable() const {
   const Mode *mode = current_mode_();
   if (mode != nullptr && !mode->mirrored())
     return false;
-  // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen).
+  // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen),
+  // unless the mirror follows it from a snapshot of its state.
   const EffectCapabilities &uses = effect_capabilities_;
-  return !(effect_ && effects_mode_() && (uses.live & present_) != 0 && (uses.required & ~present_) == 0);
+  const bool live = effect_ && effects_mode_() && (uses.live & present_) != 0 && (uses.required & ~present_) == 0;
+  return !live || live_followed;
+}
+
+bool Controller::live_drawn_() const {
+  const EffectCapabilities &uses = effect_capabilities_;
+  return effect_ && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY) &&
+         (uses.required & ~present_) == 0 && (uses.live & present_) != 0;
+}
+
+bool Controller::live_snapshot(std::vector<uint8_t> &out) const {
+  if (mirror_ || !live_drawn_() || !effect_->saves_state())
+    return false;
+  out.clear();
+  StateWriter w(out);
+  w.u8(1);  // the snapshot's version
+  w.u32(step_);
+  w.u32(effect_since_);
+  w.text(effects_[size_t(effect_index_)].name);
+  w.u32(effect_rng_.state());
+  effect_->save_state(w);
+  return true;
+}
+
+bool Controller::live_state(const uint8_t *data, size_t size) {
+  StateReader r(data, size);
+  LiveSnapshot snapshot;
+  const uint8_t version = r.u8();
+  snapshot.step = r.u32();
+  snapshot.effect_since = r.u32();
+  snapshot.effect = r.text();
+  snapshot.rng = r.u32();
+  if (!r.ok() || version != 1)
+    return false;
+  snapshot.state.assign(data + (size - r.remaining()), data + size);
+  if (live_snapshots_.size() >= 4)
+    live_snapshots_.pop_front();
+  live_snapshots_.push_back(std::move(snapshot));
+  return true;
+}
+
+void Controller::live_sensed(uint32_t step, const Sensed &sensed) {
+  if (!live_values_.empty() && step - live_values_.back().first - 1 >= 0x80000000u)
+    return;  // not after the last one: a value already there
+  if (live_values_.size() >= kMaxCatchUpSteps)
+    live_values_.pop_front();
+  live_values_.emplace_back(step, sensed);
+}
+
+// A snapshot taken at the end of step s - 1 (or before, still within reach: the mirror goes back there) of the
+// effect running now, started at the same step: loaded, and the mirror follows the effect from there. A snapshot of
+// another effect, or of this one before a restart, is dropped; one taken later waits.
+bool Controller::apply_live_snapshot_(uint32_t s) {
+  while (!live_snapshots_.empty()) {
+    const LiveSnapshot &snapshot = live_snapshots_.front();
+    const uint32_t back = (s - 1) - snapshot.step;  // how far in the past it was taken
+    if (back >= 0x80000000u)
+      return false;  // taken later: kept for its step
+    const bool same = effect_ && effect_->saves_state() && effect_since_ == snapshot.effect_since &&
+                      effects_[size_t(effect_index_)].name == snapshot.effect && back <= kMaxCatchUpSteps &&
+                      snapshot.step - effect_since_ < 0x80000000u;
+    bool loaded = false;
+    if (same) {
+      StateReader r(snapshot.state.data(), snapshot.state.size());
+      loaded = effect_->load_state(r) && r.ok();
+      if (loaded) {
+        effect_rng_.seed(snapshot.rng);
+        step_ = snapshot.step;  // the steps after it run next (again, if the mirror had run them)
+        live_following_ = true;
+      }
+    }
+    live_snapshots_.pop_front();
+    if (loaded)
+      return true;
+  }
+  return false;
 }
 
 Mode *Controller::find_mode_of_type(const std::string &type) const {
@@ -462,6 +540,8 @@ void Controller::run_step_(uint32_t step) {
     advance_stream_();
   }
   advance_effect_();
+  if (!mirror_ && live_recorder_ && live_drawn_() && effect_->saves_state())
+    live_recorder_(step_, sensed_, effect_capabilities_.live & present_);
   render_state_();
   in_step_ = false;
 }
@@ -684,6 +764,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
   index = (index % int(effects_.size()) + int(effects_.size())) % int(effects_.size());
   effect_ = registry_.effects().make(effects_[index].type, effects_[index].params, registry_);
   effect_capabilities_ = effect_ ? effect_->capabilities() : EffectCapabilities();
+  live_following_ = false;  // a mirror follows a live effect from a snapshot of this very start
   effect_index_ = effect_ ? index : -1;
   changed_();
   if (effect_) {
@@ -698,6 +779,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
 
 void Controller::stop_effect_() {
   changed_();
+  live_following_ = false;
   effect_.reset();
   effect_capabilities_ = EffectCapabilities();
   effect_index_ = -1;
@@ -812,6 +894,20 @@ void Controller::mirror_tick_(uint32_t step) {
       rewind_(s);  // the steps from the scenes' start up to s, run by this loop
       continue;
     }
+    if (apply_live_snapshot_(s))
+      continue;  // from the snapshot's step
+    if (live_following_ && live_drawn_()) {
+      // The values the device sensed at this step: the effect draws with them, or the mirror waits for them
+      while (!live_values_.empty() && live_values_.front().first - s >= 0x80000000u)
+        live_values_.pop_front();
+      if (!live_values_.empty() && live_values_.front().first == s) {
+        sensed_ = live_values_.front().second;
+      } else if (step - s > kLiveWaitSteps) {
+        live_following_ = false;  // gone for too long: a placeholder until the next snapshot
+      } else {
+        break;  // held: the frame stays
+      }
+    }
     run_step_(s);
     budget--;
   }
@@ -846,6 +942,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   mode_ = d.mode;
   const uint32_t effect_since = d.effect_since;
   if (d.effect == kNoEffect) {
+    live_following_ = false;
     effect_.reset();
     effect_capabilities_ = EffectCapabilities();
     effect_index_ = -1;

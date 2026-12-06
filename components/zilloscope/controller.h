@@ -89,6 +89,22 @@ class Controller {
   CapabilityMask capabilities_enabled() const { return config_.capabilities; }
   CapabilityMask capabilities_present() const { return present_; }
   const Sensed &sensed() const { return sensed_; }
+  // Live effects (effect.h, live_state.h): an effect that draws what the display senses, and can save its state.
+  // On the device: the values of each step such an effect draws, those of its live capabilities only, go to the
+  // recorder (the web channel sends them on); live_snapshot() writes the running one's state after the current step,
+  // false if there is none.
+  using LiveRecorder = std::function<void(uint32_t step, const Sensed &sensed, CapabilityMask live)>;
+  void set_live_recorder(LiveRecorder recorder) { live_recorder_ = std::move(recorder); }
+  bool live_snapshot(std::vector<uint8_t> &out) const;
+  // On a mirror: a snapshot the device took, loaded when the mirror reaches its step (or at once, going back to it,
+  // when the mirror is already past it), if the effect is still the one it was taken from; then the values of each
+  // step after it. A mirror that follows a live effect so knows its frames (frame_known()). A step whose values have
+  // not come yet holds the mirror (its frame stays) while it is at most kLiveWaitSteps behind; further behind, it stops
+  // following, until the next snapshot. live_state() is false if the snapshot is malformed.
+  bool live_state(const uint8_t *data, size_t size);
+  void live_sensed(uint32_t step, const Sensed &sensed);
+  bool live_following() const { return live_following_; }
+  static constexpr uint32_t kLiveWaitSteps = 30;  // 1 s
   // OTA: its start, its progress (0 to 1, smoothed by the platform), its end. The OTA screen gets the progress in
   // ScreenContext::progress and its outcome in the status ("" while running, "DONE" or "ERROR").
   void on_ota_start() {
@@ -176,8 +192,8 @@ class Controller {
   const Canvas &frame() const { return offline_ ? offline_canvas_ : canvas_; }
   const Canvas &canvas() const { return canvas_; }
   // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode), an effect
-  // drawing values of its capabilities (EffectCapabilities::live), or updates (OTA): frame() is not what the device
-  // shows, the card and the simulator page show a placeholder instead.
+  // drawing values of its capabilities (EffectCapabilities::live) that the mirror does not follow (live_state()), or
+  // updates (OTA): frame() is not what the device shows, the card and the simulator page show a placeholder instead.
   bool frame_known() const;
   // False while the controller shows a mode that is not mirrored, a live effect or an update: its mirrors cannot know
   // the frame (the simulator then sends its frames to its page, as for the stream mode).
@@ -221,6 +237,12 @@ class Controller {
   uint32_t change_step_() const { return in_step_ ? step_ : step_ + 1; }
   void changed_() { changed_at_ = change_step_(); }
   void advance_effect_();
+  // A live effect draws at this step: it has its required capabilities and one of its live ones.
+  bool live_drawn_() const;
+  // Whether a mirror can know the frame: live_followed, whether it follows the live effect (live_state()).
+  bool known_(bool live_followed) const;
+  // Mirror, before running step s: loads the snapshot taken at step s - 1 (or earlier: going back there).
+  bool apply_live_snapshot_(uint32_t s);
   void advance_capabilities_();
   void advance_stream_();
   uint32_t now_ms_() const { return step_ * kStepMs; }  // wraps around: E131Arbiter takes differences
@@ -359,6 +381,18 @@ class Controller {
   // The motion capability's tap counter as last seen (taps_known_: since the capability came)
   uint32_t taps_seen_{0};
   bool taps_known_{false};  // the limit the light capability sets (auto_brightness.h)
+
+  // Live effects: the device's recorder; a mirror's snapshots and values waiting for their step, and whether it
+  // follows the running effect (from a snapshot, with the values of every step since).
+  LiveRecorder live_recorder_;
+  struct LiveSnapshot {
+    uint32_t step{0}, effect_since{0}, rng{0};
+    std::string effect;
+    std::vector<uint8_t> state;
+  };
+  std::deque<LiveSnapshot> live_snapshots_;
+  std::deque<std::pair<uint32_t, Sensed>> live_values_;
+  bool live_following_{false};
 
   std::deque<Notification> queue_;
   Notification current_;

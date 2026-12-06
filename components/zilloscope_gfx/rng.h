@@ -8,6 +8,8 @@ class Rng {
  public:
   explicit Rng(uint32_t seed = 0x6d7a6c6f) : state_(seed ? seed : 1) {}
   void seed(uint32_t seed) { state_ = seed ? seed : 1; }
+  // Its whole state (seed() sets it back): a live effect's snapshot carries it (zilloscope/live_state.h).
+  uint32_t state() const { return state_; }
   uint32_t next() {
     state_ ^= state_ << 13;
     state_ ^= state_ >> 17;

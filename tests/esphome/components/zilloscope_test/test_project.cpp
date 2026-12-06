@@ -23,6 +23,7 @@ void test_project_register(Registry &registry) {
   });
   registry.effects().add("tilt", [](const Params &, Registry &) { return std::unique_ptr<Effect>(new TiltEffect()); });
   registry.effects().add("glow", [](const Params &, Registry &) { return std::unique_ptr<Effect>(new GlowEffect()); });
+  registry.effects().add("roll", [](const Params &, Registry &) { return std::unique_ptr<Effect>(new RollEffect()); });
 }
 
 }  // namespace zilloscope_test

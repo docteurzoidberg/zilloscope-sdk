@@ -123,6 +123,58 @@ class TiltEffect : public Effect {
   }
 };
 
+// A live effect with state (motion required and live): a dot that rolls with the tilt (its place and speed kept from
+// step to step), a tap that throws it up, and a dot of its generator. It saves its state: a mirror follows it from a
+// snapshot (zilloscope/live_state.h).
+class RollEffect : public Effect {
+ public:
+  const char *type() const override { return "roll"; }
+  EffectCapabilities capabilities() const override {
+    const CapabilityMask motion = capability_bit(Capability::MOTION);
+    return {motion, 0, motion};
+  }
+  void start(Canvas &canvas, Rng &rng) override {
+    x_ = float(rng.below(uint32_t(canvas.width())));
+    v_ = 0;
+  }
+  void draw_step(Canvas &canvas, const EffectContext &ctx) override {
+    const float width = float(canvas.width() - 1);
+    if (seen_ && ctx.sensed.taps != taps_)
+      v_ += 3.0f;
+    taps_ = ctx.sensed.taps;
+    seen_ = true;
+    v_ = (v_ - ctx.sensed.acceleration[0] * 0.3f) * 0.98f;
+    x_ += v_;
+    if (x_ < 0 || x_ > width) {
+      x_ = x_ < 0 ? 0 : width;
+      v_ = -v_ * 0.5f;
+    }
+    canvas.clear(Rgb(0, 0, 0x10));
+    canvas.fill_rect(int(x_), 0, 2, canvas.height(), Rgb::hex(0xffcc00));
+    canvas.set(int(ctx.rng.next() % uint32_t(canvas.width())), int(ctx.rng.next() % uint32_t(canvas.height())),
+               Rgb::hex(0xffffff));
+  }
+  bool saves_state() const override { return true; }
+  void save_state(StateWriter &out) const override {
+    out.f32(x_);
+    out.f32(v_);
+    out.u32(taps_);
+    out.u8(seen_ ? 1 : 0);
+  }
+  bool load_state(StateReader &in) override {
+    x_ = in.f32();
+    v_ = in.f32();
+    taps_ = in.u32();
+    seen_ = in.u8() != 0;
+    return in.ok();
+  }
+
+ private:
+  float x_{0}, v_{0};
+  uint32_t taps_{0};
+  bool seen_{false};
+};
+
 // Capabilities: uses the SD card if present, without drawing its values (mirrored): dots that stay, blue with the
 // card, red without; its state is its canvas, so a mirror has to replay it with the presence the device had.
 class GlowEffect : public Effect {

@@ -5,6 +5,7 @@
 #include <functional>
 #include <cstdio>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -698,6 +699,7 @@ struct CapabilityDevice {
     configure(*controller);
     controller->add_effect("tilt", "tilt", {});
     controller->add_effect("glow", "glow", {});
+    controller->add_effect("roll", "roll", {});
     controller->set_time(noon());
     controller->setup();
     if (mirror)
@@ -1105,6 +1107,134 @@ void test_capabilities() {
   check(mirror.controller->frame_known(), "capabilities: a capability the display does not enable changes nothing");
 }
 
+// A live effect followed by mirrors (zilloscope/live_state.h): without a snapshot, a placeholder; from a snapshot the
+// device took (later than the mirror's step, or earlier: the mirror goes back to it) and the values of each step, the
+// device's very frames; values that do not come hold the mirror, then a placeholder until the next snapshot.
+void test_live_mirror() {
+  const CapabilityMask motion = capability_bit(Capability::MOTION);
+  CapabilityDevice device(motion);
+  Controller &c = *device.controller;
+  std::map<uint32_t, uint32_t> frames;  // the device's frame at each step
+  std::vector<std::pair<uint32_t, Sensed>> recorded;
+  int wrong_mask = 0;
+  c.set_live_recorder([&](uint32_t step, const Sensed &sensed, CapabilityMask live) {
+    // through the bytes the web channel will carry
+    std::vector<uint8_t> bytes;
+    StateWriter w(bytes);
+    write_sensed(w, sensed, live);
+    StateReader r(bytes.data(), bytes.size());
+    recorded.emplace_back(step, read_sensed(r));
+    wrong_mask += live != motion;
+  });
+  device.tick(kStartSteps);
+  c.call("mode", {{"name", "effects"}});
+  c.call("start_effect", {{"name", "roll"}});
+  c.set_capability_present(Capability::MOTION, true);
+  Rng shaking(7);
+  Sensed sensed;
+  sensed.acceleration[1] = 1;
+
+  struct Follower {
+    CapabilityDevice *display;
+    uint32_t delay;      // steps in the past it draws
+    size_t fed{0};       // recorded values given so far
+    bool feeding{true};  // the values come
+    int compared{0}, different{0}, unknown{0};
+  };
+  CapabilityDevice mirror_display(motion, true), late_display(motion, true);
+  Follower mirror{&mirror_display, 15}, late{&late_display, 0};
+  auto feed = [&](Follower &f) {
+    for (; f.fed < recorded.size(); f.fed++)
+      if (f.feeding)
+        f.display->controller->live_sensed(recorded[f.fed].first, recorded[f.fed].second);
+  };
+  auto run = [&](uint32_t steps, std::vector<Follower *> followers, bool compare) {
+    for (uint32_t i = 0; i < steps; i++) {
+      sensed.acceleration[0] = float(int(shaking.below(513)) - 256) / 256;
+      if (shaking.below(40) == 0)
+        sensed.taps++;
+      c.set_sensed(sensed);
+      device.tick();
+      frames[device.step] = frame_hash(c.frame());
+      for (Follower *f : followers) {
+        Controller &m = *f->display->controller;
+        m.set_time(noon());
+        m.mirror(c.display_state(), c.notification_text());
+        feed(*f);
+        m.tick(device.step - f->delay);
+        if (!compare)
+          continue;
+        f->compared++;
+        if (!m.frame_known())
+          f->unknown++;
+        else if (frame_hash(m.frame()) != frames[m.step()])
+          f->different++;
+      }
+    }
+  };
+  auto snapshot = [&]() {
+    std::vector<uint8_t> bytes;
+    check(c.live_snapshot(bytes), "live: the device writes a snapshot of the running live effect");
+    return bytes;
+  };
+
+  run(100, {&mirror}, false);
+  check(!mirror_display.controller->frame_known() && !recorded.empty() && wrong_mask == 0,
+        "live: without a snapshot, the mirror shows a placeholder; the device records the live values only");
+
+  // A snapshot taken now, ahead of the mirror (it draws 15 steps in the past): followed from its step on
+  const std::vector<uint8_t> first = snapshot();
+  check(mirror_display.controller->live_state(first.data(), first.size()), "live: a snapshot read");
+  run(20, {&mirror}, false);  // the mirror reaches the snapshot's step
+  run(2000, {&mirror}, true);
+  check(mirror.compared == 2000 && mirror.different == 0 && mirror.unknown == 0 &&
+            mirror_display.controller->live_following(),
+        "live: from the snapshot, the device's frames (" + std::to_string(mirror.different) + " different, " +
+            std::to_string(mirror.unknown) + " unknown)");
+
+  // A snapshot that comes late (taken 20 steps before): a mirror already past it goes back there
+  const std::vector<uint8_t> earlier = snapshot();
+  late.fed = recorded.size();  // the values from the snapshot on
+  run(20, {&mirror}, false);
+  check(late_display.controller->live_state(earlier.data(), earlier.size()), "live: a late snapshot read");
+  late.fed = 0;
+  while (late.fed < recorded.size() && recorded[late.fed].first <= device.step - 20)
+    late.fed++;
+  run(300, {&mirror, &late}, true);
+  check(late.compared == 300 && late.different == 0 && late.unknown == 0,
+        "live: a snapshot taken before the mirror's step, the device's frames (" + std::to_string(late.different) +
+            " different, " + std::to_string(late.unknown) + " unknown)");
+
+  // The values stop: the mirror holds its frame a while, then a placeholder; a new snapshot, followed again
+  mirror.feeding = false;
+  const uint32_t held_from = mirror_display.controller->step();
+  run(10, {&mirror}, false);
+  check(mirror_display.controller->frame_known() && mirror_display.controller->step() - held_from <= 15,
+        "live: values late, the mirror holds");
+  run(60, {&mirror}, false);
+  check(!mirror_display.controller->frame_known() && !mirror_display.controller->live_following() &&
+            mirror_display.controller->step() == device.step - mirror.delay,
+        "live: values gone for more than a second, a placeholder");
+  mirror.feeding = true;
+  const std::vector<uint8_t> again = snapshot();
+  mirror_display.controller->live_state(again.data(), again.size());
+  run(20, {&mirror}, false);
+  mirror.compared = mirror.different = mirror.unknown = 0;
+  run(200, {&mirror}, true);
+  check(mirror.different == 0 && mirror.unknown == 0, "live: the next snapshot, followed again");
+
+  // A restart (another effect, then roll again): the old snapshot is not loaded
+  c.call("start_effect", {{"name", "tilt"}});
+  run(5, {&mirror}, false);
+  c.call("start_effect", {{"name", "roll"}});
+  run(40, {&mirror}, false);
+  check(!mirror_display.controller->frame_known(), "live: after a restart, a placeholder until its own snapshot");
+  std::vector<uint8_t> none;
+  c.call("start_effect", {{"name", "glow"}});
+  device.tick();
+  check(!c.live_snapshot(none), "live: no snapshot of an effect that is not live");
+}
+
 int main() {
   const uint16_t sizes[][2] = {{35, 25}, {192, 64}};
   for (const auto &size : sizes) {
@@ -1131,6 +1261,7 @@ int main() {
     test_presence_rule();
     test_events_and_sound();
     test_taps();
+    test_live_mirror();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

@@ -23,5 +23,6 @@ registry.register_effect("sparks", _REGISTER)
 registry.register_effect("fill", _REGISTER, schema=cv.Schema({cv.Optional("color"): cv.hex_uint32_t}))
 registry.register_effect("tilt", _REGISTER, capabilities={"motion": registry.REQUIRED, "light": registry.OPTIONAL})
 registry.register_effect("glow", _REGISTER, capabilities={"sd": registry.OPTIONAL})
+registry.register_effect("roll", _REGISTER, capabilities={"motion": registry.REQUIRED})
 
 CONFIG_SCHEMA = cv.Schema({})
