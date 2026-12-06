@@ -13,6 +13,13 @@ esphome:
   project:
     name: megazillo.display
     version: "0.1.0"
+  # The time of the RTC (time: below) at start, once the I2C bus and the RTC are set up (DATA, 600): the clock shows
+  # without the Wi-Fi or Home Assistant
+  on_boot:
+    priority: 590
+    then:
+      - pcf85063.read_time:
+          id: rtc_time
 
 esp32:
   variant: esp32s3
@@ -52,10 +59,33 @@ ota:
   - platform: esphome
     encryption: {}   # same key as the API
 
+# The board's sensors and RTC share one I2C bus (IO47 SDA, IO48 SCL, 1.8 V through a level shifter: slow).
+i2c:
+  sda: 47
+  scl: 48
+  frequency: 100kHz
+
 time:
   - platform: homeassistant
     id: ha_time
     timezone: Europe/Paris
+    # Each sync of Home Assistant's time sets the RTC too (UTC), for the next start without the network
+    on_time_sync:
+      then:
+        - pcf85063.write_time:
+            id: rtc_time
+  # The board's RTC (PCF85063, its battery on the SH1.0 connector): read once at start (esphome: on_boot), not
+  # periodically: its whole seconds would move the clock by up to a second each time.
+  - platform: pcf85063
+    id: rtc_time
+    timezone: Europe/Paris
+    update_interval: never
+
+# The clock capability (megazillo.yaml): present once the RTC has given a valid time (not without its battery).
+zilloscope_clock:
+  time_id: rtc_time
+  present:
+    name: RTC
 
 display:
   - platform: hub75
