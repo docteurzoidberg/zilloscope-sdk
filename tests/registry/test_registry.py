@@ -125,6 +125,63 @@ class TypeChoice(Registered):
         self.assertEqual(expression, 'zilloscope::Params{{"a", "1"}, {"b", "say \\042hi\\042"}}')
 
 
+class Capabilities(Registered):
+    """Effects that use capabilities (required or optional), options that need one, and the check against those a
+    display enables."""
+
+    def setUp(self):
+        super().setUp()
+        schema = cv.Schema({
+            cv.Optional("speed", default=1): cv.int_,
+            cv.Optional("tilt", default=False): registry.needs("motion", cv.boolean),
+        })
+        registry.register_effect(name("sand"), "a::register", schema=schema,
+                                 capabilities={"motion": registry.REQUIRED, "sound_level": registry.OPTIONAL})
+        registry.register_effect(name("rain"), "a::register", schema=schema)
+        self.effect = registry.type_ref(registry.KIND_EFFECT)
+
+    def test_registered(self):
+        self.assertEqual(registry.get(registry.KIND_EFFECT, name("sand")).capabilities,
+                         {"motion": "required", "sound_level": "optional"})
+        self.assertEqual(registry.get(registry.KIND_EFFECT, name("rain")).capabilities, {})
+
+    def test_mistakes_in_a_component(self):
+        with self.assertRaisesRegex(ValueError, "unknown capability 'radar'"):
+            registry.register_effect(name("x"), "a::register", capabilities={"radar": registry.REQUIRED})
+        with self.assertRaisesRegex(ValueError, "'always', not 'required' or 'optional'"):
+            registry.register_effect(name("x"), "a::register", capabilities={"sd": "always"})
+        with self.assertRaisesRegex(ValueError, "unknown capability 'gps'"):
+            registry.needs("gps", cv.boolean)
+
+    def test_required(self):
+        chosen = self.effect(name("sand"))
+        registry.check_capabilities(chosen, {"motion": {}}, "effect sand")  # the optional one may be missing
+        with self.assertRaisesRegex(cv.Invalid, r"effect sand: effect type '.*sand' requires the capability motion: "
+                                                r"enable it in zilloscope: capabilities:"):
+            registry.check_capabilities(chosen, {"sd": {}}, "effect sand")
+
+    def test_option_that_needs_one(self):
+        written = self.effect({"type": name("rain"), "tilt": True})
+        self.assertEqual(written["needs"], {"tilt": "motion"})
+        self.assertEqual(written["options"]["tilt"], "true")  # validated by the wrapped validator
+        registry.check_capabilities(written, {"motion": {}}, "effect rain")
+        with self.assertRaisesRegex(cv.Invalid, "option 'tilt' of effect type '.*rain' needs the capability motion"):
+            registry.check_capabilities(written, {}, "effect rain")
+        with self.assertRaises(cv.Invalid):
+            self.effect({"type": name("rain"), "tilt": "sideways"})
+
+    def test_a_default_needs_nothing(self):
+        # tilt has a default: only an option written in the YAML needs its capability
+        chosen = self.effect(name("rain"))
+        self.assertNotIn("needs", chosen)
+        registry.check_capabilities(chosen, {}, "effect rain")
+
+    def test_described_for_the_test_bench(self):
+        options = {o["name"]: o for o in registry.describe_options(registry.get(registry.KIND_EFFECT,
+                                                                                 name("rain")).schema)}
+        self.assertEqual(options["tilt"], {"name": "tilt", "kind": "bool", "needs": "motion", "default": "false"})
+
+
 class ModeOptions(Registered):
     def test_platform_then_view(self):
         registry.register_mode_platform(name("clock"), "clock", "a::modes", lambda config: {"format": config["format"]})
@@ -193,6 +250,16 @@ class DisplayConfiguration(Registered):
         self.assertNotEqual(registry.configuration(self.full(seed=8)).fingerprint, first.fingerprint)
         with mock.patch.object(registry, "code_digest", lambda: "code-2"):
             self.assertNotEqual(registry.configuration(self.full()).fingerprint, first.fingerprint)
+
+    def test_capabilities(self):
+        # none enabled: neither in the settings nor in the fingerprint, which stays what it was before them
+        without = registry.configuration(self.full())
+        self.assertNotIn("capabilities", without.settings)
+        self.assertEqual(registry.configuration(self.full(capabilities={})).fingerprint, without.fingerprint)
+        # enabled: in CAPABILITIES order, whatever the YAML's
+        enabled = registry.configuration(self.full(capabilities={"sd": {}, "clock": {}}))
+        self.assertEqual(enabled.settings["capabilities"], ["clock", "sd"])
+        self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
     def test_fnv1a(self):
         self.assertEqual(registry.fnv1a(""), 0x811C9DC5)

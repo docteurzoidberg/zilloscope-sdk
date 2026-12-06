@@ -5,7 +5,8 @@ A component that brings types registers them when it is imported, with:
 - the C++ function that adds them to the registry at run time (e.g. "zillominee::zillominee_screens_register"),
   called once by the generated code before the device's configuration;
 - the display sizes the type accepts, checked against the zilloscope: width and height (final validation);
-- the schema of its options, turned into text for the C++ factory (params.h).
+- the schema of its options, turned into text for the C++ factory (params.h);
+- for an effect, the capabilities it uses (required or optional), checked against those the display enables.
 
 Such a component is not declared in the YAML: a type it does not know yet makes the registry import the local
 external components (discover), and the components that use types load the ones that bring them (auto_load). A
@@ -59,6 +60,66 @@ class Sizes:
 ANY_SIZE = Sizes()
 
 
+# ---- capabilities: optional hardware functions a display enables in its YAML (zilloscope: capabilities:), at build
+# time. The device binds each one to a generic ESPHome component in its hardware YAML; the simulator brings its own,
+# or reports it absent. An effect says which ones it uses: REQUIRED (refused by esphome config without it; at run
+# time, absent, it shows its unavailable screen) or OPTIONAL (it runs without it, minus what depends on it). An option
+# that needs one is marked with needs().
+
+# Their names, in this order (plans: PLAN-CAPABILITIES). clock: a battery-backed real-time clock; light: an
+# illuminance sensor; motion: an IMU (ESPHome's motion component); presence: a presence sensor; sd: a microSD card;
+# sound: a speaker; sound_level: a microphone's sound level.
+CAPABILITIES = ("clock", "light", "motion", "presence", "sd", "sound", "sound_level")
+REQUIRED = "required"
+OPTIONAL = "optional"
+
+
+def _check_capabilities(capabilities, what):
+    """A type's capabilities as {name: REQUIRED or OPTIONAL}; ValueError for an unknown name or use (a mistake in the
+    component that registers the type, not in a YAML)."""
+    checked = {}
+    for capability, use in dict(capabilities or {}).items():
+        if capability not in CAPABILITIES:
+            raise ValueError(f"zilloscope: {what}: unknown capability '{capability}' (known: {', '.join(CAPABILITIES)})")
+        if use not in (REQUIRED, OPTIONAL):
+            raise ValueError(f"zilloscope: {what}: capability '{capability}' is '{use}', not '{REQUIRED}' or "
+                             f"'{OPTIONAL}'")
+        checked[capability] = use
+    return checked
+
+
+def needs(capability, validator):
+    """An option's validator, marked as needing a capability: a YAML that sets the option on a display without the
+    capability is refused (check_capabilities). The option's value is validated by `validator`."""
+    _check_capabilities({capability: REQUIRED}, "needs()")
+
+    def validate(value):
+        return validator(value)
+
+    validate.zs_needs = capability
+    validate.zs_inner = validator
+    return validate
+
+
+def check_capabilities(ref, enabled, where):
+    """Raises cv.Invalid if the type chosen by `ref` (a type_ref result) requires a capability the display does not
+    enable, or if one of its options needs one."""
+    info = get(ref["kind"], ref["type"])
+    if info is None:
+        return
+    enabled = set(enabled)
+    missing = [capability for capability, use in sorted(info.capabilities.items())
+               if use == REQUIRED and capability not in enabled]
+    if missing:
+        raise cv.Invalid(f"{where}: {ref['kind']} type '{ref['type']}' requires the capabilit"
+                         f"{'ies' if len(missing) > 1 else 'y'} {', '.join(missing)}: enable "
+                         f"{'them' if len(missing) > 1 else 'it'} in zilloscope: capabilities:")
+    for option, capability in sorted(ref.get("needs", {}).items()):
+        if capability not in enabled:
+            raise cv.Invalid(f"{where}: option '{option}' of {ref['kind']} type '{ref['type']}' needs the capability "
+                             f"{capability}: enable it in zilloscope: capabilities:, or remove the option")
+
+
 def exactly(width, height):
     return Sizes(width, height, width, height)
 
@@ -79,6 +140,8 @@ class TypeInfo:
     # its YAML uses the type (source_filter); a type without them is always compiled.
     sources: tuple = ()
     component: str = ""
+    # Effects: the capabilities it uses, {name: REQUIRED or OPTIONAL}.
+    capabilities: dict = field(default_factory=dict)
 
 
 _TYPES = {}
@@ -144,8 +207,10 @@ def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sou
     _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", capabilities=None):
+    """capabilities: the ones it uses, {name: REQUIRED or OPTIONAL} (CAPABILITIES)."""
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller(),
+                  _check_capabilities(capabilities, f"effect type '{name}'")))
 
 
 def source_filter(component):
@@ -202,8 +267,16 @@ def type_ref(kind, *, slot=None):
             raise cv.Invalid(f"unknown {kind} type '{name}' (known: {known}){failed}")
         if slot is not None and info.slots and slot not in info.slots:
             raise cv.Invalid(f"{kind} type '{name}' cannot fill the slot '{slot}' (only {', '.join(info.slots)})")
-        options = info.schema({k: v for k, v in value.items() if k != "type"})
-        return {"kind": kind, "type": name, "options": {k: _option_text(v) for k, v in options.items()}}
+        given = {k: v for k, v in value.items() if k != "type"}
+        options = info.schema(given)
+        ref = {"kind": kind, "type": name, "options": {k: _option_text(v) for k, v in options.items()}}
+        # The options written in the YAML (not those set by a default) that need a capability (needs()).
+        wanted = {str(key): getattr(validator, "zs_needs", None) for key, validator in info.schema.schema.items()
+                  if str(key) in given}
+        wanted = {option: capability for option, capability in wanted.items() if capability}
+        if wanted:
+            ref["needs"] = wanted
+        return ref
 
     return validate
 
@@ -298,6 +371,11 @@ def configuration(full):
         "max_watts": float(block.get("max_watts", 0)),
         "e131_universe": int(block["e131_universe"]),
     }
+    # The enabled capabilities, in CAPABILITIES order; absent without any, so that the fingerprint of a display without
+    # them stays what it was.
+    capabilities = [capability for capability in CAPABILITIES if capability in block.get("capabilities", {})]
+    if capabilities:
+        settings["capabilities"] = capabilities
     project = str(block["project"])
     code = code_digest()
     text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
@@ -355,6 +433,9 @@ def _describe_validator(validator):
     import voluptuous as vol
     from esphome.schema_extractors import SCHEMA_EXTRACT
 
+    capability = getattr(validator, "zs_needs", None)
+    if capability:
+        return {**_describe_validator(validator.zs_inner), "needs": capability}
     marked = getattr(validator, "zs_option", None)
     if marked:
         return dict(marked)
@@ -474,6 +555,8 @@ def catalog(full, identity):
     for (kind, name), info in _available(full).items():
         entry = {"options": describe_options(info.schema)}
         if kind == KIND_EFFECT:
+            if info.capabilities:
+                entry["capabilities"] = dict(sorted(info.capabilities.items()))
             types["effects"][name] = entry
         elif kind == KIND_SCREEN:
             types["screens"][name] = {**entry, "slots": list(info.slots)}

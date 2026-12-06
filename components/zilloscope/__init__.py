@@ -44,6 +44,7 @@ AUTO_LOAD = registry.auto_load(
 )
 
 CONF_ZILLOSCOPE_ID = "zilloscope_id"
+CONF_CAPABILITIES = "capabilities"
 CONF_SCREENS = "screens"
 CONF_PROJECT = "project"
 CONF_DEFAULT_MODE = "default_mode"
@@ -133,6 +134,15 @@ def item_name(value):
     return value
 
 
+def _capability_options(value):
+    """A capability's options: none yet (`motion: {}`, or `motion:` alone)."""
+    return cv.Schema({})({} if value is None else value)
+
+
+# The capabilities the display enables (registry.CAPABILITIES), each with its options: shared with the simulator and
+# the mirrors (in the fingerprint). The device binds each one to its hardware in its own YAML.
+CAPABILITIES_SCHEMA = cv.Schema({cv.Optional(capability): _capability_options for capability in registry.CAPABILITIES})
+
 SCREENS_SCHEMA = cv.Schema(
     {
         **{cv.Required(slot): registry.type_ref(registry.KIND_SCREEN, slot=slot) for slot in SLOTS},
@@ -154,6 +164,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
             # Every slot, all required: a missing screen refuses the configuration.
             cv.Required(CONF_SCREENS): SCREENS_SCHEMA,
+            # Optional hardware functions, enabled at build time: an effect that requires one, or an option that needs
+            # one, is refused without it.
+            cv.Optional(CONF_CAPABILITIES, default={}): CAPABILITIES_SCHEMA,
             # Omitted: the first mode.
             cv.Optional(CONF_DEFAULT_MODE): item_name,
             # At power-on the splash plays whole, then the waiting screen while the time is missing (Wi-Fi or
@@ -282,10 +295,12 @@ def _final_validate(config):
 
     effects = full.get("zilloscope_effects", [])
     effect_names = [effect["name"] for effect in effects]
+    capabilities = config[CONF_CAPABILITIES]
     for effect in effects:
         if effect_names.count(effect["name"]) > 1:
             raise cv.Invalid(f"effect name '{effect['name']}' used twice")
         registry.check_size(effect["effect"], width, height, f"effect {effect['name']}")
+        registry.check_capabilities(effect["effect"], capabilities, f"effect {effect['name']}")
     if effects and not any(mode[CONF_PLATFORM] == "zilloscope_mode_effects" for mode in modes):
         raise cv.Invalid("effects are declared but no mode shows them (platform: zilloscope_mode_effects)")
     for warning in sensor_name_warnings(config):
