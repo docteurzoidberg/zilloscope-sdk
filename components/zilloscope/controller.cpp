@@ -205,8 +205,10 @@ bool Controller::live_drawn_() const {
          (uses.required & ~present_) == 0 && (uses.live & present_) != 0;
 }
 
+bool Controller::live_followable() const { return !mirror_ && live_drawn_() && effect_->saves_state(); }
+
 bool Controller::live_snapshot(std::vector<uint8_t> &out) const {
-  if (mirror_ || !live_drawn_() || !effect_->saves_state())
+  if (!live_followable())
     return false;
   out.clear();
   StateWriter w(out);
@@ -540,7 +542,7 @@ void Controller::run_step_(uint32_t step) {
     advance_stream_();
   }
   advance_effect_();
-  if (!mirror_ && live_recorder_ && live_drawn_() && effect_->saves_state())
+  if (live_recorder_ && live_followable())
     live_recorder_(step_, sensed_, effect_capabilities_.live & present_);
   render_state_();
   in_step_ = false;

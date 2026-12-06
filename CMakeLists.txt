@@ -59,8 +59,8 @@ endif()
 
 if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
-  foreach(test e131 controller stream_mode zillominee_effects live_effects web_protocol home_feature storage_feature
-               file_image_store paint paint_mode gfx)
+  foreach(test e131 controller stream_mode zillominee_effects live_effects web_protocol home_feature live_feature
+               storage_feature file_image_store paint paint_mode gfx)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -77,6 +77,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME live_effects COMMAND zs_live_effects_test)
   add_test(NAME web_protocol COMMAND zs_web_protocol_test ${ZS_CHANNEL})
   add_test(NAME home_feature COMMAND zs_home_feature_test ${ZS_CHANNEL})
+  add_test(NAME live_feature COMMAND zs_live_feature_test ${ZS_CHANNEL})
   add_test(NAME storage_feature COMMAND zs_storage_feature_test ${ZS_CHANNEL})
   add_test(NAME file_image_store COMMAND zs_file_image_store_test)
   add_test(NAME paint COMMAND zs_paint_test ${ZS_TESTS}/paint/vectors.txt)

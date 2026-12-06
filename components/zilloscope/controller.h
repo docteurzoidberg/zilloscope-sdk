@@ -96,6 +96,10 @@ class Controller {
   using LiveRecorder = std::function<void(uint32_t step, const Sensed &sensed, CapabilityMask live)>;
   void set_live_recorder(LiveRecorder recorder) { live_recorder_ = std::move(recorder); }
   bool live_snapshot(std::vector<uint8_t> &out) const;
+  // Whether live_snapshot() would write one now: a live effect that saves its state is drawn. With effect() and
+  // effect_since(), what tells the web channel when to send a new snapshot (the effect restarted, or came back).
+  bool live_followable() const;
+  uint32_t effect_since() const { return effect_since_; }
   // On a mirror: a snapshot the device took, loaded when the mirror reaches its step (or at once, going back to it,
   // when the mirror is already past it), if the effect is still the one it was taken from; then the values of each
   // step after it. A mirror that follows a live effect so knows its frames (frame_known()). A step whose values have

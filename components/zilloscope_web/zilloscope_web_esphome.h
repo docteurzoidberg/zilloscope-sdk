@@ -3,8 +3,8 @@
 //
 // - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
 //   (POST /zilloscope/message), with esphome_ui the script of ESPHome's v3 interface, with mirror the display's
-//   mirror module (/zilloscope/mirror.js). The channel always has the home feature (home_feature.h). Our handler is added
-//   before web_server's (setup priority), so it is asked first for /.
+//   mirror module (/zilloscope/mirror.js). The channel always has the home feature (home_feature.h) and the live
+//   feature (live_feature.h). Our handler is added before web_server's (setup priority), so it is asked first for /.
 // - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
 //   with one handler, a WebSocket handler added to it would never be reached (PLAN-WEB, study W1).
 // The HTTP servers run their handlers on their own tasks: messages are queued, ESPHome's loop is woken up and
@@ -28,6 +28,7 @@
 
 #include "../zilloscope/zilloscope_esphome.h"
 #include "home_feature.h"
+#include "live_feature.h"
 #include "image_store_esphome.h"
 #include "storage_feature.h"
 #include "protocol.h"
@@ -102,6 +103,7 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   uint8_t ws_clients_{4};
   ::zilloscope::WebApi api_;
   ::zilloscope::HomeFeature home_;
+  ::zilloscope::LiveFeature live_;  // the values a mirror follows a live effect from (the add-on's relay)
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
   LittleFsImageStore store_;
 #endif

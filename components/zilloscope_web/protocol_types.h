@@ -65,5 +65,13 @@ constexpr uint8_t kDelete = 39;
 constexpr uint8_t kFirst = 32, kLast = 39;
 }  // namespace storage
 
+// The live feature: types 40 to 42
+namespace live {
+constexpr uint8_t kSubscribe = 40;
+constexpr uint8_t kSnapshot = 41;
+constexpr uint8_t kSensed = 42;
+constexpr uint8_t kFirst = 40, kLast = 42;
+}  // namespace live
+
 }  // namespace web_protocol
 }  // namespace zilloscope

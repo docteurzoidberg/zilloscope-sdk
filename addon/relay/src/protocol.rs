@@ -38,5 +38,8 @@ pub const STORAGE_NEXT: u8 = 36;
 pub const STORAGE_GET: u8 = 37;
 pub const STORAGE_IMAGE: u8 = 38;
 pub const STORAGE_DELETE: u8 = 39;
+pub const LIVE_SUBSCRIBE: u8 = 40;
+pub const LIVE_SNAPSHOT: u8 = 41;
+pub const LIVE_SENSED: u8 = 42;
 /// Each feature's types, first and last: what its HELLO entry must give.
-pub const FEATURES: &[(&str, u8, u8)] = &[("paint", 16, 20), ("home", 24, 29), ("storage", 32, 39)];
+pub const FEATURES: &[(&str, u8, u8)] = &[("paint", 16, 20), ("home", 24, 29), ("storage", 32, 39), ("live", 40, 42)];

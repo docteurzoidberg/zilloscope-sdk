@@ -12,6 +12,7 @@
 #                                    brightness_40 (reads)
 #   tests/storage_feature_test.cpp   the display: next_0, next_6, items, image, items_empty (writes); save, data,
 #                                    list, get, delete (reads)
+#   tests/live_feature_test.cpp      the display: live_sensed (writes); live_subscribe (reads)
 #   web/embed/src/vectors.test.ts    the page: hello_request, ping, canvas_request, ops, call_notify, home_request,
 #                                    power_off, brightness_40, save, data, list, get, delete (writes); hello, pong,
 #                                    error_version, canvas, ack, drawn, http_pong_hello, info, state, next_0, next_6,
@@ -60,3 +61,8 @@ list             02 20 0b
 get              02 25 0c  03 313263
 image            02 26 0c  03 313263  ff0000 00ff00
 delete           02 27 0d  03 313263
+# The live feature: SUBSCRIBE number 7 (1: subscribe). SENSED (request 0): 4 steps, each its number u32
+# (1000054 to 1000057), then write_sensed (live_state.h): the mask (motion, bit 2), the acceleration in 1/256 g as
+# i16 (0.5, -0.25, 1), the tap counter u32 (3)
+live_subscribe   02 28 07  01
+live_sensed      02 2a 00 04 76420f00048000c0ff000103000000 77420f00048000c0ff000103000000 78420f00048000c0ff000103000000 79420f00048000c0ff000103000000

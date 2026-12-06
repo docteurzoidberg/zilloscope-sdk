@@ -49,6 +49,11 @@
       "GET": 37,
       "IMAGE": 38,
       "DELETE": 39
+    },
+    "live": {
+      "SUBSCRIBE": 40,
+      "SNAPSHOT": 41,
+      "SENSED": 42
     }
   }
 }
