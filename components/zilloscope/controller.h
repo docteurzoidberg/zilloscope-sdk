@@ -59,7 +59,10 @@ class Controller {
   // is declared before setup() with the value the YAML gives (initial) and its declaration's version; setup() hands
   // each extension its kept value (or the initial one) through on_control and publishes it; a new value Home
   // Assistant or the page sets (extension_control) is kept at once. Without a store: the initial values, not kept.
-  void set_settings_store(SettingsStore *store) { settings_store_ = store; }
+  void set_settings_store(SettingsStore *store) {
+    settings_store_ = store;
+    setup_cache_.clear();
+  }
   void add_extension_setting(const std::string &extension, const std::string &key, const std::string &initial,
                              uint32_t version);
   // A declared setting's current value; nullptr if there is no such setting.
@@ -394,7 +397,16 @@ class Controller {
   uint32_t setup_step_{0};
   SetupValues setup_live_;
   std::map<std::string, SetupValues> setup_defaults_;  // by extension
+  // setup_state() and setup_values() as last read, by extension: the web channel asks for them at every step, and the
+  // device reads them from its NVS; forgotten when they can change (applied, reset, a YAML value, another store)
+  struct SetupCache {
+    bool state_known{false}, values_known{false};
+    std::string state;
+    SetupValues values;
+  };
+  mutable std::map<std::string, SetupCache> setup_cache_;
   void publish_setup_state_(const std::string &extension);
+  std::string setup_state_read_(const std::string &extension) const;  // from the store, not cached
   SetupProcedure *setup_procedure_(const std::string &extension) const;
   // The result kept for a procedure (its keys, under its version): false if one of them is missing.
   bool load_setup_(const std::string &extension, const SetupInfo &info, SetupValues &kept) const;

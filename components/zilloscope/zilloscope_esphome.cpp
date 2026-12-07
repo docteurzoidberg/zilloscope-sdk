@@ -549,9 +549,12 @@ void ZilloscopeComponent::call_(const char *service, const ::zilloscope::Service
 
 // ---- the extensions' entities
 
-ESPPreferenceObject PreferencesSettingsStore::preference_(const std::string &extension, const std::string &key) {
-  const std::string name = "zilloscope_" + extension + "." + key;
-  return global_preferences->make_preference<Record>(fnv1_hash(name), true);
+ESPPreferenceObject &PreferencesSettingsStore::preference_(const std::string &extension, const std::string &key) {
+  const uint32_t hash = fnv1_hash("zilloscope_" + extension + "." + key);
+  auto found = this->preferences_.find(hash);
+  if (found == this->preferences_.end())
+    found = this->preferences_.emplace(hash, global_preferences->make_preference<Record>(hash, true)).first;
+  return found->second;
 }
 
 bool PreferencesSettingsStore::load(const std::string &extension, const std::string &key, uint32_t version,
@@ -572,8 +575,7 @@ bool PreferencesSettingsStore::save(const std::string &extension, const std::str
   record.version = version;
   record.length = uint8_t(value.size());
   std::memcpy(record.value, value.data(), value.size());
-  ESPPreferenceObject preference = preference_(extension, key);
-  if (!preference.save(&record))
+  if (!this->preference_(extension, key).save(&record))
     return false;
   global_preferences->sync();  // at once, not at ESPHome's next periodic write
   return true;

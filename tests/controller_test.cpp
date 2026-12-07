@@ -903,6 +903,45 @@ void test_events_and_sound() {
 // A setup result that acts on the values (Extension::correct): motion's rotation, applied to what the platform gives
 // before the effects see it; the raw values and the strongest jolt of each step kept for its assistant (StepContext),
 // which shows them as live values.
+// The assistants' states and values, which the web channel asks for at every step, read from the store once, then
+// again only once they can have changed (applied, reset): the device's store reads its NVS (PLAN-CAPABILITIES H24).
+void test_setup_cache() {
+  // Wraps the memory store (the core is built without RTTI: no class of it is derived from here).
+  struct CountingStore : zilloscope::SettingsStore {
+    MemorySettingsStore inner;
+    int loads = 0;
+    bool load(const std::string &extension, const std::string &key, uint32_t version, std::string &value) override {
+      loads++;
+      return inner.load(extension, key, version, value);
+    }
+    bool save(const std::string &extension, const std::string &key, uint32_t version,
+              const std::string &value) override {
+      return inner.save(extension, key, version, value);
+    }
+    bool erase(const std::string &extension, const std::string &key) override { return inner.erase(extension, key); }
+  } store;
+  const CapabilityMask motion = capability_bit(Capability::MOTION);
+  CapabilityDevice device(motion);
+  Controller &c = *device.controller;
+  c.set_settings_store(&store);
+  device.tick(kStartSteps);
+  store.loads = 0;
+  for (int i = 0; i < 30; i++) {
+    c.setup_state("motion");
+    c.setup_values("motion");
+    device.tick();
+  }
+  const int first = store.loads;
+  check(first > 0 && first <= 6, "setup cache: 30 steps, " + std::to_string(first) + " reads");
+  c.setup_values("motion");
+  check(store.loads == first, "setup cache: no read once known");
+  store.save("motion", "setup.rotation", 1, "0,-1,0,1,0,0,0,0,1");
+  store.save("motion", "setup.tap_threshold", 1, "0.3");
+  check(c.setup_state("motion") == "not set", "setup cache: a store changed behind it is not seen");
+  check(c.setup_reset("motion") && c.setup_state("motion") == "not set" && store.loads > first,
+        "setup cache: read again after a reset");
+}
+
 void test_corrected() {
   const CapabilityMask motion = capability_bit(Capability::MOTION);
   MemorySettingsStore store;
@@ -1638,6 +1677,7 @@ int main() {
     test_events_and_sound();
     test_taps();
     test_corrected();
+    test_setup_cache();
     test_live_mirror();
     test_extensions();
     test_setup();

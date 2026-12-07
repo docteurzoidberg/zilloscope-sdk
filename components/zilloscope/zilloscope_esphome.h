@@ -33,6 +33,8 @@
 #ifdef USE_EVENT
 #include "esphome/components/event/event.h"
 #endif
+#include <map>
+
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/preferences.h"
@@ -168,7 +170,10 @@ class PreferencesSettingsStore : public ::zilloscope::SettingsStore {
     uint8_t length;
     char value[kMaxLength];
   };
-  static ESPPreferenceObject preference_(const std::string &extension, const std::string &key);
+  // One object per key, made once: ESPHome's make_preference allocates a backend that is never freed (one per call
+  // leaked the heap within seconds while the setup page read the states at every step, PLAN-CAPABILITIES H24).
+  ESPPreferenceObject &preference_(const std::string &extension, const std::string &key);
+  std::map<uint32_t, ESPPreferenceObject> preferences_;
 };
 
 class ZilloscopeComponent : public Component,

@@ -157,12 +157,18 @@ const SetupInfo *Controller::setup_info(const std::string &name) const {
 }
 
 SetupValues Controller::setup_values(const std::string &name) const {
+  SetupCache &cache = setup_cache_[name];
+  if (cache.values_known)
+    return cache.values;
   SetupProcedure *procedure = setup_procedure_(name);
   SetupValues values;
-  if (procedure != nullptr && load_setup_(name, procedure->info(), values))
-    return values;
-  const auto found = setup_defaults_.find(name);
-  return found != setup_defaults_.end() ? found->second : SetupValues();
+  if (procedure == nullptr || !load_setup_(name, procedure->info(), values)) {
+    const auto found = setup_defaults_.find(name);
+    values = found != setup_defaults_.end() ? found->second : SetupValues();
+  }
+  cache.values = values;
+  cache.values_known = true;
+  return values;
 }
 
 std::vector<std::string> Controller::setup_procedures() const {
@@ -194,9 +200,19 @@ void Controller::use_setup_(const std::string &name, SetupProcedure &procedure) 
 
 void Controller::add_setup_default(const std::string &name, const std::string &key, const std::string &value) {
   setup_defaults_[name][key] = value;
+  setup_cache_.erase(name);
 }
 
 std::string Controller::setup_state(const std::string &name) const {
+  SetupCache &cache = setup_cache_[name];
+  if (!cache.state_known) {
+    cache.state = setup_state_read_(name);
+    cache.state_known = true;
+  }
+  return cache.state;
+}
+
+std::string Controller::setup_state_read_(const std::string &name) const {
   SetupProcedure *procedure = setup_procedure_(name);
   SetupValues kept;
   if (procedure != nullptr && load_setup_(name, procedure->info(), kept)) {
@@ -273,6 +289,7 @@ bool Controller::setup_next() {
         std::snprintf(day, sizeof(day), "%04d-%02d-%02d", int(clock_.year), int(clock_.month), int(clock_.day));
       settings_store_->save(setup_extension_, kSetupDay, info.version, day);
     }
+    setup_cache_.erase(setup_extension_);
     procedure->use(result);
     publish_setup_state_(setup_extension_);
   }
@@ -301,6 +318,7 @@ bool Controller::setup_reset(const std::string &name) {
       settings_store_->erase(name, setup_key(key));
     settings_store_->erase(name, kSetupDay);
   }
+  setup_cache_.erase(name);
   use_setup_(name, *procedure);  // the YAML's values
   publish_setup_state_(name);
   return true;
