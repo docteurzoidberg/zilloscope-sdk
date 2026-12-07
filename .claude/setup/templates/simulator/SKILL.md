@@ -143,6 +143,10 @@ longer hides it.
 
 ## Pitfalls
 
+- **A simulator's MAC identifies it in Home Assistant.** Without `"mac"` in its `simulator.json` it takes the
+  default one, `02:5A:53:00:00:01`: two simulators with it are one device for Home Assistant, which then moves the
+  existing entry to the newcomer's address. Before adding a simulator to Home Assistant, check that its MAC is its own
+  (`tools/new_display.py` gives each new display one).
 <!-- if ha -->
 - A card still reports "built from another configuration or code" after copying `<project>.js`: the browser keeps
   the old module under the same address (`?v=<fingerprint of the device>`, cached 31 days) if it loaded it before the
