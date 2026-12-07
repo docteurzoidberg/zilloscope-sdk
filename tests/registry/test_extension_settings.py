@@ -122,3 +122,18 @@ class MicCalibration(unittest.TestCase):
         for wrong in ({"floor": -30.0, "ceiling": -25.0}, {"floor": -20.0, "ceiling": -60.0}, {"floor": -60.0}):
             with self.assertRaises(cv.Invalid, msg=str(wrong)):
                 mic._check_range({"calibration": wrong})
+
+
+class LightCalibration(unittest.TestCase):
+    """The light binding's calibration: (zilloscope_light): the learned points of the automatic brightness."""
+
+    def test_declared(self):
+        self.assertTrue(component("zilloscope_light").capability.registry.extension("light").setup)
+
+    def test_points(self):
+        import esphome.config_validation as cv
+        points = component("zilloscope_light")._points
+        self.assertEqual(points("3:8,120:35,800:80"), "3:8,120:35,800:80")
+        for wrong in ("3:8", "3:8,2:20", "3:8,120", "3:8,120:135", "a:8,120:35", ",".join(f"{i}:{i}" for i in range(9))):
+            with self.assertRaises(cv.Invalid, msg=wrong):
+                points(wrong)

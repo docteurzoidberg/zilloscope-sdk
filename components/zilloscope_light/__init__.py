@@ -5,6 +5,15 @@ own `timeout:` filter. Device only: in the hardware YAML.
 
     zilloscope_light:
       sensor_id: room_lux
+
+Its setup assistant (light_setup.h, the display page's Setup tab) learns the automatic brightness's curve: at the
+light of the moment, the brightness that suits the user, point after point. The learned points take the place of the
+shared YAML's (its smoothing, hysteresis and floor stay); calibration: keeps them in the YAML, as the page gives the
+line, and setup_state: says where they come from:
+
+      calibration: { points: "3:8,120:35,800:80" }
+      setup_state:
+        name: Light setup
 """
 import esphome.codegen as cg
 from esphome.components import sensor
@@ -69,11 +78,31 @@ def settings(light):
     return {"curve": curve} if curve else {}
 
 
-capability.declare("light", label="LIGHT", options=OPTIONS, settings=settings, component=__name__)
+capability.declare("light", label="LIGHT", options=OPTIONS, settings=settings, setup=True, component=__name__)
+
+
+def _points(value):
+    """The assistant's points, as it keeps them (light_setup.h, curve_points_text): "lux:percent,...", two to eight,
+    by increasing lux, the percentages from 0 to 100."""
+    value = cv.string_strict(value)
+    try:
+        points = [tuple(float(n) for n in part.split(":")) for part in value.split(",")]
+    except ValueError:
+        raise cv.Invalid('points: "lux:percent,...", numbers') from None
+    if any(len(p) != 2 for p in points):
+        raise cv.Invalid('points: "lux:percent,...", a lux and a percentage each')
+    if not 2 <= len(points) <= 8:
+        raise cv.Invalid(f"points: two to eight, not {len(points)}")
+    if any(lux < 0 or not 0 <= percent <= 100 for lux, percent in points):
+        raise cv.Invalid("points: the lux not negative, the percentages from 0 to 100")
+    _increasing_lux([{CONF_LUX: lux} for lux, _ in points])
+    return value
 
 LightBinding = zilloscope_ns.class_("LightBinding", capability.CapabilityBinding)
 
-CONFIG_SCHEMA = capability.binding_schema(LightBinding, {cv.Required(CONF_SENSOR_ID): cv.use_id(sensor.Sensor)})
+CONFIG_SCHEMA = capability.binding_schema(
+    LightBinding, {cv.Required(CONF_SENSOR_ID): cv.use_id(sensor.Sensor)}, calibration={"points": _points}
+)
 FINAL_VALIDATE_SCHEMA = capability.final_validate("light")
 
 
