@@ -38,6 +38,11 @@ can have its own `CLAUDE.md` (Megazillo has one).
 - Nothing specific to a resolution in the core: screens and animations drawn for one size go in their project. The
   core provides no screen: each project implements them all, or its configuration is refused (decision of
   2026-11-27).
+- **Extensions** (`components/zilloscope/extension.h`, `registry.register_extension`): what a component brings
+  besides types (Home Assistant entities and services, settings, declared settings kept by the display, rules of the
+  step, a tab of the display's page), declared once in Python. The capabilities are extensions bound to hardware
+  (`capability.declare`, a binding in the hardware YAML). Effects, views and modes use them (`extensions=`), never
+  declare one. Docs: `dev/custom/component-extension`.
 - Never compile nor flash a firmware without an explicit request. Firmware: `tools/toolchain.py run esphome config`
   or `compile <yaml>`.
 - Skills produced by `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, depending on the machine):

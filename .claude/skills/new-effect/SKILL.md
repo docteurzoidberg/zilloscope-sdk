@@ -130,6 +130,15 @@ does: `pace_` in thousandths, `now = elapsed_ms * pace_ / 1000`.
   schema also gives the test bench its controls. The native build (`CMakeLists.txt`) globs the projects' `*.cpp`:
   nothing to add there.
 
+**An effect that uses an extension** (a capability: `motion`, `light`, `mic`...): say so on its registration,
+`_effect("<type>", schema, extensions={"motion": registry.REQUIRED})` (Megazillo's `marbles`), or `registry.OPTIONAL`.
+A display that does not compile a required one refuses the YAML; an optional one may be missing, and the effect then
+runs without it. The effect **uses** extensions, it never declares one. It draws in `draw_step(canvas, ctx)` instead
+of `render`: `ctx.has(Capability::MOTION)`, `ctx.sensed` (the values taken at the start of the step); without a
+required one, the core shows its unavailable screen (`render_unavailable`). An effect that draws such values is
+*live*: its mirrors follow it from snapshots (`EffectCapabilities::live`). Docs: `dev/custom/component-effect`, and
+`dev/custom/component-extension` for what an extension is.
+
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
 short comment; the list's order is the effects' order. A variant chosen in the mock-up is a line with its options.

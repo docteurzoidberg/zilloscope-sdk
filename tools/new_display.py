@@ -191,9 +191,10 @@ DEPENDENCIES = ["zilloscope"]
 _SIZE = registry.exactly(@W@, @H@)
 
 
-def _effect(name, schema):
+# extensions: those the effect uses ({"motion": registry.REQUIRED} or registry.OPTIONAL), none by default.
+def _effect(name, schema, extensions=None):
     registry.register_effect(name, f"@NS@::register_{name}", sizes=_SIZE, schema=schema,
-                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__)
+                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__, extensions=extensions)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)

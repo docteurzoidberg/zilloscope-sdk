@@ -59,7 +59,8 @@ before designing one (what costs on the ESP32, how to make it cheaper). Here, on
 `register_<type>` per effect, declared by the
 skeleton's `_effect(name, schema)` (`sources=…`, `component=__name__`) with `FILTER_SOURCE_FILES =
 registry.source_filter(__name__)`: the device compiles only the effects its YAML names, the simulator all of them
-(test bench). A file shared by the effects (like the Zillominee's `kit.h`) is never filtered.
+(test bench). A file shared by the effects (like the Zillominee's `kit.h`) is never filtered. An effect that uses a
+capability names it: `_effect(name, schema, extensions={"motion": registry.REQUIRED})` (skill `new-effect`).
 
 **Determinism** (the card's mirror must draw the same pixels): drawing as a function of the time given (no clock of
 its own), randomness only through the `Rng` received, no floating point that depends on the platform outside the core
