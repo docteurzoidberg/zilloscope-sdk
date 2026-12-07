@@ -7,7 +7,9 @@
 namespace zilloscope {
 
 void mic_extension_register(Registry &registry) {
-  registry.extensions().add("mic", [](const Params &, Registry &) { return std::make_unique<Extension>("mic"); });
+  registry.extensions().add("mic", [](const Params &, Registry &) -> std::unique_ptr<Extension> {
+    return std::make_unique<MicExtension>();
+  });
 }
 
 }  // namespace zilloscope

@@ -48,6 +48,9 @@ struct Sensed {
   float acceleration[3]{0, 0, 0};
   uint32_t taps{0};                   // motion: the taps on the frame so far (the binding counts them; a change is one)
   float sound_level{0};               // mic: the sound level in dBFS, 0 the loudest, negative below (tenths)
+  // mic: the same level brought between the room's quiet (0) and a loud noise (1), as its setup assistant measured
+  // them (mic_setup.h; -60 and -20 dBFS without it), for the effects that follow the sound (1/255)
+  float loudness{0};
 };
 
 namespace detail {
@@ -63,6 +66,7 @@ inline Sensed quantize(const Sensed &in) {
   for (int i = 0; i < 3; i++)
     out.acceleration[i] = detail::round_to(in.acceleration[i], 256);
   out.sound_level = detail::round_to(in.sound_level, 10);
+  out.loudness = detail::round_to(in.loudness, 255);
   return out;
 }
 

@@ -113,8 +113,10 @@ inline void write_sensed(StateWriter &w, const Sensed &s, CapabilityMask mask) {
       w.i16(int16_t(detail::whole_steps(a, 256, -32768, 32767)));
     w.u32(s.taps);
   }
-  if (mask & capability_bit(Capability::MIC))
+  if (mask & capability_bit(Capability::MIC)) {
     w.i16(int16_t(detail::whole_steps(s.sound_level, 10, -32768, 32767)));
+    w.u8(uint8_t(detail::whole_steps(s.loudness, 255, 0, 255)));
+  }
 }
 
 // Reads what write_sensed wrote: the values it carries, the others at their default.
@@ -130,8 +132,10 @@ inline Sensed read_sensed(StateReader &r, CapabilityMask *mask = nullptr) {
       a = float(r.i16()) / 256;
     s.taps = r.u32();
   }
-  if (m & capability_bit(Capability::MIC))
+  if (m & capability_bit(Capability::MIC)) {
     s.sound_level = float(r.i16()) / 10;
+    s.loudness = float(r.u8()) / 255;
+  }
   if (mask != nullptr)
     *mask = m;
   return s;

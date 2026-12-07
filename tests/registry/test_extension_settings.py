@@ -104,3 +104,21 @@ class MotionCalibration(unittest.TestCase):
         for wrong in ("1,0,0,0,1,0,0,0", "2,0,0,0,1,0,0,0,1", "1,0,0,1,0,0,0,0,1", "a,0,0,0,1,0,0,0,1"):
             with self.assertRaises(cv.Invalid, msg=wrong):
                 rotation(wrong)
+
+
+class MicCalibration(unittest.TestCase):
+    """The mic binding's calibration: (zilloscope_mic): the room's quiet and a loud noise."""
+
+    def test_declared(self):
+        self.assertTrue(component("zilloscope_mic").capability.registry.extension("mic").setup)
+
+    def test_range(self):
+        import esphome.config_validation as cv
+        mic = component("zilloscope_mic")
+        self.assertEqual(mic._decibels("-58.5dB"), -58.5)
+        ok = {"calibration": {"floor": -60.0, "ceiling": -20.0}}
+        self.assertEqual(mic._check_range(ok), ok)
+        self.assertEqual(mic._check_range({}), {})
+        for wrong in ({"floor": -30.0, "ceiling": -25.0}, {"floor": -20.0, "ceiling": -60.0}, {"floor": -60.0}):
+            with self.assertRaises(cv.Invalid, msg=str(wrong)):
+                mic._check_range({"calibration": wrong})
