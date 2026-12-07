@@ -331,14 +331,13 @@ def extension_registers(full):
 
 
 def extension_services(full):
-    """The services of the extensions a display compiles: (extension, Service), by extension then as declared.
-    cv.Invalid when two have the same name, or one has a core service's name (services.h)."""
+    """The services of the extensions a display compiles, the core's included: (extension, Service), by extension then
+    as declared. cv.Invalid when two have the same name."""
     found, seen = [], {}
     for name in sorted(compiled_extensions(full)):
         for service in extension(name).services:
-            if service.name in seen or service.name in CORE_SERVICES:
-                other = seen.get(service.name, "the core")
-                raise cv.Invalid(f"the service '{service.name}' of the extension {name} is also {other}'s")
+            if service.name in seen:
+                raise cv.Invalid(f"the service '{service.name}' of the extension {name} is also {seen[service.name]}'s")
             seen[service.name] = name
             found.append((name, service))
     return found
@@ -397,13 +396,10 @@ def configured_entities(full):
     return found
 
 
-# The core's own extension (components/zilloscope/__init__.py): its entities' options are in the zilloscope: block,
-# the controller and the platform (the ESPHome binding, the simulator) implement them.
+# The core's own extension (components/zilloscope/__init__.py; extension.h, kCoreExtension): its entities' options are
+# in the zilloscope: block, the platform (the ESPHome binding, the simulator) implements them; the controller runs its
+# services (Controller::call).
 CORE_EXTENSION = "core"
-
-# The core's services (services.cpp): an extension's may not take their names (tests/tools/test_core_tables.py).
-CORE_SERVICES = ("mode", "mode_next", "mode_prev", "start_effect", "stop_effect", "next_effect", "previous_effect",
-                 "notify", "notify_timed", "start_stream", "stop_stream")
 
 
 def needs(extension_name, validator):

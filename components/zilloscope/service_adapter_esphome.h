@@ -29,7 +29,7 @@ class ServiceAdapter : public api::UserServiceDescriptor {
  public:
   using Handler = std::function<void(const char *service, const ::zilloscope::ServiceArgs &args)>;
 
-  // `info` must outlive the adapter (services() and the extensions' tables are static).
+  // `info` must outlive the adapter (the binding keeps the extensions' tables, the core's included).
   ServiceAdapter(const ::zilloscope::ServiceInfo &info, Handler handler)
       : info_(info), handler_(std::move(handler)), key_(fnv1_hash(info.name)) {}
 

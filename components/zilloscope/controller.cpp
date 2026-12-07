@@ -348,6 +348,8 @@ void Controller::render_setup_() {
 }
 
 bool Controller::extension_service(const std::string &name, const std::string &service, const ServiceArgs &args) {
+  if (name == kCoreExtension)
+    return call(service, args);
   Extension *found = extension(name);
   return found != nullptr && found->on_service(service, args);
 }
@@ -1325,8 +1327,8 @@ std::string service_arg(const ServiceArgs &args, const char *name) {
 }
 }  // namespace
 
-// One handler per service of services() (services.cpp), by the same name: tests/controller_test.cpp checks both
-// lists match.
+// One handler per service the core declares (CORE_SERVICES of components/zilloscope/__init__.py), by the same name, in
+// the same order: tests/tools/test_core_tables.py checks both lists match.
 const Controller::ServiceHandler Controller::kServiceHandlers[] = {
     {"mode", &Controller::service_mode_},
     {"mode_next", &Controller::service_mode_next_},

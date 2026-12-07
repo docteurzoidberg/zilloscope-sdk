@@ -570,11 +570,12 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
         return;
       }
   };
+  // The extensions' services, the core's included (its extension_service runs them: Controller::call).
   callbacks.call = [](const std::string &service, const zilloscope::ServiceArgs &args) {
     for (const auto &declared : zilloscope_config::extension_services())
       if (service == declared.info.name)
         return g_controller->extension_service(declared.extension, service, args);
-    return g_controller->call(service, args);
+    return false;
   };
   g_controller->set_extension_publisher(
       [](const std::string &extension, const std::string &key, const std::string &value) {
@@ -857,14 +858,19 @@ std::string setup_json() {
 
 // Static description: services, modes, effects, the extensions' entities.
 EMSCRIPTEN_KEEPALIVE const char *zs_describe() {
+  // The core's services (the page's panel calls them, as Home Assistant does).
   std::string out = "{\"services\":[";
-  const auto &table = zilloscope::services();
-  for (size_t i = 0; i < table.size(); i++) {
-    out += std::string(i ? "," : "") + "{\"name\":\"" + table[i].name + "\",\"args\":[";
-    for (size_t j = 0; j < table[i].args.size(); j++) {
+  bool first = true;
+  for (const auto &declared : zilloscope_config::extension_services()) {
+    if (std::strcmp(declared.extension, zilloscope::kCoreExtension) != 0)
+      continue;
+    const zilloscope::ServiceInfo &info = declared.info;
+    out += std::string(first ? "" : ",") + "{\"name\":\"" + info.name + "\",\"args\":[";
+    first = false;
+    for (size_t j = 0; j < info.args.size(); j++) {
       static const char *kTypes[] = {"bool", "int", "float", "string"};
-      out += std::string(j ? "," : "") + "{\"name\":\"" + table[i].args[j].name + "\",\"type\":\"" +
-             kTypes[int(table[i].args[j].type)] + "\"}";
+      out += std::string(j ? "," : "") + "{\"name\":\"" + info.args[j].name + "\",\"type\":\"" +
+             kTypes[int(info.args[j].type)] + "\"}";
     }
     out += "]}";
   }

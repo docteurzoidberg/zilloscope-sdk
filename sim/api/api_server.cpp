@@ -626,11 +626,8 @@ void list_service(Connection &c, const zilloscope::ServiceInfo &service) {
   send(c, msg::ListEntitiesServicesResponse, m);
 }
 
-// The core's services first, then the extensions'.
+// The extensions' services, the core's included (set_services).
 const zilloscope::ServiceInfo *service_by_key(uint32_t key) {
-  for (const auto &service : zilloscope::services())
-    if (fnv1(service.name) == key)
-      return &service;
   for (const auto &service : g_extra_services)
     if (fnv1(service.name) == key)
       return &service;
@@ -760,8 +757,6 @@ void on_list_entities(Connection &c) {
   }
   for (const auto &entity : g_entities)
     list_entity(c, entity);
-  for (const auto &service : zilloscope::services())
-    list_service(c, service);
   for (const auto &service : g_extra_services)
     list_service(c, service);
   send_empty(c, msg::ListEntitiesDoneResponse);

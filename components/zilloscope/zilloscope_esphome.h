@@ -1,7 +1,7 @@
 #pragma once
 // ESPHome binding of the shared controller (controller.h): the only file of the component that knows ESPHome.
 // It configures the controller from the YAML (screens, modes, effects: the generated code calls set_screen,
-// add_mode and add_effect, applied in setup()), registers the services of services.cpp, feeds Home Assistant
+// add_mode and add_effect, applied in setup()), registers the extensions' services (the core's included), feeds Home Assistant
 // states (the modes' inputs) and the time to the controller, and copies each rendered frame to the display. It
 // also receives E1.31 itself (UDP 5568, unicast) and hands every datagram to the controller (stream mode:
 // controller.h): ESPHome's e131 component drops packets while its light effect is not running, so it cannot start
@@ -254,18 +254,6 @@ class ZilloscopeComponent : public Component,
 #endif
 
  protected:
-  // Services of services.cpp, one method each (CustomAPIDevice needs typed member functions).
-  void on_mode(std::string name);
-  void on_mode_next();
-  void on_mode_prev();
-  void on_start_effect(std::string name);
-  void on_stop_effect();
-  void on_next_effect();
-  void on_previous_effect();
-  void on_notify(int32_t type, std::string content);
-  void on_notify_timed(int32_t type, std::string content, int32_t timeout);
-  void on_start_stream();
-  void on_stop_stream();
   void call_(const char *service, const ::zilloscope::ServiceArgs &args = {});
   // The core's entities (the core's extension, CORE_ENTITIES of __init__.py): Home Assistant set one, by its option.
   void core_control_(const char *key, const std::string &value);

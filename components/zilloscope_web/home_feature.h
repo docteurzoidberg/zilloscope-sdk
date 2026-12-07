@@ -13,7 +13,7 @@
 //                   Assistant values the modes read, for the page's mirror)}. Sent to every client when it changes
 //                   (checked once per step by update(), request 0), and to the client after each of its commands, as
 //                   their answer (the HTTP fallback's clients get nothing else).
-//   CALL        27  client -> device: a service of services() (services.h), as Home Assistant calls it: its name
+//   CALL        27  client -> device: one of the core's services (Controller::call), as Home Assistant calls it: its name
 //                   (length u8, bytes), its argument count u8, then each argument: name (length u8, bytes) and value
 //                   as text (length u16, bytes). Refused if unknown or invalid.
 //   POWER       28  client -> device: u8, 1 on, 0 off (the display switch).

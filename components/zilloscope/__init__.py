@@ -5,10 +5,11 @@ platforms, zilloscope_mode_*) and its effects (zilloscope_effects:). The types c
 registered in registry.py; the same resolved configuration is read by the simulator and the mirrors
 (tools/gen_config.py), so that they draw the same pixels.
 
-Its Home Assistant entities are those of the core's extension ("core", CORE_ENTITIES below), declared by their options
-in the zilloscope: block and made like every extension's (extension.py); the binding implements them. Services are
-registered by the binding from the shared table (services.cpp) through CustomAPIDevice, and Home Assistant states are
-read the same way, hence the two api: options required below.
+Its Home Assistant entities and actions are those of the core's extension ("core", CORE_ENTITIES and CORE_SERVICES
+below): the entities declared by their options in the zilloscope: block, made like every extension's (extension.py) and
+implemented by the binding; the services registered through the generic adapter (service_adapter_esphome.h) and run by
+the controller (Controller::call). Home Assistant states are read through CustomAPIDevice, hence the two api: options
+required below.
 
 Stream mode: the component receives E1.31 itself (UDP 5568, unicast; do not add ESPHome's e131 component, which
 would take the same port). The first universe is e131_universe; a frame of width x height takes one universe per
@@ -114,14 +115,32 @@ CORE_ENTITIES = (
     registry.Entity("next_effect_button", "button", icon="mdi:skip-forward"),
     registry.Entity("previous_effect_button", "button", icon="mdi:skip-backward"),
 )
-registry.register_extension(registry.CORE_EXTENSION, entities=CORE_ENTITIES, component=__name__)
+# The core's Home Assistant actions: the same names and arguments as the Zillominee's first firmware, so that its
+# automations carry over. The controller has a handler for each (Controller::kServiceHandlers: tests/tools/
+# test_core_tables.py).
+CORE_SERVICES = (
+    registry.Service("mode", (("name", "string"),)),
+    registry.Service("mode_next"),
+    registry.Service("mode_prev"),
+    registry.Service("start_effect", (("name", "string"),)),
+    registry.Service("stop_effect"),
+    registry.Service("next_effect"),
+    registry.Service("previous_effect"),
+    registry.Service("notify", (("type", "int"), ("content", "string"))),
+    registry.Service("notify_timed", (("type", "int"), ("content", "string"), ("timeout", "int"))),
+    # Hold the stream mode, or leave it and ignore the current stream until it ends (stream mode: controller.h).
+    registry.Service("start_stream"),
+    registry.Service("stop_stream"),
+)
+registry.register_extension(registry.CORE_EXTENSION, entities=CORE_ENTITIES, services=CORE_SERVICES,
+                            component=__name__)
 
 
 def button_service(key):
     """The core's service a button of CORE_ENTITIES calls (its option without _button), None for the notification
     button (it sends the notification text)."""
     service = key[: -len("_button")] if key.endswith("_button") else ""
-    return service if service in registry.CORE_SERVICES else None
+    return service if service in {declared.name for declared in CORE_SERVICES} else None
 
 # Same names and order as Slot (screen.h, kSlotNames), and the notification slot (tests/tools/test_core_tables.py).
 SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"]

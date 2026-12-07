@@ -239,9 +239,10 @@ class Controller {
   bool stream_muted() const { return stream_muted_; }
   bool stream_held() const { return stream_held_; }
 
-  // Runs a service of services(); false if unknown or invalid (and in mirror mode).
+  // Runs one of the core's services (CORE_SERVICES of components/zilloscope/__init__.py); false if unknown or invalid
+  // (and in mirror mode).
   bool call(const std::string &service, const ServiceArgs &args);
-  // Whether call() knows this service (every one of services() must be: tests/controller_test.cpp).
+  // Whether call() knows this service.
   static bool handles(const std::string &service);
 
   // Encoded display state (display_state.h): everything a mirror needs, apart from the notification text. Every

@@ -503,10 +503,11 @@ void test_params() {
         "params: floats, not a number nor an infinity (the default instead)");
 }
 
-// Every service announced (services.cpp) has its handler in the controller; notify's arguments kept in range.
+// The core's services, reached as every extension's (extension_service: Controller::call; each declared one has its
+// handler: tests/tools/test_core_tables.py); notify's arguments kept in range.
 void test_services() {
-  for (const ServiceInfo &service : services())
-    check(Controller::handles(service.name), std::string("services: ") + service.name + " handled");
+  for (const char *service : {"mode", "mode_next", "next_effect", "notify", "stop_stream"})
+    check(Controller::handles(service), std::string("services: ") + service + " handled");
   check(!Controller::handles("reboot"), "services: an unknown one");
   Registry types;
   register_all(types);
@@ -534,6 +535,10 @@ void test_stepping() {
   check(c.mode() == "time", "stepping: the first mode");
   check(c.call("mode_prev", {}) && c.mode() == "effects", "stepping: mode_prev from the first, the last");
   check(c.call("mode_next", {}) && c.mode() == "time", "stepping: mode_next from the last, the first");
+  check(c.extension_service(zilloscope::kCoreExtension, "mode_prev", {}) && c.mode() == "effects" &&
+            c.extension_service(zilloscope::kCoreExtension, "mode_next", {}) && c.mode() == "time" &&
+            !c.extension_service(zilloscope::kCoreExtension, "reboot", {}),
+        "services: the core's through extension_service, as Home Assistant's adapter calls them");
   c.call("mode_next", {});
   check(c.mode() == "meteo", "stepping: mode_next, the second");
 

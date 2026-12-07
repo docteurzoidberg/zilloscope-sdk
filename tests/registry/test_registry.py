@@ -367,9 +367,11 @@ class ExtensionEntities(Registered):
         self.assertEqual(registry.extension_services(full), [(name("store"), echo)])
         with self.assertRaisesRegex(cv.Invalid, "is also"):
             registry.extension_services({**full, "other_block": {}})
+        # The core's services are an extension's like any other: one of the same name is refused the same way.
         self.declare("core", services=(registry.Service("notify"),), component="x.y.core_block")
-        with self.assertRaisesRegex(cv.Invalid, "also the core's"):
-            registry.extension_services(self.full(core_block={}))
+        self.declare("notifier", services=(registry.Service("notify"),), component="x.y.notifier_block")
+        with self.assertRaisesRegex(cv.Invalid, "is also \\w*core's"):
+            registry.extension_services(self.full(core_block={}, notifier_block={}))
 
 
 class ModeOptions(Registered):

@@ -49,6 +49,16 @@ def declared_extensions():
     return found
 
 
+def core_services():
+    """The core's services as __init__.py declares them (CORE_SERVICES: registry.Service calls), in order: {name: the
+    names of its arguments}."""
+    for node in ast.parse((CORE / "__init__.py").read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CORE_SERVICES" for t in node.targets):
+            return {ast.literal_eval(call.args[0]): {arg for arg, _ in ast.literal_eval(call.args[1])}
+                    if len(call.args) > 1 else set() for call in node.value.elts}
+    raise AssertionError("CORE_SERVICES not in __init__.py")
+
+
 def cpp_strings(file, name):
     """The strings of a C++ array of const char *."""
     text = (CORE / file).read_text(encoding="utf-8")
@@ -96,7 +106,7 @@ class Tables(unittest.TestCase):
                     key = constants[key.id] if isinstance(key, ast.Name) else ast.literal_eval(key)
                     entities.append((key, ast.literal_eval(call.args[1])))
         self.assertEqual(len(entities), 13)
-        services = list(re.findall(r'^\s*\{"(\w+)", \{', (CORE / "services.cpp").read_text(encoding="utf-8"), re.M))
+        services = list(core_services())
         expected = {key: key[:-len("_button")] for key, platform in entities
                     if platform == "button" and key[:-len("_button")] in services}
         text = (ROOT / "sim" / "port" / "sim.cpp").read_text(encoding="utf-8")
@@ -115,14 +125,10 @@ class Tables(unittest.TestCase):
         self.assertEqual(web, cpp)
 
     def test_service_names(self):
-        """Every service called by name in the card, the page, the simulator and the dashboards is one of
-        services.cpp, with arguments it takes: renamed or removed there, a call would fail only in Home Assistant
+        """Every service called by name in the card, the page, the simulator and the dashboards is one of the core's
+        (CORE_SERVICES), with arguments it takes: renamed or removed there, a call would fail only in Home Assistant
         or in the page (CT12)"""
-        services = {}
-        for line in (CORE / "services.cpp").read_text(encoding="utf-8").splitlines():
-            match = re.match(r'\s*\{"(\w+)", \{(.*)\}\},', line)
-            if match:
-                services[match.group(1)] = set(re.findall(r'\{"(\w+)", ArgType', match.group(2)))
+        services = core_services()
         self.assertIn("notify_timed", services)
         files = [ROOT / "web/card/controls.ts", ROOT / "web/simulator/page/panel.ts",
                  ROOT / "web/simulator/tools/record.ts", ROOT / "web/embed/src/elements/home/home-view.ts"]
@@ -154,7 +160,8 @@ class Tables(unittest.TestCase):
 
     def test_extension_tables(self):
         """registry.py's ENTITY_PLATFORMS: the order of the device's ExtensionPlatform and of the simulator's API
-        Platform; its CORE_SERVICES: services.cpp's names (an extension's service may not take one)"""
+        Platform; the core's declared services (CORE_SERVICES of __init__.py): the controller's handlers, in the same
+        order"""
         tree = ast.parse((CORE / "registry.py").read_text(encoding="utf-8"))
 
         def constant(name):
@@ -167,8 +174,9 @@ class Tables(unittest.TestCase):
             body = re.search(rf"enum class {enum} : uint8_t \{{([^}}]*)\}}", path.read_text(encoding="utf-8"))
             self.assertIsNotNone(body, enum)
             self.assertEqual([v.strip() for v in body.group(1).split(",") if v.strip()], platforms, path.name)
-        services = re.findall(r'^\s*\{"(\w+)", \{', (CORE / "services.cpp").read_text(encoding="utf-8"), re.M)
-        self.assertEqual(list(constant("CORE_SERVICES")), services)
+        handlers = re.search(r"kServiceHandlers\[\] = \{(.*?)\n\};",
+                             (CORE / "controller.cpp").read_text(encoding="utf-8"), re.S).group(1)
+        self.assertEqual(list(core_services()), re.findall(r'\{"(\w+)", &Controller::', handlers))
 
     def test_extensions_have_their_implementation(self):
         """Every declared extension's registration function is defined in its component's C++, and registers the

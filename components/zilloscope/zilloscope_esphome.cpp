@@ -21,8 +21,8 @@
 namespace esphome::zilloscope_esphome {
 
 static const char *const TAG = "zilloscope";
-// The core's extension (registry.py, CORE_EXTENSION): its entities are the zilloscope: block's (__init__.py, CORE_ENTITIES).
-static const char *const kCore = "core";
+// The core's extension (extension.h): its entities are the zilloscope: block's (__init__.py, CORE_ENTITIES).
+static const char *const kCore = ::zilloscope::kCoreExtension;
 
 // A percentage as the number entities take it ("%g").
 static std::string percent_text(float percent) {
@@ -133,24 +133,14 @@ void ZilloscopeComponent::setup() {
     it.draw_pixels_at(0, 0, canvas.width(), canvas.height(), bgr, display::COLOR_BITNESS_888, false);
   });
 
-  register_service(&ZilloscopeComponent::on_mode, "mode", {"name"});
-  register_service(&ZilloscopeComponent::on_mode_next, "mode_next");
-  register_service(&ZilloscopeComponent::on_mode_prev, "mode_prev");
-  register_service(&ZilloscopeComponent::on_start_effect, "start_effect", {"name"});
-  register_service(&ZilloscopeComponent::on_stop_effect, "stop_effect");
-  register_service(&ZilloscopeComponent::on_next_effect, "next_effect");
-  register_service(&ZilloscopeComponent::on_previous_effect, "previous_effect");
-  register_service(&ZilloscopeComponent::on_notify, "notify", {"type", "content"});
-  register_service(&ZilloscopeComponent::on_notify_timed, "notify_timed", {"type", "content", "timeout"});
-  register_service(&ZilloscopeComponent::on_start_stream, "start_stream");
-  register_service(&ZilloscopeComponent::on_stop_stream, "stop_stream");
-  // The extensions' services (service_adapter_esphome.h), handed to their extension.
+  // The extensions' services (service_adapter_esphome.h), the core's included: handed to their extension, the core's
+  // to the controller (Controller::extension_service).
 #ifdef USE_API_CUSTOM_SERVICES
   for (const ExtensionService &service : this->extension_services_) {
     const std::string extension = service.extension;
     ServiceAdapter::add(service.info, [this, extension](const char *name, const ::zilloscope::ServiceArgs &args) {
       if (this->controller_ == nullptr || !this->controller_->extension_service(extension, name, args))
-        ESP_LOGW(TAG, "Service %s: not handled by the extension %s", name, extension.c_str());
+        ESP_LOGW(TAG, "Service %s (extension %s) refused", name, extension.c_str());
     });
   }
 #endif
@@ -666,25 +656,5 @@ void ZilloscopeComponent::publish_extension(const std::string &extension, const 
     return;
   }
 }
-
-void ZilloscopeComponent::on_mode(std::string name) { this->call_("mode", {{"name", name}}); }
-void ZilloscopeComponent::on_mode_next() { this->call_("mode_next"); }
-void ZilloscopeComponent::on_mode_prev() { this->call_("mode_prev"); }
-void ZilloscopeComponent::on_start_effect(std::string name) { this->call_("start_effect", {{"name", name}}); }
-void ZilloscopeComponent::on_stop_effect() { this->call_("stop_effect"); }
-void ZilloscopeComponent::on_next_effect() { this->call_("next_effect"); }
-void ZilloscopeComponent::on_previous_effect() { this->call_("previous_effect"); }
-void ZilloscopeComponent::on_start_stream() { this->call_("start_stream"); }
-void ZilloscopeComponent::on_stop_stream() { this->call_("stop_stream"); }
-
-void ZilloscopeComponent::on_notify(int32_t type, std::string content) {
-  this->call_("notify", {{"type", std::to_string(type)}, {"content", content}});
-}
-
-void ZilloscopeComponent::on_notify_timed(int32_t type, std::string content, int32_t timeout) {
-  this->call_("notify_timed",
-              {{"type", std::to_string(type)}, {"content", content}, {"timeout", std::to_string(timeout)}});
-}
-
 
 }  // namespace esphome::zilloscope_esphome

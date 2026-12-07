@@ -34,6 +34,11 @@
 
 namespace zilloscope {
 
+// The core's own extension (registry.py, CORE_EXTENSION): its entities are the zilloscope: block's options, implemented
+// by the platform; its services are the controller's (Controller::call), reached through extension_service as every
+// extension's.
+constexpr const char *kCoreExtension = "core";
+
 // What an extension sees of the display at a step (Controller), or when a notification shows.
 struct StepContext {
   uint32_t step{0};
