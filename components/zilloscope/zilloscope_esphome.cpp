@@ -21,6 +21,15 @@
 namespace esphome::zilloscope_esphome {
 
 static const char *const TAG = "zilloscope";
+// The core's extension (registry.py, CORE_EXTENSION): its entities are the zilloscope: block's (__init__.py, CORE_ENTITIES).
+static const char *const kCore = "core";
+
+// A percentage as the number entities take it ("%g").
+static std::string percent_text(float percent) {
+  char text[24];
+  std::snprintf(text, sizeof(text), "%g", double(percent));
+  return text;
+}
 
 // The screens, modes and effects of the YAML, refused one by one if the registry does not know them (the schema
 // checks them first: a refusal here means a component's Python and C++ registrations differ).
@@ -90,17 +99,17 @@ void ZilloscopeComponent::setup() {
   this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
+  // The controller's published states, to the core's text sensors.
   this->controller_->set_state_listener([this](const char *key, const std::string &value) {
+    static const char *const kSensors[][2] = {{"mode", "mode_sensor"},
+                                              {"effect", "effect_sensor"},
+                                              {"display", "display_state_sensor"},
+                                              {"notification", "display_notification_sensor"}};
     if (this->publish_paused_)
       return;
-    if (std::strcmp(key, "mode") == 0 && this->mode_sensor_ != nullptr)
-      this->mode_sensor_->publish_state(value);
-    else if (std::strcmp(key, "effect") == 0 && this->effect_sensor_ != nullptr)
-      this->effect_sensor_->publish_state(value);
-    else if (std::strcmp(key, "display") == 0 && this->display_state_sensor_ != nullptr)
-      this->display_state_sensor_->publish_state(value);
-    else if (std::strcmp(key, "notification") == 0 && this->display_notification_sensor_ != nullptr)
-      this->display_notification_sensor_->publish_state(value);
+    for (const auto &sensor : kSensors)
+      if (std::strcmp(key, sensor[0]) == 0)
+        this->publish_extension(kCore, sensor[1], value);
   });
 
   // Stream mode: E1.31 received here, decided by the controller.
@@ -148,27 +157,25 @@ void ZilloscopeComponent::setup() {
 
   this->subscribe_inputs_();
 
-  // Brightness and display power, as kept before the reboot.
+  // Brightness and display power, as kept before the reboot (the number's preference is its entity's, as when it had
+  // a class of its own: the value kept by an older firmware is read back).
   float percent = 100.0f;
-  if (this->brightness_number_ != nullptr) {
-    this->brightness_pref_ = this->brightness_number_->make_entity_preference<float>();
+  if (EntityBase *number = this->core_entity_("brightness_number")) {
+    this->brightness_pref_ = number->make_entity_preference<float>();
     float saved;
     if (this->brightness_pref_.load(&saved) && saved >= 0.0f && saved <= 100.0f)
       percent = saved;
-    this->brightness_number_->publish_state(percent);
   }
   this->controller_->set_brightness_percent(percent);
+  this->publish_extension(kCore, "brightness_number", percent_text(percent));
   bool on = true;
-  if (this->display_switch_ != nullptr) {
-    on = this->display_switch_->get_initial_state_with_restore_mode().value_or(true);
-    this->display_switch_->publish_state(on);
-  }
+  if (EntityBase *display = this->core_entity_("display_switch"))
+    on = static_cast<switch_::Switch *>(display)->get_initial_state_with_restore_mode().value_or(true);
   this->controller_->set_display_on(on);
+  this->publish_extension(kCore, "display_switch", on ? "true" : "false");
   this->apply_brightness_();
-  if (this->notification_text_ != nullptr)
-    this->notification_text_->publish_state("");
-  if (this->notification_type_ != nullptr)
-    this->notification_type_->publish_state(size_t(0));
+  this->publish_extension(kCore, "notification_text", "");
+  this->publish_extension(kCore, "notification_type", ::zilloscope::kNotificationTypeNames[0]);
 
   this->controller_->setup();
 #ifdef USE_OTA_STATE_LISTENER
@@ -298,8 +305,7 @@ void ZilloscopeComponent::on_brightness(float percent) {
   this->controller_->set_brightness_percent(percent);
   percent = this->controller_->brightness_percent();
   this->brightness_pref_.save(&percent);
-  if (this->brightness_number_ != nullptr)
-    this->brightness_number_->publish_state(percent);
+  this->publish_extension(kCore, "brightness_number", percent_text(percent));
   this->apply_brightness_();
 }
 
@@ -307,8 +313,7 @@ void ZilloscopeComponent::on_display(bool on) {
   if (!this->controller_)  // setup() failed
     return;
   this->controller_->set_display_on(on);
-  if (this->display_switch_ != nullptr)
-    this->display_switch_->publish_state(on);
+  this->publish_extension(kCore, "display_switch", on ? "true" : "false");
   this->apply_brightness_();
 }
 
@@ -317,24 +322,44 @@ void ZilloscopeComponent::apply_brightness_() {
     this->brightness_writer_(this->controller_->brightness());
 }
 
-void ZilloscopeComponent::send_notification() {
-  if (this->notification_text_ == nullptr || this->notification_text_->state.empty()) {
+void ZilloscopeComponent::send_notification_() {
+  if (this->notification_text_.empty()) {
     ESP_LOGW(TAG, "No notification text to send");
     return;
   }
-  size_t index = 0;
-  if (this->notification_type_ != nullptr)
-    index = this->notification_type_->active_index().value_or(0);
-  if (index >= ::zilloscope::kNotificationTypeCount)
-    index = 0;
+  const size_t index = this->notification_type_ < ::zilloscope::kNotificationTypeCount ? this->notification_type_ : 0;
   this->call_("notify", {{"type", std::to_string(::zilloscope::kNotificationTypeValues[index])},
-                         {"content", this->notification_text_->state}});
+                         {"content", this->notification_text_}});
 }
 
-void BrightnessNumber::control(float value) { this->parent_->on_brightness(value); }
-void NotificationButton::press_action() { this->parent_->send_notification(); }
-void ServiceButton::press_action() { this->parent_->call_service(this->service_); }
-void DisplaySwitch::write_state(bool state) { this->parent_->on_display(state); }
+void ZilloscopeComponent::core_control_(const char *key, const std::string &value) {
+  const std::string option = key;
+  if (option == "brightness_number") {
+    this->on_brightness(std::strtof(value.c_str(), nullptr));
+  } else if (option == "display_switch") {
+    this->on_display(value == "true");
+  } else if (option == "notification_text") {
+    this->notification_text_ = value;  // kept as typed, and after it is sent
+  } else if (option == "notification_type") {
+    for (size_t i = 0; i < ::zilloscope::kNotificationTypeCount; i++)
+      if (value == ::zilloscope::kNotificationTypeNames[i])
+        this->notification_type_ = i;
+  } else if (option == "notification_button") {
+    this->send_notification_();
+  } else if (option.size() > 7 && option.compare(option.size() - 7, 7, "_button") == 0) {
+    // <service>_button: the core's service of that name, without arguments, as the service would
+    this->call_(option.substr(0, option.size() - 7).c_str());
+  } else {
+    ESP_LOGW(TAG, "The core has no entity %s", key);
+  }
+}
+
+EntityBase *ZilloscopeComponent::core_entity_(const char *key) const {
+  for (const LinkedEntity &linked : this->extension_entities_)
+    if (linked.extension == kCore && linked.key == key)
+      return linked.entity;
+  return nullptr;
+}
 
 void ZilloscopeComponent::loop() {
   this->read_e131_();
@@ -530,12 +555,6 @@ void ZilloscopeComponent::dump_config() {
                 (unsigned) ::zilloscope::kE131Port, (unsigned) this->controller_->e131_first_universe(),
                 (unsigned) (this->controller_->e131_first_universe() + this->controller_->e131_universe_count() - 1),
                 this->e131_socket_ ? "" : " (not listening)");
-  LOG_TEXT_SENSOR("  ", "Mode", this->mode_sensor_);
-  LOG_TEXT_SENSOR("  ", "Effect", this->effect_sensor_);
-  LOG_TEXT_SENSOR("  ", "Display state", this->display_state_sensor_);
-  LOG_TEXT_SENSOR("  ", "Display notification", this->display_notification_sensor_);
-  LOG_NUMBER("  ", "Brightness", this->brightness_number_);
-  LOG_SWITCH("  ", "Display", this->display_switch_);
 }
 
 void ZilloscopeComponent::call_(const char *service, const ::zilloscope::ServiceArgs &args) {
@@ -594,7 +613,9 @@ void ExtensionNumber::control(float value) {
 }
 
 void ZilloscopeComponent::extension_control(const char *extension, const char *key, const std::string &value) {
-  if (this->controller_ != nullptr)
+  if (std::strcmp(extension, kCore) == 0)
+    this->core_control_(key, value);
+  else if (this->controller_ != nullptr)
     this->controller_->extension_control(extension, key, value);
 }
 

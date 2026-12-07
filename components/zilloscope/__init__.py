@@ -5,8 +5,10 @@ platforms, zilloscope_mode_*) and its effects (zilloscope_effects:). The types c
 registered in registry.py; the same resolved configuration is read by the simulator and the mirrors
 (tools/gen_config.py), so that they draw the same pixels.
 
-Services are registered by the binding from the shared table (services.cpp) through CustomAPIDevice, and Home
-Assistant states are read the same way, hence the two api: options required below.
+Its Home Assistant entities are those of the core's extension ("core", CORE_ENTITIES below), declared by their options
+in the zilloscope: block and made like every extension's (extension.py); the binding implements them. Services are
+registered by the binding from the shared table (services.cpp) through CustomAPIDevice, and Home Assistant states are
+read the same way, hence the two api: options required below.
 
 Stream mode: the component receives E1.31 itself (UDP 5568, unicast; do not add ESPHome's e131 component, which
 would take the same port). The first universe is e131_universe; a frame of width x height takes one universe per
@@ -17,7 +19,7 @@ import re
 import unicodedata
 
 import esphome.codegen as cg
-from esphome.components import button, display, light, number, select, switch, text, text_sensor, time
+from esphome.components import display, light, time
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DISPLAY_ID,
@@ -27,7 +29,6 @@ from esphome.const import (
     CONF_PLATFORM,
     CONF_TIME_ID,
     CONF_WIDTH,
-    UNIT_PERCENT,
 )
 from esphome.core import CORE
 from esphome.coroutine import CoroPriority, coroutine_with_priority
@@ -84,33 +85,43 @@ CONF_DISPLAY_SWITCH = "display_switch"
 CONF_NOTIFICATION_TEXT = "notification_text"
 CONF_NOTIFICATION_BUTTON = "notification_button"
 CONF_NOTIFICATION_TYPE = "notification_type"
-# Buttons calling a service without arguments, by option: the service.
-SERVICE_BUTTONS = {
-    "mode_next_button": ("mode_next", "mdi:skip-next"),
-    "mode_prev_button": ("mode_prev", "mdi:skip-previous"),
-    "next_effect_button": ("next_effect", "mdi:skip-forward"),
-    "previous_effect_button": ("previous_effect", "mdi:skip-backward"),
-}
-# The core's Home Assistant entities, by option of the zilloscope: block: their platform. The simulator announces the
-# same ones: tools/gen_config.py gives it those the YAML declares, sim/port/sim.cpp's g_entities knows them all
-# (tests/tools/test_core_tables.py).
-ENTITIES = {
-    "mode_sensor": "text_sensor",
-    "effect_sensor": "text_sensor",
-    "display_state_sensor": "text_sensor",
-    "display_notification_sensor": "text_sensor",
-    "brightness_number": "number",
-    "display_switch": "switch",
-    "notification_text": "text",
-    "notification_type": "select",
-    "notification_button": "button",
-    "mode_next_button": "button",
-    "mode_prev_button": "button",
-    "next_effect_button": "button",
-    "previous_effect_button": "button",
-}
 # Same names and order as kNotificationTypeNames (types.h; tests/tools/test_core_tables.py).
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
+
+# The core's Home Assistant entities, each declared by its option of the zilloscope: block. The device makes them as
+# every extension's (extension.py) and its binding implements them (zilloscope_esphome.cpp, core_control_); the
+# simulator announces the same ones (tools/gen_config.py, sim/port/sim.cpp's g_entities: tests/tools/
+# test_core_tables.py). A button <service>_button calls the core's service of that name (button_service).
+CORE_ENTITIES = (
+    registry.Entity(CONF_MODE_SENSOR, "text_sensor", icon="mdi:view-carousel"),
+    registry.Entity(CONF_EFFECT_SENSOR, "text_sensor", icon="mdi:auto-fix"),
+    registry.Entity(CONF_DISPLAY_STATE_SENSOR, "text_sensor", icon="mdi:monitor-eye", entity_category="diagnostic"),
+    registry.Entity(CONF_DISPLAY_NOTIFICATION_SENSOR, "text_sensor", icon="mdi:message-text",
+                    entity_category="diagnostic"),
+    # 0..100 % of max_brightness, kept across reboots. Only the panels change: the mirrors stay as they are, black at
+    # 0 %.
+    registry.Entity(CONF_BRIGHTNESS_NUMBER, "number", icon="mdi:brightness-6", unit="%", min=0, max=100, step=1),
+    # Display power, for the device, the simulator and the mirrors (black when off).
+    registry.Entity(CONF_DISPLAY_SWITCH, "switch", icon="mdi:monitor", restore_mode="RESTORE_DEFAULT_ON"),
+    # Text and type of the next notification, sent only by notification_button.
+    registry.Entity(CONF_NOTIFICATION_TEXT, "text", icon="mdi:message-text-outline", max_length=255),
+    registry.Entity(CONF_NOTIFICATION_TYPE, "select", icon="mdi:message-alert-outline",
+                    options=tuple(NOTIFICATION_TYPES)),
+    registry.Entity(CONF_NOTIFICATION_BUTTON, "button", icon="mdi:message-arrow-right"),
+    # Next or previous mode or effect, as the services of the same names.
+    registry.Entity("mode_next_button", "button", icon="mdi:skip-next"),
+    registry.Entity("mode_prev_button", "button", icon="mdi:skip-previous"),
+    registry.Entity("next_effect_button", "button", icon="mdi:skip-forward"),
+    registry.Entity("previous_effect_button", "button", icon="mdi:skip-backward"),
+)
+registry.register_extension(registry.CORE_EXTENSION, entities=CORE_ENTITIES, component=__name__)
+
+
+def button_service(key):
+    """The core's service a button of CORE_ENTITIES calls (its option without _button), None for the notification
+    button (it sends the notification text)."""
+    service = key[: -len("_button")] if key.endswith("_button") else ""
+    return service if service in registry.CORE_SERVICES else None
 
 # Same names and order as Slot (screen.h, kSlotNames), and the notification slot (tests/tools/test_core_tables.py).
 SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"]
@@ -120,14 +131,9 @@ NOTIFICATION_SLOT = "notification"
 # "using namespace esphome".
 zilloscope_ns = cg.esphome_ns.namespace("zilloscope_esphome")
 ZilloscopeComponent = zilloscope_ns.class_("ZilloscopeComponent", cg.Component)
-BrightnessNumber = zilloscope_ns.class_("BrightnessNumber", number.Number, cg.Parented.template(ZilloscopeComponent))
-DisplaySwitch = zilloscope_ns.class_("DisplaySwitch", switch.Switch, cg.Parented.template(ZilloscopeComponent))
-NotificationText = zilloscope_ns.class_("NotificationText", text.Text)
-NotificationTypeSelect = zilloscope_ns.class_("NotificationTypeSelect", select.Select)
-NotificationButton = zilloscope_ns.class_(
-    "NotificationButton", button.Button, cg.Parented.template(ZilloscopeComponent)
-)
-ServiceButton = zilloscope_ns.class_("ServiceButton", button.Button, cg.Parented.template(ZilloscopeComponent))
+
+# After the names extension.py takes from here.
+from . import extension  # noqa: E402
 
 _NAME = re.compile(r"^[a-z0-9_]{1,24}$")
 RESERVED_NAMES = ("stream", "none")
@@ -202,39 +208,10 @@ CONFIG_SCHEMA = cv.All(
             # A measurement build: the running effect's render times in the log every 10 s (tools/measure_effects.py).
             # The device only: not a setting the mirrors share, so the fingerprint does not change.
             cv.Optional(CONF_EFFECT_TIMING, default=False): cv.boolean,
-            cv.Optional(CONF_MODE_SENSOR): text_sensor.text_sensor_schema(icon="mdi:view-carousel"),
-            cv.Optional(CONF_EFFECT_SENSOR): text_sensor.text_sensor_schema(icon="mdi:auto-fix"),
-            cv.Optional(CONF_DISPLAY_STATE_SENSOR): text_sensor.text_sensor_schema(
-                icon="mdi:monitor-eye", entity_category="diagnostic"
-            ),
-            cv.Optional(CONF_DISPLAY_NOTIFICATION_SENSOR): text_sensor.text_sensor_schema(
-                icon="mdi:message-text", entity_category="diagnostic"
-            ),
             # Panel brightness at 100 % in Home Assistant (100 % = 255, the driver's maximum).
             cv.Optional(CONF_MAX_BRIGHTNESS, default="100%"): cv.All(cv.percentage, cv.Range(min=0.01)),
-            # 0..100 % of max_brightness. Only the panels change: the mirrors stay as they are, black at 0 %.
-            cv.Optional(CONF_BRIGHTNESS_NUMBER): number.number_schema(
-                BrightnessNumber, icon="mdi:brightness-6", unit_of_measurement=UNIT_PERCENT
-            ),
-            # Display power, for the device, the simulator and the mirrors (black when off).
-            cv.Optional(CONF_DISPLAY_SWITCH): switch.switch_schema(
-                DisplaySwitch, icon="mdi:monitor", default_restore_mode="RESTORE_DEFAULT_ON"
-            ),
-            # Text and type of the next notification, sent only by notification_button.
-            cv.Optional(CONF_NOTIFICATION_TEXT): text.text_schema(
-                NotificationText, icon="mdi:message-text-outline", mode="TEXT"
-            ),
-            cv.Optional(CONF_NOTIFICATION_TYPE): select.select_schema(
-                NotificationTypeSelect, icon="mdi:message-alert-outline"
-            ),
-            cv.Optional(CONF_NOTIFICATION_BUTTON): button.button_schema(
-                NotificationButton, icon="mdi:message-arrow-right"
-            ),
-            # Next or previous mode or effect, as the services of the same names.
-            **{
-                cv.Optional(key): button.button_schema(ServiceButton, icon=icon)
-                for key, (_, icon) in SERVICE_BUTTONS.items()
-            },
+            # The core's entities (CORE_ENTITIES), each by its option.
+            **{cv.Optional(entity.key): extension.entity_schema(entity) for entity in CORE_ENTITIES},
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.has_none_or_all_keys(CONF_NOTIFICATION_TEXT, CONF_NOTIFICATION_TYPE, CONF_NOTIFICATION_BUTTON),
@@ -387,50 +364,19 @@ async def to_code(config):
         registry.emit_register(var, ref["kind"], ref["type"])
         cg.add(var.set_screen(slot, ref["type"], registry.params_expression(ref["options"])))
     # The extensions without hardware the shared YAML compiles (their component's block): registered and added; then
-    # the entities the YAML declares for every compiled extension, and their services (extension.py).
+    # the entities the YAML declares for every compiled extension, the core's included, and their services
+    # (extension.py).
     for name in registry.added_extensions(CORE.config):
         registry.emit_register_function(var, registry.extension(name).register)
         cg.add(var.add_extension(name))
-    from . import extension
-
     await extension.to_code(var, CORE.config)
 
     cg.add(var.set_display(await cg.get_variable(config[CONF_DISPLAY_ID])))
     if CONF_TIME_ID in config:
         cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
-    if CONF_MODE_SENSOR in config:
-        cg.add(var.set_mode_sensor(await text_sensor.new_text_sensor(config[CONF_MODE_SENSOR])))
-    if CONF_EFFECT_SENSOR in config:
-        cg.add(var.set_effect_sensor(await text_sensor.new_text_sensor(config[CONF_EFFECT_SENSOR])))
-    if CONF_DISPLAY_STATE_SENSOR in config:
-        sensor = await text_sensor.new_text_sensor(config[CONF_DISPLAY_STATE_SENSOR])
-        cg.add(var.set_display_state_sensor(sensor))
-    if CONF_DISPLAY_NOTIFICATION_SENSOR in config:
-        sensor = await text_sensor.new_text_sensor(config[CONF_DISPLAY_NOTIFICATION_SENSOR])
-        cg.add(var.set_display_notification_sensor(sensor))
     if _display_platform(config[CONF_DISPLAY_ID]) == "hub75":
         matrix = await cg.get_variable(config[CONF_DISPLAY_ID])
         cg.add(var.set_brightness_writer(cg.RawExpression(f"[](uint8_t b) {{ {matrix}->set_brightness(b); }}")))
-    if CONF_BRIGHTNESS_NUMBER in config:
-        entity = await number.new_number(config[CONF_BRIGHTNESS_NUMBER], min_value=0, max_value=100, step=1)
-        await cg.register_parented(entity, var)
-        cg.add(var.set_brightness_number(entity))
-    if CONF_DISPLAY_SWITCH in config:
-        entity = await switch.new_switch(config[CONF_DISPLAY_SWITCH])
-        await cg.register_parented(entity, var)
-        cg.add(var.set_display_switch(entity))
-    if CONF_NOTIFICATION_TEXT in config:
-        entity = await text.new_text(config[CONF_NOTIFICATION_TEXT], max_length=255)
-        cg.add(var.set_notification_text(entity))
-        entity = await button.new_button(config[CONF_NOTIFICATION_BUTTON])
-        await cg.register_parented(entity, var)
-        entity = await select.new_select(config[CONF_NOTIFICATION_TYPE], options=NOTIFICATION_TYPES)
-        cg.add(var.set_notification_type(entity))
-    for key, (service, _) in SERVICE_BUTTONS.items():
-        if key in config:
-            entity = await button.new_button(config[key])
-            await cg.register_parented(entity, var)
-            cg.add(entity.set_service(service))
 
 
 def _display_entry(full, display_id):

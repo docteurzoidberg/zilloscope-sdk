@@ -58,46 +58,6 @@ namespace esphome::zilloscope_esphome {
 
 class ZilloscopeComponent;
 
-// Home Assistant brightness, 0..100 % of max_brightness (kept across reboots).
-class BrightnessNumber : public number::Number, public Parented<ZilloscopeComponent> {
- protected:
-  void control(float value) override;
-};
-
-// Display power: off, the panels are dark and the mirrors show black; the controller keeps running.
-class DisplaySwitch : public switch_::Switch, public Parented<ZilloscopeComponent> {
- protected:
-  void write_state(bool state) override;
-};
-
-// Text of the next notification: kept as typed, sent only by the notification button (and kept after it).
-class NotificationText : public text::Text {
- protected:
-  void control(const std::string &value) override { this->publish_state(value); }
-};
-
-// Type of the next notification (types.h, kNotificationTypeNames), sent with the text by the button.
-class NotificationTypeSelect : public select::Select {
- protected:
-  void control(size_t index) override { this->publish_state(index); }
-};
-
-// Sends the notification text, with the selected type.
-class NotificationButton : public button::Button, public Parented<ZilloscopeComponent> {
- protected:
-  void press_action() override;
-};
-
-// Calls a service without arguments (mode_next, mode_prev, next_effect, previous_effect), as the service would.
-class ServiceButton : public button::Button, public Parented<ZilloscopeComponent> {
- public:
-  void set_service(const char *service) { this->service_ = service; }
-
- protected:
-  void press_action() override;
-  const char *service_{""};
-};
-
 // ---- the extensions' entities (extension.h, extension.py): linked to their extension by (extension, key). The
 // writable ones hand Home Assistant's value to it as text (and show it at once); the read-only ones are ESPHome's own
 // classes, published by the extension through the component (publish_extension). Same order as registry.py's
@@ -226,7 +186,8 @@ class ZilloscopeComponent : public Component,
   // A state of an extension's entity, as text (extension.h, Extension::publish); nothing for an entity the YAML does
   // not declare. Also the capabilities' bindings, for their present sensor.
   void publish_extension(const std::string &extension, const std::string &key, const std::string &value);
-  // Home Assistant set an extension's entity (ExtensionEntity): to the extension, once the controller is there.
+  // Home Assistant set an extension's entity (ExtensionEntity): to the extension, once the controller is there; the
+  // core's to core_control_.
   void extension_control(const char *extension, const char *key, const std::string &value);
   void set_size(uint16_t width, uint16_t height) {
     this->config_.width = width;
@@ -274,23 +235,13 @@ class ZilloscopeComponent : public Component,
   void set_e131_universe(uint16_t universe) { this->config_.e131_universe = universe; }
   // A measurement build: the running effect's render times logged every 10 s (tools/measure_effects.py reads them).
   void set_effect_timing(bool on) { this->effect_timing_ = on; }
-  void set_mode_sensor(text_sensor::TextSensor *sensor) { this->mode_sensor_ = sensor; }
-  void set_effect_sensor(text_sensor::TextSensor *sensor) { this->effect_sensor_ = sensor; }
-  void set_display_state_sensor(text_sensor::TextSensor *sensor) { this->display_state_sensor_ = sensor; }
-  void set_display_notification_sensor(text_sensor::TextSensor *sensor) {
-    this->display_notification_sensor_ = sensor;
-  }
   void set_max_brightness(uint8_t brightness) { this->config_.max_brightness = brightness; }
   // How the panels get the brightness (hub75: set_brightness); without one, nothing is applied.
   void set_brightness_writer(std::function<void(uint8_t)> writer) { this->brightness_writer_ = std::move(writer); }
-  void set_brightness_number(BrightnessNumber *number) { this->brightness_number_ = number; }
-  void set_display_switch(DisplaySwitch *display_switch) { this->display_switch_ = display_switch; }
+  // Brightness (0..100 % of max_brightness, kept across reboots) and display power, from Home Assistant or the page:
+  // the controller's, its entity published, the panels' brightness applied.
   void on_brightness(float percent);
   void on_display(bool on);
-  void set_notification_text(NotificationText *text) { this->notification_text_ = text; }
-  void set_notification_type(NotificationTypeSelect *type) { this->notification_type_ = type; }
-  void send_notification();
-  void call_service(const char *service) { this->call_(service); }
 #ifdef USE_OTA_STATE_LISTENER
   // OTA: the controller's OTA screen while the update is received. The OTA blocks ESPHome's loop until it ends, so
   // the frames are pushed from here: from the OTA's callbacks (about once per second), and with an addressable light
@@ -316,6 +267,11 @@ class ZilloscopeComponent : public Component,
   void on_start_stream();
   void on_stop_stream();
   void call_(const char *service, const ::zilloscope::ServiceArgs &args = {});
+  // The core's entities (the core's extension, CORE_ENTITIES of __init__.py): Home Assistant set one, by its option.
+  void core_control_(const char *key, const std::string &value);
+  // One of them, nullptr when the YAML does not declare it.
+  EntityBase *core_entity_(const char *key) const;
+  void send_notification_();
 
   bool configure_();
   void subscribe_inputs_();
@@ -399,16 +355,11 @@ class ZilloscopeComponent : public Component,
   bool effect_timing_{false};
   uint32_t timing_ticks_{0}, timing_late_{0}, timing_since_{0};
   void report_effect_timing_(uint32_t step);
-  text_sensor::TextSensor *mode_sensor_{nullptr};
-  text_sensor::TextSensor *effect_sensor_{nullptr};
-  text_sensor::TextSensor *display_state_sensor_{nullptr};
-  text_sensor::TextSensor *display_notification_sensor_{nullptr};
   std::function<void(uint8_t)> brightness_writer_;
-  BrightnessNumber *brightness_number_{nullptr};
-  DisplaySwitch *display_switch_{nullptr};
   ESPPreferenceObject brightness_pref_;
-  NotificationText *notification_text_{nullptr};
-  NotificationTypeSelect *notification_type_{nullptr};
+  // The next notification, as notification_text and notification_type hold it: sent only by notification_button.
+  std::string notification_text_;
+  size_t notification_type_{0};  // index in kNotificationTypeNames
   bool publish_paused_{false};  // during the OTA: no entity is published (frames come from another task)
 #ifdef USE_OTA_STATE_LISTENER
   // Set by the OTA's callbacks, which run on the loop (the esphome platform) or on another task (web_server's): read

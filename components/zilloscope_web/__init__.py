@@ -204,19 +204,8 @@ def _mirror_module(project: str) -> bytes:
     return module.read_bytes()
 
 
-# The core's entities the home tab drives, by option: their domain in ESPHome's web_server
-_HOME_ENTITIES = {
-    zilloscope.CONF_DISPLAY_SWITCH: "switch",
-    zilloscope.CONF_BRIGHTNESS_NUMBER: "number",
-    zilloscope.CONF_MODE_SENSOR: "text_sensor",
-    zilloscope.CONF_EFFECT_SENSOR: "text_sensor",
-    zilloscope.CONF_DISPLAY_STATE_SENSOR: "text_sensor",
-    zilloscope.CONF_DISPLAY_NOTIFICATION_SENSOR: "text_sensor",
-    zilloscope.CONF_NOTIFICATION_TEXT: "text",
-    zilloscope.CONF_NOTIFICATION_TYPE: "select",
-    zilloscope.CONF_NOTIFICATION_BUTTON: "button",
-    **{key: "button" for key in zilloscope.SERVICE_BUTTONS},
-}
+# The core's entities the home tab drives (all of them), by option: their domain in ESPHome's web_server, their platform
+_HOME_ENTITIES = {entity.key: entity.platform for entity in zilloscope.CORE_ENTITIES}
 
 
 def home_entities(core: dict) -> list:

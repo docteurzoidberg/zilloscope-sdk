@@ -75,6 +75,8 @@ ANY_SIZE = Sizes()
 REQUIRED = "required"
 OPTIONAL = "optional"
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
+# An entity's key: an option of the YAML (the core's display_notification_sensor is 27 characters long).
+_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
 
 # The platforms of an extension's entities (extension.py makes them on the device, the simulator announces them):
@@ -110,6 +112,7 @@ class Entity:
     step: float = 1
     options: tuple = ()  # select: its options; event: its event types
     max_length: int = 255  # text
+    restore_mode: str = ""  # switch: ESPHome's default restore_mode ("" for its own)
     in_binding: bool = False
     setting: bool = False
     initial: object = None  # a setting's: None for the platform's own (min, off, the first option, "")
@@ -140,7 +143,7 @@ def _check_entities(entities, what):
             raise ValueError(f"zilloscope: {what}: an entity is a registry.Entity, not {entity!r}")
         if entity.platform not in ENTITY_PLATFORMS:
             raise ValueError(f"zilloscope: {what}: entity '{entity.key}' has the unknown platform '{entity.platform}'")
-        if not _NAME_PATTERN.match(entity.key) or entity.key in keys:
+        if not _KEY_PATTERN.match(entity.key) or entity.key in keys:
             raise ValueError(f"zilloscope: {what}: entity key '{entity.key}' invalid or used twice")
         if entity.platform == "select" and not entity.options:
             raise ValueError(f"zilloscope: {what}: select '{entity.key}' needs its options")
@@ -278,8 +281,10 @@ def compiled_extensions(full):
 
 
 def added_extensions(full):
-    """The extensions without hardware a display compiles, by name: the controller adds them (add_extension)."""
-    return sorted(name for name in compiled_extensions(full) if not extension(name).capability)
+    """The extensions without hardware a display compiles, by name: the controller adds them (add_extension). Not the
+    core's: the controller is its implementation."""
+    return sorted(name for name in compiled_extensions(full)
+                  if not extension(name).capability and name != CORE_EXTENSION)
 
 
 def extension_block(full, name):
@@ -391,6 +396,10 @@ def configured_entities(full):
                 found.append((name, entity, block[entity.key]))
     return found
 
+
+# The core's own extension (components/zilloscope/__init__.py): its entities' options are in the zilloscope: block,
+# the controller and the platform (the ESPHome binding, the simulator) implement them.
+CORE_EXTENSION = "core"
 
 # The core's services (services.cpp): an extension's may not take their names (tests/tools/test_core_tables.py).
 CORE_SERVICES = ("mode", "mode_next", "mode_prev", "start_effect", "stop_effect", "next_effect", "previous_effect",

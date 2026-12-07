@@ -83,20 +83,28 @@ class Tables(unittest.TestCase):
         self.assertEqual(python_list("NOTIFICATION_TYPES"), cpp_strings("types.h", "kNotificationTypeNames"))
 
     def test_entities(self):
-        """The simulator knows every entity of the core (sim/port/sim.cpp, g_entities), with the same services; and
-        the schema declares no entity that ENTITIES does not list"""
-        entities, buttons = python_list("ENTITIES"), python_list("SERVICE_BUTTONS")
+        """The simulator knows every entity of the core's extension (sim/port/sim.cpp's g_entities, until it announces
+        the core as an extension: PLAN-EXTENSIONS EX10), in the same order, a button with the core's service it
+        calls (button_service: its option without _button)"""
+        init = (CORE / "__init__.py").read_text(encoding="utf-8")
+        constants = dict(re.findall(r'^(CONF_\w+) = "(\w+)"', init, re.M))
+        entities = []
+        for node in ast.parse(init).body:
+            if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CORE_ENTITIES" for t in node.targets):
+                for call in node.value.elts:
+                    key = call.args[0]
+                    key = constants[key.id] if isinstance(key, ast.Name) else ast.literal_eval(key)
+                    entities.append((key, ast.literal_eval(call.args[1])))
+        self.assertEqual(len(entities), 13)
+        services = list(re.findall(r'^\s*\{"(\w+)", \{', (CORE / "services.cpp").read_text(encoding="utf-8"), re.M))
+        expected = {key: key[:-len("_button")] for key, platform in entities
+                    if platform == "button" and key[:-len("_button")] in services}
         text = (ROOT / "sim" / "port" / "sim.cpp").read_text(encoding="utf-8")
         table = re.search(r"EntityConfig g_entities\[\] = \{(.*?)\n\};", text, re.S).group(1)
         cpp = {option: service for option, service in re.findall(r'\{"(\w+)", (?:"(\w+)"|nullptr)\}', table)}
-        self.assertEqual(list(cpp), list(entities))
-        self.assertEqual({o: s for o, s in cpp.items() if s}, {o: service for o, (service, _) in buttons.items()})
-        self.assertLessEqual(set(buttons), set(entities))
-        init = (CORE / "__init__.py").read_text(encoding="utf-8")
-        constants = dict(re.findall(r'^(CONF_\w+) = "(\w+)"', init, re.M))
-        schema = {constants[name]: platform for name, platform in
-                  re.findall(r"cv\.Optional\((CONF_\w+)\): (\w+)\.\w+_schema\(", init)}
-        self.assertEqual(schema, {o: p for o, p in entities.items() if o not in buttons})
+        self.assertEqual(list(cpp), [key for key, _ in entities])
+        self.assertEqual({o: s for o, s in cpp.items() if s}, expected)
+        self.assertEqual(len(expected), 4)
 
     def test_notification_types_of_the_web(self):
         """The card's and the simulator panel's list (web/common/notification-types.ts): types.h's names and numbers"""

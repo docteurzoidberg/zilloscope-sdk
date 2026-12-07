@@ -41,8 +41,9 @@ std::unique_ptr<Controller> g_controller;
 // project).
 std::string g_name, g_friendly_name, g_mac;
 
-// The core's entities, by option of the zilloscope: block: the same options as ENTITIES in
-// components/zilloscope/__init__.py, a service button's service as its SERVICE_BUTTONS
+// The core's entities, by option of the zilloscope: block: the same options as CORE_ENTITIES in
+// components/zilloscope/__init__.py, in the same order, a service button's service as its button_service (until the
+// simulator announces the core as an extension, PLAN-EXTENSIONS EX10)
 // (tests/tools/test_core_tables.py). Each is announced when the YAML declares it (zs_config: <option>_name, _icon,
 // _category, _service, from the project's config.json).
 struct EntityConfig {

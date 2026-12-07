@@ -72,7 +72,9 @@ def _platform_schema(entity):
         return number.number_schema(ExtensionNumber, **_defaults(entity, "icon", "entity_category", "device_class",
                                                                   "unit_of_measurement"))
     if platform == "switch":
-        return switch.switch_schema(ExtensionSwitch, **_defaults(entity, "icon", "entity_category", "device_class"))
+        restore = {"default_restore_mode": entity.restore_mode} if entity.restore_mode else {}
+        return switch.switch_schema(ExtensionSwitch, **restore,
+                                    **_defaults(entity, "icon", "entity_category", "device_class"))
     if platform == "select":
         return select.select_schema(ExtensionSelect, **_defaults(entity, "icon", "entity_category"))
     if platform == "text":
