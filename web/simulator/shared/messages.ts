@@ -88,6 +88,24 @@ export interface Description {
   catalog?: Catalog;
   /* The capabilities the YAML enables (components/zilloscope/capabilities.h), that the page can make present */
   capabilities: string[];
+  /* The extensions' entities the YAML declares (components/zilloscope/extension.h): the page shows their values and
+     sets the declared settings and the other writable ones */
+  extension_entities: ExtensionEntity[];
+}
+
+/* An extension's entity, as Home Assistant sees it (registry.py, Entity): platform one of registry.ENTITY_PLATFORMS;
+   setting: a declared setting, its value kept by the display (settings_store.h) */
+export interface ExtensionEntity {
+  extension: string;
+  key: string;
+  platform: string;
+  name: string;
+  unit: string;
+  setting: boolean;
+  min: number;
+  max: number;
+  step: number;
+  options: string[];
 }
 
 export interface Status {
@@ -118,6 +136,8 @@ export interface Status {
   web_port?: number;
   /* The capabilities present (components/zilloscope/capabilities.h), of those the YAML enables */
   capabilities?: string[];
+  /* The extensions' entities' values as last published, by "extension.key" (as text: extension.h) */
+  extension_values?: Record<string, string>;
 }
 
 /* The device's display state and notification text, as its display_state / display_notification sensors */
@@ -162,7 +182,9 @@ export type PageMessage =
      values they sense, as a binding gives them on the device (kept across restarts). One the YAML does not enable
      stays absent. */
   | { t: 'capability'; name: string; present: boolean }
-  | { t: 'sensed'; values: Partial<Sensed> };
+  | { t: 'sensed'; values: Partial<Sensed> }
+  /* An extension's entity set from the page, as Home Assistant sets it (a button: "press"); a declared setting is kept */
+  | { t: 'extension'; extension: string; key: string; value: string };
 
 /* The values the capabilities sense (capabilities.h, Sensed): lux, someone there, acceleration in g (x, y, z), dB, the
    taps on the frame so far (a change is a tap) */

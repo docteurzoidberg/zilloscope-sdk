@@ -100,6 +100,9 @@ Shared by every project, from the core:
     back to the mode. Its frames are shown meanwhile, as it publishes nothing;
   - `offline`: the mirror's offline screen, as a card in front of an unavailable device;
   - `hide the relayed frames`: in stream mode with a source, the mirror's `stream_remote` screen.
+- the **Extensions** card: the extensions' entities as Home Assistant sees them (their values), the declared settings
+  (⚙) and the other writable ones set from the page as Home Assistant sets them. A declared setting is kept in
+  `web/simulator/.state/<display>/settings/<extension>.txt` (the device: its NVS), so it survives a `restart`.
 - the **Test bench** card: an effect by its type (tried under the name `lab`), a screen by its slot or a mode's view,
   redefined with a type and its options, on the simulated device and on the page's mirror (`sim/lab.h`). They stay
   applied after a `restart`; `back to the YAML` restarts without them. The forms come from the catalog of

@@ -206,8 +206,24 @@ void setup_web() {
 struct LinkedEntity {
   std::string extension, key, object_id;
   zsapi::Platform platform;
+  std::string value;  // as last published (the page shows it)
 };
 std::vector<LinkedEntity> g_extension_entities;
+// The extensions' declared settings (settings_store.h): a file per extension in this folder (the server's
+// .state/<project>/settings), not kept without one.
+std::string g_settings_dir;
+std::unique_ptr<zilloscope::SettingsStore> g_settings_store;
+
+// A value Home Assistant or the page sets on an extension's entity: shown at once, as the device's generic classes
+// do (a button has no state), then handed to the extension. False for an entity the YAML does not declare.
+bool extension_command(LinkedEntity &linked, const std::string &value) {
+  if (linked.platform != zsapi::Platform::BUTTON) {
+    linked.value = value;
+    zsapi::publish_entity(linked.object_id, value);
+  }
+  g_controller->extension_control(linked.extension, linked.key, value);
+  return true;
+}
 
 std::string object_id_of(const std::string &name) {
   std::string object_id;
@@ -242,6 +258,58 @@ std::string json_list(const std::vector<std::string> &items) {
   return out + "]";
 }
 
+// A JSON string of any text (an entity's value may hold line breaks).
+std::string json_string(const std::string &text) {
+  std::string out = "\"";
+  for (char c : text) {
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      char code[8];
+      std::snprintf(code, sizeof(code), "\\u%04x", unsigned(c));
+      out += code;
+    } else {
+      out += c;
+    }
+  }
+  return out + "\"";
+}
+
+// The extensions' entities the YAML declares, for the page (zs_describe): by extension then as declared, the platform
+// by its name (registry.ENTITY_PLATFORMS), a setting's bounds or options.
+std::string extension_entities_json() {
+  static const char *kPlatforms[] = {"binary_sensor", "sensor", "text_sensor", "number", "switch",
+                                     "select",        "text",   "button",      "event"};
+  std::string out = "[";
+  bool first = true;
+  for (const auto &declared : zilloscope_config::extension_entities()) {
+    std::vector<std::string> options(declared.options.begin(), declared.options.end());
+    char bounds[96];
+    std::snprintf(bounds, sizeof(bounds), "\"min\":%g,\"max\":%g,\"step\":%g", double(declared.min),
+                  double(declared.max), double(declared.step));
+    out += std::string(first ? "" : ",") + "{\"extension\":" + json_string(declared.extension) +
+           ",\"key\":" + json_string(declared.key) + ",\"platform\":\"" + kPlatforms[declared.platform] +
+           "\",\"name\":" + json_string(declared.name) + ",\"unit\":" + json_string(declared.unit) +
+           ",\"setting\":" + (declared.setting ? "true" : "false") + "," + bounds +
+           ",\"options\":" + json_list(options) + "}";
+    first = false;
+  }
+  return out + "]";
+}
+
+// Their values as last published, by "extension.key" (zs_status).
+std::string extension_values_json() {
+  std::string out = "{";
+  bool first = true;
+  for (const auto &linked : g_extension_entities) {
+    out += std::string(first ? "" : ",") + json_string(linked.extension + "." + linked.key) + ":" +
+           json_string(linked.value);
+    first = false;
+  }
+  return out + "}";
+}
+
 // The names of the capabilities of a mask (capabilities.h)
 std::vector<std::string> capability_names(zilloscope::CapabilityMask mask) {
   std::vector<std::string> names;
@@ -265,7 +333,7 @@ extern "C" {
 // Settings from the server, before zs_init (the display's configuration is compiled in). Keys: name,
 // friendly_name, mac (identity), api_key; <option>_name, _icon, _category, _service for each entity of g_entities;
 // the kept states brightness_percent, display_on; web_features, web_storage, web_storage_dir, web_sd_storage,
-// web_sd_storage_dir. 1 for a key it knows, else 0 (the
+// web_sd_storage_dir, settings_dir. 1 for a key it knows, else 0 (the
 // server stops: a setting lost without a word would leave an entity with another name).
 EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
   const std::string k = key;
@@ -306,6 +374,8 @@ EMSCRIPTEN_KEEPALIVE int zs_config(const char *key, const char *value) {
     g_web_sd_storage = size_t(std::strtoull(value, nullptr, 10));
   else if (k == "web_sd_storage_dir")
     g_web_sd_storage_dir = value;
+  else if (k == "settings_dir")
+    g_settings_dir = value;
   else
     return 0;
   return 1;
@@ -466,20 +536,22 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
     e.options.assign(declared.options.begin(), declared.options.end());
     e.max_length = declared.max_length;
     extension_entities.push_back(e);
-    g_extension_entities.push_back({declared.extension, declared.key, e.object_id, e.platform});
+    g_extension_entities.push_back({declared.extension, declared.key, e.object_id, e.platform, ""});
+    if (declared.setting)
+      g_controller->add_extension_setting(declared.extension, declared.key, declared.initial, declared.version);
   }
+  if (!g_settings_dir.empty())
+    g_settings_store.reset(new zilloscope::FileSettingsStore(g_settings_dir));
+  g_controller->set_settings_store(g_settings_store.get());
   std::vector<zilloscope::ServiceInfo> extension_services;
   for (const auto &service : zilloscope_config::extension_services())
     extension_services.push_back(service.info);
   callbacks.entity_command = [](const std::string &object_id, const std::string &value) {
-    for (const auto &linked : g_extension_entities) {
-      if (linked.object_id != object_id)
-        continue;
-      if (linked.platform != zsapi::Platform::BUTTON)
-        zsapi::publish_entity(object_id, value);
-      g_controller->extension_control(linked.extension, linked.key, value);
-      return;
-    }
+    for (auto &linked : g_extension_entities)
+      if (linked.object_id == object_id) {
+        extension_command(linked, value);
+        return;
+      }
   };
   callbacks.call = [](const std::string &service, const zilloscope::ServiceArgs &args) {
     for (const auto &declared : zilloscope_config::extension_services())
@@ -489,9 +561,11 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   };
   g_controller->set_extension_publisher(
       [](const std::string &extension, const std::string &key, const std::string &value) {
-        for (const auto &linked : g_extension_entities)
-          if (linked.extension == extension && linked.key == key)
+        for (auto &linked : g_extension_entities)
+          if (linked.extension == extension && linked.key == key) {
+            linked.value = value;
             zsapi::publish_entity(linked.object_id, value);
+          }
       });
   zsapi::init(identity, sensors, subscriptions, callbacks, g_api_key);
   zsapi::set_entities(extension_entities);
@@ -641,7 +715,16 @@ EMSCRIPTEN_KEEPALIVE const char *zs_events() {
   return g_json.c_str();
 }
 
-// Static description: services, modes, effects.
+// The page's view of an extension's entity or setting: Home Assistant's path (extension_command). 0 if the YAML
+// declares no such entity.
+EMSCRIPTEN_KEEPALIVE int zs_extension_control(const char *extension, const char *key, const char *value) {
+  for (auto &linked : g_extension_entities)
+    if (linked.extension == extension && linked.key == key)
+      return extension_command(linked, value) ? 1 : 0;
+  return 0;
+}
+
+// Static description: services, modes, effects, the extensions' entities.
 EMSCRIPTEN_KEEPALIVE const char *zs_describe() {
   std::string out = "{\"services\":[";
   const auto &table = zilloscope::services();
@@ -658,7 +741,8 @@ EMSCRIPTEN_KEEPALIVE const char *zs_describe() {
          ",\"width\":" + std::to_string(zs_width()) + ",\"height\":" + std::to_string(zs_height()) +
          ",\"project\":\"" + escape(zilloscope_config::kProject) + "\",\"fingerprint\":\"" +
          zilloscope_config::kFingerprint + "\",\"inputs\":" + json_list(input_keys()) +
-         ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_enabled())) + "}";
+         ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_enabled())) +
+         ",\"extension_entities\":" + extension_entities_json() + "}";
   g_json = out;
   return g_json.c_str();
 }
@@ -675,7 +759,8 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
            ",\"queue\":" + std::to_string(g_controller->pending_notifications()) +
            ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") +
            ",\"live_followable\":" + (g_controller->live_followable() ? "true" : "false") +
-           ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_present())) + "}";
+           ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_present())) +
+           ",\"extension_values\":" + extension_values_json() + "}";
   return g_json.c_str();
 }
 

@@ -80,6 +80,12 @@ _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 # The platforms of an extension's entities (extension.py makes them on the device, the simulator announces them):
 # their order is the C++'s (zilloscope_esphome.h, ExtensionPlatform; sim/api/api_server.h, Platform).
 ENTITY_PLATFORMS = ("binary_sensor", "sensor", "text_sensor", "number", "switch", "select", "text", "button", "event")
+# The platforms of a declared setting (Entity.setting), and the longest value one keeps (the device's preferences,
+# zilloscope_esphome.h, PreferencesSettingsStore::kMaxLength).
+SETTING_PLATFORMS = ("number", "switch", "select", "text")
+SETTING_MAX_LENGTH = 123
+# A setting's option in its entity's block: the value it starts with, until Home Assistant or the page changes it.
+CONF_INITIAL_VALUE = "initial_value"
 SERVICE_ARG_TYPES = ("bool", "int", "float", "string")  # services.h, ArgType
 
 
@@ -88,7 +94,9 @@ class Entity:
     """A Home Assistant entity an extension brings: the option that declares it in the YAML (its key, also the name the
     C++ publishes it by), its platform, and its defaults (the YAML gives its name, and may change the icon...).
     in_binding: declared in the capability's binding (hardware YAML) rather than in the extension's block of the shared
-    YAML: an entity that tells the device's hardware (present)."""
+    YAML: an entity that tells the device's hardware (present).
+    setting: a declared setting (SETTING_PLATFORMS): its value is kept by the display (settings_store.h) and handed to
+    the extension at each start; it starts with `initial`, or the initial_value the YAML gives its entity."""
 
     key: str
     platform: str
@@ -103,6 +111,8 @@ class Entity:
     options: tuple = ()  # select: its options; event: its event types
     max_length: int = 255  # text
     in_binding: bool = False
+    setting: bool = False
+    initial: object = None  # a setting's: None for the platform's own (min, off, the first option, "")
 
 
 @dataclass(frozen=True)
@@ -125,6 +135,14 @@ def _check_entities(entities, what):
             raise ValueError(f"zilloscope: {what}: entity key '{entity.key}' invalid or used twice")
         if entity.platform == "select" and not entity.options:
             raise ValueError(f"zilloscope: {what}: select '{entity.key}' needs its options")
+        if entity.setting and (entity.platform not in SETTING_PLATFORMS or entity.in_binding):
+            raise ValueError(f"zilloscope: {what}: setting '{entity.key}' must be one of {', '.join(SETTING_PLATFORMS)}"
+                             ", in the extension's block")
+        if entity.setting and entity.platform == "text" and entity.max_length > SETTING_MAX_LENGTH:
+            raise ValueError(f"zilloscope: {what}: setting '{entity.key}' keeps {SETTING_MAX_LENGTH} characters "
+                             "at most")
+        if entity.setting and entity.initial is not None:
+            setting_text(entity, entity.initial)  # refused if it is not one of its values
         keys.add(entity.key)
     return tuple(entities)
 
@@ -283,6 +301,47 @@ def extension_services(full):
             seen[service.name] = name
             found.append((name, service))
     return found
+
+
+def setting_text(entity, value):
+    """A setting's value as text, as the extension gets it (extension.h, on_control): a number as the device's number
+    gives it ("%g"), a switch "true" or "false", a select's option, a text; ValueError if it is not one of its
+    values."""
+    if entity.platform == "number":
+        number = float(value)
+        if not entity.min <= number <= entity.max:
+            raise ValueError(f"setting '{entity.key}': {number} is not within [{entity.min:g}, {entity.max:g}]")
+        return f"{number:g}"
+    if entity.platform == "switch":
+        if not isinstance(value, bool):
+            raise ValueError(f"setting '{entity.key}': {value!r} is not true or false")
+        return "true" if value else "false"
+    if entity.platform == "select":
+        if str(value) not in entity.options:
+            raise ValueError(f"setting '{entity.key}': {value!r} is not one of {', '.join(entity.options)}")
+        return str(value)
+    text = str(value)
+    if len(text) > entity.max_length:
+        raise ValueError(f"setting '{entity.key}': longer than {entity.max_length} characters")
+    return text
+
+
+def setting_initial(entity, config):
+    """A setting's first value as text: the YAML's initial_value, the declaration's initial, or the platform's own."""
+    if CONF_INITIAL_VALUE in config:
+        return setting_text(entity, config[CONF_INITIAL_VALUE])
+    if entity.initial is not None:
+        return setting_text(entity, entity.initial)
+    return {"number": f"{float(entity.min):g}", "switch": "false", "select": str(entity.options[0]) if entity.options
+            else "", "text": ""}[entity.platform]
+
+
+def setting_version(entity):
+    """The version a setting's value is kept under (settings_store.h): from what its values can be, so that a value kept
+    under another declaration (other bounds, options, platform) is not read back."""
+    shape = [entity.platform, float(entity.min), float(entity.max), float(entity.step), list(entity.options),
+             entity.max_length]
+    return fnv1a(json.dumps(shape)) or 1
 
 
 def configured_entities(full):

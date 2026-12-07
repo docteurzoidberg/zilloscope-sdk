@@ -97,8 +97,42 @@ bool Controller::extension_control(const std::string &name, const std::string &k
   Extension *found = extension(name);
   if (found == nullptr)
     return false;
+  DeclaredSetting *setting = find_setting_(name, key);
+  if (setting != nullptr && setting->value != value) {
+    setting->value = value;
+    // Kept at once (a failed save keeps it in memory only: the next start takes the stored or initial value again).
+    if (settings_store_ != nullptr)
+      settings_store_->save(name, key, setting->version, value);
+  }
   found->on_control(key, value);
+  if (setting != nullptr && extension_publisher_)  // every view (Home Assistant, the page) shows the value kept
+    extension_publisher_(name, key, value);
   return true;
+}
+
+void Controller::add_extension_setting(const std::string &extension, const std::string &key,
+                                       const std::string &initial, uint32_t version) {
+  DeclaredSetting *known = find_setting_(extension, key);
+  if (known != nullptr) {
+    known->value = initial;
+    known->version = version;
+    return;
+  }
+  settings_.push_back({extension, key, initial, version});
+}
+
+const std::string *Controller::extension_setting(const std::string &extension, const std::string &key) const {
+  for (const DeclaredSetting &setting : settings_)
+    if (setting.extension == extension && setting.key == key)
+      return &setting.value;
+  return nullptr;
+}
+
+Controller::DeclaredSetting *Controller::find_setting_(const std::string &extension, const std::string &key) {
+  for (DeclaredSetting &setting : settings_)
+    if (setting.extension == extension && setting.key == key)
+      return &setting;
+  return nullptr;
 }
 
 bool Controller::extension_service(const std::string &name, const std::string &service, const ServiceArgs &args) {
@@ -375,6 +409,18 @@ void Controller::update_brightness_() {
 void Controller::setup() {
   started_ = false;
   state_ = State::SPLASH;
+  // The declared settings: the kept value, or the YAML's, handed to their extension and published.
+  for (DeclaredSetting &setting : settings_) {
+    std::string kept;
+    if (settings_store_ != nullptr && settings_store_->load(setting.extension, setting.key, setting.version, kept))
+      setting.value = kept;
+    Extension *found = extension(setting.extension);
+    if (found == nullptr)
+      continue;
+    found->on_control(setting.key, setting.value);
+    if (extension_publisher_)
+      extension_publisher_(setting.extension, setting.key, setting.value);
+  }
 }
 
 Rng Controller::scene_rng_(const char *scene, uint32_t since) const {

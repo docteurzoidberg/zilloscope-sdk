@@ -1174,7 +1174,7 @@ void test_extensions() {
         "extensions: a service handed to its extension, false for another name");
   check(t.extension_control("test", "level", "3") && !t.extension_control("unknown", "level", "3"),
         "extensions: an entity's value handed to its extension");
-  check(published == std::vector<std::string>{"test.echo=hi", "test.level=3", "test.echo=level 3"},
+  check(published == std::vector<std::string>{"test.echo=hi", "test.echo_length=2", "test.level=3", "test.echo=level 3"},
         "extensions: the extension publishes its entities by key");
 }
 

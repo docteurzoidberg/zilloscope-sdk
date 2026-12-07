@@ -81,6 +81,8 @@ export const STATE_DIR = join(ROOT, 'web/simulator/.state', PROJECT);
 export const STORAGE_DIR = process.env.ZS_STORAGE_DIR ?? join(STATE_DIR, 'storage', 'flash');
 /* Its memory card (the sd capability): another folder; ZS_SD_STORAGE_DIR for another */
 export const SD_STORAGE_DIR = process.env.ZS_SD_STORAGE_DIR ?? join(STATE_DIR, 'storage', 'sd');
+/* The extensions' declared settings (settings_store.h): a file per extension, as the device keeps them in flash */
+export const SETTINGS_DIR = join(STATE_DIR, 'settings');
 
 /* What the simulator's Vite server may serve: web/ (its page, web/common, node_modules) but DENIED_FILES */
 export const SERVED_FILES = { allow: [join(ROOT, 'web')], deny: DENIED_FILES };
@@ -127,6 +129,8 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
     if (entity.category) out[`${option}_category`] = entity.category;
     if (entity.service) out[`${option}_service`] = entity.service;
   }
+  mkdirSync(SETTINGS_DIR, { recursive: true });
+  out.settings_dir = SETTINGS_DIR;
   if (config.web) {
     out.web_features = config.web.features.join(',');
     // Images kept on the display (zilloscope_web storage:, in bytes; ZS_WEB_STORAGE for another size): .zsi files, as

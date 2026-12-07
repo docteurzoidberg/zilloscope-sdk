@@ -10,6 +10,8 @@ import esphome.codegen as cg
 from esphome.components import binary_sensor, button, event, number, select, sensor, switch, text, text_sensor
 from esphome.const import CONF_NAME
 
+import esphome.config_validation as cv
+
 from . import ZilloscopeComponent, registry, zilloscope_ns
 
 ExtensionNumber = zilloscope_ns.class_("ExtensionNumber", number.Number)
@@ -32,8 +34,31 @@ def _defaults(entity, *keys):
     return {key: values[key] for key in keys if values[key]}
 
 
+def _initial_value(entity):
+    """The validator of a setting's initial_value: one of its values (registry.setting_text)."""
+
+    def validate(value):
+        if entity.platform == "switch":
+            value = cv.boolean(value)
+        try:
+            registry.setting_text(entity, value)
+        except ValueError as error:
+            raise cv.Invalid(str(error)) from error
+        return value
+
+    return validate
+
+
 def entity_schema(entity):
-    """The schema of an entity's option (its name and what ESPHome lets a YAML change), by its platform."""
+    """The schema of an entity's option (its name and what ESPHome lets a YAML change), by its platform; a setting's
+    also takes its initial_value."""
+    schema = _platform_schema(entity)
+    if entity.setting:
+        schema = schema.extend({cv.Optional(registry.CONF_INITIAL_VALUE): _initial_value(entity)})
+    return schema
+
+
+def _platform_schema(entity):
     platform = entity.platform
     if platform == "binary_sensor":
         return binary_sensor.binary_sensor_schema(**_defaults(entity, "icon", "entity_category", "device_class"))
@@ -83,6 +108,9 @@ async def new_entity(parent, extension_name, entity, config):
     if platform in ("number", "switch", "select", "text", "button"):
         cg.add(var.link(parent, extension_name, entity.key))
     cg.add(parent.add_extension_entity(extension_name, entity.key, registry.ENTITY_PLATFORMS.index(platform), var))
+    if entity.setting:
+        cg.add(parent.add_extension_setting(extension_name, entity.key, registry.setting_initial(entity, config),
+                                            registry.setting_version(entity)))
     return var
 
 

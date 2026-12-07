@@ -4,6 +4,7 @@ import { LED_PRESETS, type LedDisplay, type LedLook } from '../../common/display
 import { el } from '../../common/dom.js';
 import { NOTIFICATION_TYPES } from '../../common/notification-types.js';
 import { buildLab } from '../../common/lab.js';
+import { buildExtensions } from './extensions.js';
 
 const CONDITIONS = ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
   'hail', 'lightning', 'lightning-rainy', 'fog', 'windy', 'windy-variant', 'exceptional'];
@@ -214,7 +215,11 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
   const log = card('Native API log', logList);
   log.classList.add('wide');
 
-  root.replaceChildren(modes, effects, notify, ...inputCards, device, ...capabilityCard, testCard, ...labCard, leds, log);
+  // The extensions' entities (extension.h): their values, the settings and the writable ones set from here
+  const extensions = buildExtensions(description.extension_entities ?? [], send);
+
+  root.replaceChildren(modes, effects, notify, ...inputCards, device, ...capabilityCard,
+                       ...(extensions.card ? [extensions.card] : []), testCard, ...labCard, leds, log);
 
   return {
     update(status: Status) {
@@ -226,6 +231,7 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
       percent.textContent = `${status.brightness_percent} %`;
       power.checked = status.display_on;
       for (const [name, box] of capabilityBoxes) box.checked = status.capabilities?.includes(name) ?? false;
+      extensions.update(status.extension_values);
     },
     /* A line of the ESPHome native API, newest first */
     log(line: string) {

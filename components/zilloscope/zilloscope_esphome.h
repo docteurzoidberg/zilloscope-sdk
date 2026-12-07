@@ -151,6 +151,24 @@ class ExtensionButton : public button::Button, public ExtensionEntity {
   void press_action() override { this->forward_("press"); }
 };
 
+// The extensions' declared settings in ESPHome's preferences (NVS on the ESP32; settings_store.h): a record per
+// (extension, key), its key the hash of "zilloscope_<extension>.<key>", written at once (sync).
+class PreferencesSettingsStore : public ::zilloscope::SettingsStore {
+ public:
+  // The longest value kept (registry.py, SETTING_MAX_LENGTH).
+  static constexpr size_t kMaxLength = 123;
+  bool load(const std::string &extension, const std::string &key, uint32_t version, std::string &value) override;
+  bool save(const std::string &extension, const std::string &key, uint32_t version, const std::string &value) override;
+
+ private:
+  struct Record {
+    uint32_t version;
+    uint8_t length;
+    char value[kMaxLength];
+  };
+  static ESPPreferenceObject preference_(const std::string &extension, const std::string &key);
+};
+
 class ZilloscopeComponent : public Component,
                             public api::CustomAPIDevice
 #ifdef USE_OTA_STATE_LISTENER
@@ -184,6 +202,11 @@ class ZilloscopeComponent : public Component,
   // An extension's entity (extension.py), by its platform (ExtensionPlatform): its states come from the extension.
   void add_extension_entity(const char *extension, const char *key, uint8_t platform, EntityBase *entity) {
     this->extension_entities_.push_back({extension, key, ExtensionPlatform(platform), entity});
+  }
+  // A declared setting of an extension (extension.py): the value the YAML gives and its declaration's version, kept
+  // in the preferences (PreferencesSettingsStore), given to the controller in setup().
+  void add_extension_setting(const char *extension, const char *key, const char *initial, uint32_t version) {
+    this->extension_settings_.push_back({extension, key, initial, version});
   }
   // An extension's service: registered with the API in setup(), handed to the extension.
   void add_extension_service(const char *extension, const ::zilloscope::ServiceInfo &info) {
@@ -315,6 +338,12 @@ class ZilloscopeComponent : public Component,
     ::zilloscope::ServiceInfo info;
   };
   std::deque<ExtensionService> extension_services_;  // a deque: the API's adapters keep a reference to each info
+  struct ExtensionSetting {
+    const char *extension, *key, *initial;
+    uint32_t version;
+  };
+  std::vector<ExtensionSetting> extension_settings_;
+  PreferencesSettingsStore settings_store_;
   std::unique_ptr<socket::UDPSocket> e131_socket_;
   uint8_t e131_buffer_[1460];  // one datagram (an E1.31 data packet is at most 638 bytes)
   uint32_t e131_datagrams_{0};  // read from the E1.31 port since the start

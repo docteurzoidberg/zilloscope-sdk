@@ -26,6 +26,7 @@
 #include "registry.h"
 #include "screen.h"
 #include "services.h"
+#include "settings_store.h"
 #include "types.h"
 
 namespace zilloscope {
@@ -53,6 +54,15 @@ class Controller {
   // or (a service) not one of its own.
   bool extension_control(const std::string &extension, const std::string &key, const std::string &value);
   bool extension_service(const std::string &extension, const std::string &service, const ServiceArgs &args);
+  // Declared settings (EX5; registry.py, Entity.setting): an extension's entity whose value is kept in `store`. Each
+  // is declared before setup() with the value the YAML gives (initial) and its declaration's version; setup() hands
+  // each extension its kept value (or the initial one) through on_control and publishes it; a new value Home
+  // Assistant or the page sets (extension_control) is kept at once. Without a store: the initial values, not kept.
+  void set_settings_store(SettingsStore *store) { settings_store_ = store; }
+  void add_extension_setting(const std::string &extension, const std::string &key, const std::string &initial,
+                             uint32_t version);
+  // A declared setting's current value; nullptr if there is no such setting.
+  const std::string *extension_setting(const std::string &extension, const std::string &key) const;
 
   // Configuration, before setup(). False if the slot, the type or the name is unknown or already taken (the ESPHome
   // schema refuses such a configuration first). The first mode added is the default one unless
@@ -330,6 +340,13 @@ class Controller {
   Registry &registry_;
   std::vector<std::unique_ptr<Extension>> extensions_;  // the capabilities' by name, then those added
   Extension::Publisher extension_publisher_;
+  struct DeclaredSetting {
+    std::string extension, key, value;
+    uint32_t version;
+  };
+  std::vector<DeclaredSetting> settings_;
+  SettingsStore *settings_store_{nullptr};
+  DeclaredSetting *find_setting_(const std::string &extension, const std::string &key);
   // Screens by slot. Splash and waiting are created again at each start (stateful), from their type and options.
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];

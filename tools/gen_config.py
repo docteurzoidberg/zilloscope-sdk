@@ -310,7 +310,9 @@ def extension_tables(entities, services):
             f"{cpp_string(str(config.get('name', entity.key)))}, {cpp_string(str(config.get('icon', '') or ''))}, "
             f"{cpp_string(str(config.get('entity_category') or ''))}, {cpp_string(unit)}, "
             f"{cpp_string(str(config.get('device_class') or ''))}, {float(entity.min)!r}f, {float(entity.max)!r}f, {float(entity.step)!r}f, "
-            f"{accuracy}, {{{options}}}, {entity.max_length}}},")
+            f"{accuracy}, {{{options}}}, {entity.max_length}, {'true' if entity.setting else 'false'}, "
+            f"{cpp_string(registry.setting_initial(entity, config) if entity.setting else '')}, "
+            f"0x{registry.setting_version(entity) if entity.setting else 0:08X}u}},")
     service_rows = []
     for extension, service in services:
         args = ", ".join(f"{{{cpp_string(arg)}, zilloscope::ArgType::{kind.upper()}}}" for arg, kind in service.args)
@@ -321,7 +323,8 @@ def extension_tables(entities, services):
 namespace zilloscope_config {{
 
 // The extensions' entities the shared YAML declares (registry.configured_entities), by extension then as declared:
-// the platform is registry.ENTITY_PLATFORMS's index.
+// the platform is registry.ENTITY_PLATFORMS's index. A declared setting (registry.Entity.setting) has its first value
+// and its version (settings_store.h).
 struct ExtensionEntity {{
   const char *extension, *key;
   int platform;
@@ -330,6 +333,9 @@ struct ExtensionEntity {{
   int accuracy_decimals;
   std::vector<const char *> options;
   unsigned max_length;
+  bool setting;
+  const char *initial;
+  uint32_t version;
 }};
 
 inline const std::vector<ExtensionEntity> &extension_entities() {{

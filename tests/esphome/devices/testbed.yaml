@@ -5,11 +5,13 @@ external_components:
   - source: { type: local, path: ../../../components }  # the core
   - source: { type: local, path: ../components }        # zilloscope_test, zilloscope_test_extension
 
-# An extension without hardware, compiled by its block (PLAN-EXTENSIONS): its entities and its service test_echo,
-# announced by the simulator.
+# An extension without hardware, compiled by its block (PLAN-EXTENSIONS): its entities, a declared setting kept by the
+# display, and its service test_echo, announced by the simulator.
 zilloscope_test_extension:
   echo: { name: Test echo }
   level: { name: Test level }
+  echo_length: { name: Test echo length }
+  threshold: { name: Test threshold, initial_value: 25 }
 
 zilloscope:
   project: testbed

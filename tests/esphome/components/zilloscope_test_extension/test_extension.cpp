@@ -7,6 +7,8 @@
 namespace zilloscope_test {
 
 void TestExtension::on_control(const std::string &key, const std::string &value) {
+  if (key == "threshold")
+    threshold_ = value;
   if (key != "level")
     return;
   publish("level", value);
@@ -17,7 +19,9 @@ bool TestExtension::on_service(const std::string &service, const zilloscope::Ser
   if (service != "test_echo")
     return false;
   auto text = args.find("text");
-  publish("echo", text == args.end() ? std::string() : text->second);
+  const std::string echo = text == args.end() ? std::string() : text->second;
+  publish("echo", echo);
+  publish("echo_length", std::to_string(echo.size()));
   return true;
 }
 

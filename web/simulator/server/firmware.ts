@@ -103,6 +103,13 @@ export class Firmware {
     return this.wasm.ccall('zs_capability', 'number', ['string', 'number'], [name, present ? 1 : 0]) === 1;
   }
 
+  /* An extension's entity set from the page, as Home Assistant sets it (extension.h); false for one the YAML does not
+     declare */
+  extensionControl(extension: string, key: string, value: string): boolean {
+    return this.wasm.ccall('zs_extension_control', 'number', ['string', 'string', 'string'],
+                           [extension, key, value]) === 1;
+  }
+
   /* The values the capabilities sense, taken at the next step */
   sensed(values: Sensed): void {
     const [x, y, z] = values.acceleration;

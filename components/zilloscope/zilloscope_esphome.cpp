@@ -81,6 +81,10 @@ void ZilloscopeComponent::setup() {
       [this](const std::string &extension, const std::string &key, const std::string &value) {
         this->publish_extension(extension, key, value);
       });
+  // The declared settings, read back by the controller's setup() (settings_store.h).
+  this->controller_->set_settings_store(&this->settings_store_);
+  for (const ExtensionSetting &setting : this->extension_settings_)
+    this->controller_->add_extension_setting(setting.extension, setting.key, setting.initial, setting.version);
   this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
@@ -542,6 +546,35 @@ void ZilloscopeComponent::call_(const char *service, const ::zilloscope::Service
 }
 
 // ---- the extensions' entities
+
+ESPPreferenceObject PreferencesSettingsStore::preference_(const std::string &extension, const std::string &key) {
+  const std::string name = "zilloscope_" + extension + "." + key;
+  return global_preferences->make_preference<Record>(fnv1_hash(name), true);
+}
+
+bool PreferencesSettingsStore::load(const std::string &extension, const std::string &key, uint32_t version,
+                                    std::string &value) {
+  Record record{};
+  if (!preference_(extension, key).load(&record) || record.version != version || record.length > kMaxLength)
+    return false;
+  value.assign(record.value, record.length);
+  return true;
+}
+
+bool PreferencesSettingsStore::save(const std::string &extension, const std::string &key, uint32_t version,
+                                    const std::string &value) {
+  if (value.size() > kMaxLength)
+    return false;
+  Record record{};
+  record.version = version;
+  record.length = uint8_t(value.size());
+  std::memcpy(record.value, value.data(), value.size());
+  ESPPreferenceObject preference = preference_(extension, key);
+  if (!preference.save(&record))
+    return false;
+  global_preferences->sync();  // at once, not at ESPHome's next periodic write
+  return true;
+}
 
 void ExtensionEntity::forward_(const std::string &value) {
   if (this->parent_ != nullptr)

@@ -1,11 +1,13 @@
 """An extension without hardware for the tests (PLAN-EXTENSIONS): compiled by its block in the shared YAML, it brings a
-text sensor, a number and a service, made by the core from the declaration below (extension.py on the device, the
-simulator from gen_config). test_extension.h is its C++: the service's text shown by the text sensor, the number's
-value echoed back.
+text sensor, a number, a sensor, a declared setting and a service, made by the core from the declaration below
+(extension.py on the device, the simulator from gen_config). test_extension.h is its C++: the service's text shown by
+the text sensor and its length in bytes by the sensor, the number's value echoed back, the setting kept by the display.
 
     zilloscope_test_extension:
       echo: { name: Test echo }
       level: { name: Test level }
+      echo_length: { name: Test echo length }
+      threshold: { name: Test threshold, initial_value: 25 }
 """
 from esphome.components.zilloscope import registry
 
@@ -18,6 +20,9 @@ EXTENSION = registry.register_extension(
     entities=(
         registry.Entity("echo", "text_sensor", icon="mdi:message-reply-text"),
         registry.Entity("level", "number", icon="mdi:counter", min=0, max=10, step=1),
+        registry.Entity("echo_length", "sensor", icon="mdi:ruler", unit="bytes"),
+        registry.Entity("threshold", "number", icon="mdi:tune-vertical", entity_category="config", min=0, max=100,
+                        step=5, setting=True, initial=20),
     ),
     services=(registry.Service("test_echo", (("text", "string"),)),),
 )

@@ -37,6 +37,36 @@
       "device_class": ""
     },
     {
+      "platform": "Number",
+      "object_id": "test_threshold",
+      "key": 1261178501,
+      "name": "Test threshold",
+      "disabled_by_default": false,
+      "icon": "mdi:tune-vertical",
+      "entity_category": "config",
+      "min_value": 0.0,
+      "max_value": 100.0,
+      "step": 5.0,
+      "unit_of_measurement": "",
+      "mode": "auto",
+      "device_class": ""
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "test_echo_length",
+      "key": 3419337190,
+      "name": "Test echo length",
+      "disabled_by_default": false,
+      "icon": "mdi:ruler",
+      "entity_category": "none",
+      "device_class": "",
+      "unit_of_measurement": "bytes",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "none",
+      "legacy_last_reset_type": "none"
+    },
+    {
       "platform": "TextSensor",
       "object_id": "display_notification",
       "key": 3723333485,

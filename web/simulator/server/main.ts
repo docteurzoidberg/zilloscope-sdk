@@ -200,6 +200,10 @@ wss.on('connection', (ws) => {
       case 'display':
         firmware.setDisplayOn(message.on);
         break;
+      case 'extension':
+        if (!firmware.extensionControl(message.extension, message.key, message.value))
+          apiLog(`extension ${message.extension}.${message.key}: unknown`);
+        break;
       case 'restart':
         noTimeUntil = message.no_time_ms ? Date.now() + message.no_time_ms : 0;
         await restart();

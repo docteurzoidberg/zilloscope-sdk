@@ -304,6 +304,31 @@ class ExtensionEntities(Registered):
         with self.assertRaisesRegex(ValueError, "argument"):
             self.declare("bad", services=(registry.Service("s", (("text", "bytes"),)),))
 
+    def test_settings(self):
+        # a declared setting: a writable value platform, in the extension's block, a value within its bounds
+        threshold = registry.Entity("threshold", "number", min=0, max=100, step=5, setting=True, initial=20)
+        self.declare("kept", entities=(threshold,))
+        for entity, message in ((registry.Entity("s", "sensor", setting=True), "must be one of"),
+                                (registry.Entity("p", "switch", setting=True, in_binding=True), "must be one of"),
+                                (registry.Entity("t", "text", setting=True), "characters at most"),
+                                (registry.Entity("n", "number", setting=True, initial=200), "not within")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.declare("bad", entities=(entity,))
+        # its first value as text: the YAML's initial_value, else the declaration's, else the platform's own
+        self.assertEqual(registry.setting_initial(threshold, {"initial_value": 25.0}), "25")
+        self.assertEqual(registry.setting_initial(threshold, {}), "20")
+        self.assertEqual(registry.setting_initial(registry.Entity("on", "switch", setting=True), {}), "false")
+        self.assertEqual(registry.setting_initial(registry.Entity("m", "select", setting=True, options=("a", "b")),
+                                                  {"initial_value": "b"}), "b")
+        with self.assertRaisesRegex(ValueError, "not one of"):
+            registry.setting_text(registry.Entity("m", "select", options=("a", "b")), "c")
+        # its version: from what its values can be, not from its name, icon or first value
+        version = registry.setting_version(threshold)
+        self.assertEqual(registry.setting_version(registry.Entity("threshold", "number", icon="mdi:x", min=0, max=100,
+                                                                  step=5, setting=True, initial=40)), version)
+        self.assertNotEqual(registry.setting_version(registry.Entity("threshold", "number", min=0, max=50, step=5,
+                                                                     setting=True)), version)
+
     def full(self, **blocks):
         return {"zilloscope": {"capabilities": blocks.pop("capabilities", {})}, **blocks}
 
