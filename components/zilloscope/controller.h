@@ -137,7 +137,7 @@ class Controller {
   // The core's events (types.h, Event), to as many listeners as want them: none in mirror mode.
   using EventListener = std::function<void(const Event &)>;
   void add_event_listener(EventListener listener) { event_listeners_.push_back(std::move(listener)); }
-  // Within the sound capability's quiet hours at the time set (types.h, quiet_from_min): no sound then.
+  // Within the speaker capability's quiet hours at the time set (types.h, quiet_from_min): no sound then.
   bool quiet_hours() const;
 
   // Stream mode: E1.31 (sACN) frames own the display while a source sends. The platform hands over every UDP

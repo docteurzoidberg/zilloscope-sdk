@@ -245,6 +245,10 @@ def check_dependencies(compiled):
         _check_required(info.requires, compiled, f"extension {name}")
 
 
+# Capabilities renamed (PLAN-EXTENSIONS, 2026-12-07): the old name is refused with the new one.
+RENAMED_CAPABILITIES = {"sound": "speaker", "sound_level": "mic"}
+
+
 def capabilities_schema(value):
     """Validator of zilloscope: capabilities:, the capabilities the display enables, each with its options (its
     extension's schema; {} or nothing for one without any)."""
@@ -255,6 +259,10 @@ def capabilities_schema(value):
     result = {}
     for key, options in value.items():
         name = cv.string_strict(key)
+        if name in RENAMED_CAPABILITIES:
+            raise cv.Invalid(f"the capability '{name}' is now named '{RENAMED_CAPABILITIES[name]}': rename it in "
+                             f"zilloscope: capabilities: (and zilloscope_{name}: to zilloscope_{RENAMED_CAPABILITIES[name]}:"
+                             f" in the hardware YAML)", [key])
         info = extension(name)
         if info is None or not info.capability:
             known = ", ".join(capabilities())
@@ -534,7 +542,7 @@ def configuration(full):
     on_tap = (block.get("capabilities", {}).get("motion") or {}).get("on_tap")
     if on_tap:
         settings["tap_action"] = TAP_ACTIONS.index(on_tap)
-    sound = block.get("capabilities", {}).get("sound")
+    sound = block.get("capabilities", {}).get("speaker")
     if sound is not None:
         settings.update(sound_rule(sound))
     absent = (block.get("capabilities", {}).get("presence") or {}).get("when_absent")
@@ -552,7 +560,7 @@ TAP_ACTIONS = ("none", "next_effect")  # types.h, ControllerConfig::TapAction
 
 
 def sound_rule(sound):
-    """The sound capability's rule as the controller takes it (types.h): the mask of the notification types that sound
+    """The speaker capability's rule as the controller takes it (types.h): the mask of the notification types that sound
     (bit n for NOTIFICATION_TYPES[n]; all by default) and the quiet hours in minutes of the day, when there are some."""
     names = (sound or {}).get("notifications", NOTIFICATION_TYPES)
     rule = {"sound_notifications": sum(1 << NOTIFICATION_TYPES.index(name) for name in set(names))}

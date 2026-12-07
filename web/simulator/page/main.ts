@@ -188,7 +188,7 @@ function connect(): void {
 connect();
 view.start();
 
-// The sound capability's sound for a notification type (the device plays its own file): a short tone, higher for an
+// The speaker capability's sound for a notification type (the device plays its own file): a short tone, higher for an
 // alert. The browser plays it once the page has been clicked.
 const TONES: Record<string, number> = { info: 660, warning: 520, alert: 880, text: 440 };
 let audio: AudioContext | undefined;

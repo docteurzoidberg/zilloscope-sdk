@@ -1,5 +1,5 @@
 #pragma once
-// Binding of the sound capability (__init__.py): the core's SOUND events played by a speaker media player.
+// Binding of the speaker capability (__init__.py): the core's SOUND events played by a speaker media player.
 #include <string>
 #include <vector>
 
@@ -12,9 +12,9 @@
 
 namespace esphome::zilloscope_esphome {
 
-class SoundBinding : public CapabilityBinding {
+class SpeakerBinding : public CapabilityBinding {
  public:
-  SoundBinding() : CapabilityBinding(::zilloscope::Capability::SOUND) {}
+  SpeakerBinding() : CapabilityBinding(::zilloscope::Capability::SPEAKER) {}
   void set_player(speaker::SpeakerMediaPlayer *player) { this->player_ = player; }
   void add_file(const char *name, const audio::AudioFile *file) { this->sounds_.push_back({name, file, ""}); }
   void add_url(const char *name, const char *url) { this->sounds_.push_back({name, nullptr, url}); }
@@ -35,11 +35,11 @@ class SoundBinding : public CapabilityBinding {
     });
   }
   void dump_config() override {
-    ESP_LOGCONFIG(TAG, "Capability sound: %u sound(s) on a speaker media player", unsigned(this->sounds_.size()));
+    ESP_LOGCONFIG(TAG, "Capability speaker: %u sound(s) on a speaker media player", unsigned(this->sounds_.size()));
   }
 
  protected:
-  static constexpr const char *TAG = "zilloscope.sound";
+  static constexpr const char *TAG = "zilloscope.speaker";
   struct Sound {
     std::string name;
     const audio::AudioFile *file;

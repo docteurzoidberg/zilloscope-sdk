@@ -38,10 +38,10 @@ zilloscope:
     motion:
       on_tap: next_effect
     sd: {}
-    sound:
+    speaker:
       notifications: [warning, alert]
       quiet_hours: { from: "22:00", to: "08:00" }
-    sound_level: {}
+    mic: {}
   mode_sensor:
     name: Current Display Mode
   effect_sensor:

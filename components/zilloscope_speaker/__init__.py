@@ -1,11 +1,11 @@
-"""Binding of the sound capability (zilloscope: capabilities: sound): the sounds the core asks for (its SOUND events,
+"""Binding of the speaker capability (zilloscope: capabilities: speaker): the sounds the core asks for (its SOUND events,
 by the rule of the shared YAML: which notification types sound, the quiet hours) played as announcements by a speaker
 media player of ESPHome (media_player: platform: speaker), which is also Home Assistant's media player. Each
 notification type plays a file built into the firmware (file: an id of the media player's files:) or a URL (url:, the
 player downloads it: Home Assistant's /local/ folder, say). A type without a sound stays silent. Device only: in the
 hardware YAML.
 
-    zilloscope_sound:
+    zilloscope_speaker:
       media_player_id: speaker_player
       sounds:
         alert: { file: chime_alert }
@@ -39,9 +39,9 @@ OPTIONS = cv.Schema(
         ),
     }
 )
-capability.declare("sound", label="SOUND", options=OPTIONS, component=__name__)
+capability.declare("speaker", label="SPEAKER", options=OPTIONS, component=__name__)
 
-SoundBinding = zilloscope_ns.class_("SoundBinding", capability.CapabilityBinding)
+SpeakerBinding = zilloscope_ns.class_("SpeakerBinding", capability.CapabilityBinding)
 
 SOUND_SCHEMA = cv.All(
     cv.Schema({cv.Optional(CONF_FILE): cv.use_id(audio.AudioFile), cv.Optional(CONF_URL): cv.url}),
@@ -49,7 +49,7 @@ SOUND_SCHEMA = cv.All(
 )
 
 CONFIG_SCHEMA = capability.binding_schema(
-    SoundBinding,
+    SpeakerBinding,
     {
         cv.Required(CONF_MEDIA_PLAYER_ID): cv.use_id(SpeakerMediaPlayer),
         cv.Optional(CONF_SOUNDS, default={}): cv.Schema(
@@ -57,11 +57,11 @@ CONFIG_SCHEMA = capability.binding_schema(
         ),
     },
 )
-FINAL_VALIDATE_SCHEMA = capability.final_validate("sound")
+FINAL_VALIDATE_SCHEMA = capability.final_validate("speaker")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config, "sound")
+    var = await capability.register_binding(config, "speaker")
     cg.add(var.set_player(await cg.get_variable(config[CONF_MEDIA_PLAYER_ID])))
     for name, sound in config[CONF_SOUNDS].items():
         if CONF_FILE in sound:

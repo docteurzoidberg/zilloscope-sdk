@@ -1,8 +1,8 @@
 #pragma once
 // Capabilities: optional hardware functions a display enables at build time (zilloscope: capabilities:, in its shared
 // YAML). The device binds each one to a generic ESPHome component (a sensor, ESPHome's motion component...); the
-// simulator brings its own, or reports it absent. registry.py's CAPABILITIES: the same names, in the same order
-// (tests/tools/test_core_tables.py).
+// simulator brings its own, or reports it absent. Each is an extension declared by its component (zilloscope_<name>,
+// registry.py's capabilities()): the same names, in the same order, by name (tests/tools/test_core_tables.py).
 //
 // At run time a capability is present or not (a card taken out, a sensor unavailable): the platform tells the
 // controller, which applies it at the start of a step and publishes it in the display state. The values the
@@ -14,14 +14,13 @@
 
 namespace zilloscope {
 
-enum class Capability : uint8_t { CLOCK, LIGHT, MOTION, PRESENCE, SD, SOUND, SOUND_LEVEL, COUNT };
+enum class Capability : uint8_t { CLOCK, LIGHT, MIC, MOTION, PRESENCE, SD, SPEAKER, COUNT };
 inline constexpr size_t kCapabilityCount = size_t(Capability::COUNT);
-// clock: a battery-backed real-time clock; light: an illuminance sensor; motion: an IMU; presence: a presence sensor;
-// sd: a microSD card; sound: a speaker; sound_level: a microphone's sound level.
-inline constexpr const char *kCapabilityNames[] = {"clock", "light", "motion", "presence", "sd", "sound",
-                                                   "sound_level"};
+// clock: a battery-backed real-time clock; light: an illuminance sensor; mic: a microphone's sound level; motion: an
+// IMU; presence: a presence sensor; sd: a microSD card; speaker: a speaker.
+inline constexpr const char *kCapabilityNames[] = {"clock", "light", "mic", "motion", "presence", "sd", "speaker"};
 // As the unavailable screen shows them (unavailable.h).
-inline constexpr const char *kCapabilityLabels[] = {"CLOCK", "LIGHT", "MOTION", "PRESENCE", "SD CARD", "SOUND", "MIC"};
+inline constexpr const char *kCapabilityLabels[] = {"CLOCK", "LIGHT", "MIC", "MOTION", "PRESENCE", "SD CARD", "SPEAKER"};
 
 // A set of capabilities, one bit each (bit n: Capability n).
 using CapabilityMask = uint32_t;
@@ -48,7 +47,7 @@ struct Sensed {
   // down) is then (-x, y). The hardware YAML's axis_map brings the IMU's axes to these.
   float acceleration[3]{0, 0, 0};
   uint32_t taps{0};                   // motion: the taps on the frame so far (the binding counts them; a change is one)
-  float sound_level{0};               // sound_level: in dBFS, 0 the loudest, negative below (tenths)
+  float sound_level{0};               // mic: the sound level in dBFS, 0 the loudest, negative below (tenths)
 };
 
 namespace detail {

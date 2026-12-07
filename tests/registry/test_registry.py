@@ -21,7 +21,7 @@ PREFIX = "unittest_"
 # The capabilities as their components declare them (components/zilloscope_<capability>/__init__.py): those
 # components are not imported here (discover() is not run).
 for _capability, _label in (("clock", "CLOCK"), ("light", "LIGHT"), ("motion", "MOTION"), ("presence", "PRESENCE"),
-                            ("sd", "SD CARD"), ("sound", "SOUND"), ("sound_level", "MIC")):
+                            ("sd", "SD CARD"), ("speaker", "SPEAKER"), ("mic", "MIC")):
     registry.register_extension(_capability, capability=True, label=_label, component="unittest",
                                 register=f"zilloscope::{_capability}_extension_register")
 
@@ -146,7 +146,7 @@ class Extensions(Registered):
             cv.Optional("tilt", default=False): registry.needs("motion", cv.boolean),
         })
         registry.register_effect(name("sand"), "a::register", schema=schema,
-                                 extensions={"motion": registry.REQUIRED, "sound_level": registry.OPTIONAL})
+                                 extensions={"motion": registry.REQUIRED, "mic": registry.OPTIONAL})
         registry.register_effect(name("rain"), "a::register", schema=schema)
         self.effect = registry.type_ref(registry.KIND_EFFECT)
 
@@ -240,6 +240,8 @@ class Extensions(Registered):
             registry.capabilities_schema({name("store"): {}})  # an extension, not a capability
         with self.assertRaisesRegex(cv.Invalid, "unknown capability 'gps'"):
             registry.capabilities_schema({"gps": {}})
+        with self.assertRaisesRegex(cv.Invalid, "the capability 'sound_level' is now named 'mic'"):
+            registry.capabilities_schema({"sound_level": {}})
 
     def test_extension_registers(self):
         registry.register_extension(name("radar"), capability=True, register="zilloscope::radar_extension_register")
@@ -250,7 +252,7 @@ class Extensions(Registered):
 
     def test_registered(self):
         self.assertEqual(registry.get(registry.KIND_EFFECT, name("sand")).extensions,
-                         {"motion": "required", "sound_level": "optional"})
+                         {"motion": "required", "mic": "optional"})
         self.assertEqual(registry.get(registry.KIND_EFFECT, name("rain")).extensions, {})
 
     def test_option_that_needs_one(self):
@@ -350,10 +352,10 @@ class DisplayConfiguration(Registered):
         without = registry.configuration(self.full())
         self.assertNotIn("capabilities", without.settings)
         self.assertEqual(registry.configuration(self.full(capabilities={})).fingerprint, without.fingerprint)
-        # enabled: a mask, bit n for capabilities()[n] (clock 0, sd 4), whatever the YAML's order
+        # enabled: a mask, bit n for capabilities()[n] (clock 0, sd 5), whatever the YAML's order
         enabled = registry.configuration(self.full(capabilities={"sd": {}, "clock": {}}))
-        self.assertEqual(enabled.settings["capabilities"], 0b10001)
-        self.assertEqual(registry.capabilities(), ("clock", "light", "motion", "presence", "sd", "sound", "sound_level"))
+        self.assertEqual(enabled.settings["capabilities"], 0b100001)
+        self.assertEqual(registry.capabilities(), ("clock", "light", "mic", "motion", "presence", "sd", "speaker"))
         self.assertEqual(registry.capability_mask(registry.capabilities()), 0x7F)
         self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
@@ -374,7 +376,7 @@ class DisplayConfiguration(Registered):
                                                                   "to": {"hour": 7, "minute": 0, "second": 0}}}
         self.assertEqual(registry.sound_rule(rule),
                          {"sound_notifications": 0b0101, "quiet_from_min": 1350, "quiet_to_min": 420})
-        settings = registry.configuration(self.full(capabilities={"sound": rule})).settings
+        settings = registry.configuration(self.full(capabilities={"speaker": rule})).settings
         self.assertEqual(settings["quiet_to_min"], 420)
         self.assertNotIn("sound_notifications", registry.configuration(self.full(capabilities={"light": {}})).settings)
 

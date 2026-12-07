@@ -15,8 +15,8 @@
 #include "../components/zilloscope_motion/motion_extension.h"
 #include "../components/zilloscope_presence/presence_extension.h"
 #include "../components/zilloscope_sd/sd_extension.h"
-#include "../components/zilloscope_sound/sound_extension.h"
-#include "../components/zilloscope_sound_level/sound_level_extension.h"
+#include "../components/zilloscope_speaker/speaker_extension.h"
+#include "../components/zilloscope_mic/mic_extension.h"
 
 using namespace zilloscope;
 using namespace zilloscope_test;
@@ -808,10 +808,10 @@ void test_auto_brightness() {
   check(plain.controller->brightness() == 255, "auto brightness: none without a curve");
 }
 
-// The core's events (types.h, Event): a notification shown and its type, a mode entered; the sound capability's rule
+// The core's events (types.h, Event): a notification shown and its type, a mode entered; the speaker capability's rule
 // (the types that sound, the quiet hours, the capability present); none in a mirror.
 void test_events_and_sound() {
-  const CapabilityMask sound = capability_bit(Capability::SOUND);
+  const CapabilityMask sound = capability_bit(Capability::SPEAKER);
   CapabilityDevice device(sound, false, "", 0, [](ControllerConfig &config) {
     config.sound_notifications = 0b0101;  // info, alert
     config.quiet_from_min = 22 * 60;     // 22:00 to 07:00
@@ -836,7 +836,7 @@ void test_events_and_sound() {
   check(count(EventKind::NOTIFICATION) == 1 && events[0].name == "alert" && events[0].value == 2 &&
             count(EventKind::SOUND) == 0,
         "events: a notification and its type; no sound without the capability present");
-  c.set_capability_present(Capability::SOUND, true);
+  c.set_capability_present(Capability::SPEAKER, true);
   device.tick();
   notify(2);
   check(count(EventKind::SOUND) == 1 && events.back().kind == EventKind::SOUND && events.back().name == "alert",
@@ -1059,7 +1059,7 @@ void test_capabilities() {
   // An optional one restarts the effect too; one it does not use, or one not enabled, does not.
   const uint32_t since = device.state().effect_since;
   c.set_capability_present(Capability::SD, true);
-  c.set_capability_present(Capability::SOUND, true);  // not enabled: never present
+  c.set_capability_present(Capability::SPEAKER, true);  // not enabled: never present
   device.tick();
   check(c.capabilities_present() == (motion | sd) && device.state().effect_since == since,
         "capabilities: a capability the effect does not use leaves it running; one not enabled stays absent");
@@ -1123,8 +1123,8 @@ void test_capabilities() {
 void test_extensions() {
   void (*const registers[])(Registry &) = {clock_extension_register,    light_extension_register,
                                            motion_extension_register,   presence_extension_register,
-                                           sd_extension_register,       sound_extension_register,
-                                           sound_level_extension_register};
+                                           sd_extension_register,       speaker_extension_register,
+                                           mic_extension_register};
   Registry all;
   for (auto add : registers)
     add(all);

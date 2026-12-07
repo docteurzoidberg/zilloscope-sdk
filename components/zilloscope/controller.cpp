@@ -825,8 +825,8 @@ void Controller::show_next_notification_() {
   if (index < 0)
     return;
   emit_(EventKind::NOTIFICATION, kNotificationTypeNames[index], current_.type);
-  // The sound capability's rule: this type sounds, outside the quiet hours, while the capability is present
-  if ((present_ & capability_bit(Capability::SOUND)) && (config_.sound_notifications >> index & 1) && !quiet_hours())
+  // The speaker capability's rule: this type sounds, outside the quiet hours, while the capability is present
+  if ((present_ & capability_bit(Capability::SPEAKER)) && (config_.sound_notifications >> index & 1) && !quiet_hours())
     emit_(EventKind::SOUND, kNotificationTypeNames[index], current_.type);
 }
 

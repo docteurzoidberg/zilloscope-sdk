@@ -1,4 +1,4 @@
-"""Makes the notification sounds of Megazillo's firmware (zilloscope_sound in megazillo-waveshare.yaml): short chimes
+"""Makes the notification sounds of Megazillo's firmware (zilloscope_speaker in megazillo-waveshare.yaml): short chimes
 synthesized here, so that they are ours to publish. 16-bit mono WAV at 16 kHz, a few kilobytes each. Each starts
 with 0.4 s of silence: the amplifier, switched on as the player starts, takes that long to wake, and a file built into
 the firmware starts at once (a URL has its download first).

@@ -30,7 +30,7 @@ zilloscope:
         - { lux: 500, brightness: 100% }
       smoothing: 3s
       floor: 5%
-    sound:  # a tone in the simulator's page, "sound:" in its log
+    speaker:  # a tone in the simulator's page, "sound:" in its log
       notifications: [warning, alert]
       quiet_hours: { from: "22:00", to: "07:00" }
     presence:  # the page's "someone there" box in the simulator
@@ -40,7 +40,7 @@ zilloscope:
     motion:  # the page's tilt sliders and tap button in the simulator
       on_tap: next_effect
     sd: {}
-    sound_level: {}  # the page's sound level slider in the simulator
+    mic: {}  # the page's sound level slider in the simulator
   display_state_sensor:
     name: Display state
   display_notification_sensor:

@@ -129,7 +129,7 @@ class ZilloscopeComponent : public Component,
   void set_tap_action(uint32_t action) {
     this->config_.tap_action = ::zilloscope::ControllerConfig::TapAction(action);
   }
-  // The sound capability's rule: the notification types that sound (a mask), the quiet hours (-1: none).
+  // The speaker capability's rule: the notification types that sound (a mask), the quiet hours (-1: none).
   void set_sound_rule(uint32_t notifications, int from_min, int to_min) {
     this->config_.sound_notifications = notifications;
     this->config_.quiet_from_min = from_min;
