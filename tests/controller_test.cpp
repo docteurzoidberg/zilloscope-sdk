@@ -1272,6 +1272,8 @@ void test_setup() {
   check(device.setup_next() && device.setup_extension().empty() && procedure.used == "8",
         "setup: applied after the last step, the result used");
   check(device.setup_kept("calib"), "setup: the result kept");
+  check(device.setup_state("calib") == "set 2026-11-27", "setup: its state says the day it was applied (" +
+                                                             device.setup_state("calib") + ")");
   std::string kept;
   check(store.load("calib", "setup.gain", 3, kept) && kept == "8", "setup: kept under the procedure's version");
   tick(2);
@@ -1301,6 +1303,41 @@ void test_setup() {
   check(device.setup_reset("calib") && !device.setup_kept("calib") && procedure.used == "yaml",
         "setup: reset, the YAML's values again");
   check(!device.setup_reset("unknown"), "setup: no reset of an unknown procedure");
+  check(device.setup_state("calib") == "not set", "setup: reset without calibration: not set");
+
+  // A binding's calibration: (hardware YAML): the values used while nothing is kept, and after a reset
+  Registry yaml_registry;
+  make(yaml_registry);
+  MemorySettingsStore yaml_store;
+  Controller yaml(make_config(), yaml_registry);
+  configure(yaml);
+  yaml.add_extension("calib");
+  yaml.add_setup_default("calib", "gain", "2");
+  yaml.set_settings_store(&yaml_store);
+  std::vector<std::string> states;
+  yaml.set_extension_publisher([&](const std::string &extension, const std::string &key, const std::string &value) {
+    if (key == "setup_state")
+      states.push_back(extension + "=" + value);
+  });
+  yaml.set_time(noon());
+  yaml.setup();
+  auto &yaml_procedure = static_cast<CalibrationExtension *>(yaml.extension("calib"))->procedure;
+  check(yaml_procedure.used == "2" && yaml.setup_state("calib") == "from YAML" &&
+            states == std::vector<std::string>{"calib=from YAML"},
+        "setup: the YAML's calibration used while nothing is kept, its state published");
+  uint32_t yaml_step = kStart;
+  for (uint32_t i = 0; i < kStartSteps; i++)
+    yaml.tick(++yaml_step);
+  yaml.setup_begin("calib");
+  for (uint32_t i = 0; i < 3; i++)
+    yaml.tick(++yaml_step);
+  yaml.setup_next();
+  yaml.setup_command("gain", "6");
+  yaml.setup_next();
+  check(yaml_procedure.used == "6" && states.back() == "calib=set 2026-11-27",
+        "setup: applied over the YAML's calibration, the new state published");
+  check(yaml.setup_reset("calib") && yaml_procedure.used == "2" && states.back() == "calib=from YAML",
+        "setup: reset, the YAML's calibration again");
 
   // The setup screen at every size: it fits, the bar shows the steps
   Canvas screen(g_width, g_height);

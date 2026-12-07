@@ -204,6 +204,14 @@ wss.on('connection', (ws) => {
         if (!firmware.extensionControl(message.extension, message.key, message.value))
           apiLog(`extension ${message.extension}.${message.key}: unknown`);
         break;
+      case 'setup': {
+        const taken = message.op === 'begin' || message.op === 'reset' ? firmware.setup(message.op, message.extension)
+          : message.op === 'command' ? firmware.setup('command', message.key, message.value)
+          : firmware.setup(message.op);
+        if (!taken)
+          apiLog(`setup ${message.op}: refused`);
+        break;
+      }
       case 'restart':
         noTimeUntil = message.no_time_ms ? Date.now() + message.no_time_ms : 0;
         await restart();

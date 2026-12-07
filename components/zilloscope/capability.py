@@ -8,6 +8,11 @@ only.
       sensor_id: room_lux
       present:
         name: Light sensor present
+
+A capability whose extension has a setup assistant (setup.h) gives its binding a calibration (binding_schema's
+calibration): the option calibration:, the values its extension uses while no result of the assistant is kept (they
+survive an erase of the flash), and the diagnostic text sensor setup_state: ("set 2026-12-07", "from YAML",
+"not set").
 """
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -17,6 +22,8 @@ import esphome.final_validate as fv
 from . import CONF_CAPABILITIES, CONF_ZILLOSCOPE_ID, ZilloscopeComponent, extension, registry, zilloscope_ns
 
 CONF_PRESENT = "present"
+CONF_CALIBRATION = "calibration"
+CONF_SETUP_STATE = "setup_state"
 
 CapabilityBinding = zilloscope_ns.class_("CapabilityBinding", cg.Component, cg.Parented.template(ZilloscopeComponent))
 
@@ -24,6 +31,9 @@ CapabilityBinding = zilloscope_ns.class_("CapabilityBinding", cg.Component, cg.P
 # Every capability's entity, in its binding: whether the capability is present (the binding's own diagnostic).
 PRESENT = registry.Entity(CONF_PRESENT, "binary_sensor", icon="mdi:check-circle-outline", entity_category="diagnostic",
                           in_binding=True)
+# A binding with a calibration: where the setup assistant's result comes from (controller.h, setup_state).
+SETUP_STATE = registry.Entity(CONF_SETUP_STATE, "text_sensor", icon="mdi:tune-variant", entity_category="diagnostic",
+                              in_binding=True)
 
 
 def declare(name, *, label, options=None, entities=(), services=(), settings=None, component):
@@ -36,17 +46,31 @@ def declare(name, *, label, options=None, entities=(), services=(), settings=Non
                                        register=f"zilloscope::{name}_extension_register", component=component)
 
 
-def binding_schema(cls, extra):
+def binding_schema(cls, extra, calibration=None):
     """The schema of a binding: its id, the display's, an optional diagnostic binary sensor that says whether the
-    capability is present, and its own options."""
-    return cv.Schema(
-        {
-            cv.GenerateID(): cv.declare_id(cls),
-            cv.GenerateID(CONF_ZILLOSCOPE_ID): cv.use_id(ZilloscopeComponent),
-            cv.Optional(CONF_PRESENT): extension.entity_schema(PRESENT),
-            **extra,
-        }
-    ).extend(cv.COMPONENT_SCHEMA)
+    capability is present, and its own options. calibration, for a capability whose extension has a setup assistant:
+    {key of the assistant's result: validator}, which gives the binding the options calibration: (any of those keys)
+    and setup_state:."""
+    schema = {
+        cv.GenerateID(): cv.declare_id(cls),
+        cv.GenerateID(CONF_ZILLOSCOPE_ID): cv.use_id(ZilloscopeComponent),
+        cv.Optional(CONF_PRESENT): extension.entity_schema(PRESENT),
+        **extra,
+    }
+    if calibration is not None:
+        schema[cv.Optional(CONF_CALIBRATION)] = cv.Schema({cv.Optional(key): check for key, check in calibration.items()})
+        schema[cv.Optional(CONF_SETUP_STATE)] = extension.entity_schema(SETUP_STATE)
+    return cv.Schema(schema).extend(cv.COMPONENT_SCHEMA)
+
+
+def calibration_text(value):
+    """A calibration value as its extension gets it (setup.h, SetupValues: text): a boolean "true" or "false", a
+    number as Python writes it (every digit kept), any other value as text."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return repr(value)
+    return str(value)
 
 
 def auto_load(config):
@@ -77,4 +101,8 @@ async def register_binding(config, capability):
     registry.emit_register_function(parent, registry.extension(capability).register)
     if CONF_PRESENT in config:
         await extension.new_entity(parent, capability, PRESENT, config[CONF_PRESENT])
+    for key, value in sorted(config.get(CONF_CALIBRATION, {}).items()):
+        cg.add(parent.add_setup_default(capability, key, calibration_text(value)))
+    if CONF_SETUP_STATE in config:
+        await extension.new_entity(parent, capability, SETUP_STATE, config[CONF_SETUP_STATE])
     return var

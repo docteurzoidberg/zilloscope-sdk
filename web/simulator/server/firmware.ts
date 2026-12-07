@@ -110,6 +110,12 @@ export class Firmware {
                            [extension, key, value]) === 1;
   }
 
+  /* A setup assistant's call (sim.cpp, zs_setup): op begin and reset (a: the extension), command (a: the control's
+     key, b: its value), next, cancel; false if the controller refused it */
+  setup(op: string, a = '', b = ''): boolean {
+    return this.wasm.ccall('zs_setup', 'number', ['string', 'string', 'string'], [op, a, b]) === 1;
+  }
+
   /* The values the capabilities sense, taken at the next step */
   sensed(values: Sensed): void {
     const [x, y, z] = values.acceleration;

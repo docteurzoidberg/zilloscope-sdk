@@ -724,6 +724,41 @@ EMSCRIPTEN_KEEPALIVE int zs_extension_control(const char *extension, const char 
   return 0;
 }
 
+// The setup assistants (setup.h), as the page leads them, through the controller's calls: op "begin" and "reset"
+// (a: the extension), "command" (a: the control's key, b: its value), "next", "cancel". 1 if the controller took it.
+EMSCRIPTEN_KEEPALIVE int zs_setup(const char *op, const char *a, const char *b) {
+  const std::string what = op;
+  if (what == "begin")
+    return g_controller->setup_begin(a) ? 1 : 0;
+  if (what == "command")
+    return g_controller->setup_command(a, b) ? 1 : 0;
+  if (what == "next")
+    return g_controller->setup_next() ? 1 : 0;
+  if (what == "cancel")
+    return g_controller->setup_cancel() ? 1 : 0;
+  if (what == "reset")
+    return g_controller->setup_reset(a) ? 1 : 0;
+  return 0;
+}
+
+namespace {
+// The setup assistants' state (zs_status): the session (its extension, empty without one; its step; whether its
+// condition is met; its live values) and where each procedure's result comes from (controller.h, setup_state).
+std::string setup_json() {
+  std::string live;
+  for (const auto &value : g_controller->setup_live())
+    live += std::string(live.empty() ? "" : ",") + json_string(value.first) + ":" + json_string(value.second);
+  std::string states;
+  for (const std::string &name : g_controller->setup_procedures())
+    states += std::string(states.empty() ? "" : ",") + json_string(name) + ":" +
+              json_string(g_controller->setup_state(name));
+  return "{\"extension\":" + json_string(g_controller->setup_extension()) +
+         ",\"step\":" + std::to_string(g_controller->setup_step()) +
+         ",\"ready\":" + (g_controller->setup_ready() ? "true" : "false") + ",\"live\":{" + live +
+         "},\"states\":{" + states + "}}";
+}
+}  // namespace
+
 // Static description: services, modes, effects, the extensions' entities.
 EMSCRIPTEN_KEEPALIVE const char *zs_describe() {
   std::string out = "{\"services\":[";
@@ -760,7 +795,7 @@ EMSCRIPTEN_KEEPALIVE const char *zs_status() {
            ",\"mirrorable\":" + (g_controller->mirrorable() ? "true" : "false") +
            ",\"live_followable\":" + (g_controller->live_followable() ? "true" : "false") +
            ",\"capabilities\":" + json_list(capability_names(g_controller->capabilities_present())) +
-           ",\"extension_values\":" + extension_values_json() + "}";
+           ",\"extension_values\":" + extension_values_json() + ",\"setup\":" + setup_json() + "}";
   return g_json.c_str();
 }
 

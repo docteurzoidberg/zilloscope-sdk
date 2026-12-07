@@ -59,3 +59,31 @@ class CapabilitySettings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BindingCalibration(unittest.TestCase):
+    """A binding's calibration (capability.py, binding_schema): its options, and its values as the extension gets
+    them."""
+
+    def setUp(self):
+        self.capability = component("zilloscope.capability")
+        self.cls = component("zilloscope").zilloscope_ns.class_("TestBinding")
+
+    def keys(self, schema):
+        return {str(key) for key in schema.schema}
+
+    def test_options(self):
+        import esphome.config_validation as cv
+        plain = self.capability.binding_schema(self.cls, {})
+        self.assertNotIn("calibration", self.keys(plain))
+        self.assertNotIn("setup_state", self.keys(plain))
+        calibrated = self.capability.binding_schema(self.cls, {}, calibration={"offset": cv.float_})
+        self.assertIn("calibration", self.keys(calibrated))
+        self.assertIn("setup_state", self.keys(calibrated))
+
+    def test_text(self):
+        text = self.capability.calibration_text
+        self.assertEqual(text(True), "true")
+        self.assertEqual(text(0.1234567891), "0.1234567891")  # every digit kept
+        self.assertEqual(text(3), "3")
+        self.assertEqual(text("xy"), "xy")

@@ -12,6 +12,7 @@ zilloscope_test_extension:
   level: { name: Test level }
   echo_length: { name: Test echo length }
   threshold: { name: Test threshold, initial_value: 25 }
+  setup_state: { name: Test setup state }
 
 zilloscope:
   project: testbed

@@ -210,6 +210,10 @@ class ZilloscopeComponent : public Component,
   void add_extension_setting(const char *extension, const char *key, const char *initial, uint32_t version) {
     this->extension_settings_.push_back({extension, key, initial, version});
   }
+  // A binding's calibration (capability.py): a value its extension's setup assistant uses while nothing is kept.
+  void add_setup_default(const char *extension, const char *key, const char *value) {
+    this->setup_defaults_.push_back({extension, key, value});
+  }
   // An extension's service: registered with the API in setup(), handed to the extension.
   void add_extension_service(const char *extension, const ::zilloscope::ServiceInfo &info) {
     this->extension_services_.push_back({extension, info});
@@ -345,6 +349,10 @@ class ZilloscopeComponent : public Component,
     uint32_t version;
   };
   std::vector<ExtensionSetting> extension_settings_;
+  struct SetupDefault {
+    const char *extension, *key, *value;
+  };
+  std::vector<SetupDefault> setup_defaults_;
   PreferencesSettingsStore settings_store_;
   std::unique_ptr<socket::UDPSocket> e131_socket_;
   uint8_t e131_buffer_[1460];  // one datagram (an E1.31 data packet is at most 638 bytes)

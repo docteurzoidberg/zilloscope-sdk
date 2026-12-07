@@ -115,6 +115,16 @@
       "icon": "mdi:message-reply-text",
       "entity_category": "none",
       "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "test_setup_state",
+      "key": 841214381,
+      "name": "Test setup state",
+      "disabled_by_default": false,
+      "icon": "mdi:tune-variant",
+      "entity_category": "diagnostic",
+      "device_class": ""
     }
   ],
   "services": [

@@ -138,6 +138,18 @@ export interface Status {
   capabilities?: string[];
   /* The extensions' entities' values as last published, by "extension.key" (as text: extension.h) */
   extension_values?: Record<string, string>;
+  /* The setup assistants (components/zilloscope/setup.h) */
+  setup?: SetupStatus;
+}
+
+/* The setup assistant running (extension empty without one), its step from 0, whether its condition is met, its live
+   values; and where each procedure's result comes from ("set 2026-12-07", "from YAML", "not set"), by extension */
+export interface SetupStatus {
+  extension: string;
+  step: number;
+  ready: boolean;
+  live: Record<string, string>;
+  states: Record<string, string>;
 }
 
 /* The device's display state and notification text, as its display_state / display_notification sensors */
@@ -184,7 +196,12 @@ export type PageMessage =
   | { t: 'capability'; name: string; present: boolean }
   | { t: 'sensed'; values: Partial<Sensed> }
   /* An extension's entity set from the page, as Home Assistant sets it (a button: "press"); a declared setting is kept */
-  | { t: 'extension'; extension: string; key: string; value: string };
+  | { t: 'extension'; extension: string; key: string; value: string }
+  /* A setup assistant led from the page (components/zilloscope/controller.h): begin and reset name the extension,
+     command a control's key and value (a button: "press"); one at a time */
+  | { t: 'setup'; op: 'begin' | 'reset'; extension: string }
+  | { t: 'setup'; op: 'command'; key: string; value: string }
+  | { t: 'setup'; op: 'next' | 'cancel' };
 
 /* The values the capabilities sense (capabilities.h, Sensed): lux, someone there, acceleration in g (x, y, z), dB, the
    taps on the frame so far (a change is a tap) */

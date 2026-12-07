@@ -86,7 +86,11 @@ struct SettingsDevice {
     });
     controller->set_settings_store(store);
     controller->add_extension_setting("test", "threshold", "25", version);
+    controller->set_time(zilloscope_test::noon());
     controller->setup();
+  }
+  const std::string &offset() const {
+    return static_cast<const zilloscope_test::TestExtension *>(controller->extension("test"))->offset();
   }
   const std::string &threshold() const {
     return static_cast<const zilloscope_test::TestExtension *>(controller->extension("test"))->threshold();
@@ -99,7 +103,8 @@ void test_controller() {
     SettingsDevice first(&store, 5);
     check(first.threshold() == "25" && *first.controller->extension_setting("test", "threshold") == "25",
           "controller: the YAML's value at the first start");
-    check(first.published == std::vector<std::string>{"test.threshold=25"}, "controller: published at the start");
+    check(first.published == std::vector<std::string>{"test.threshold=25", "test.setup_state=not set"},
+          "controller: published at the start");
     check(first.controller->extension_control("test", "threshold", "40") && first.threshold() == "40" &&
               first.published.back() == "test.threshold=40",
           "controller: Home Assistant's value handed over and published");
@@ -114,6 +119,46 @@ void test_controller() {
   SettingsDevice unkept(nullptr, 5);
   check(unkept.controller->extension_control("test", "threshold", "10") && unkept.threshold() == "10",
         "controller: without a store, the value still handed over");
+}
+
+// The test extension's setup assistant (setup.h) run to its end: its result kept in the simulator's file, read back at
+// the next start (as after a restart of the simulator), forgotten by a reset.
+void test_setup_file(const std::string &folder) {
+  FileSettingsStore store(folder);
+  {
+    SettingsDevice device(&store, 5);
+    check(device.offset() == "0" && device.controller->setup_state("test") == "not set",
+          "setup file: nothing kept at the first start");
+    uint32_t step = 2000000;
+    for (int i = 0; i < 100; i++)
+      device.controller->tick(++step);
+    Controller &c = *device.controller;
+    check(c.setup_begin("test") && !c.setup_next(), "setup file: begun, the first step waits for the button");
+    c.setup_command("mark", "press");
+    c.tick(++step);
+    check(c.setup_live().at("presses") == "1" && c.setup_next(), "setup file: the button pressed, the next step");
+    c.setup_command("offset", "7");
+    check(c.setup_next() && device.offset() == "7" && device.published.back() == "test.setup_state=set 2026-11-27",
+          "setup file: applied, its state published");
+  }
+  FILE *file = std::fopen((folder + "/test.txt").c_str(), "rb");
+  std::string text;
+  if (file != nullptr) {
+    char buffer[256];
+    size_t n;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), file)) > 0)
+      text.append(buffer, n);
+    std::fclose(file);
+  }
+  check(text.find("setup.offset 00000001 7\n") != std::string::npos &&
+            text.find("setup.@day 00000001 2026-11-27\n") != std::string::npos,
+        "setup file: the result's lines in the extension's file");
+  SettingsDevice again(&store, 5);
+  check(again.offset() == "7" && again.controller->setup_state("test") == "set 2026-11-27",
+        "setup file: the kept result at the next start");
+  check(again.controller->setup_reset("test") && again.offset() == "0" &&
+            again.controller->setup_state("test") == "not set",
+        "setup file: reset, forgotten");
 }
 
 }  // namespace
@@ -132,6 +177,7 @@ int main() {
   test_store(file, "file");
   test_file_reopened(folder);
   test_controller();
+  test_setup_file(folder);
   for (const char *name : {"test.txt", "light.txt"})
     std::remove((folder + "/" + name).c_str());
   rmdir(folder.c_str());

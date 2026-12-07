@@ -11,6 +11,7 @@
 // receives the display state (display_state()) renders the same pixels as the device at the same step.
 #include <functional>
 #include <deque>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -82,6 +83,13 @@ class Controller {
   bool setup_reset(const std::string &extension);
   // Whether a result of the extension's procedure is kept.
   bool setup_kept(const std::string &extension) const;
+  // The values a procedure's extension uses while no result is kept (H15: a binding's calibration: option, in the
+  // hardware YAML: they survive an erase of the flash), by key of its result; before setup().
+  void add_setup_default(const std::string &extension, const std::string &key, const std::string &value);
+  // Where a procedure's result comes from, as its extension's setup_state entity says: "set YYYY-MM-DD" (applied
+  // that day; "set" without the time then), "from YAML" (nothing kept, calibration: given) or "not set". Published
+  // at setup() and after each apply and reset.
+  std::string setup_state(const std::string &extension) const;
   // The session: its extension (empty without one), its step from 0, whether the step's condition is met, the live
   // values of the last step.
   const std::string &setup_extension() const { return setup_extension_; }
@@ -376,6 +384,8 @@ class Controller {
   std::string setup_extension_;
   uint32_t setup_step_{0};
   SetupValues setup_live_;
+  std::map<std::string, SetupValues> setup_defaults_;  // by extension
+  void publish_setup_state_(const std::string &extension);
   SetupProcedure *setup_procedure_(const std::string &extension) const;
   // The result kept for a procedure (its keys, under its version): false if one of them is missing.
   bool load_setup_(const std::string &extension, const SetupInfo &info, SetupValues &kept) const;

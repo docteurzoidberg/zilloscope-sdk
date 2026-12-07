@@ -85,6 +85,8 @@ void ZilloscopeComponent::setup() {
   this->controller_->set_settings_store(&this->settings_store_);
   for (const ExtensionSetting &setting : this->extension_settings_)
     this->controller_->add_extension_setting(setting.extension, setting.key, setting.initial, setting.version);
+  for (const SetupDefault &value : this->setup_defaults_)
+    this->controller_->add_setup_default(value.extension, value.key, value.value);
   this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });

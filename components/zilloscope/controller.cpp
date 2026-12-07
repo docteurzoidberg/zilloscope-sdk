@@ -141,8 +141,9 @@ Controller::DeclaredSetting *Controller::find_setting_(const std::string &extens
 // ---- setup assistants (setup.h)
 
 namespace {
-// A setup result's key in the settings store, beside the declared settings
+// A setup result's key in the settings store, beside the declared settings; and the day it was applied
 std::string setup_key(const std::string &key) { return "setup." + key; }
+const char kSetupDay[] = "setup.@day";
 }  // namespace
 
 SetupProcedure *Controller::setup_procedure_(const std::string &name) const {
@@ -175,8 +176,35 @@ bool Controller::load_setup_(const std::string &name, const SetupInfo &info, Set
 
 void Controller::use_setup_(const std::string &name, SetupProcedure &procedure) const {
   SetupValues kept;
-  load_setup_(name, procedure.info(), kept);
+  if (!load_setup_(name, procedure.info(), kept)) {
+    const auto found = setup_defaults_.find(name);
+    if (found != setup_defaults_.end())
+      kept = found->second;
+  }
   procedure.use(kept);
+}
+
+void Controller::add_setup_default(const std::string &name, const std::string &key, const std::string &value) {
+  setup_defaults_[name][key] = value;
+}
+
+std::string Controller::setup_state(const std::string &name) const {
+  SetupProcedure *procedure = setup_procedure_(name);
+  SetupValues kept;
+  if (procedure != nullptr && load_setup_(name, procedure->info(), kept)) {
+    std::string day;
+    if (settings_store_ != nullptr && settings_store_->load(name, kSetupDay, procedure->info().version, day) &&
+        !day.empty())
+      return "set " + day;
+    return "set";
+  }
+  const auto found = setup_defaults_.find(name);
+  return found != setup_defaults_.end() && !found->second.empty() ? "from YAML" : "not set";
+}
+
+void Controller::publish_setup_state_(const std::string &name) {
+  if (extension_publisher_)
+    extension_publisher_(name, "setup_state", setup_state(name));
 }
 
 bool Controller::setup_kept(const std::string &name) const {
@@ -231,7 +259,14 @@ bool Controller::setup_next() {
         settings_store_->save(setup_extension_, setup_key(key), info.version,
                               found != result.end() ? found->second : std::string());
       }
+    if (settings_store_ != nullptr) {
+      char day[24] = "";
+      if (clock_.valid)
+        std::snprintf(day, sizeof(day), "%04d-%02d-%02d", int(clock_.year), int(clock_.month), int(clock_.day));
+      settings_store_->save(setup_extension_, kSetupDay, info.version, day);
+    }
     procedure->use(result);
+    publish_setup_state_(setup_extension_);
   }
   end_setup_();
   return true;
@@ -251,11 +286,15 @@ bool Controller::setup_reset(const std::string &name) {
   SetupProcedure *procedure = setup_procedure_(name);
   if (procedure == nullptr || mirror_ || setup_extension_ == name)
     return false;
-  if (settings_store_ != nullptr)
+  if (procedure->info().results.empty())
+    return true;
+  if (settings_store_ != nullptr) {
     for (const std::string &key : procedure->info().results)
       settings_store_->erase(name, setup_key(key));
-  if (!procedure->info().results.empty())
-    procedure->use(SetupValues());
+    settings_store_->erase(name, kSetupDay);
+  }
+  use_setup_(name, *procedure);  // the YAML's values
+  publish_setup_state_(name);
   return true;
 }
 
@@ -571,8 +610,10 @@ void Controller::setup() {
   // The setup assistants' kept results (none on a mirror: a result acts before what it receives)
   for (const auto &made : extensions_) {
     SetupProcedure *procedure = made->setup();
-    if (procedure != nullptr && !procedure->info().results.empty())
+    if (procedure != nullptr && !procedure->info().results.empty()) {
       use_setup_(made->name(), *procedure);
+      publish_setup_state_(made->name());
+    }
   }
 }
 
