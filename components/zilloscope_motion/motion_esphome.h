@@ -8,6 +8,7 @@
 #include "esphome/core/log.h"
 
 #include "../zilloscope/capability_esphome.h"
+#include "motion_extension.h"
 
 namespace esphome::zilloscope_esphome {
 
@@ -38,8 +39,10 @@ class MotionBinding : public CapabilityBinding {
         sensed.acceleration[i] = a[i];
       if (this->gravity_known_) {
         const float dx = a[0] - this->gravity_[0], dy = a[1] - this->gravity_[1], dz = a[2] - this->gravity_[2];
+        const float jolt = std::sqrt(dx * dx + dy * dy + dz * dz);
+        this->parent_->raw_peak("motion.jolt", jolt);  // what the setup assistant measures (motion_setup.h)
         const uint32_t now = millis();
-        if (std::sqrt(dx * dx + dy * dy + dz * dz) >= this->tap_threshold_ && now - this->last_tap_ms_ >= kTapGapMs) {
+        if (jolt >= this->threshold_() && now - this->last_tap_ms_ >= kTapGapMs) {
           this->last_tap_ms_ = now;
           sensed.taps++;
           ESP_LOGD("zilloscope.motion", "Tap (%u)", unsigned(sensed.taps));
@@ -55,7 +58,17 @@ class MotionBinding : public CapabilityBinding {
     this->set_present_(present);
   }
 
+  // The tap threshold: the setup assistant's (or the binding's calibration:), else the YAML's tap_threshold
+  float threshold_() {
+    ::zilloscope::Controller *controller = this->parent_->controller();
+    if (controller != nullptr && this->extension_ == nullptr)  // the binding registers it: always a MotionExtension
+      this->extension_ = static_cast<::zilloscope::MotionExtension *>(controller->extension("motion"));
+    const float set = this->extension_ != nullptr ? this->extension_->tap_threshold() : NAN;
+    return std::isfinite(set) ? set : this->tap_threshold_;
+  }
+
   motion::MotionComponent *motion_{nullptr};
+  ::zilloscope::MotionExtension *extension_{nullptr};
   float tap_threshold_{0.5f};
   float gravity_[3]{0, 0, 0};
   bool gravity_known_{false};

@@ -246,6 +246,11 @@ class ZilloscopeComponent : public Component,
       this->capabilities_present_ &= ~::zilloscope::capability_bit(capability);
   }
   ::zilloscope::Sensed &sensed() { return this->sensed_; }
+  // A peak a binding measures faster than the steps, for the setup assistants (Controller::raw_peak)
+  void raw_peak(const char *key, float value) {
+    if (this->controller_)
+      this->controller_->raw_peak(key, value);
+  }
   void set_identity(const std::string &project, const std::string &fingerprint) {
     this->config_.project = project;
     this->config_.fingerprint = fingerprint;

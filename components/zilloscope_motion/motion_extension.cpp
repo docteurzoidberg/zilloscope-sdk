@@ -24,6 +24,15 @@ void MotionExtension::on_step(const StepContext &context, StepRequests &requests
   taps_known_ = true;
 }
 
+void MotionExtension::correct(Sensed &sensed) const {
+  if (!procedure_.rotated())
+    return;
+  const float *r = procedure_.rotation();
+  const float a[3] = {sensed.acceleration[0], sensed.acceleration[1], sensed.acceleration[2]};
+  for (int i = 0; i < 3; i++)
+    sensed.acceleration[i] = r[3 * i] * a[0] + r[3 * i + 1] * a[1] + r[3 * i + 2] * a[2];
+}
+
 void motion_extension_register(Registry &registry) {
   registry.extensions().add("motion", [](const Params &params, Registry &) -> std::unique_ptr<Extension> {
     return std::make_unique<MotionExtension>(params);

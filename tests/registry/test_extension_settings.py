@@ -87,3 +87,20 @@ class BindingCalibration(unittest.TestCase):
         self.assertEqual(text(0.1234567891), "0.1234567891")  # every digit kept
         self.assertEqual(text(3), "3")
         self.assertEqual(text("xy"), "xy")
+
+
+class MotionCalibration(unittest.TestCase):
+    """The motion binding's calibration: (zilloscope_motion): the setup assistant's rotation and tap threshold."""
+
+    def test_declared(self):
+        motion = component("zilloscope_motion")
+        self.assertTrue(motion.capability.registry.extension("motion").setup)
+
+    def test_rotation(self):
+        import esphome.config_validation as cv
+        rotation = component("zilloscope_motion")._rotation
+        quarter = "0.00000,-1.00000,0.00000,1.00000,0.00000,0.00000,0.00000,0.00000,1.00000"
+        self.assertEqual(rotation(quarter), quarter)
+        for wrong in ("1,0,0,0,1,0,0,0", "2,0,0,0,1,0,0,0,1", "1,0,0,1,0,0,0,0,1", "a,0,0,0,1,0,0,0,1"):
+            with self.assertRaises(cv.Invalid, msg=wrong):
+                rotation(wrong)

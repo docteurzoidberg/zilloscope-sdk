@@ -23,6 +23,7 @@
 //
 // Platform-free, like the rest of the core: a binding to hardware lives in the component's *_esphome.* files.
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,6 +43,11 @@ struct StepContext {
   WallClock clock;                // the time shown
   bool display_on{true};          // Home Assistant's power switch
   CapabilityMask effect_uses{0};  // the capabilities the effects mode's running effect uses (0: none running)
+  // What a setup assistant measures (setup.h): the values as the platform gave them, before the extensions'
+  // corrections (Extension::correct), and the platform's peaks since the step before, by key ("motion.jolt": the
+  // binding's strongest jolt off the gravity, read faster than the steps); nullptr on a mirror.
+  Sensed raw;
+  const std::map<std::string, float> *peaks{nullptr};
 };
 
 // An action an extension has the controller play at a step.
@@ -82,6 +88,10 @@ class Extension {
   // Whether a notification of this type (an index in kNotificationTypeNames) sounds as it shows: the SOUND event,
   // emitted when one extension says so.
   virtual bool sounds(size_t type, const StepContext &context) const { return false; }
+  // A setup result that acts on the values the platform gives (motion's rotation): corrects them before the effects
+  // see them, each time the platform gives them (Controller::set_sensed), on the device and in the simulator; the
+  // mirrors get them corrected.
+  virtual void correct(Sensed &sensed) const {}
 
   // Its setup assistant (setup.h), owned by the extension; nullptr without one.
   virtual SetupProcedure *setup() { return nullptr; }

@@ -900,6 +900,44 @@ void test_events_and_sound() {
 // The motion capability's taps (Sensed::taps, a counter): a change is a tap, a TAP event, and with on_tap:
 // next_effect the next effect in the effects mode, unless the effect uses the motion capability (it takes the taps);
 // the counter's first value, when the capability comes, is none.
+// A setup result that acts on the values (Extension::correct): motion's rotation, applied to what the platform gives
+// before the effects see it; the raw values and the strongest jolt of each step kept for its assistant (StepContext),
+// which shows them as live values.
+void test_corrected() {
+  const CapabilityMask motion = capability_bit(Capability::MOTION);
+  MemorySettingsStore store;
+  CapabilityDevice device(motion, false, "", 0, nullptr);
+  Controller &c = *device.controller;
+  c.set_settings_store(&store);
+  // A board turned a quarter: the display's up reads along the IMU's x
+  c.extension("motion")->setup()->use({{"rotation", "0,-1,0,1,0,0,0,0,1"}});
+  Sensed sensed;
+  sensed.acceleration[0] = 1;
+  c.set_sensed(sensed);
+  c.set_capability_present(Capability::MOTION, true);
+  device.tick(kStartSteps);
+  check(c.sensed().acceleration[0] == 0 && c.sensed().acceleration[1] == 1,
+        "corrected: the effects get (0, 1, 0), not the IMU's (1, 0, 0)");
+  check(c.setup_begin("motion"), "corrected: motion's assistant begun");
+  c.raw_peak("motion.jolt", 0.03f);
+  c.raw_peak("motion.jolt", 0.07f);
+  c.raw_peak("motion.jolt", 0.05f);
+  device.tick();
+  check(c.setup_live().at("x") == "1.00" && c.setup_live().at("y") == "0.00",
+        "corrected: the assistant measures the raw values");
+  device.tick(MotionProcedure::kUprightSteps);
+  check(c.setup_next(), "corrected: upright and still");
+  sensed.acceleration[0] = 0.98f;  // tilted about 11 degrees
+  sensed.acceleration[1] = -0.2f;
+  c.set_sensed(sensed);
+  device.tick(MotionProcedure::kTiltedSteps + 1);
+  check(c.setup_next(), "corrected: tilted");
+  device.tick();
+  check(c.setup_live().at("noise") == "0.07", "corrected: the strongest jolt of a step, the noise at rest (" +
+                                                  c.setup_live().at("noise") + ")");
+  c.setup_cancel();
+}
+
 void test_taps() {
   const CapabilityMask motion = capability_bit(Capability::MOTION);
   CapabilityDevice device(motion, false, "", 0,
@@ -1551,6 +1589,7 @@ int main() {
     test_presence_rule();
     test_events_and_sound();
     test_taps();
+    test_corrected();
     test_live_mirror();
     test_extensions();
     test_setup();

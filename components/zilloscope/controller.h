@@ -148,7 +148,12 @@ class Controller {
     else
       present_next_ &= ~capability_bit(capability);
   }
-  void set_sensed(const Sensed &values) { sensed_next_ = quantize(values); }
+  // The values, corrected by the extensions (Extension::correct), then rounded; the raw ones are kept for the setup
+  // assistants (StepContext::raw).
+  void set_sensed(const Sensed &values);
+  // A peak the platform measures faster than the steps (StepContext::peaks: "motion.jolt"), the strongest since the
+  // step before, for the setup assistants.
+  void raw_peak(const std::string &key, float value);
   CapabilityMask capabilities_enabled() const { return config_.capabilities; }
   CapabilityMask capabilities_present() const { return present_; }
   const Sensed &sensed() const { return sensed_; }
@@ -470,6 +475,8 @@ class Controller {
   // Capabilities: as the platform last said (present_next_, sensed_next_), and as the current step has them.
   CapabilityMask present_next_{0}, present_{0};
   Sensed sensed_next_, sensed_;
+  Sensed sensed_raw_next_, sensed_raw_;  // before the extensions' corrections
+  std::map<std::string, float> peaks_next_, peaks_;
 
   // Live effects: the device's recorder; a mirror's snapshots and values waiting for their step, and whether it
   // follows the running effect (from a snapshot, with the values of every step since).

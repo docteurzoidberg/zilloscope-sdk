@@ -756,8 +756,25 @@ void Controller::advance_effect_() {
 // rules (extension.h): their requests applied in a fixed order (limits, darkness, events, actions). A change of
 // presence that concerns the running effect restarts it here: its state then never depends on when a capability came
 // or went, and a mirror replays it from this step with the presence the display state gives.
+void Controller::set_sensed(const Sensed &values) {
+  sensed_raw_next_ = quantize(values);
+  Sensed corrected = values;
+  for (const auto &made : extensions_)
+    made->correct(corrected);
+  sensed_next_ = quantize(corrected);
+}
+
+void Controller::raw_peak(const std::string &key, float value) {
+  float &peak = peaks_next_[key];
+  if (value > peak)
+    peak = value;
+}
+
 void Controller::advance_capabilities_() {
   sensed_ = sensed_next_;
+  sensed_raw_ = sensed_raw_next_;
+  peaks_.swap(peaks_next_);
+  peaks_next_.clear();
   const CapabilityMask present = present_next_ & config_.capabilities;
   if (!extensions_.empty()) {
     const StepContext context = step_context_(present);
@@ -794,6 +811,8 @@ StepContext Controller::step_context_(CapabilityMask present) const {
   context.present = present;
   context.was_present = present_;
   context.sensed = sensed_;
+  context.raw = sensed_raw_;
+  context.peaks = mirror_ ? nullptr : &peaks_;
   context.clock = clock_;
   context.display_on = display_on_;
   if (effect_ && effects_mode_())

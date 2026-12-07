@@ -650,6 +650,8 @@ EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
   }
   return 1;
 }
+// The jolt of a tap from the page, in g (a firm knock on a frame)
+constexpr float kSimulatedTap = 1.2f;
 EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay, float az, float sound_level,
                                     uint32_t taps) {
   zilloscope::Sensed sensed;
@@ -660,6 +662,11 @@ EMSCRIPTEN_KEEPALIVE void zs_sensed(float lux, int presence, float ax, float ay,
   sensed.acceleration[2] = az;
   sensed.sound_level = sound_level;
   sensed.taps = taps;
+  // A tap from the page: the jolt a binding would measure (motion_esphome.h), for the setup assistant; no noise at rest
+  static uint32_t last_taps = 0;
+  if (taps != last_taps)
+    g_controller->raw_peak("motion.jolt", kSimulatedTap);
+  last_taps = taps;
   g_controller->set_sensed(sensed);
 }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_capabilities_enabled() { return g_controller->capabilities_enabled(); }

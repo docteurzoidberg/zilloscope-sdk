@@ -7,6 +7,15 @@ seen if a reading falls in it (50 ms or less). Device only: in the hardware YAML
     zilloscope_motion:
       motion_id: imu
       tap_threshold: 0.5g
+
+Its setup assistant (motion_setup.h, the display page's Setup tab) measures a rotation (the IMU's axes to the
+display's, a board mounted askew or upside down) and the tap threshold; calibration: keeps them in the YAML, as the
+page gives the line (they then survive an erase of the flash), and setup_state: says where they come from:
+
+      calibration: { rotation: "1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000",
+                     tap_threshold: 0.42 }
+      setup_state:
+        name: Motion setup
 """
 import esphome.codegen as cg
 from esphome.components import motion
@@ -42,7 +51,26 @@ def settings(motion):
     return {"on_tap": motion[CONF_ON_TAP]} if motion.get(CONF_ON_TAP) else {}
 
 
-capability.declare("motion", label="MOTION", options=OPTIONS, settings=settings, component=__name__)
+capability.declare("motion", label="MOTION", options=OPTIONS, settings=settings, setup=True, component=__name__)
+
+
+def _rotation(value):
+    """The setup assistant's rotation, as it keeps it (motion_setup.h, rotation_text): nine numbers, rows first,
+    separated by commas, a rotation (rows of length 1 at right angles, within 2 %)."""
+    value = cv.string_strict(value)
+    try:
+        numbers = [float(part) for part in value.split(",")]
+    except ValueError:
+        raise cv.Invalid("rotation: nine numbers separated by commas") from None
+    if len(numbers) != 9:
+        raise cv.Invalid(f"rotation: nine numbers, not {len(numbers)}")
+    rows = [numbers[0:3], numbers[3:6], numbers[6:9]]
+    for i in range(3):
+        for j in range(i, 3):
+            product = sum(a * b for a, b in zip(rows[i], rows[j]))
+            if abs(product - (1 if i == j else 0)) > 0.02:
+                raise cv.Invalid("rotation: not a rotation (its rows must be of length 1, at right angles)")
+    return value
 
 MotionBinding = zilloscope_ns.class_("MotionBinding", capability.CapabilityBinding)
 
@@ -52,6 +80,7 @@ CONFIG_SCHEMA = capability.binding_schema(
         cv.Required(CONF_MOTION_ID): cv.use_id(motion.MotionComponent),
         cv.Optional(CONF_TAP_THRESHOLD, default=0.5): _acceleration,
     },
+    calibration={"rotation": _rotation, CONF_TAP_THRESHOLD: _acceleration},
 )
 FINAL_VALIDATE_SCHEMA = capability.final_validate("motion")
 
