@@ -120,11 +120,13 @@ class Entity:
 
 @dataclass(frozen=True)
 class Tab:
-    """A tab an extension brings to the display's page (zilloscope_web), named by its extension: its label, and what it
-    is for, shown by the page when it has no element of its own for the tab (web/embed/src/tabs.ts)."""
+    """A tab an extension brings to the display's page (zilloscope_web): its label, what it is for (shown by the page
+    when it has no element of its own for the tab: web/embed/src/tabs.ts), and its name, the extension's unless given
+    (the core's is "home"): the page's address names it (#<name>)."""
 
     label: str
     description: str = ""
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -160,8 +162,10 @@ def _check_entities(entities, what):
 
 
 def _check_tab(tab, what):
-    if tab is not None and (not isinstance(tab, Tab) or not tab.label):
-        raise ValueError(f"zilloscope: {what}: a tab is a registry.Tab with a label, not {tab!r}")
+    if tab is not None and (not isinstance(tab, Tab) or not tab.label or
+                            (tab.name and not _NAME_PATTERN.match(tab.name))):
+        raise ValueError(f"zilloscope: {what}: a tab is a registry.Tab with a label (and a name of lowercase letters, "
+                         f"digits and '_'), not {tab!r}")
     return tab
 
 
@@ -309,11 +313,14 @@ def extension_settings(full):
 
 
 def extension_tabs(full):
-    """The tabs of the display's page the compiled extensions bring, by extension name: [{name, label, description}]
-    (/zilloscope/info, protocol.h WebInfo.tabs)."""
+    """The tabs of the display's page the compiled extensions bring: [{name, label, description}], the core's first
+    (its home tab), then by extension name (zilloscope_web's page_tabs adds its own; /zilloscope/info, protocol.h
+    WebInfo.tabs)."""
     compiled = compiled_extensions(full)
-    return [{"name": name, "label": info.tab.label, "description": info.tab.description}
-            for name, info in extensions().items() if name in compiled and info.tab is not None]
+    found = [(name != CORE_EXTENSION, name, info.tab) for name, info in extensions().items()
+             if name in compiled and info.tab is not None]
+    return [{"name": tab.name or name, "label": tab.label, "description": tab.description}
+            for _, name, tab in sorted(found, key=lambda entry: entry[:2])]
 
 
 def setup_extensions(full):

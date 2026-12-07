@@ -814,7 +814,7 @@ EMSCRIPTEN_KEEPALIVE const char *zs_web_info(const char *name, int ws_port, cons
   info.name = name;
   info.ws_port = uint16_t(ws_port);
   info.gallery = gallery;
-  info.tabs = zilloscope_config::kExtensionTabs;
+  info.tabs = zilloscope_config::kPageTabs;
   g_json = zilloscope::web_info_json(g_web, info);
   return g_json.c_str();
 }

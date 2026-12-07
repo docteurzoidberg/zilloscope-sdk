@@ -313,6 +313,16 @@ class ExtensionEntities(Registered):
         with self.assertRaisesRegex(ValueError, "a tab is a registry.Tab"):
             self.declare("bad", tab=registry.Tab(""))
 
+    def test_tab_names_and_order(self):
+        # a tab named otherwise than its extension (the core's is "home", and comes first: its order is checked on the
+        # projects' generated tab lists), the others by extension name
+        self.declare("store", tab=registry.Tab("Store"))
+        self.declare("alpha", tab=registry.Tab("Alpha", name="first"), component="x.y.alpha_block")
+        tabs = registry.extension_tabs(self.full(test_registry={}, alpha_block={}))
+        self.assertEqual([tab["name"] for tab in tabs], ["first", name("store")])
+        with self.assertRaisesRegex(ValueError, "a tab is a registry.Tab"):
+            self.declare("bad_name", tab=registry.Tab("Bad", name="Bad Name"), component="x.y.bad_name")
+
     def test_settings(self):
         # a declared setting: a writable value platform, in the extension's block, a value within its bounds
         threshold = registry.Entity("threshold", "number", min=0, max=100, step=5, setting=True, initial=20)

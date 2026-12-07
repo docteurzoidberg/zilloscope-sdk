@@ -133,6 +133,7 @@ CORE_SERVICES = (
     registry.Service("stop_stream"),
 )
 registry.register_extension(registry.CORE_EXTENSION, entities=CORE_ENTITIES, services=CORE_SERVICES,
+                            tab=registry.Tab("Home", "The display: mode, effect, brightness, notification", name="home"),
                             component=__name__)
 
 

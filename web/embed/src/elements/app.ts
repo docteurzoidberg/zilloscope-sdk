@@ -1,10 +1,10 @@
-/* The page's shell: the top bar (the display's name and size, a tab per feature and per extension's tab the display
-   has, its logs and ESPHome's interface when the display serves it, a heart that beats at each answer of the display,
-   the theme) and the open tab below. */
+/* The page's shell: the top bar (the display's name and size, a button per tab the display lists (tabs.ts), its logs
+   and ESPHome's interface when the display serves it, a heart that beats at each answer of the display, the theme) and
+   the open tab below. */
 import { LitElement, css, html, nothing, svg } from 'lit';
 
 import { SILENCE_MS, type Channel } from '../channel';
-import { displayTabs } from '../features';
+import { displayTabs } from '../views';
 import { icons } from '../icons';
 import { theme } from '../style';
 import { currentTheme, onTheme, setTheme, type Theme } from '../theme';
@@ -47,8 +47,8 @@ export class ZilloscopeApp extends LitElement {
     super.connectedCallback();
     // A tab named by the address (#setup: the simulator's page leads there), else the first one
     const asked = location.hash.slice(1);
-    if (!this.tab && this.features.some((f) => f.name === asked)) this.tab = asked;
-    this.tab ??= this.features[0]?.name ?? (this.channel.info.esphome_ui ? 'logs' : '');
+    if (!this.tab && this.tabs.some((f) => f.name === asked)) this.tab = asked;
+    this.tab ??= this.tabs[0]?.name ?? (this.channel.info.esphome_ui ? 'logs' : '');
     this.stopListening = this.channel.onState(() => this.requestUpdate());
     this.stopTheme = onTheme((theme) => (this.theme = theme));
     // ESPHome's interface stays in the document's DOM, outside the shadow roots: a child of this element, slotted
@@ -76,34 +76,34 @@ export class ZilloscopeApp extends LitElement {
     this.stopTheme?.();
   }
 
-  /* The display's features, then its extensions' tabs (tabs.ts) */
-  private get features() {
+  /* The display's tabs, each with its view (views.ts) */
+  private get tabs() {
     return displayTabs(this.channel.info);
   }
 
   render() {
     const { info, state, ping } = this.channel;
-    const feature = this.features.find((f) => f.name === this.tab);
+    const current = this.tabs.find((f) => f.name === this.tab);
     return html`<header>
       <h1><span class="logo">${LOGO}</span>${info.name}<small>${info.width} × ${info.height}</small></h1>
       <nav>
-        ${this.features.map((f) => html`<button class="btn ${this.tab === f.name ? 'on' : ''}" @click=${() => (this.tab = f.name)}>${f.label}</button>`)}
+        ${this.tabs.map((f) => html`<button class="btn ${this.tab === f.name ? 'on' : ''}" @click=${() => (this.tab = f.name)}>${f.label}</button>`)}
         ${info.esphome_ui ? html`<button class="btn ${this.tab === 'logs' ? 'on' : ''}" @click=${() => (this.tab = 'logs')}>Logs</button>
           <button class="btn ${this.tab === 'esphome' ? 'on' : ''}" @click=${() => (this.tab = 'esphome')}>ESPHome</button>` : nothing}
       </nav>
       <span class="grow"></span>
-      ${feature?.hasFiles ? html`<button class="btn ${this.files ? 'on' : ''}" @click=${() => (this.files = !this.files)}>Images</button>` : nothing}
+      ${current?.hasFiles ? html`<button class="btn ${this.files ? 'on' : ''}" @click=${() => (this.files = !this.files)}>Images</button>` : nothing}
       ${this.renderHeart(state, ping)}
       <button class="btn theme" title=${this.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Theme"
         @click=${() => setTheme(this.theme === 'dark' ? 'light' : 'dark')}>${this.theme === 'dark' ? icons.sun : icons.moon}</button>
     </header>
     ${this.channel.problem ? html`<p class="problem" role="alert">${this.channel.problem}</p>` : nothing}
     <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)}>
-      ${this.features.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false))}</section>`)}
+      ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false))}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
         <section ?hidden=${this.tab !== 'esphome'}><slot name="esphome"></slot></section>` : nothing}
-      ${this.features.length === 0 && !info.esphome_ui ? html`<p class="none">This display offers nothing in its page yet
-        (the <code>features</code> of its <code>zilloscope_web</code> block).</p>` : nothing}
+      ${this.tabs.length === 0 && !info.esphome_ui ? html`<p class="none">This display's page has no tab: its firmware
+        is older than the page.</p>` : nothing}
     </main>`;
   }
 

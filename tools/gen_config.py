@@ -205,6 +205,7 @@ def check(calls, project, fingerprint, settings):
 def generate(shared, out_root, check_device=False):
     stem, config = validate(shared)
     from esphome.components.zilloscope import registry
+    from esphome.components.zilloscope_web import page_tabs
 
     # The test bench offers every type of the display's components, used or not (registry.catalog).
     registry.discover()
@@ -239,7 +240,7 @@ def generate(shared, out_root, check_device=False):
         check(calls, project, fingerprint, settings)
     write_if_changed(out / "zilloscope_config.h",
                      header(project, source, settings, registers, calls, fingerprint, led, lab,
-                            registry.extension_tabs(config))
+                            page_tabs(config))
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     description = {
         "project": project,
@@ -372,9 +373,9 @@ inline constexpr const char *kProject = {cpp_string(project)};
 inline constexpr const char *kFingerprint = {cpp_string(fingerprint)};
 // Default LED look of the page and the card (web/common/display.ts), not part of the fingerprint.
 inline constexpr const char *kLedLook = {cpp_string(json.dumps(led, sort_keys=True))};
-// The tabs of the display's page the extensions bring (registry.extension_tabs; /zilloscope/info), not part of the
+// The tabs of the display's page (zilloscope_web's page_tabs; /zilloscope/info), not part of the
 // fingerprint.
-inline constexpr const char *kExtensionTabs = {cpp_string(json.dumps(tabs, ensure_ascii=False))};
+inline constexpr const char *kPageTabs = {cpp_string(json.dumps(tabs, ensure_ascii=False))};
 
 inline zilloscope::ControllerConfig controller_config() {{
   zilloscope::ControllerConfig config;

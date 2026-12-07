@@ -80,11 +80,28 @@ PROTOCOL = json.loads((Path(__file__).parent / "protocol.json").read_text(encodi
 # length u8, 16 bytes at most) or CANVAS's size (storage_feature.h, paint_feature.h).
 MAX_IMAGE_HEADER = PROTOCOL["header"] + 1 + 16
 # The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
-# the channel (attach(WebApi &, std::function<Controller *()>)).
+# the channel (attach(WebApi &, std::function<Controller *()>)), and the label of its tab (page_tabs). Paint's, until
+# it is an extension (PLAN-EXTENSIONS EX12).
 FEATURES = {
     "paint": ("zilloscope_mode_paint", "esphome/components/zilloscope_mode_paint/paint_feature.h",
-              "zilloscope::PaintFeature::attach"),
+              "zilloscope::PaintFeature::attach", "Paint"),
 }
+# The Setup tab, when a compiled extension has a setup assistant (setup_feature.h).
+SETUP_TAB = {"name": "setup", "label": "Setup", "description": "The extensions' setup assistants"}
+
+
+def page_tabs(full):
+    """The tabs of the display's page, in their order, as /zilloscope/info gives them (protocol.h WebInfo.tabs; the page
+    shows those and no other: web/embed/src/tabs.ts): the core's home tab, the functions of zilloscope_web's features,
+    Setup when an extension has an assistant, then the other extensions' tabs. A display without zilloscope_web has
+    them too: its simulator serves the page (tools/gen_config.py)."""
+    declared = registry.extension_tabs(full)
+    home = [tab for tab in declared if tab["name"] == "home"]
+    features = (full.get("zilloscope_web") or {}).get(CONF_FEATURES, [])
+    own = [{"name": feature, "label": FEATURES[feature][3], "description": ""} for feature in features]
+    if registry.setup_extensions(full):
+        own.append(dict(SETUP_TAB))
+    return home + own + [tab for tab in declared if tab["name"] != "home"]
 
 
 def AUTO_LOAD(config):
@@ -232,9 +249,7 @@ async def to_code(config):
     cg.add(var.set_ws_clients(WS_CLIENTS))
     cg.add(var.set_project(core["project"]))
     cg.add(var.set_home_entities(json.dumps(home_entities(core), ensure_ascii=False)))
-    tabs = registry.extension_tabs(CORE.config)
-    if tabs:
-        cg.add(var.set_tabs(json.dumps(tabs, ensure_ascii=False)))
+    cg.add(var.set_tabs(json.dumps(page_tabs(CORE.config), ensure_ascii=False)))
     # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h)
     if registry.setup_extensions(CORE.config):
         cg.add_define("USE_ZILLOSCOPE_WEB_SETUP")
@@ -254,7 +269,7 @@ async def to_code(config):
     # Origin and token checked before the handshake (zilloscope_web_esphome.cpp, ws_pre_handshake_)
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT", True)
     for feature in config[CONF_FEATURES]:
-        _, header, attach = FEATURES[feature]
+        _, header, attach, _ = FEATURES[feature]
         cg.add_global(cg.RawStatement(f'#include "{header}"'))
         cg.add(cg.RawExpression(f"{attach}({var}->api(), [] {{ return {parent}->controller(); }})"))
 
