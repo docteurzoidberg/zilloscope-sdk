@@ -187,6 +187,9 @@ python3 tools/run_tests.py           # tools and native tests
 - Prefix of the core in the code: `zilloscope` (`namespace zilloscope`, YAML block `zilloscope:`, components
   `zilloscope_*`, card `custom:zilloscope-card`).
 - Code, identifiers, comments, file names, commit messages and READMEs in English.
+- What a component brings besides types (entities, services, settings, a tab of the page) goes through an
+  **extension**, declared once in Python: [ARCHITECTURE.md](ARCHITECTURE.md) is the map of the repository and says
+  where a new thing goes; [SPECS.md](SPECS.md) lists what must stay true, and what checks it.
 - The documentation's sources are in the separate repository
   [zilloscope-docs](https://github.com/docteurzoidberg/zilloscope-docs): place it next to this one to update it
   along with the code.

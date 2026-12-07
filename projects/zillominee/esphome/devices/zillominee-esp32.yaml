@@ -34,7 +34,7 @@ api:
   encryption:
     key: !secret zillominee_api_key
   reboot_timeout: 0s           # a wall display keeps showing the clock when Home Assistant is away
-  custom_services: true        # the core's services (services.cpp)
+  custom_services: true        # the extensions' services, the core's included (CORE_SERVICES)
   homeassistant_states: true   # weather entity read by the meteo mode
 
 ota:

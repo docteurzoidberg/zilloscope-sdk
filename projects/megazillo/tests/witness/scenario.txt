@@ -7,7 +7,7 @@
 #   clock on|off                    wall clock valid or not (off: the boot waits for it)
 #   settime YYYY-MM-DD HH:MM:SS     sets the wall clock at the current step; it then runs with the steps
 #   input <key> <value>             Home Assistant value (weather.condition, weather.temperature...)
-#   call <service> [arg=value...]   service of services.cpp, applied from the next step
+#   call <service> [arg=value...]   a service of the core (CORE_SERVICES), applied from the next step
 #   stream <steps>                  one test pattern frame per step, from one source, for <steps> steps
 #   stream_end                      the source's stream termination packets
 #   ota                             OTA start

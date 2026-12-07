@@ -38,12 +38,18 @@ can have its own `CLAUDE.md` (Megazillo has one).
 - Nothing specific to a resolution in the core: screens and animations drawn for one size go in their project. The
   core provides no screen: each project implements them all, or its configuration is refused (decision of
   2026-11-27).
-- **Extensions** (`components/zilloscope/extension.h`, `registry.register_extension`): what a component brings
-  besides types (Home Assistant entities and services, settings, declared settings kept by the display, rules of the
-  step, a tab of the display's page), declared once in Python. The capabilities are extensions bound to hardware
-  (`capability.declare`, a binding in the hardware YAML). Effects, views and modes use them (`extensions=`), never
-  declare one. The core is one too (`core`: its entities and services), and `paint` (`components/zilloscope_paint`,
-  compiled by its block `zilloscope_paint:`) is the complete example. Docs: `dev/custom/component-extension`.
+- **Extensions, the one way** (`components/zilloscope/extension.h`, `registry.register_extension`): whatever a
+  component brings besides types (Home Assistant entities and services, settings, declared settings kept by the
+  display, rules of the step, a setup assistant, a tab of the display's page) is declared by an extension, once, in
+  Python; the core makes it on the device and in the simulator. **Never** an entity, a service nor a tab written by
+  hand, in a binding or in the simulator. The capabilities are extensions bound to hardware (`capability.declare`, a
+  binding in the hardware YAML). Effects, views and modes use them (`extensions=`), never declare one. The core is
+  one too (`core`: its entities, services and Home tab), and `paint` (`components/zilloscope_paint`, compiled by its
+  block `zilloscope_paint:`) is the complete example. Map and rule: `ARCHITECTURE.md`; docs:
+  `dev/custom/component-extension`.
+- **Guarantees** (`SPECS.md`): what must stay true between the device, the simulator, the mirrors, the page, the card
+  and the add-on (determinism, fingerprint, the contracts' shared sources and vectors, the reference lists of Home
+  Assistant), and the check of each. A deliberate change of a contract updates its check in the same commit.
 - Never compile nor flash a firmware without an explicit request. Firmware: `tools/toolchain.py run esphome config`
   or `compile <yaml>`.
 - Skills produced by `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, depending on the machine):

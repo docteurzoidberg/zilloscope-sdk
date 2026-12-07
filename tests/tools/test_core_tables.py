@@ -49,6 +49,20 @@ def declared_extensions():
     return found
 
 
+def registered_extensions():
+    """The extensions without hardware the core's components declare with an implementation of their own:
+    registry.register_extension(name, register="...", ...) calls (the core's own, without one, left out)."""
+    found = []
+    for init in sorted((ROOT / "components").glob("zilloscope*/__init__.py")):
+        for node in ast.walk(ast.parse(init.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "register_extension":
+                keywords = {k.arg: k.value for k in node.keywords}
+                if "register" in keywords and isinstance(node.args[0], ast.Constant):
+                    found.append({"name": node.args[0].value, "register": ast.literal_eval(keywords["register"]),
+                                  "folder": init.parent})
+    return found
+
+
 def core_services():
     """The core's services as __init__.py declares them (CORE_SERVICES: registry.Service calls), in order: {name: the
     names of its arguments}."""
@@ -175,15 +189,21 @@ class Tables(unittest.TestCase):
     def test_extensions_have_their_implementation(self):
         """Every declared extension's registration function is defined in its component's C++, and registers the
         implementation under the extension's own name (extension.h)"""
-        declared = declared_extensions()
-        self.assertGreaterEqual(len(declared), 7)
+        declared = declared_extensions() + registered_extensions()
+        self.assertGreaterEqual(len(declared), 8)
+        self.assertIn("paint", [extension["name"] for extension in declared])
         for extension in declared:
             *_, function = extension["register"].split("::")
             sources = "".join(path.read_text(encoding="utf-8") for path in extension["folder"].glob("*.cpp")
                               if "_esphome." not in path.name)
             body = re.search(rf"void {function}\(Registry &registry\) \{{(.*?)\n\}}", sources, re.S)
             self.assertIsNotNone(body, f"{extension['name']}: {function} not in {extension['folder'].name}")
-            self.assertIn(f'extensions().add("{extension["name"]}"', body.group(1), extension["name"])
+            # By its name, or by a constant of its class that holds it (PaintExtension::kName)
+            headers = "".join(path.read_text(encoding="utf-8") for path in extension["folder"].glob("*.h"))
+            added = re.search(r'extensions\(\)\.add\((?:"(\w+)"|\w+::(\w+))', body.group(1))
+            self.assertIsNotNone(added, extension["name"])
+            name = added.group(1) or re.search(rf'{added.group(2)} = "(\w+)"', headers).group(1)
+            self.assertEqual(name, extension["name"])
 
     def test_defaults(self):
         for option in ("seed", "waiting_min_ms"):

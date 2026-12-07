@@ -80,7 +80,8 @@ screens component that uses a file of another component declares it (`AUTO_LOAD 
 the component's Python (`registry.register_extension`: `registry.Entity`, `registry.Service`, `registry.Tab`), its C++
 deriving from `zilloscope::Extension`; the core makes the entities and services on the device and in the simulator.
 Models: `components/zilloscope_paint/` (with a mode, a feature of the web channel, the platform's loop) and
-`tests/esphome/components/zilloscope_test_extension/`; documentation `dev/custom/component-extension`.
+`tests/esphome/components/zilloscope_test_extension/`; the rule and where each thing goes in `ARCHITECTURE.md`, what
+must stay true in `SPECS.md`; documentation `dev/custom/component-extension`.
 
 After each addition: `{{python}} tools/simulator.py <name> build` then `test mirror`, and the page's test bench (card
 "Test bench") to try the options.

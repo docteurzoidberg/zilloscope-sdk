@@ -137,7 +137,7 @@ runs without it. The effect **uses** extensions, it never declares one. It draws
 of `render`: `ctx.has(Capability::MOTION)`, `ctx.sensed` (the values taken at the start of the step); without a
 required one, the core shows its unavailable screen (`render_unavailable`). An effect that draws such values is
 *live*: its mirrors follow it from snapshots (`EffectCapabilities::live`). Docs: `dev/custom/component-effect`, and
-`dev/custom/component-extension` for what an extension is.
+`dev/custom/component-extension` for what an extension is (`ARCHITECTURE.md`: the extensions' rule).
 
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a

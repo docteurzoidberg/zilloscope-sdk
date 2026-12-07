@@ -23,7 +23,8 @@ a new id and "(was <old id>)"; a corrected one is not repeated unless it came ba
 Still open or partly corrected in the archive: <ids from step 1, or "none">. Set aside by the user's decision:
 <ids, and the decision>; do not report these again without a new reason.
 
-First read: CLAUDE.md (the repository's rules), README.md, the READMEs of the domain's folders, and the format of a
+First read: CLAUDE.md (the repository's rules), ARCHITECTURE.md (where each thing goes, the extensions' rule),
+SPECS.md (what must stay true, and what checks it), README.md, the READMEs of the domain's folders, and the format of a
 review file: .claude/skills/zilloscope-review/review-format.md. Follow that format exactly.
 
 Language: write the review files in <language of the user>. Code, identifiers, paths, commands and messages you
@@ -33,7 +34,8 @@ English, never in another language.
 What to look for, in each domain: bugs and races, security and exposure on the network, secrets, portability
 (Linux, Windows, macOS, paths with spaces, versions), determinism (the device, the simulator and the mirrors must
 draw the same pixels at the same step), cost on the ESP32, robustness at the limits, formats copied between
-languages that can drift, duplication, missing or weak tests, documentation that no longer matches the code (the
+languages that can drift, a guarantee of SPECS.md without its check, an entity, a service or a tab of the page
+written by hand instead of declared by an extension (ARCHITECTURE.md), duplication, missing or weak tests, documentation that no longer matches the code (the
 documentation repository `../zilloscope-docs`, if it exists, read-only), cleanup; and the refactorings worth their
 price: a file too large, responsibilities mixed in one module, a missing abstraction (or one too many), dead code,
 home-made code a library would replace. Each one states its gain, its risk and the test that guarantees it changes

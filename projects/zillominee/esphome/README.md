@@ -6,7 +6,7 @@ drawing kit; this folder brings what is specific to this display, **all** its sc
 
 | Folder | Content |
 |---|---|
-| `devices/` | `zillominee.yaml`: configuration shared by the device and the simulator (core, modes `time`, `meteo` and `effects`, screens, effects, names seen by Home Assistant); `zillominee-esp32.yaml`: the hardware (board, serpentine WS2815 strip, rotation, power relay, light), which includes the first one |
+| `devices/` | `zillominee.yaml`: configuration shared by the device and the simulator (core, modes `time`, `meteo`, `effects` and `paint`, screens, effects, the paint extension, names seen by Home Assistant); `zillominee-esp32.yaml`: the hardware (board, serpentine WS2815 strip, rotation, power relay, light), which includes the first one |
 | `components/zillominee_screens/` | the screens drawn for 35 × 25, all required, without pictures: splash (`splash`), waiting for the connection (`waiting`), notification, OTA and stream (`ota_stream`), offline, views of the time (`clock_view`) and of the weather (`weather_icons`); registration in `screens.cpp` |
 | `components/zillominee_effects/` | the 10 effect types, for 35 × 25: `fire` (the original fire), `aquarium`, `sapin`, `snow`, `aliens`, `aurora`, `matrix`, `plasma`, `warp`, `sunset`, declined into 21 effects in `zillominee.yaml`; shared helpers in `kit.h`; no effect comes from the core |
 

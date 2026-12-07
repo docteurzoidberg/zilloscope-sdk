@@ -47,7 +47,7 @@ zilloscope:
   notification_button:
     name: Send notification
 
-# The modes, as the original firmware named them (time, meteo, effects).
+# The modes, as the original firmware named them (time, meteo, effects), then paint (the paint extension).
 zilloscope_mode:
   - platform: zilloscope_mode_clock
     name: time

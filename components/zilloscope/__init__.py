@@ -90,8 +90,8 @@ CONF_NOTIFICATION_TYPE = "notification_type"
 NOTIFICATION_TYPES = ["info", "warning", "alert", "text"]
 
 # The core's Home Assistant entities, each declared by its option of the zilloscope: block. The device makes them as
-# every extension's (extension.py) and its binding implements them (zilloscope_esphome.cpp, core_control_); the
-# simulator announces the same ones (tools/gen_config.py, sim/port/sim.cpp's g_entities: tests/tools/
+# every extension's (extension.py), the simulator announces them from the generated tables (tools/gen_config.py), and
+# both hand Home Assistant's commands to the same platform-free code (core_entities.h; tests/tools/
 # test_core_tables.py). A button <service>_button calls the core's service of that name (button_service).
 CORE_ENTITIES = (
     registry.Entity(CONF_MODE_SENSOR, "text_sensor", icon="mdi:view-carousel"),
