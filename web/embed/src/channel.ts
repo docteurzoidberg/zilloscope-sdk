@@ -24,6 +24,14 @@ export interface Info {
   gallery?: string;  // the add-on's gallery of the display (zilloscope_web gallery)
   home_entities?: string[];  // the entities the home tab drives, as web_server names them ("domain/name")
   features: string[];
+  tabs?: ExtensionTab[];  // the tabs the compiled extensions bring (registry.py, Tab), absent without any
+}
+
+/* A tab an extension brings to the page, named by its extension (tabs.ts) */
+export interface ExtensionTab {
+  name: string;
+  label: string;
+  description?: string;
 }
 
 /* connecting: no channel yet; live: the WebSocket; http: the fallback (no message from the other browsers: the

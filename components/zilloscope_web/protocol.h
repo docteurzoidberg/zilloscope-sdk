@@ -250,6 +250,9 @@ struct WebInfo {
   std::string gallery;               // the add-on's gallery of the display, empty: none
   std::string home_entities = "[]";  // a JSON list of "domain/name": the entities the home tab drives
   std::string ws_token;              // to give in the WebSocket's address (/ws?token=…), empty: none asked
+  // A JSON list of the tabs the extensions bring ({name, label, description}: registry.py, extension_tabs), "[]" or
+  // empty for none: then left out of the document.
+  std::string tabs = "[]";
 };
 std::string web_info_json(const WebApi &api, const WebInfo &info);
 

@@ -4,8 +4,10 @@ import type { TemplateResult } from 'lit';
 import { html } from 'lit';
 
 import type { Channel } from './channel';
+import './elements/extension-tab';
 import './elements/home/home-view';
 import './elements/paint/paint-view';
+import { pageTabs } from './tabs';
 
 export interface Feature {
   name: string;
@@ -13,6 +15,20 @@ export interface Feature {
   /* The feature's element; `files` asks it to open its drawer of files, when it has one */
   render(channel: Channel, files: boolean, closeFiles: () => void): TemplateResult;
   hasFiles?: boolean;
+}
+
+/* The views the page has for the extensions' tabs, by extension name (none yet: setup will be the first, H16 of
+   PLAN-CAPABILITIES); the others get the generic one (elements/extension-tab.ts). */
+export const EXTENSION_TABS: Record<string, Feature['render']> = {};
+
+/* The tabs of this display's page (tabs.ts), each with its view */
+export function displayTabs(info: Channel['info']): Feature[] {
+  return pageTabs(info, FEATURES).map((tab) => {
+    if (!tab.extension) return FEATURES.find((f) => f.name === tab.name)!;
+    const render: Feature['render'] = EXTENSION_TABS[tab.name] ?? (() => html`<zs-extension-tab .label=${tab.label}
+      .description=${tab.description} .extension=${tab.name}></zs-extension-tab>`);
+    return { name: tab.name, label: tab.label, render };
+  });
 }
 
 export const FEATURES: Feature[] = [

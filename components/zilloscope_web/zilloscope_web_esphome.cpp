@@ -241,6 +241,7 @@ void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
 #endif
   info.gallery = this->gallery_;
   info.home_entities = this->home_entities_;
+  info.tabs = this->tabs_;
   info.ws_token = this->ws_token_;
   // The features are fixed after setup: safe from the server's task
   auto *response = request->beginResponse(200, "application/json", ::zilloscope::web_info_json(this->api_, info));

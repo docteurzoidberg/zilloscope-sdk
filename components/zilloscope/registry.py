@@ -116,6 +116,15 @@ class Entity:
 
 
 @dataclass(frozen=True)
+class Tab:
+    """A tab an extension brings to the display's page (zilloscope_web), named by its extension: its label, and what it
+    is for, shown by the page when it has no element of its own for the tab (web/embed/src/tabs.ts)."""
+
+    label: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class Service:
     """A Home Assistant action an extension brings: its name (unique among every service of the display) and its
     arguments, ((name, type), ...) with a type of SERVICE_ARG_TYPES."""
@@ -145,6 +154,12 @@ def _check_entities(entities, what):
             setting_text(entity, entity.initial)  # refused if it is not one of its values
         keys.add(entity.key)
     return tuple(entities)
+
+
+def _check_tab(tab, what):
+    if tab is not None and (not isinstance(tab, Tab) or not tab.label):
+        raise ValueError(f"zilloscope: {what}: a tab is a registry.Tab with a label, not {tab!r}")
+    return tab
 
 
 def _check_services(services, what):
@@ -182,6 +197,7 @@ class Extension:
     # its implementation as Params when the controller creates it (types.h, ControllerConfig::extension_params);
     # None, or {} returned: none.
     settings: object = None
+    tab: object = None  # Tab, or None
 
     @property
     def domain(self):
@@ -207,17 +223,18 @@ def _check_uses(uses, what):
 
 
 def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
-                       entities=(), services=(), settings=None):
+                       entities=(), services=(), settings=None, tab=None):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
     hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
     compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant.
-    settings: what its implementation gets of its block (Extension.settings)."""
+    settings: what its implementation gets of its block (Extension.settings). tab: a Tab of the display's page."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
     what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
                           cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
-                          _check_entities(entities, what), _check_services(services, what), settings)
+                          _check_entities(entities, what), _check_services(services, what), settings,
+                          _check_tab(tab, what))
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -280,6 +297,14 @@ def extension_settings(full):
             if params:
                 found[name] = dict(sorted(params.items()))
     return found
+
+
+def extension_tabs(full):
+    """The tabs of the display's page the compiled extensions bring, by extension name: [{name, label, description}]
+    (/zilloscope/info, protocol.h WebInfo.tabs)."""
+    compiled = compiled_extensions(full)
+    return [{"name": name, "label": info.tab.label, "description": info.tab.description}
+            for name, info in extensions().items() if name in compiled and info.tab is not None]
 
 
 def extension_registers(full):

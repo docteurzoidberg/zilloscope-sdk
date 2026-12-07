@@ -35,6 +35,7 @@ from esphome.core import CORE
 import esphome.final_validate as fv
 
 from .. import zilloscope
+from ..zilloscope import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope", "network"]
@@ -242,6 +243,9 @@ async def to_code(config):
     cg.add(var.set_ws_clients(WS_CLIENTS))
     cg.add(var.set_project(core["project"]))
     cg.add(var.set_home_entities(json.dumps(home_entities(core), ensure_ascii=False)))
+    tabs = registry.extension_tabs(CORE.config)
+    if tabs:
+        cg.add(var.set_tabs(json.dumps(tabs, ensure_ascii=False)))
     if CONF_GALLERY in config:
         cg.add(var.set_gallery(config[CONF_GALLERY].rstrip("/")))
     if CONF_STORAGE in config:

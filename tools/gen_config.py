@@ -260,7 +260,8 @@ def generate(shared, out_root, check_device=False):
     if check_device:  # before writing: a failed check leaves the outputs as they were
         check(calls, project, fingerprint, settings)
     write_if_changed(out / "zilloscope_config.h",
-                     header(project, source, settings, registers, calls, fingerprint, led, lab)
+                     header(project, source, settings, registers, calls, fingerprint, led, lab,
+                            registry.extension_tabs(config))
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     description = {
         "project": project,
@@ -362,7 +363,7 @@ inline const std::vector<ExtensionService> &extension_services() {{
 """
 
 
-def header(project, source, settings, registers, calls, fingerprint, led, lab=()):
+def header(project, source, settings, registers, calls, fingerprint, led, lab=(), tabs=()):
     declarations = []
     for function in [*registers, *lab]:
         *namespace, name = function.split("::")
@@ -392,6 +393,9 @@ inline constexpr const char *kProject = {cpp_string(project)};
 inline constexpr const char *kFingerprint = {cpp_string(fingerprint)};
 // Default LED look of the page and the card (web/common/display.ts), not part of the fingerprint.
 inline constexpr const char *kLedLook = {cpp_string(json.dumps(led, sort_keys=True))};
+// The tabs of the display's page the extensions bring (registry.extension_tabs; /zilloscope/info), not part of the
+// fingerprint.
+inline constexpr const char *kExtensionTabs = {cpp_string(json.dumps(tabs, ensure_ascii=False))};
 
 inline zilloscope::ControllerConfig controller_config() {{
   zilloscope::ControllerConfig config;

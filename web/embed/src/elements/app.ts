@@ -1,10 +1,10 @@
-/* The page's shell: the top bar (the display's name and size, a tab per feature the display has, its logs and
-   ESPHome's interface when the display serves it, a heart that beats at each answer of the display, the theme) and the
-   open tab below. */
+/* The page's shell: the top bar (the display's name and size, a tab per feature and per extension's tab the display
+   has, its logs and ESPHome's interface when the display serves it, a heart that beats at each answer of the display,
+   the theme) and the open tab below. */
 import { LitElement, css, html, nothing, svg } from 'lit';
 
 import { SILENCE_MS, type Channel } from '../channel';
-import { FEATURES } from '../features';
+import { displayTabs } from '../features';
 import { icons } from '../icons';
 import { theme } from '../style';
 import { currentTheme, onTheme, setTheme, type Theme } from '../theme';
@@ -73,8 +73,9 @@ export class ZilloscopeApp extends LitElement {
     this.stopTheme?.();
   }
 
+  /* The display's features, then its extensions' tabs (tabs.ts) */
   private get features() {
-    return FEATURES.filter((f) => this.channel.info.features.includes(f.name));
+    return displayTabs(this.channel.info);
   }
 
   render() {

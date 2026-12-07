@@ -304,6 +304,15 @@ class ExtensionEntities(Registered):
         with self.assertRaisesRegex(ValueError, "argument"):
             self.declare("bad", services=(registry.Service("s", (("text", "bytes"),)),))
 
+    def test_tabs(self):
+        # a tab of the display's page, named by its extension: only those the display compiles
+        self.declare("tabbed", tab=registry.Tab("Tabbed", "what it is for"))
+        self.assertEqual(registry.extension_tabs(self.full()), [])
+        self.assertEqual(registry.extension_tabs(self.full(test_registry={})),
+                         [{"name": name("tabbed"), "label": "Tabbed", "description": "what it is for"}])
+        with self.assertRaisesRegex(ValueError, "a tab is a registry.Tab"):
+            self.declare("bad", tab=registry.Tab(""))
+
     def test_settings(self):
         # a declared setting: a writable value platform, in the extension's block, a value within its bounds
         threshold = registry.Entity("threshold", "number", min=0, max=100, step=5, setting=True, initial=20)

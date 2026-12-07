@@ -174,7 +174,10 @@ std::string web_info_json(const WebApi &api, const WebInfo &info) {
     json += (first ? "" : ",") + web_json_string(feature);
     first = false;
   }
-  return json + "]}";
+  json += "]";
+  if (!info.tabs.empty() && info.tabs != "[]")
+    json += ",\"tabs\":" + info.tabs;
+  return json + "}";
 }
 
 namespace {

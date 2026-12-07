@@ -214,6 +214,12 @@ void test_info() {
   info.ws_token = "0123abcd";
   check(zilloscope::web_info_json(b.api, info).find(",\"ws_token\":\"0123abcd\",") != std::string::npos,
         "info: the WebSocket's token, when web_server has a password");
+  // The extensions' tabs: after the features, left out without any (the document above)
+  info.tabs = "[{\"name\":\"test\",\"label\":\"Test\",\"description\":\"\"}]";
+  const std::string tabbed = zilloscope::web_info_json(b.api, info);
+  const std::string end = "],\"tabs\":" + info.tabs + "}";
+  check(tabbed.size() >= end.size() && tabbed.compare(tabbed.size() - end.size(), end.size(), end) == 0,
+        "info: the extensions' tabs after the features: " + tabbed);
 }
 
 // Who may open the channel's WebSocket: no Origin (not a browser), or the display's own page.
