@@ -5,6 +5,14 @@ shared YAML's, played by its extension (presence_extension.h). Device only: in t
 
     zilloscope_presence:
       binary_sensor_id: radar_presence
+
+Its setup assistant (presence_setup.h, the display page's Setup tab) shows the sensor live, to check it, and sets the
+delay after which the display goes dark without anyone, in the place of when_absent: after; calibration: keeps it in
+the YAML (seconds, or a time: 5min), as the page gives the line, and setup_state: says where it comes from:
+
+      calibration: { after: 300 }
+      setup_state:
+        name: Presence setup
 """
 import esphome.codegen as cg
 from esphome.components import binary_sensor
@@ -46,12 +54,24 @@ def settings(presence):
     return {"absent_off_ms": int(getattr(after, "total_milliseconds", after))}
 
 
-capability.declare("presence", label="PRESENCE", options=OPTIONS, settings=settings, component=__name__)
+capability.declare("presence", label="PRESENCE", options=OPTIONS, settings=settings, setup=True, component=__name__)
+
+
+def _after(value):
+    """The assistant's delay, in seconds as it keeps it (presence_setup.h): 300, or a time (5min); 0: never."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        seconds = float(value)
+    else:
+        period = cv.positive_time_period_milliseconds(value)
+        seconds = period.total_milliseconds / 1000
+    return cv.float_range(min=0, max=24 * 3600)(seconds)
 
 PresenceBinding = zilloscope_ns.class_("PresenceBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(
-    PresenceBinding, {cv.Required(CONF_BINARY_SENSOR_ID): cv.use_id(binary_sensor.BinarySensor)}
+    PresenceBinding,
+    {cv.Required(CONF_BINARY_SENSOR_ID): cv.use_id(binary_sensor.BinarySensor)},
+    calibration={CONF_AFTER: _after},
 )
 FINAL_VALIDATE_SCHEMA = capability.final_validate("presence")
 

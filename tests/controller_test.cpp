@@ -1001,6 +1001,53 @@ void test_taps() {
 // The presence capability's rule (its extension's setting absent_off_ms): dark after that long without anyone,
 // published (brightness 0) and followed by a mirror; lit again when someone comes back; a switch off by hand kept when
 // someone comes back; a switch on by hand during the darkness, which counts the absence again; the sensor gone, lit.
+// The presence capability's setup assistant (presence_setup.h) through the controller: the sensor checked live (left,
+// came back) without the rule darkening anything while it runs, the delay it keeps applied by the rule in the place of
+// the YAML's, then the YAML's again after a reset.
+void test_presence_setup() {
+  const CapabilityMask presence = capability_bit(Capability::PRESENCE);
+  CapabilityDevice device(presence, false, "", 10 * 1000);  // the YAML: 10 s
+  Controller &c = *device.controller;
+  MemorySettingsStore store;
+  c.set_settings_store(&store);
+  device.tick(kStartSteps);
+  Sensed sensed;
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  c.set_capability_present(Capability::PRESENCE, true);
+  device.tick(3);
+  check(c.setup_begin("presence"), "presence setup: begun");
+  device.tick();
+  check(c.setup_live().at("sensor") == "someone there" && c.setup_live().at("after") == "10 s" &&
+            c.setup_live().at("minutes") == "0.166667",
+        "presence setup: the sensor live, the YAML's delay (" + c.setup_live().at("minutes") + ")");
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(20 * 1000 / kStepMs);  // twice the YAML's delay: still lit, the user walked out
+  check(!c.rule_off() && c.setup_live().at("check") == "seen leaving: come back",
+        "presence setup: nothing dark while it runs");
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  device.tick();
+  check(c.setup_live().at("check") == "seen leaving and coming back", "presence setup: back");
+  c.setup_command("minutes", "1");
+  check(c.setup_next() && c.setup_state("presence").rfind("set", 0) == 0, "presence setup: applied, 1 min kept");
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(30 * 1000 / kStepMs);
+  check(!c.rule_off(), "presence setup: not dark after the YAML's 10 s");
+  device.tick(31 * 1000 / kStepMs);
+  check(c.rule_off(), "presence setup: dark after the minute kept");
+  check(c.setup_reset("presence"), "presence setup: reset");
+  sensed.presence = true;
+  c.set_sensed(sensed);
+  device.tick();
+  sensed.presence = false;
+  c.set_sensed(sensed);
+  device.tick(11 * 1000 / kStepMs);
+  check(c.rule_off(), "presence setup: the YAML's 10 s again");
+}
+
 void test_presence_rule() {
   const CapabilityMask presence = capability_bit(Capability::PRESENCE);
   const uint32_t after = 10 * 1000;  // 10 s
@@ -1587,6 +1634,7 @@ int main() {
     test_capabilities();
     test_auto_brightness();
     test_presence_rule();
+    test_presence_setup();
     test_events_and_sound();
     test_taps();
     test_corrected();

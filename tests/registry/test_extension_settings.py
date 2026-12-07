@@ -170,3 +170,20 @@ class SdCheck(unittest.TestCase):
 
     def test_declared(self):
         self.assertTrue(component("zilloscope_sd").capability.registry.extension("sd").setup)
+
+
+class PresenceCalibration(unittest.TestCase):
+    """The presence binding's calibration: (zilloscope_presence): the delay before the display goes dark."""
+
+    def test_declared(self):
+        self.assertTrue(component("zilloscope_presence").capability.registry.extension("presence").setup)
+
+    def test_after(self):
+        import esphome.config_validation as cv
+        after = component("zilloscope_presence")._after
+        self.assertEqual(after(300), 300.0)
+        self.assertEqual(after("5min"), 300.0)
+        self.assertEqual(after(0), 0.0)
+        for wrong in (-5, 200000, "soon"):
+            with self.assertRaises(cv.Invalid, msg=str(wrong)):
+                after(wrong)
