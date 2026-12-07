@@ -1,13 +1,16 @@
-// Native tests of the paint mode (components/zilloscope_mode_paint) and its feature on the web channel: drawing
-// switches to the mode, the drawing stays between two passes, every client gets the same state (ACK to the sender,
-// DRAWN to the others, CANVAS on request), refused batches change nothing, a mirror knows it cannot show the frame.
+// Native tests of the paint extension (components/zilloscope_paint): its mode and its feature on the web channel
+// (drawing switches to the mode, the drawing stays between two passes, every client gets the same state: ACK to the
+// sender, DRAWN to the others, CANVAS on request; refused batches change nothing; a mirror knows it cannot show the
+// frame), and Home Assistant's requests (an image shown by its name, the drawing cleared, the number of images).
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_mode_paint/paint_feature.h"
-#include "../components/zilloscope_mode_paint/paint_mode.h"
+#include "../components/zilloscope_paint/paint_extension.h"
+#include "../components/zilloscope_paint/paint_feature.h"
+#include "../components/zilloscope_paint/paint_mode.h"
 #include "../components/zilloscope_paint/paint.h"
 #include "test_project.h"
 #include "web_vectors.h"
@@ -48,19 +51,25 @@ ControllerConfig make_config() {
 void register_all(Registry &registry) {
   zilloscope_test::register_all(registry);
   zilloscope::zilloscope_mode_paint_register(registry);
+  zilloscope::paint_extension_register(registry);
 }
 
 void configure(Controller &controller) {
   zilloscope_test::configure(controller);
   controller.add_mode("drawing", "paint", {});
+  controller.add_extension("paint");
 }
 
-// A device: controller with the test project and a paint mode named "drawing", its web channel, what it sent.
+// A device: controller with the test project, a paint mode named "drawing" and the paint extension, its web channel
+// with the paint and storage features (images in memory, kept before the channel starts), what it sent.
 struct Device {
   ControllerConfig config{make_config()};
   Registry registry;
   Controller controller{(register_all(registry), config), registry};
   WebApi api{g_width, g_height};
+  zilloscope::MemoryImageStore store{1 << 20};
+  zilloscope::StorageFeature storage;
+  PaintFeature feature;
   struct Sent {
     WebClient to, except;
     Bytes data;
@@ -76,8 +85,16 @@ struct Device {
     api.set_sender([this](WebClient to, WebClient except, Bytes &&message) {
       sent.push_back({to, except, std::move(message)});
     });
-    PaintFeature::attach(api, [this] { return started ? &controller : nullptr; });
+    feature.attach(api, [this] { return started ? &controller : nullptr; }, &storage);
     tick(3);
+  }
+  // The channel's storage, after the images kept (keep())
+  void start_storage() { storage.attach(api, &store); }
+  void keep(const std::string &id, const std::string &name, uint32_t saved, const zilloscope::Canvas &image) {
+    const size_t length = size_t(image.width()) * image.height() * 3;
+    store.begin(zilloscope::StoredImageInfo{id, name, saved}, length);
+    store.append(image.data(), length);
+    store.commit();
   }
   void tick(uint32_t steps = 1) {
     for (uint32_t i = 0; i < steps; i++)
@@ -229,7 +246,8 @@ void test_refused() {
   plain.setup();
   Bytes answer;
   api.set_sender([&](WebClient, WebClient, Bytes &&message) { answer = std::move(message); });
-  PaintFeature::attach(api, [&] { return &plain; });
+  PaintFeature feature;
+  feature.attach(api, [&] { return &plain; });
   const Bytes message = WebApi::message(PaintFeature::kCanvasRequest);
   api.handle(1, message.data(), message.size());
   check(answer == Bytes{zilloscope::kWebProtocolVersion, uint8_t(zilloscope::MessageType::ERROR), 0,
@@ -266,6 +284,82 @@ void test_mirror() {
   check(mirror.mode() == "time" && mirror.frame_known(), "mirror: known again after the paint mode");
 }
 
+// Home Assistant's requests (paint_extension.h), carried out by the feature in the platform's loop: an image shown by
+// its name (the newest of that name, of the display's size), the drawing cleared by the service or the button, the
+// number of images published when it changes.
+void test_extension() {
+  Device d;
+  zilloscope::Canvas sun(g_width, g_height), newer(g_width, g_height), other(g_width / 2, g_height);
+  sun.clear(Rgb(250, 200, 0));
+  newer.clear(Rgb(0, 30, 250));
+  d.keep("a1", "sun", 100, sun);
+  d.keep("a2", "sun", 200, newer);
+  d.keep("a3", "small", 300, other);  // another size of the display
+  d.start_storage();
+  std::map<std::string, std::string> published;
+  int counts = 0;
+  d.controller.set_extension_publisher([&](const std::string &extension, const std::string &key,
+                                           const std::string &value) {
+    published[extension + "." + key] = value;
+    counts += key == "image_count_sensor";
+  });
+  d.feature.update();
+  check(published["paint.image_count_sensor"] == "3", "extension: the images counted, of every size");
+  d.feature.update();
+  check(counts == 1, "extension: the count published once while it does not change");
+
+  d.handle(5, PaintFeature::kCanvasRequest, {});  // a page there
+  d.sent.clear();
+  check(d.controller.extension_service("paint", "paint_show", {{"name", "sun"}}), "extension: paint_show taken");
+  d.feature.update();
+  d.tick();
+  check(d.controller.mode() == "drawing" && d.frame_equals(newer), "extension: the newest image of that name shown");
+  check(d.sent.size() == 1 && d.sent[0].to == zilloscope::kBroadcast && d.sent[0].data[1] == PaintFeature::kCanvas &&
+            std::memcmp(d.sent[0].data.data() + zilloscope::kWebHeader + 4, newer.data(),
+                        size_t(g_width) * g_height * 3) == 0,
+        "extension: the new drawing sent to every page as CANVAS");
+
+  d.controller.call("mode", {{"name", "time"}});
+  d.tick();
+  d.sent.clear();
+  d.controller.extension_service("paint", "paint_show", {{"name", "small"}});
+  d.controller.extension_service("paint", "paint_show", {{"name", "nothing"}});
+  d.feature.update();
+  d.tick();
+  check(d.controller.mode() == "time" && d.sent.empty(), "extension: no image of that name and size, nothing shown");
+
+  check(d.controller.extension_control("paint", "clear_button", "press"), "extension: clear_button taken");
+  d.feature.update();
+  d.tick();
+  check(d.controller.mode() == "drawing" && d.frame_equals(zilloscope::Canvas(g_width, g_height)),
+        "extension: the button clears the drawing, shown");
+  d.draw(5, 1, stroke(Rgb(255, 0, 0), {{1, 1}, {9, 9}}));
+  d.controller.extension_service("paint", "paint_clear", {});
+  d.feature.update();
+  d.tick();
+  check(d.frame_equals(zilloscope::Canvas(g_width, g_height)), "extension: paint_clear clears the drawing");
+  check(!d.controller.extension_service("paint", "paint_other", {}), "extension: not one of its services");
+
+  // A deletion through the storage feature: counted again
+  Bytes id = {2, 'a', '1'};
+  d.handle(5, zilloscope::StorageFeature::kDelete, id);
+  d.feature.update();
+  check(published["paint.image_count_sensor"] == "2" && counts == 2, "extension: the count follows a deletion");
+
+  // Without storage: no image to show, a count of 0
+  Device bare;
+  std::string count;
+  bare.controller.set_extension_publisher([&](const std::string &, const std::string &key, const std::string &value) {
+    if (key == "image_count_sensor")
+      count = value;
+  });
+  bare.feature.update();
+  bare.controller.extension_service("paint", "paint_show", {{"name", "sun"}});
+  bare.feature.update();
+  bare.tick();
+  check(count == "0" && bare.controller.mode() == "time", "extension: without storage, nothing to show");
+}
+
 // CANVAS as tests/web-channel/vectors.txt has it, the page and the relay reading the same bytes: the answer of a
 // 2 x 1 channel to its CANVAS_REQUEST (the drawing, of the controller's size, does not fit it: black).
 void test_vectors(const zilloscope_test::WebVectors &v) {
@@ -273,7 +367,8 @@ void test_vectors(const zilloscope_test::WebVectors &v) {
   WebApi small{2, 1};
   Bytes answer;
   small.set_sender([&](WebClient, WebClient, Bytes &&message) { answer = std::move(message); });
-  PaintFeature::attach(small, [&] { return &d.controller; });
+  PaintFeature feature;
+  feature.attach(small, [&] { return &d.controller; });
   small.handle(1, v["canvas_request"].data(), v["canvas_request"].size());
   check(answer == v["canvas"], "vectors: canvas_request answered by canvas");
   // OPS: ACK to its sender, DRAWN to the others
@@ -301,6 +396,7 @@ int main(int argc, char **argv) {
     test_canvas_before_drawing();
     test_refused();
     test_mirror();
+    test_extension();
     std::printf("paint mode, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   const int before = g_failures;

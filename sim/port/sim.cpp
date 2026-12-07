@@ -21,7 +21,7 @@
 #include "zilloscope_config.h"
 #include "zilloscope_sd/sd_extension.h"
 #include "zilloscope_speaker/speaker_extension.h"
-#include "zilloscope_mode_paint/paint_feature.h"
+#include "zilloscope_paint/paint_feature.h"
 #include "zilloscope_web/file_image_store.h"
 #include "zilloscope_web/home_feature.h"
 #include "zilloscope_web/live_feature.h"
@@ -102,6 +102,9 @@ std::unique_ptr<zilloscope::FileImageStore> g_sd_store;
 bool g_sd_ejected = false;
 zilloscope::StorageFeature g_storage;
 bool g_storage_attached = false;
+// The paint extension's feature (zilloscope_paint): attached with the paint extension, updated after each tick
+zilloscope::PaintFeature g_paint;
+bool g_paint_attached = false;
 std::vector<uint8_t> g_web_out;
 constexpr size_t kWebOutLimit = 256 * 1024;
 
@@ -136,8 +139,8 @@ void setup_web() {
   g_live.attach(g_web, [] { return g_controller.get(); });
   const uint8_t subscribe[] = {zilloscope::kWebProtocolVersion, zilloscope::LiveFeature::kSubscribe, 0, 1};
   g_web.handle(kPageClient, subscribe, sizeof subscribe);
-  if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
-    zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
+  if (("," + g_web_features + ",").find(",paint,") != std::string::npos && !g_paint_attached)
+    g_paint_attached = g_paint.attach(g_web, [] { return g_controller.get(); }, &g_storage);
   if (("," + g_web_features + ",").find(",setup,") != std::string::npos)
     g_setup.attach(g_web, [] { return g_controller.get(); });
   if (g_storage_attached)  // once
@@ -576,6 +579,7 @@ EMSCRIPTEN_KEEPALIVE void zs_tick(double epoch_ms, uint32_t dt_ms) {
   g_home.update();
   g_live.update();
   g_setup.update();
+  g_paint.update();
   g_frame_seq++;
 }
 

@@ -2,7 +2,6 @@
 WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own interface in a tab of the page.
 
     zilloscope_web:
-      features: []        # the functions of the page besides its home tab (paint, with its mode)
       esphome_ui: true    # ESPHome's interface (entities, logs) in a tab, for a display used without Home Assistant
       ws_port: 81         # the WebSocket of the web channel
       brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
@@ -79,29 +78,16 @@ PROTOCOL = json.loads((Path(__file__).parent / "protocol.json").read_text(encodi
 # The bytes of an image message besides its pixels: header (kWebHeader, protocol.h), then IMAGE's id (a text: its
 # length u8, 16 bytes at most) or CANVAS's size (storage_feature.h, paint_feature.h).
 MAX_IMAGE_HEADER = PROTOCOL["header"] + 1 + 16
-# The functions a page can offer, by name: the mode platform each needs, the header and the function that adds it to
-# the channel (attach(WebApi &, std::function<Controller *()>)), and the label of its tab (page_tabs). Paint's, until
-# it is an extension (PLAN-EXTENSIONS EX12).
-FEATURES = {
-    "paint": ("zilloscope_mode_paint", "esphome/components/zilloscope_mode_paint/paint_feature.h",
-              "zilloscope::PaintFeature::attach", "Paint"),
-}
 # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h).
 SETUP_TAB = {"name": "setup", "label": "Setup", "description": "The extensions' setup assistants"}
 
 
 def page_tabs(full):
     """The tabs of the display's page, in their order, as /zilloscope/info gives them (protocol.h WebInfo.tabs; the page
-    shows those and no other: web/embed/src/tabs.ts): the core's home tab, the functions of zilloscope_web's features,
-    Setup when an extension has an assistant, then the other extensions' tabs. A display without zilloscope_web has
-    them too: its simulator serves the page (tools/gen_config.py)."""
-    declared = registry.extension_tabs(full)
-    home = [tab for tab in declared if tab["name"] == "home"]
-    features = (full.get("zilloscope_web") or {}).get(CONF_FEATURES, [])
-    own = [{"name": feature, "label": FEATURES[feature][3], "description": ""} for feature in features]
-    if registry.setup_extensions(full):
-        own.append(dict(SETUP_TAB))
-    return home + own + [tab for tab in declared if tab["name"] != "home"]
+    shows those and no other: web/embed/src/tabs.ts): those of the compiled extensions, the core's home tab first
+    (registry.extension_tabs: paint's, the others'), then Setup when an extension has an assistant. A display without
+    zilloscope_web has them too: its simulator serves the page (tools/gen_config.py)."""
+    return registry.extension_tabs(full) + ([dict(SETUP_TAB)] if registry.setup_extensions(full) else [])
 
 
 def AUTO_LOAD(config):
@@ -128,7 +114,8 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(): cv.declare_id(ZilloscopeWebComponent),
             cv.GenerateID(zilloscope.CONF_ZILLOSCOPE_ID): cv.use_id(zilloscope.ZilloscopeComponent),
             cv.GenerateID(CONF_WEB_SERVER_BASE_ID): cv.use_id(web_server_base.WebServerBase),
-            cv.Optional(CONF_FEATURES, default=[]): cv.ensure_list(cv.one_of(*FEATURES, lower=True)),
+            cv.Optional(CONF_FEATURES): cv.invalid("features: is gone: paint is an extension, compiled by its "
+                                                   "block zilloscope_paint: (components/zilloscope_paint)"),
             cv.Optional(CONF_ESPHOME_UI, default=True): cv.boolean,
             cv.Optional(CONF_WS_PORT, default=81): cv.port,
             cv.Optional(CONF_BRIGHTNESS_LIGHT): cv.use_id(light.LightState),
@@ -153,13 +140,8 @@ def _final_validate(config):
         if web_server.get("local") and config[CONF_ESPHOME_UI]:
             raise cv.Invalid("web_server local: true embeds ESPHome's page a second time: remove it, "
                              "zilloscope_web serves the interface (esphome_ui)")
-    platforms = {mode.get("platform") for mode in full.get("zilloscope_mode", [])}
-    for feature in config[CONF_FEATURES]:
-        needed = FEATURES[feature][0]
-        if needed not in platforms:
-            raise cv.Invalid(f"feature {feature} needs a mode of platform {needed} (zilloscope_mode)")
     # The HTTP fallback frames each answer with a u16 length: a whole image (paint's CANVAS, storage's IMAGE) must fit.
-    if config[CONF_FEATURES] or CONF_STORAGE in config:
+    if "zilloscope_paint" in full or CONF_STORAGE in config:
         core = full.get("zilloscope", {})
         width, height = core.get("width", 0), core.get("height", 0)
         if width * height * 3 + MAX_IMAGE_HEADER > 0xFFFF:
@@ -268,10 +250,6 @@ async def to_code(config):
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_SUPPORT", True)
     # Origin and token checked before the handshake (zilloscope_web_esphome.cpp, ws_pre_handshake_)
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT", True)
-    for feature in config[CONF_FEATURES]:
-        _, header, attach, _ = FEATURES[feature]
-        cg.add_global(cg.RawStatement(f'#include "{header}"'))
-        cg.add(cg.RawExpression(f"{attach}({var}->api(), [] {{ return {parent}->controller(); }})"))
 
     page = (Path(__file__).parent / "page.html").read_bytes()
     _progmem("ZILLOSCOPE_WEB_PAGE_GZ", gzip.compress(page, 9, mtime=0))

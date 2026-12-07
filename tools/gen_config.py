@@ -252,9 +252,10 @@ def generate(shared, out_root, check_device=False):
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
         "catalog": registry.catalog(config, identity),
-        # The display's own web page (zilloscope_web), served by the simulator on its web_port; with the setup feature
-        # when a compiled extension has a setup assistant, as zilloscope_web adds it on the device.
-        **({"web": {"features": list(config["zilloscope_web"]["features"]) +
+        # The display's own web page (zilloscope_web), served by the simulator on its web_port; with the paint feature
+        # when the paint extension is compiled (zilloscope_paint), the setup feature when a compiled extension has a
+        # setup assistant, as the device adds them.
+        **({"web": {"features": (["paint"] if "paint" in registry.added_extensions(config) else []) +
                                 (["setup"] if registry.setup_extensions(config) else []),
                     "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"]),
                     **({"gallery": config["zilloscope_web"]["gallery"].rstrip("/")}
@@ -362,7 +363,7 @@ def header(project, source, settings, registers, calls, fingerprint, led, lab=()
 #include "zilloscope/controller.h"
 #include "zilloscope/core.h"
 #include "zilloscope_mode_clock/clock_mode.h"
-#include "zilloscope_mode_paint/paint_mode.h"
+#include "zilloscope_paint/paint_mode.h"
 #include "zilloscope_mode_weather/weather_mode.h"
 
 {chr(10).join(declarations)}

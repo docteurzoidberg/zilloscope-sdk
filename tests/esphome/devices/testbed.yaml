@@ -80,9 +80,16 @@ zilloscope_mode:
   - platform: zilloscope_mode_paint
     name: paint
 
-# The display's own web page with its paint feature, served by the simulator on its web_port.
+# The paint extension: the paint mode above, the Paint tab of the display's page (draw from a browser, keep images),
+# and Home Assistant's entities and services (paint_clear, paint_show: an image the display keeps, by its name).
+zilloscope_paint:
+  clear_button:
+    name: Clear drawing
+  image_count_sensor:
+    name: Paint images
+
+# The display's own web page, served by the simulator on its web_port.
 zilloscope_web:
-  features: [paint]
   storage: 512KB  # images kept on the display (in memory in the simulator)
 
 zilloscope_effects:

@@ -3,6 +3,16 @@
   "entities": [
     {
       "platform": "Button",
+      "object_id": "clear_drawing",
+      "key": 4225627455,
+      "name": "Clear drawing",
+      "disabled_by_default": false,
+      "icon": "mdi:eraser",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "Button",
       "object_id": "send_notification",
       "key": 906594731,
       "name": "Send notification",
@@ -40,6 +50,21 @@
         "alert",
         "text"
       ]
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "paint_images",
+      "key": 1419017096,
+      "name": "Paint images",
+      "disabled_by_default": false,
+      "icon": "mdi:image-multiple",
+      "entity_category": "none",
+      "device_class": "",
+      "unit_of_measurement": "",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "none",
+      "legacy_last_reset_type": "none"
     },
     {
       "platform": "Switch",
@@ -191,6 +216,29 @@
         {
           "name": "timeout",
           "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "paint_clear",
+      "key": 3354525693,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "paint_show",
+      "key": 3622700409,
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
           "description": "",
           "example": "",
           "optional": false,

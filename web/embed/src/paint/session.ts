@@ -1,5 +1,5 @@
 /* The drawing of the paint feature as this browser sees it, kept the same as the display's
-   (components/zilloscope_mode_paint/paint_feature.h): the page draws its operations on its copy at once, then sends
+   (components/zilloscope_paint/paint_feature.h): the page draws its operations on its copy at once, then sends
    them in batches, one batch in flight (OPS, answered by ACK); it draws the batches of the other browsers (DRAWN).
    It asks for the whole drawing (CANVAS) when it connects, after a refused or lost batch, and when it drew while
    another browser did (the two may have crossed: the display's order wins). Without a DOM: the view gives it a link

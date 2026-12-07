@@ -59,6 +59,15 @@ class StorageFeature {
   void volumes_changed();
   std::string items() const;
 
+  // For the paint extension (zilloscope_paint): a number that changes with the images listed (one kept or deleted, a
+  // volume taken out or put back), and how many there are, of the volumes there.
+  uint32_t revision() const { return this->revision_; }
+  size_t image_count() const;
+  // The newest image of that name, of the volumes there, saved at the display's size: its pixels given to `done`
+  // (nullptr: not read), at once or, from a store read in a task of its own, later. False, and `done` not called, for
+  // none (or before attach()).
+  bool read_named(const std::string &name, std::function<void(const uint8_t *pixels)> done);
+
  private:
   ErrorCode handle_(const WebRequest &request, const uint8_t *payload, size_t length);
   ErrorCode save_(const WebRequest &request, ByteReader &in);
@@ -85,6 +94,7 @@ class StorageFeature {
   WebClient uploader_ = 0;
   uint32_t received_ = 0;
   uint32_t last_data_ms_ = 0;  // the upload's last SAVE or DATA
+  uint32_t revision_ = 0;
 };
 
 }  // namespace zilloscope

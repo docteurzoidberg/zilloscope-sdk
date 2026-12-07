@@ -14,7 +14,7 @@
 //! for the canvas only while a card shows the paint mode. A feature the device lacks ends the connection only when no
 //! card watches the other.
 //!
-//! The channel (components/zilloscope_web/protocol.h, components/zilloscope_mode_paint/paint_feature.h): binary
+//! The channel (components/zilloscope_web/protocol.h, components/zilloscope_paint/paint_feature.h): binary
 //! messages, a header (version 2, type, request id: 1 to 255 from the client, echoed by the answer, 0 for the device's
 //! own messages), then the payload. HELLO_REQUEST 2 -> HELLO 1 (the features); PING 3 -> PONG 4; CANVAS_REQUEST 18 ->
 //! CANVAS 19 (width u16, height u16, RGB rows from the top); DRAWN 20; ERROR 5 (code, type answered). A device of

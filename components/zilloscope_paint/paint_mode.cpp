@@ -2,7 +2,7 @@
 
 #include <cstring>
 
-#include "../zilloscope_paint/paint.h"
+#include "paint.h"
 
 namespace zilloscope {
 
@@ -21,6 +21,18 @@ bool PaintMode::draw(const uint8_t *ops, size_t length, uint16_t width, uint16_t
   if (!this->drawing_ || this->drawing_->width() != width || this->drawing_->height() != height)
     this->drawing_.reset(new Canvas(width, height));
   return paint::apply(*this->drawing_, ops, length);
+}
+
+void PaintMode::load(const uint8_t *pixels, uint16_t width, uint16_t height) {
+  this->clear(width, height);
+  std::memcpy(this->drawing_->data(), pixels, size_t(width) * height * 3);
+}
+
+void PaintMode::clear(uint16_t width, uint16_t height) {
+  if (!this->drawing_ || this->drawing_->width() != width || this->drawing_->height() != height)
+    this->drawing_.reset(new Canvas(width, height));
+  else
+    this->drawing_->clear();
 }
 
 void zilloscope_mode_paint_register(Registry &registry) {

@@ -76,6 +76,8 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
 #endif
   // The channel, for the features (they add themselves before setup()).
   ::zilloscope::WebApi &api() { return this->api_; }
+  // The storage feature, for the paint extension (zilloscope_paint): its images, of no volume without storage.
+  ::zilloscope::StorageFeature *storage() { return &this->storage_; }
 
   bool canHandle(AsyncWebServerRequest *request) const override;
   void handleRequest(AsyncWebServerRequest *request) override;

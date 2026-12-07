@@ -324,11 +324,18 @@ zilloscope_mode:
   - platform: zilloscope_mode_paint
     name: paint  # drawn from the display's web page
 
-# The display's own web page (http://<display>/), with its paint feature; ESPHome's interface in a tab. On the device,
-# set power_save_mode: none in the hardware's wifi: block (the page's latency); the hardware YAML may add
+# The paint extension: the paint mode above, the Paint tab of the page, its entities and services
+# (components/zilloscope_paint/__init__.py).
+zilloscope_paint:
+  clear_button:
+    name: Clear drawing
+  image_count_sensor:
+    name: Paint images
+
+# The display's own web page (http://<display>/); ESPHome's interface in a tab. On the device, set
+# power_save_mode: none in the hardware's wifi: block (the page's latency); the hardware YAML may add
 # brightness_light, mirror, gallery and storage (components/zilloscope_web/__init__.py).
 zilloscope_web:
-  features: [paint]
 
 zilloscope_effects:
   - gradient: { name: gradient }

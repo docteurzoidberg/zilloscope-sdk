@@ -12,16 +12,21 @@
 //   CANVAS          19  device -> client: width u16, height u16, then width x height RGB bytes (rows from the top)
 //   DRAWN           20  device -> the other clients: a batch another client drew
 // Every browser shows the same drawing: it asks for the canvas when it connects, then draws its own batches and the
-// DRAWN ones (HTTP fallback clients, without a connection, ask for the canvas again instead).
+// DRAWN ones (HTTP fallback clients, without a connection, ask for the canvas again instead). When Home Assistant
+// replaces the drawing (the paint extension: an image shown, the drawing cleared), every client gets CANVAS.
 #if __has_include("../zilloscope_web/protocol.h")
 #define ZILLOSCOPE_PAINT_FEATURE 1
 #include <cstdint>
 #include <functional>
+#include <string>
 
 #include "../zilloscope/controller.h"
 #include "../zilloscope_web/protocol.h"
+#include "../zilloscope_web/storage_feature.h"
 
 namespace zilloscope {
+
+class PaintMode;
 
 class PaintFeature {
  public:
@@ -30,8 +35,27 @@ class PaintFeature {
                            kDrawn = web_protocol::paint::kDrawn;  // protocol.json
 
   // Adds the feature to the channel. The controller may come later (the device makes it after the web server
-  // starts): until then, and without a paint mode, the feature's messages are refused.
-  static bool attach(WebApi &api, std::function<Controller *()> controller);
+  // starts): until then, and without a paint mode, the feature's messages are refused. `storage`: the display's
+  // images (the web channel's storage feature), for the paint extension's paint_show and image count; none: no
+  // image to show, a count of 0.
+  bool attach(WebApi &api, std::function<Controller *()> controller, StorageFeature *storage = nullptr);
+  // In the platform's loop, after the controller's tick: carries out what the paint extension was asked (a clear, an
+  // image to show: the display switched to the paint mode) and gives it the number of images when it changed.
+  void update();
+
+ private:
+  ErrorCode handle_(const WebRequest &request, const uint8_t *payload, size_t length);
+  PaintMode *mode_(Controller *controller) const;
+  // The drawing as a CANVAS message, the display's size
+  std::vector<uint8_t> canvas_message_(const PaintMode *mode) const;
+  // The drawing replaced: shown, and sent to every client
+  void replaced_(Controller *controller, PaintMode *mode);
+
+  WebApi *api_{nullptr};
+  std::function<Controller *()> controller_;
+  StorageFeature *storage_{nullptr};
+  uint32_t storage_revision_{0};
+  bool counted_{false};
 };
 
 }  // namespace zilloscope

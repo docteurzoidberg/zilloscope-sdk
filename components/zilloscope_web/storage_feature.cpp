@@ -22,6 +22,7 @@ bool StorageFeature::attach(WebApi &api, ImageStore *flash, std::function<uint32
   this->api_ = &api;
   if (flash != nullptr)
     this->volumes_.insert(this->volumes_.begin(), Volume{"flash", flash, false});
+  this->revision_++;
   this->clock_ = std::move(clock);
   return api.add_feature(
       "storage", web_protocol::storage::kFirst, web_protocol::storage::kLast,
@@ -36,6 +37,7 @@ bool StorageFeature::attach(WebApi &api, ImageStore *flash, std::function<uint32
 
 void StorageFeature::add_volume(const std::string &name, ImageStore *store, bool removable) {
   this->volumes_.push_back(Volume{name, store, removable});
+  this->revision_++;
 }
 
 int StorageFeature::default_volume_() const {
@@ -63,6 +65,7 @@ int StorageFeature::find_(const std::string &id, const std::string &volume) cons
 bool StorageFeature::taken_(const std::string &id) const { return this->find_(id, "") >= 0; }
 
 void StorageFeature::volumes_changed() {
+  this->revision_++;
   if (this->uploading_ && !this->volumes_[this->upload_volume_].store->available())
     this->end_upload_();
   if (this->api_ != nullptr)
@@ -173,9 +176,42 @@ ErrorCode StorageFeature::data_(const WebRequest &request, ByteReader &in) {
     store->abort();
     return ErrorCode::REFUSED;
   }
+  this->revision_++;
   this->send_next_(request, this->received_);
   this->api_->broadcast(WebApi::message(kItems, this->items()));
   return ErrorCode::NONE;
+}
+
+size_t StorageFeature::image_count() const {
+  size_t count = 0;
+  for (const Volume &v : this->volumes_)
+    if (v.store->available())
+      count += v.store->list().size();
+  return count;
+}
+
+bool StorageFeature::read_named(const std::string &name, std::function<void(const uint8_t *pixels)> done) {
+  if (this->api_ == nullptr)
+    return false;
+  const size_t size = this->image_size_();
+  ImageStore *store = nullptr;
+  StoredImageInfo newest;
+  for (const Volume &v : this->volumes_) {
+    if (!v.store->available())
+      continue;
+    for (const StoredImageInfo &info : v.store->list())
+      if (info.name == name && info.length == size && (store == nullptr || info.saved > newest.saved)) {
+        store = v.store;
+        newest = info;
+      }
+  }
+  if (store == nullptr)
+    return false;
+  if (store->reads_later())
+    return store->read_later(newest.id, size, std::move(done));
+  std::vector<uint8_t> pixels;
+  done(store->read(newest.id, size, pixels) ? pixels.data() : nullptr);
+  return true;
 }
 
 ErrorCode StorageFeature::handle_(const WebRequest &request, const uint8_t *payload, size_t length) {
@@ -225,6 +261,7 @@ ErrorCode StorageFeature::handle_(const WebRequest &request, const uint8_t *payl
       const int found = in.done() && valid_id(id) ? this->find_(id, volume) : -1;
       if (found < 0 || !this->volumes_[found].store->remove(id))
         return ErrorCode::REFUSED;
+      this->revision_++;
       const std::string json = this->items();
       this->api_->reply(request, WebApi::message(kItems, json));
       this->api_->broadcast(WebApi::message(kItems, json), request.client);
