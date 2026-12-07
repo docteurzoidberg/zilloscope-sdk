@@ -83,6 +83,9 @@ A container has no mDNS here (Docker Desktop has no host network): its ports are
   ESPHome generates in memory, without compiling) with the simulator's: a difference = the simulator does not do what
   the device does, to fix before anything else.
 - `test mirror` replays in virtual time: `0 / N steps differ` expected for every mode. It is the reference.
+- What Home Assistant sees (entities, services, their options): `web/simulator/tools/api_check.py --port <api>
+  [--psk <key>] --reference tests/api-reference/<display>.json` on a running instance, `identical` expected (the key
+  is in `web/simulator/.state/<display>/api_key`); `--write-reference` after a deliberate change.
 - No firmware compiled or uploaded here: on explicit request only, with
   `{{python}} tools/toolchain.py run esphome compile <yaml>`.
 

@@ -144,6 +144,24 @@ class Tables(unittest.TestCase):
         self.assertEqual(names, cpp_strings("capabilities.h", "kCapabilityNames"))
         self.assertEqual([declared[n]["label"] for n in names], cpp_strings("capabilities.h", "kCapabilityLabels"))
 
+    def test_extension_tables(self):
+        """registry.py's ENTITY_PLATFORMS: the order of the device's ExtensionPlatform and of the simulator's API
+        Platform; its CORE_SERVICES: services.cpp's names (an extension's service may not take one)"""
+        tree = ast.parse((CORE / "registry.py").read_text(encoding="utf-8"))
+
+        def constant(name):
+            return next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
+                        and any(getattr(target, "id", None) == name for target in node.targets))
+
+        platforms = [p.upper() for p in constant("ENTITY_PLATFORMS")]
+        for path, enum in ((CORE / "zilloscope_esphome.h", "ExtensionPlatform"),
+                           (ROOT / "sim" / "api" / "api_server.h", "Platform")):
+            body = re.search(rf"enum class {enum} : uint8_t \{{([^}}]*)\}}", path.read_text(encoding="utf-8"))
+            self.assertIsNotNone(body, enum)
+            self.assertEqual([v.strip() for v in body.group(1).split(",") if v.strip()], platforms, path.name)
+        services = re.findall(r'^\s*\{"(\w+)", \{', (CORE / "services.cpp").read_text(encoding="utf-8"), re.M)
+        self.assertEqual(list(constant("CORE_SERVICES")), services)
+
     def test_extensions_have_their_implementation(self):
         """Every declared extension's registration function is defined in its component's C++, and registers the
         implementation under the extension's own name (extension.h)"""

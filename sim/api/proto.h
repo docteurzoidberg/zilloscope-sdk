@@ -11,6 +11,8 @@ public:
   ProtoWriter(uint8_t* buffer, size_t capacity);
 
   void uint32Field(uint32_t field, uint32_t value);
+  // A negative value takes 10 bytes, sign-extended to 64 bits, as protobuf's int32
+  void int32Field(uint32_t field, int32_t value);
   void boolField(uint32_t field, bool value);
   void floatField(uint32_t field, float value);
   // Written even at 0, as api.proto asks for entity keys

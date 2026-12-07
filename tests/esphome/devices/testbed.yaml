@@ -3,7 +3,13 @@
 # `npm run dev -- testbed` once tools/build_wasm.py has built it.
 external_components:
   - source: { type: local, path: ../../../components }  # the core
-  - source: { type: local, path: ../components }        # zilloscope_test
+  - source: { type: local, path: ../components }        # zilloscope_test, zilloscope_test_extension
+
+# An extension without hardware, compiled by its block (PLAN-EXTENSIONS): its entities and its service test_echo,
+# announced by the simulator.
+zilloscope_test_extension:
+  echo: { name: Test echo }
+  level: { name: Test level }
 
 zilloscope:
   project: testbed

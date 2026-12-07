@@ -44,6 +44,15 @@ class Controller {
   // its implementation (on the device, a capability enabled but not bound).
   Extension *extension(const std::string &name) const;
   const std::vector<std::unique_ptr<Extension>> &extensions() const { return extensions_; }
+  // An extension without hardware the display compiles (its block in the shared YAML), before setup(). False if
+  // nothing registered its implementation, or if it is there already.
+  bool add_extension(const std::string &name);
+  // Where every extension publishes its entities' states (extension.h), set by the platform.
+  void set_extension_publisher(Extension::Publisher publisher);
+  // Home Assistant set an extension's entity, or called one of its services: false if the extension is not there,
+  // or (a service) not one of its own.
+  bool extension_control(const std::string &extension, const std::string &key, const std::string &value);
+  bool extension_service(const std::string &extension, const std::string &service, const ServiceArgs &args);
 
   // Configuration, before setup(). False if the slot, the type or the name is unknown or already taken (the ESPHome
   // schema refuses such a configuration first). The first mode added is the default one unless
@@ -316,7 +325,8 @@ class Controller {
 
   ControllerConfig config_;
   Registry &registry_;
-  std::vector<std::unique_ptr<Extension>> extensions_;  // in the order of their names (capabilities.h's bits)
+  std::vector<std::unique_ptr<Extension>> extensions_;  // the capabilities' by name, then those added
+  Extension::Publisher extension_publisher_;
   // Screens by slot. Splash and waiting are created again at each start (stateful), from their type and options.
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];

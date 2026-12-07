@@ -125,7 +125,7 @@ def entities(block):
     return out
 
 
-CALL = re.compile(r"(set_screen|add_mode|add_effect)\((.*)\);$")
+CALL = re.compile(r"(set_screen|add_mode|add_effect|add_extension)\((.*)\);$")
 
 
 def esphome_calls():
@@ -235,7 +235,7 @@ def generate(shared, out_root, check_device=False):
     # The implementations of the extensions the display compiles (extension.h): on the device each binding registers
     # its capability's; here all of them, the simulator bringing its own hardware. Not in the fingerprint: which
     # extensions a display compiles already is (its capabilities).
-    registers = [*registers, *registry.extension_registers(config["zilloscope"])]
+    registers = [*registers, *registry.extension_registers(config)]
     if project != stem:
         sys.exit(f"{shared}: project '{project}' must be the file's name ({stem}.yaml)")
     block = config["zilloscope"]
@@ -243,6 +243,10 @@ def generate(shared, out_root, check_device=False):
     effects = config.get("zilloscope_effects", [])
     calls = [f"controller.{method}({cpp_string(name)}, {cpp_string(kind)}, {cpp_params(params)});"
              for method, name, kind, params in identity.calls]
+    # The extensions without hardware, added after the screens, as the core's binding does (its to_code).
+    screens = sum(1 for call in identity.calls if call[0] == "set_screen")
+    calls[screens:screens] = [f"controller.add_extension({cpp_string(name)});"
+                              for name in registry.added_extensions(config)]
     # The LED look of the simulator page and of the card, by default (<project>.simulator.json, "led").
     simulator_file = shared.parent / f"{stem}.simulator.json"
     led = json.loads(simulator_file.read_text(encoding="utf-8")).get("led", {}) if simulator_file.exists() else {}
@@ -253,7 +257,8 @@ def generate(shared, out_root, check_device=False):
     if check_device:  # before writing: a failed check leaves the outputs as they were
         check(calls, project, fingerprint, settings)
     write_if_changed(out / "zilloscope_config.h",
-                     header(project, source, settings, registers, calls, fingerprint, led, lab))
+                     header(project, source, settings, registers, calls, fingerprint, led, lab)
+                     + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     description = {
         "project": project,
         "source": str(source),
@@ -285,6 +290,67 @@ def write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_bytes() == data:
         return
     path.write_bytes(data)
+
+
+def extension_tables(entities, services):
+    """The extensions' entities the shared YAML declares and their services, as the simulator announces them
+    (sim/port/sim.cpp): appended to zilloscope_config.h."""
+    from esphome.components.zilloscope import registry
+
+    rows = []
+    for extension, entity, config in entities:
+        options = ", ".join(cpp_string(str(option)) for option in entity.options)
+        unit = str(config.get("unit_of_measurement", entity.unit) or "")
+        accuracy = int(config.get("accuracy_decimals", entity.accuracy_decimals))
+        rows.append(
+            f"      {{{cpp_string(extension)}, {cpp_string(entity.key)}, {registry.ENTITY_PLATFORMS.index(entity.platform)}, "
+            f"{cpp_string(str(config.get('name', entity.key)))}, {cpp_string(str(config.get('icon', '') or ''))}, "
+            f"{cpp_string(str(config.get('entity_category') or ''))}, {cpp_string(unit)}, "
+            f"{cpp_string(str(config.get('device_class') or ''))}, {float(entity.min)!r}f, {float(entity.max)!r}f, {float(entity.step)!r}f, "
+            f"{accuracy}, {{{options}}}, {entity.max_length}}},")
+    service_rows = []
+    for extension, service in services:
+        args = ", ".join(f"{{{cpp_string(arg)}, zilloscope::ArgType::{kind.upper()}}}" for arg, kind in service.args)
+        service_rows.append(f"      {{{cpp_string(extension)}, {{{cpp_string(service.name)}, {{{args}}}}}}},")
+    entity_body = "\n".join(rows)
+    service_body = "\n".join(service_rows)
+    return f"""
+namespace zilloscope_config {{
+
+// The extensions' entities the shared YAML declares (registry.configured_entities), by extension then as declared:
+// the platform is registry.ENTITY_PLATFORMS's index.
+struct ExtensionEntity {{
+  const char *extension, *key;
+  int platform;
+  const char *name, *icon, *category, *unit, *device_class;
+  float min, max, step;
+  int accuracy_decimals;
+  std::vector<const char *> options;
+  unsigned max_length;
+}};
+
+inline const std::vector<ExtensionEntity> &extension_entities() {{
+  static const std::vector<ExtensionEntity> table = {{
+{entity_body}
+  }};
+  return table;
+}}
+
+// The services of the compiled extensions (registry.extension_services).
+struct ExtensionService {{
+  const char *extension;
+  zilloscope::ServiceInfo info;
+}};
+
+inline const std::vector<ExtensionService> &extension_services() {{
+  static const std::vector<ExtensionService> table = {{
+{service_body}
+  }};
+  return table;
+}}
+
+}}  // namespace zilloscope_config
+"""
 
 
 def header(project, source, settings, registers, calls, fingerprint, led, lab=()):

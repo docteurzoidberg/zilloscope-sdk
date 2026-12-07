@@ -22,6 +22,21 @@
       "device_class": ""
     },
     {
+      "platform": "Number",
+      "object_id": "test_level",
+      "key": 3426286102,
+      "name": "Test level",
+      "disabled_by_default": false,
+      "icon": "mdi:counter",
+      "entity_category": "none",
+      "min_value": 0.0,
+      "max_value": 10.0,
+      "step": 1.0,
+      "unit_of_measurement": "",
+      "mode": "auto",
+      "device_class": ""
+    },
+    {
       "platform": "TextSensor",
       "object_id": "display_notification",
       "key": 3723333485,
@@ -58,6 +73,16 @@
       "name": "Mode",
       "disabled_by_default": false,
       "icon": "mdi:view-carousel",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "test_echo",
+      "key": 1623865391,
+      "name": "Test echo",
+      "disabled_by_default": false,
+      "icon": "mdi:message-reply-text",
       "entity_category": "none",
       "device_class": ""
     }
@@ -197,6 +222,22 @@
       "name": "stop_stream",
       "key": 1727553896,
       "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "test_echo",
+      "key": 1623865391,
+      "args": [
+        {
+          "name": "text",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
       "supports_response": "none",
       "description": ""
     }

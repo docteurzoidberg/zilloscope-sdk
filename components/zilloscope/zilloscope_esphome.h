@@ -9,6 +9,7 @@
 // sim/port/sim.cpp. Kept after ESPHome's e131 gained source arbitration (esphome/esphome#23329): the device and
 // the simulator parse and arbitrate with the same code.
 // Display steps are numbered from the epoch (types.h): the time source gives the epoch, millis() the fraction.
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -23,6 +24,15 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/components/text/text.h"
 #include "esphome/components/text_sensor/text_sensor.h"
+#ifdef USE_SENSOR
+#include "esphome/components/sensor/sensor.h"
+#endif
+#ifdef USE_BINARY_SENSOR
+#include "esphome/components/binary_sensor/binary_sensor.h"
+#endif
+#ifdef USE_EVENT
+#include "esphome/components/event/event.h"
+#endif
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/preferences.h"
@@ -86,6 +96,61 @@ class ServiceButton : public button::Button, public Parented<ZilloscopeComponent
   const char *service_{""};
 };
 
+// ---- the extensions' entities (extension.h, extension.py): linked to their extension by (extension, key). The
+// writable ones hand Home Assistant's value to it as text (and show it at once); the read-only ones are ESPHome's own
+// classes, published by the extension through the component (publish_extension). Same order as registry.py's
+// ENTITY_PLATFORMS.
+enum class ExtensionPlatform : uint8_t { BINARY_SENSOR, SENSOR, TEXT_SENSOR, NUMBER, SWITCH, SELECT, TEXT, BUTTON, EVENT };
+
+class ExtensionEntity {
+ public:
+  void link(ZilloscopeComponent *parent, const char *extension, const char *key) {
+    this->parent_ = parent;
+    this->extension_ = extension;
+    this->key_ = key;
+  }
+
+ protected:
+  void forward_(const std::string &value);
+  ZilloscopeComponent *parent_{nullptr};
+  const char *extension_{""};
+  const char *key_{""};
+};
+
+class ExtensionNumber : public number::Number, public ExtensionEntity {
+ protected:
+  void control(float value) override;
+};
+
+class ExtensionSwitch : public switch_::Switch, public ExtensionEntity {
+ protected:
+  void write_state(bool state) override {
+    this->publish_state(state);
+    this->forward_(state ? "true" : "false");
+  }
+};
+
+class ExtensionSelect : public select::Select, public ExtensionEntity {
+ protected:
+  void control(size_t index) override {
+    this->publish_state(index);
+    this->forward_(this->option_at(index));
+  }
+};
+
+class ExtensionText : public text::Text, public ExtensionEntity {
+ protected:
+  void control(const std::string &value) override {
+    this->publish_state(value);
+    this->forward_(value);
+  }
+};
+
+class ExtensionButton : public button::Button, public ExtensionEntity {
+ protected:
+  void press_action() override { this->forward_("press"); }
+};
+
 class ZilloscopeComponent : public Component,
                             public api::CustomAPIDevice
 #ifdef USE_OTA_STATE_LISTENER
@@ -114,6 +179,21 @@ class ZilloscopeComponent : public Component,
   void add_effect(const std::string &name, const std::string &type, const ::zilloscope::Params &params) {
     this->effects_.push_back({name, type, params});
   }
+  // An extension without hardware the YAML compiles (extension.h), added to the controller in setup().
+  void add_extension(const std::string &name) { this->extensions_.push_back(name); }
+  // An extension's entity (extension.py), by its platform (ExtensionPlatform): its states come from the extension.
+  void add_extension_entity(const char *extension, const char *key, uint8_t platform, EntityBase *entity) {
+    this->extension_entities_.push_back({extension, key, ExtensionPlatform(platform), entity});
+  }
+  // An extension's service: registered with the API in setup(), handed to the extension.
+  void add_extension_service(const char *extension, const ::zilloscope::ServiceInfo &info) {
+    this->extension_services_.push_back({extension, info});
+  }
+  // A state of an extension's entity, as text (extension.h, Extension::publish); nothing for an entity the YAML does
+  // not declare. Also the capabilities' bindings, for their present sensor.
+  void publish_extension(const std::string &extension, const std::string &key, const std::string &value);
+  // Home Assistant set an extension's entity (ExtensionEntity): to the extension, once the controller is there.
+  void extension_control(const char *extension, const char *key, const std::string &value);
   void set_size(uint16_t width, uint16_t height) {
     this->config_.width = width;
     this->config_.height = height;
@@ -235,6 +315,18 @@ class ZilloscopeComponent : public Component,
   ::zilloscope::CapabilityMask capabilities_present_{0};  // as the bindings last said
   ::zilloscope::Sensed sensed_;
   std::vector<Configured> screens_, modes_, effects_;  // from the YAML, applied in setup()
+  std::vector<std::string> extensions_;  // the extensions without hardware, added in setup()
+  struct LinkedEntity {
+    std::string extension, key;
+    ExtensionPlatform platform;
+    EntityBase *entity;
+  };
+  std::vector<LinkedEntity> extension_entities_;
+  struct ExtensionService {
+    std::string extension;
+    ::zilloscope::ServiceInfo info;
+  };
+  std::deque<ExtensionService> extension_services_;  // a deque: the API's adapters keep a reference to each info
   std::unique_ptr<socket::UDPSocket> e131_socket_;
   uint8_t e131_buffer_[1460];  // one datagram (an E1.31 data packet is at most 638 bytes)
   uint32_t e131_datagrams_{0};  // read from the E1.31 port since the start

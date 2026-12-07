@@ -1,7 +1,10 @@
 #include "zilloscope_esphome.h"
+#include "service_adapter_esphome.h"
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <sys/time.h>
@@ -70,6 +73,14 @@ void ZilloscopeComponent::setup() {
     this->mark_failed();
     return;
   }
+  // The extensions without hardware, and where every extension publishes its entities (extension.h).
+  for (const std::string &name : this->extensions_)
+    if (!this->controller_->add_extension(name))
+      ESP_LOGW(TAG, "Extension %s: no implementation registered", name.c_str());
+  this->controller_->set_extension_publisher(
+      [this](const std::string &extension, const std::string &key, const std::string &value) {
+        this->publish_extension(extension, key, value);
+      });
   this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
@@ -118,6 +129,16 @@ void ZilloscopeComponent::setup() {
   register_service(&ZilloscopeComponent::on_notify_timed, "notify_timed", {"type", "content", "timeout"});
   register_service(&ZilloscopeComponent::on_start_stream, "start_stream");
   register_service(&ZilloscopeComponent::on_stop_stream, "stop_stream");
+  // The extensions' services (service_adapter_esphome.h), handed to their extension.
+#ifdef USE_API_CUSTOM_SERVICES
+  for (const ExtensionService &service : this->extension_services_) {
+    const std::string extension = service.extension;
+    ServiceAdapter::add(service.info, [this, extension](const char *name, const ::zilloscope::ServiceArgs &args) {
+      if (this->controller_ == nullptr || !this->controller_->extension_service(extension, name, args))
+        ESP_LOGW(TAG, "Service %s: not handled by the extension %s", name, extension.c_str());
+    });
+  }
+#endif
 
   this->subscribe_inputs_();
 
@@ -518,6 +539,73 @@ void ZilloscopeComponent::call_(const char *service, const ::zilloscope::Service
   }
   if (!this->controller_->call(service, args))
     ESP_LOGW(TAG, "Service %s refused", service);
+}
+
+// ---- the extensions' entities
+
+void ExtensionEntity::forward_(const std::string &value) {
+  if (this->parent_ != nullptr)
+    this->parent_->extension_control(this->extension_, this->key_, value);
+}
+
+void ExtensionNumber::control(float value) {
+  this->publish_state(value);
+  char text[24];
+  std::snprintf(text, sizeof(text), "%g", double(value));
+  this->forward_(text);
+}
+
+void ZilloscopeComponent::extension_control(const char *extension, const char *key, const std::string &value) {
+  if (this->controller_ != nullptr)
+    this->controller_->extension_control(extension, key, value);
+}
+
+void ZilloscopeComponent::publish_extension(const std::string &extension, const std::string &key,
+                                            const std::string &value) {
+  for (const LinkedEntity &linked : this->extension_entities_) {
+    if (linked.extension != extension || linked.key != key)
+      continue;
+    const bool on = value == "true";
+    const float number = value.empty() ? NAN : std::strtof(value.c_str(), nullptr);
+    switch (linked.platform) {
+#ifdef USE_BINARY_SENSOR
+      case ExtensionPlatform::BINARY_SENSOR: {
+        auto *entity = static_cast<binary_sensor::BinarySensor *>(linked.entity);
+        if (!entity->has_state() || entity->state != on)
+          entity->publish_state(on);
+        break;
+      }
+#endif
+#ifdef USE_SENSOR
+      case ExtensionPlatform::SENSOR:
+        static_cast<sensor::Sensor *>(linked.entity)->publish_state(number);
+        break;
+#endif
+      case ExtensionPlatform::TEXT_SENSOR:
+        static_cast<text_sensor::TextSensor *>(linked.entity)->publish_state(value);
+        break;
+      case ExtensionPlatform::NUMBER:
+        static_cast<ExtensionNumber *>(linked.entity)->publish_state(number);
+        break;
+      case ExtensionPlatform::SWITCH:
+        static_cast<ExtensionSwitch *>(linked.entity)->publish_state(on);
+        break;
+      case ExtensionPlatform::SELECT:
+        static_cast<ExtensionSelect *>(linked.entity)->publish_state(value);
+        break;
+      case ExtensionPlatform::TEXT:
+        static_cast<ExtensionText *>(linked.entity)->publish_state(value);
+        break;
+#ifdef USE_EVENT
+      case ExtensionPlatform::EVENT:
+        static_cast<event::Event *>(linked.entity)->trigger(value);
+        break;
+#endif
+      default:
+        break;  // a button has no state
+    }
+    return;
+  }
 }
 
 void ZilloscopeComponent::on_mode(std::string name) { this->call_("mode", {{"name", name}}); }

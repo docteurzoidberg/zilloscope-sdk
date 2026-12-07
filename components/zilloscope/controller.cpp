@@ -75,6 +75,36 @@ Extension *Controller::extension(const std::string &name) const {
   return nullptr;
 }
 
+bool Controller::add_extension(const std::string &name) {
+  if (extension(name) != nullptr)
+    return false;
+  std::unique_ptr<Extension> made = registry_.extensions().make(name, Params{}, registry_);
+  if (!made)
+    return false;
+  made->set_publisher(extension_publisher_);
+  extensions_.push_back(std::move(made));
+  return true;
+}
+
+void Controller::set_extension_publisher(Extension::Publisher publisher) {
+  extension_publisher_ = std::move(publisher);
+  for (const auto &made : extensions_)
+    made->set_publisher(extension_publisher_);
+}
+
+bool Controller::extension_control(const std::string &name, const std::string &key, const std::string &value) {
+  Extension *found = extension(name);
+  if (found == nullptr)
+    return false;
+  found->on_control(key, value);
+  return true;
+}
+
+bool Controller::extension_service(const std::string &name, const std::string &service, const ServiceArgs &args) {
+  Extension *found = extension(name);
+  return found != nullptr && found->on_service(service, args);
+}
+
 // ---- configuration
 
 bool Controller::set_screen(const std::string &slot_name_text, const std::string &type, const Params &params) {

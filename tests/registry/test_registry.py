@@ -246,9 +246,9 @@ class Extensions(Registered):
     def test_extension_registers(self):
         registry.register_extension(name("radar"), capability=True, register="zilloscope::radar_extension_register")
         registry.register_extension(name("quiet"), capability=True)  # nothing to register
-        block = {"capabilities": {name("radar"): {}, name("quiet"): {}}}
-        self.assertEqual(registry.extension_registers(block), ["zilloscope::radar_extension_register"])
-        self.assertEqual(registry.extension_registers({"capabilities": {}}), [])
+        full = {"zilloscope": {"capabilities": {name("radar"): {}, name("quiet"): {}}}}
+        self.assertEqual(registry.extension_registers(full), ["zilloscope::radar_extension_register"])
+        self.assertEqual(registry.extension_registers({"zilloscope": {"capabilities": {}}}), [])
 
     def test_registered(self):
         self.assertEqual(registry.get(registry.KIND_EFFECT, name("sand")).extensions,
@@ -276,6 +276,66 @@ class Extensions(Registered):
         options = {o["name"]: o for o in registry.describe_options(registry.get(registry.KIND_EFFECT,
                                                                                  name("rain")).schema)}
         self.assertEqual(options["tilt"], {"name": "tilt", "kind": "bool", "needs": "motion", "default": "false"})
+
+
+class ExtensionEntities(Registered):
+    """What an extension brings to Home Assistant: its entities (declared by key, made from its block) and services;
+    the extensions without hardware, compiled by their component's block."""
+
+    ECHO = registry.Entity("echo", "text_sensor", icon="mdi:message")
+    LEVEL = registry.Entity("level", "number", min=0, max=10)
+
+    def declare(self, name_, **kwargs):
+        return registry.register_extension(name(name_), **kwargs)
+
+    def test_declared(self):
+        info = self.declare("store", entities=(self.ECHO, self.LEVEL),
+                            services=(registry.Service(name("echo"), (("text", "string"),)),))
+        self.assertEqual([e.key for e in info.entities], ["echo", "level"])
+        self.assertEqual(info.domain, "test_registry")  # the block that compiles it: its component's
+
+    def test_mistakes_in_a_component(self):
+        for entities, message in (((registry.Entity("x", "lamp"),), "unknown platform 'lamp'"),
+                                  ((self.ECHO, self.ECHO), "used twice"),
+                                  ((registry.Entity("pick", "select"),), "needs its options"),
+                                  (("echo",), "registry.Entity")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.declare("bad", entities=entities)
+        with self.assertRaisesRegex(ValueError, "argument"):
+            self.declare("bad", services=(registry.Service("s", (("text", "bytes"),)),))
+
+    def full(self, **blocks):
+        return {"zilloscope": {"capabilities": blocks.pop("capabilities", {})}, **blocks}
+
+    def test_compiled_by_its_block(self):
+        self.declare("store", entities=(self.ECHO,))
+        self.assertEqual(registry.added_extensions(self.full()), [])
+        full = self.full(test_registry={"echo": {"name": "Echo"}})
+        self.assertIn(name("store"), registry.compiled_extensions(full))
+        self.assertEqual(registry.added_extensions(full), [name("store")])
+        self.assertEqual(registry.extension_block(full, name("store")), {"echo": {"name": "Echo"}})
+
+    def test_configured_entities(self):
+        self.declare("store", entities=(self.ECHO, self.LEVEL))
+        full = self.full(test_registry={"level": {"name": "Level"}})  # echo not declared in the YAML
+        self.assertEqual(registry.configured_entities(full), [(name("store"), self.LEVEL, {"name": "Level"})])
+        # a capability's: in its block; present (in its binding) never there
+        registry.register_extension(name("radar"), capability=True, entities=(
+            registry.Entity("present", "binary_sensor", in_binding=True), registry.Entity("range", "sensor")))
+        full = self.full(capabilities={name("radar"): {"present": {"name": "P"}, "range": {"name": "R"}}})
+        self.assertEqual([(n, e.key) for n, e, _ in registry.configured_entities(full)], [(name("radar"), "range")])
+
+    def test_services(self):
+        echo = registry.Service(name("echo"), (("text", "string"),))
+        self.declare("store", services=(echo,))
+        self.declare("other", services=(registry.Service(name("echo")),), component="x.y.other_block")
+        full = self.full(test_registry={})
+        self.assertEqual(registry.extension_services(full), [(name("store"), echo)])
+        with self.assertRaisesRegex(cv.Invalid, "is also"):
+            registry.extension_services({**full, "other_block": {}})
+        self.declare("core", services=(registry.Service("notify"),), component="x.y.core_block")
+        with self.assertRaisesRegex(cv.Invalid, "also the core's"):
+            registry.extension_services(self.full(core_block={}))
 
 
 class ModeOptions(Registered):
@@ -346,6 +406,10 @@ class DisplayConfiguration(Registered):
         self.assertNotEqual(registry.configuration(self.full(seed=8)).fingerprint, first.fingerprint)
         with mock.patch.object(registry, "code_digest", lambda: "code-2"):
             self.assertNotEqual(registry.configuration(self.full()).fingerprint, first.fingerprint)
+        # an extension without hardware compiled (its block): in the fingerprint; none: as before them
+        registry.register_extension(name("store"))
+        self.assertEqual(registry.configuration(self.full()).fingerprint, first.fingerprint)
+        self.assertNotEqual(registry.configuration({**self.full(), "test_registry": {}}).fingerprint, first.fingerprint)
 
     def test_capabilities(self):
         # none enabled: neither in the settings nor in the fingerprint, which stays what it was before them

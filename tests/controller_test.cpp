@@ -17,6 +17,7 @@
 #include "../components/zilloscope_sd/sd_extension.h"
 #include "../components/zilloscope_speaker/speaker_extension.h"
 #include "../components/zilloscope_mic/mic_extension.h"
+#include "esphome/components/zilloscope_test_extension/test_extension.h"
 
 using namespace zilloscope;
 using namespace zilloscope_test;
@@ -1148,6 +1149,26 @@ void test_extensions() {
   Controller device(config, bound);
   check(device.extensions().size() == 1 && device.extension("motion") != nullptr && device.extension("light") == nullptr,
         "extensions: an enabled capability without its implementation has none");
+
+  // An extension without hardware (the test extension): added by name, its entities published through the platform's
+  // publisher, Home Assistant's values and its services handed to it.
+  Registry with_test;
+  zilloscope_test::test_extension_register(with_test);
+  Controller t(make_config(), with_test);
+  std::vector<std::string> published;
+  t.set_extension_publisher([&](const std::string &extension, const std::string &key, const std::string &value) {
+    published.push_back(extension + "." + key + "=" + value);
+  });
+  check(t.add_extension("test") && !t.add_extension("test") && !t.add_extension("unknown") &&
+            t.extension("test") != nullptr,
+        "extensions: one without hardware added once, by its registered name");
+  check(t.extension_service("test", "test_echo", {{"text", "hi"}}) && !t.extension_service("test", "other", {}) &&
+            !t.extension_service("unknown", "test_echo", {}),
+        "extensions: a service handed to its extension, false for another name");
+  check(t.extension_control("test", "level", "3") && !t.extension_control("unknown", "level", "3"),
+        "extensions: an entity's value handed to its extension");
+  check(published == std::vector<std::string>{"test.echo=hi", "test.level=3", "test.echo=level 3"},
+        "extensions: the extension publishes its entities by key");
 }
 
 void test_live_mirror() {

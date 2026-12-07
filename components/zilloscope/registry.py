@@ -77,6 +77,71 @@ OPTIONAL = "optional"
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 
 
+# The platforms of an extension's entities (extension.py makes them on the device, the simulator announces them):
+# their order is the C++'s (zilloscope_esphome.h, ExtensionPlatform; sim/api/api_server.h, Platform).
+ENTITY_PLATFORMS = ("binary_sensor", "sensor", "text_sensor", "number", "switch", "select", "text", "button", "event")
+SERVICE_ARG_TYPES = ("bool", "int", "float", "string")  # services.h, ArgType
+
+
+@dataclass(frozen=True)
+class Entity:
+    """A Home Assistant entity an extension brings: the option that declares it in the YAML (its key, also the name the
+    C++ publishes it by), its platform, and its defaults (the YAML gives its name, and may change the icon...).
+    in_binding: declared in the capability's binding (hardware YAML) rather than in the extension's block of the shared
+    YAML: an entity that tells the device's hardware (present)."""
+
+    key: str
+    platform: str
+    icon: str = ""
+    entity_category: str = ""  # "", "config" or "diagnostic"
+    device_class: str = ""
+    unit: str = ""  # sensor, number
+    accuracy_decimals: int = 0  # sensor
+    min: float = 0  # number
+    max: float = 100
+    step: float = 1
+    options: tuple = ()  # select: its options; event: its event types
+    max_length: int = 255  # text
+    in_binding: bool = False
+
+
+@dataclass(frozen=True)
+class Service:
+    """A Home Assistant action an extension brings: its name (unique among every service of the display) and its
+    arguments, ((name, type), ...) with a type of SERVICE_ARG_TYPES."""
+
+    name: str
+    args: tuple = ()
+
+
+def _check_entities(entities, what):
+    keys = set()
+    for entity in entities:
+        if not isinstance(entity, Entity):
+            raise ValueError(f"zilloscope: {what}: an entity is a registry.Entity, not {entity!r}")
+        if entity.platform not in ENTITY_PLATFORMS:
+            raise ValueError(f"zilloscope: {what}: entity '{entity.key}' has the unknown platform '{entity.platform}'")
+        if not _NAME_PATTERN.match(entity.key) or entity.key in keys:
+            raise ValueError(f"zilloscope: {what}: entity key '{entity.key}' invalid or used twice")
+        if entity.platform == "select" and not entity.options:
+            raise ValueError(f"zilloscope: {what}: select '{entity.key}' needs its options")
+        keys.add(entity.key)
+    return tuple(entities)
+
+
+def _check_services(services, what):
+    names = set()
+    for service in services:
+        if not isinstance(service, Service) or not _NAME_PATTERN.match(service.name) or service.name in names:
+            raise ValueError(f"zilloscope: {what}: service {service!r} invalid or declared twice")
+        for arg in service.args:
+            if len(arg) != 2 or not _NAME_PATTERN.match(arg[0]) or arg[1] not in SERVICE_ARG_TYPES:
+                raise ValueError(f"zilloscope: {what}: service '{service.name}': argument {arg!r}, not (name, one of "
+                                 f"{', '.join(SERVICE_ARG_TYPES)})")
+        names.add(service.name)
+    return tuple(services)
+
+
 @dataclass
 class Extension:
     """An extension's declaration (register_extension)."""
@@ -93,6 +158,13 @@ class Extension:
     # The C++ function that adds its implementation to the registry (registry.h, extensions()), e.g.
     # "zilloscope::light_extension_register"; called for a compiled extension, before the controller is created.
     register: str = ""
+    entities: tuple = ()  # Entity, each declared by its key in the YAML
+    services: tuple = ()  # Service
+
+    @property
+    def domain(self):
+        """Its component's name, the block that compiles an extension without hardware."""
+        return self.component.rsplit(".", 1)[-1]
 
 
 _EXTENSIONS = {}
@@ -112,13 +184,17 @@ def _check_uses(uses, what):
     return checked
 
 
-def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component=""):
+def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
+                       entities=(), services=()):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
-    hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label."""
+    hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
+    compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
+    what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
-                          cv.Schema({}), label or name.upper(), _check_uses(requires, f"extension '{name}'"), register)
+                          cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
+                          _check_entities(entities, what), _check_services(services, what))
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -149,15 +225,63 @@ def capability_mask(names):
     return sum(1 << index for index, capability in enumerate(capabilities()) if capability in names)
 
 
-def compiled_extensions(block):
-    """The extensions a display compiles, from its zilloscope: block: its capabilities (zilloscope: capabilities:)."""
-    return set(block.get("capabilities", {}))
+def compiled_extensions(full):
+    """The extensions a display compiles, from its validated configuration: its capabilities (zilloscope:
+    capabilities:), and the extensions without hardware whose component's block it has."""
+    compiled = set(full["zilloscope"].get("capabilities", {}))
+    compiled |= {name for name, info in extensions().items() if not info.capability and info.domain in full}
+    return compiled
 
 
-def extension_registers(block):
+def added_extensions(full):
+    """The extensions without hardware a display compiles, by name: the controller adds them (add_extension)."""
+    return sorted(name for name in compiled_extensions(full) if not extension(name).capability)
+
+
+def extension_block(full, name):
+    """The block that configures a compiled extension: its options and its entities' (zilloscope: capabilities:
+    <name>: for a capability, its component's block otherwise); {} if none."""
+    info = extension(name)
+    block = full["zilloscope"].get("capabilities", {}).get(name) if info.capability else full.get(info.domain)
+    return block or {}
+
+
+def extension_registers(full):
     """The C++ functions registering the implementations of the extensions a display compiles, by name (extension.h);
-    the simulator and the mirrors call them (tools/gen_config.py), the device's bindings each its own."""
-    return [info.register for name, info in extensions().items() if name in compiled_extensions(block) and info.register]
+    the simulator and the mirrors call them (tools/gen_config.py), the device's bindings each its capability's."""
+    compiled = compiled_extensions(full)
+    return [info.register for name, info in extensions().items() if name in compiled and info.register]
+
+
+def extension_services(full):
+    """The services of the extensions a display compiles: (extension, Service), by extension then as declared.
+    cv.Invalid when two have the same name, or one has a core service's name (services.h)."""
+    found, seen = [], {}
+    for name in sorted(compiled_extensions(full)):
+        for service in extension(name).services:
+            if service.name in seen or service.name in CORE_SERVICES:
+                other = seen.get(service.name, "the core")
+                raise cv.Invalid(f"the service '{service.name}' of the extension {name} is also {other}'s")
+            seen[service.name] = name
+            found.append((name, service))
+    return found
+
+
+def configured_entities(full):
+    """The entities of the compiled extensions the shared YAML declares (in each extension's block): (extension,
+    Entity, its validated configuration), by extension then as declared. Those of a binding are the device's own."""
+    found = []
+    for name in sorted(compiled_extensions(full)):
+        block = extension_block(full, name)
+        for entity in extension(name).entities:
+            if not entity.in_binding and block.get(entity.key):
+                found.append((name, entity, block[entity.key]))
+    return found
+
+
+# The core's services (services.cpp): an extension's may not take their names (tests/tools/test_core_tables.py).
+CORE_SERVICES = ("mode", "mode_next", "mode_prev", "start_effect", "stop_effect", "next_effect", "previous_effect",
+                 "notify", "notify_timed", "start_stream", "stop_stream")
 
 
 def needs(extension_name, validator):
@@ -249,6 +373,17 @@ def check_dependencies(compiled):
 RENAMED_CAPABILITIES = {"sound": "speaker", "sound_level": "mic"}
 
 
+def extension_schema(info):
+    """The schema of an extension's block: its options, and an option for each of its entities declared there
+    (extension.py builds an entity's schema, with ESPHome's platform)."""
+    entities = [entity for entity in info.entities if not entity.in_binding]
+    if not entities:
+        return info.options
+    from esphome.components.zilloscope import extension as entity_schemas  # ESPHome's platforms: only when needed
+
+    return info.options.extend({cv.Optional(entity.key): entity_schemas.entity_schema(entity) for entity in entities})
+
+
 def capabilities_schema(value):
     """Validator of zilloscope: capabilities:, the capabilities the display enables, each with its options (its
     extension's schema; {} or nothing for one without any)."""
@@ -268,7 +403,7 @@ def capabilities_schema(value):
             known = ", ".join(capabilities())
             raise cv.Invalid(f"unknown capability '{name}' (known: {known})", [key])
         try:
-            result[name] = info.options({} if options is None else options)
+            result[name] = extension_schema(info)({} if options is None else options)
         except cv.Invalid as error:
             error.prepend([key])
             raise
@@ -551,7 +686,13 @@ def configuration(full):
         settings["absent_off_ms"] = int(getattr(after, "total_milliseconds", after))
     project = str(block["project"])
     code = code_digest()
-    text = json.dumps([project, settings, registers, [list(call) for call in calls], code], sort_keys=True)
+    fingerprinted = [project, settings, registers, [list(call) for call in calls], code]
+    # The extensions without hardware it compiles (added_extensions): absent without any, so that the fingerprint of
+    # a display without them stays what it was.
+    added = added_extensions(full)
+    if added:
+        fingerprinted.append(added)
+    text = json.dumps(fingerprinted, sort_keys=True)
     return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code)
 
 

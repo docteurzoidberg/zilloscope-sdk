@@ -10,23 +10,29 @@ only.
         name: Light sensor present
 """
 import esphome.codegen as cg
-from esphome.components import binary_sensor
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 import esphome.final_validate as fv
 
-from . import CONF_CAPABILITIES, CONF_ZILLOSCOPE_ID, ZilloscopeComponent, registry, zilloscope_ns
+from . import CONF_CAPABILITIES, CONF_ZILLOSCOPE_ID, ZilloscopeComponent, extension, registry, zilloscope_ns
 
 CONF_PRESENT = "present"
 
 CapabilityBinding = zilloscope_ns.class_("CapabilityBinding", cg.Component, cg.Parented.template(ZilloscopeComponent))
 
 
-def declare(name, *, label, options=None, component):
+# Every capability's entity, in its binding: whether the capability is present (the binding's own diagnostic).
+PRESENT = registry.Entity(CONF_PRESENT, "binary_sensor", icon="mdi:check-circle-outline", entity_category="diagnostic",
+                          in_binding=True)
+
+
+def declare(name, *, label, options=None, entities=(), services=(), component):
     """Declares a capability's extension (registry.register_extension): its options in the shared YAML (a schema),
-    its label on the unavailable screen, and its C++ implementation, zilloscope::<name>_extension_register
-    (<name>_extension.h in the component)."""
+    its label on the unavailable screen, its entities (present, then its own, declared in its block of the shared
+    YAML) and services, and its C++ implementation, zilloscope::<name>_extension_register (<name>_extension.h in the
+    component)."""
     return registry.register_extension(name, capability=True, label=label, options=options,
+                                       entities=(PRESENT, *entities), services=services,
                                        register=f"zilloscope::{name}_extension_register", component=component)
 
 
@@ -37,9 +43,7 @@ def binding_schema(cls, extra):
         {
             cv.GenerateID(): cv.declare_id(cls),
             cv.GenerateID(CONF_ZILLOSCOPE_ID): cv.use_id(ZilloscopeComponent),
-            cv.Optional(CONF_PRESENT): binary_sensor.binary_sensor_schema(
-                entity_category="diagnostic", icon="mdi:check-circle-outline"
-            ),
+            cv.Optional(CONF_PRESENT): extension.entity_schema(PRESENT),
             **extra,
         }
     ).extend(cv.COMPONENT_SCHEMA)
@@ -69,9 +73,8 @@ async def register_binding(config, capability):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await cg.register_parented(var, config[CONF_ZILLOSCOPE_ID])
-    registry.emit_register_function(await cg.get_variable(config[CONF_ZILLOSCOPE_ID]),
-                                    registry.extension(capability).register)
+    parent = await cg.get_variable(config[CONF_ZILLOSCOPE_ID])
+    registry.emit_register_function(parent, registry.extension(capability).register)
     if CONF_PRESENT in config:
-        sensor = await binary_sensor.new_binary_sensor(config[CONF_PRESENT])
-        cg.add(var.set_present_sensor(sensor))
+        await extension.new_entity(parent, capability, PRESENT, config[CONF_PRESENT])
     return var

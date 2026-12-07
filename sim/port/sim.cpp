@@ -202,6 +202,13 @@ void setup_web() {
 }
 
 // ESPHome's object id of a name: lower case, spaces as underscores.
+// The extensions' entities announced (zs_init): by (extension, key), their object id and platform.
+struct LinkedEntity {
+  std::string extension, key, object_id;
+  zsapi::Platform platform;
+};
+std::vector<LinkedEntity> g_extension_entities;
+
 std::string object_id_of(const std::string &name) {
   std::string object_id;
   for (char ch : name)
@@ -371,9 +378,6 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
   for (const auto &spec : g_controller->inputs())
     subscriptions.push_back({spec.entity, spec.attribute, spec.key});
   zsapi::Callbacks callbacks;
-  callbacks.call = [](const std::string &service, const zilloscope::ServiceArgs &args) {
-    return g_controller->call(service, args);
-  };
   callbacks.input = [](const std::string &key, const std::string &value) {
     g_controller->set_input(key, value);
     g_events += "input." + key + "=" + event_value(value) + "\n";
@@ -441,7 +445,57 @@ EMSCRIPTEN_KEEPALIVE int zs_init() {
     if (e.service && e.declared())
       buttons.push_back({object_id_of(e.name), e.name, e.icon, zsapi::entity_category(e.category), e.service});
   zsapi::set_buttons(buttons);
+  // The extensions' entities and services (extension.h), as the device's extension.py makes them: compiled in from
+  // the shared YAML (zilloscope_config.h). A value Home Assistant sets is shown at once, as the device's generic
+  // classes do, then handed to the extension.
+  g_extension_entities.clear();
+  std::vector<zsapi::Entity> extension_entities;
+  for (const auto &declared : zilloscope_config::extension_entities()) {
+    zsapi::Entity e;
+    e.platform = zsapi::Platform(declared.platform);
+    e.object_id = object_id_of(declared.name);
+    e.name = declared.name;
+    e.icon = declared.icon;
+    e.unit = declared.unit;
+    e.device_class = declared.device_class;
+    e.category = zsapi::entity_category(declared.category);
+    e.min = declared.min;
+    e.max = declared.max;
+    e.step = declared.step;
+    e.accuracy_decimals = declared.accuracy_decimals;
+    e.options.assign(declared.options.begin(), declared.options.end());
+    e.max_length = declared.max_length;
+    extension_entities.push_back(e);
+    g_extension_entities.push_back({declared.extension, declared.key, e.object_id, e.platform});
+  }
+  std::vector<zilloscope::ServiceInfo> extension_services;
+  for (const auto &service : zilloscope_config::extension_services())
+    extension_services.push_back(service.info);
+  callbacks.entity_command = [](const std::string &object_id, const std::string &value) {
+    for (const auto &linked : g_extension_entities) {
+      if (linked.object_id != object_id)
+        continue;
+      if (linked.platform != zsapi::Platform::BUTTON)
+        zsapi::publish_entity(object_id, value);
+      g_controller->extension_control(linked.extension, linked.key, value);
+      return;
+    }
+  };
+  callbacks.call = [](const std::string &service, const zilloscope::ServiceArgs &args) {
+    for (const auto &declared : zilloscope_config::extension_services())
+      if (service == declared.info.name)
+        return g_controller->extension_service(declared.extension, service, args);
+    return g_controller->call(service, args);
+  };
+  g_controller->set_extension_publisher(
+      [](const std::string &extension, const std::string &key, const std::string &value) {
+        for (const auto &linked : g_extension_entities)
+          if (linked.extension == extension && linked.key == key)
+            zsapi::publish_entity(linked.object_id, value);
+      });
   zsapi::init(identity, sensors, subscriptions, callbacks, g_api_key);
+  zsapi::set_entities(extension_entities);
+  zsapi::set_services(extension_services);
 
   g_controller->setup();
   return ready ? 1 : 0;

@@ -38,11 +38,27 @@ from . import registry
 CODEOWNERS = []
 DEPENDENCIES = ["api", "display", "network"]
 # Plus the components that bring the chosen screens (registry.auto_load).
-AUTO_LOAD = registry.auto_load(
+_TYPES_LOAD = registry.auto_load(
     ["zilloscope_gfx", "zilloscope_fx", "zilloscope_fonts", "socket", "text_sensor", "number", "switch", "text",
      "button", "select"],
     lambda config: config["screens"].values(),
 )
+
+
+def AUTO_LOAD(config):  # noqa: N802 - ESPHome's name
+    """The core's components, those of the chosen screens, and the platforms of the entities the capabilities' blocks
+    declare (an extension without hardware loads its own)."""
+    loads = _TYPES_LOAD(config)
+    try:
+        blocks = dict(config.get("capabilities", {}))
+    except (AttributeError, TypeError):
+        return loads
+    for name, block in blocks.items():
+        info = registry.extension(name)
+        for entity in info.entities if info else ():
+            if isinstance(block, dict) and block.get(entity.key) and entity.platform not in loads:
+                loads.append(entity.platform)
+    return loads
 
 CONF_ZILLOSCOPE_ID = "zilloscope_id"
 CONF_CAPABILITIES = "capabilities"
@@ -270,8 +286,9 @@ def _final_validate(config):
     for slot, ref in config[CONF_SCREENS].items():
         registry.check_size(ref, width, height, f"screens: {slot}")
 
-    compiled = registry.compiled_extensions(config)
+    compiled = registry.compiled_extensions(full)
     registry.check_dependencies(compiled)
+    registry.extension_services(full)  # no two services of the same name
 
     modes = full.get("zilloscope_mode", [])
     if not modes:
@@ -374,6 +391,14 @@ async def to_code(config):
     for slot, ref in config[CONF_SCREENS].items():
         registry.emit_register(var, ref["kind"], ref["type"])
         cg.add(var.set_screen(slot, ref["type"], registry.params_expression(ref["options"])))
+    # The extensions without hardware the shared YAML compiles (their component's block): registered and added; then
+    # the entities the YAML declares for every compiled extension, and their services (extension.py).
+    for name in registry.added_extensions(CORE.config):
+        registry.emit_register_function(var, registry.extension(name).register)
+        cg.add(var.add_extension(name))
+    from . import extension
+
+    await extension.to_code(var, CORE.config)
 
     cg.add(var.set_display(await cg.get_variable(config[CONF_DISPLAY_ID])))
     if CONF_TIME_ID in config:

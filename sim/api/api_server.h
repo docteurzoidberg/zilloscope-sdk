@@ -105,6 +105,22 @@ struct Notification {
   uint32_t text_category{0}, type_category{0}, button_category{0};
 };
 
+// The platforms of the extensions' entities (components/zilloscope/extension.h): announced, published and commanded
+// generically, by object id.
+enum class Platform : uint8_t { BINARY_SENSOR, SENSOR, TEXT_SENSOR, NUMBER, SWITCH, SELECT, TEXT, BUTTON, EVENT };
+
+struct Entity {
+  Platform platform{Platform::TEXT_SENSOR};
+  std::string object_id, name, icon;
+  std::string unit;          // sensor, number: unit_of_measurement
+  std::string device_class;  // binary_sensor, sensor, number, switch, button, event (as ESPHome sends it)
+  uint32_t category{0};      // as entity_category()
+  float min{0}, max{100}, step{1};   // number
+  int accuracy_decimals{0};          // sensor
+  std::vector<std::string> options;  // select: its options; event: its event types
+  uint32_t max_length{255};          // text (min_length 0, mode text)
+};
+
 struct Callbacks {
   std::function<bool(const std::string &service, const zilloscope::ServiceArgs &args)> call;
   std::function<void(const std::string &input_key, const std::string &value)> input;
@@ -118,6 +134,9 @@ struct Callbacks {
   std::function<void(const std::string &text)> notification_text;
   std::function<void(const std::string &type)> notification_type;
   std::function<void()> notification_send;
+  // Home Assistant commanded one of the entities of set_entities: number its value, switch "true"/"false", select
+  // its option, text its text, button "press".
+  std::function<void(const std::string &object_id, const std::string &value)> entity_command;
 };
 
 // key_base64: the key kept from a previous run, empty for none.
@@ -149,6 +168,15 @@ void set_notification(const Notification &notification);
 // The service buttons (before init).
 void set_buttons(const std::vector<Button> &buttons);
 void publish_notification(const std::string &text, const std::string &type);
+// The extensions' entities, announced after the core's (call before any connection, after init()).
+void set_entities(const std::vector<Entity> &entities);
+// A state, as text: binary_sensor and switch "true"/"false"; sensor and number a decimal number ("nan" or empty:
+// missing state); text_sensor, select and text the text; event: the event type fired now (sent once, not kept as a
+// state). Kept and sent to every subscribed connection, and to new ones on subscribe (except event).
+void publish_entity(const std::string &object_id, const std::string &value);
+// The extensions' services, announced after the core's (services.h); a call goes through Callbacks::call like the
+// core's (the service's name and its arguments as text).
+void set_services(const std::vector<zilloscope::ServiceInfo> &extra);
 // Periodic work: asks Home Assistant for the time.
 void tick(uint32_t now_ms);
 // mDNS TXT records of _esphomelib._tcp, "key=value" lines.

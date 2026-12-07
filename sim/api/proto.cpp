@@ -41,6 +41,13 @@ void ProtoWriter::uint32Field(uint32_t field, uint32_t value) {
   }
 }
 
+void ProtoWriter::int32Field(uint32_t field, int32_t value) {
+  if (value != 0) {
+    tag(field, ProtoReader::Varint);
+    varint(static_cast<uint64_t>(static_cast<int64_t>(value)));
+  }
+}
+
 void ProtoWriter::boolField(uint32_t field, bool value) {
   if (value) {
     tag(field, ProtoReader::Varint);
