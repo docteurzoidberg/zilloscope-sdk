@@ -21,6 +21,7 @@
 #include "zilloscope_web/file_image_store.h"
 #include "zilloscope_web/home_feature.h"
 #include "zilloscope_web/live_feature.h"
+#include "zilloscope_web/setup_feature.h"
 #include "zilloscope_web/storage_feature.h"
 #include "zilloscope_web/protocol.h"
 
@@ -129,6 +130,9 @@ zilloscope::HomeFeature g_home;
 // (kPageClient, subscribed from the start): its messages wait in g_live_out for zs_live_output, as records
 // [length u32][bytes], and the server sends them on (web/simulator/server/main.ts).
 zilloscope::LiveFeature g_live;
+// The extensions' setup assistants (the page's Setup tab), when the YAML compiles one that has one (web_features
+// "setup", as zilloscope_web adds it on the device)
+zilloscope::SetupFeature g_setup;
 constexpr zilloscope::WebClient kPageClient = 0x40000000;
 std::vector<uint8_t> g_live_out;
 std::string g_web_features;
@@ -180,6 +184,8 @@ void setup_web() {
   g_web.handle(kPageClient, subscribe, sizeof subscribe);
   if (("," + g_web_features + ",").find(",paint,") != std::string::npos)
     zilloscope::PaintFeature::attach(g_web, [] { return g_controller.get(); });
+  if (("," + g_web_features + ",").find(",setup,") != std::string::npos)
+    g_setup.attach(g_web, [] { return g_controller.get(); });
   if (g_storage_attached)  // once
     return;
   if (g_web_storage > 0 && !g_web_storage_dir.empty()) {
@@ -598,6 +604,7 @@ EMSCRIPTEN_KEEPALIVE void zs_tick(double epoch_ms, uint32_t dt_ms) {
   g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
   g_home.update();
   g_live.update();
+  g_setup.update();
   g_frame_seq++;
 }
 

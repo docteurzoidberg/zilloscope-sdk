@@ -13,10 +13,13 @@
 #   tests/storage_feature_test.cpp   the display: next_0, next_6, items, image, items_empty (writes); save, data,
 #                                    list, get, delete (reads)
 #   tests/live_feature_test.cpp      the display: live_sensed (writes); live_subscribe (reads)
+#   tests/setup_feature_test.cpp     the display: setup_procedure, setup_state (payloads.txt, writes); setup_request,
+#                                    setup_begin, setup_command, setup_next, setup_cancel, setup_reset (reads)
 #   web/embed/src/vectors.test.ts    the page: hello_request, ping, canvas_request, ops, call_notify, home_request,
-#                                    power_off, brightness_40, save, data, list, get, delete (writes); hello, pong,
-#                                    error_version, canvas, ack, drawn, http_pong_hello, info, state, next_0, next_6,
-#                                    items, image, items_empty, web_info (reads)
+#                                    power_off, brightness_40, save, data, list, get, delete, setup_request,
+#                                    setup_begin, setup_command, setup_next, setup_cancel, setup_reset (writes); hello,
+#                                    pong, error_version, canvas, ack, drawn, http_pong_hello, info, state, next_0,
+#                                    next_6, items, image, items_empty, web_info, setup_procedure, setup_state (reads)
 #   addon/relay/src/paint.rs         the relay: hello_request, ping, canvas_request (writes); hello, error_version,
 #                                    canvas, drawn, web_info (reads)
 
@@ -66,3 +69,13 @@ delete           02 27 0d  03 313263
 # i16 (0.5, -0.25, 1), the tap counter u32 (3)
 live_subscribe   02 28 07  01
 live_sensed      02 2a 00 04 76420f00088000c0ff000103000000 77420f00088000c0ff000103000000 78420f00088000c0ff000103000000 79420f00088000c0ff000103000000
+
+# The setup feature (setup_feature.h), what the page writes: REQUEST, no payload; BEGIN and RESET of the extension
+# "test" (length u8, bytes); COMMAND of the control "mark", value "press" (key: length u8; value: length u16); NEXT
+# and CANCEL, no payload
+setup_request    02 30 00
+setup_begin      02 33 00  04 74657374
+setup_command    02 34 00  04 6d61726b  0500 7072657373
+setup_next       02 35 00
+setup_cancel     02 36 00
+setup_reset      02 37 00  04 74657374

@@ -8,9 +8,14 @@
 #   items            StorageFeature (tests/storage_feature_test.cpp): ITEMS after the image of vectors.txt is saved,
 #                    on a 2 x 1 display and a store of 60 bytes; items_empty, after it is deleted
 #   web_info         web_info_json (tests/web_protocol_test.cpp): /zilloscope/info, home and paint, port 81
+#   setup_procedure, setup_state
+#                    SetupFeature (tests/setup_feature_test.cpp): PROCEDURE of the test extension's assistant and
+#                    STATE, answering setup_request (nothing kept, no session)
 
 info         {"project":"test","modes":[{"name":"time","type":"clock"},{"name":"meteo","type":"weather"},{"name":"effects","type":"effects"}],"effects":["sparks","fill"],"notification_types":[{"name":"info","value":0},{"name":"warning","value":1},{"name":"alert","value":2},{"name":"text","value":4}],"mirror":false}
 state        {"display":"2;test;35;25;0123abcd;1000001;main;1000001;time;none;0;-1;0;0;255;4d5a4c4f;0;1;0;0;0;","text":"","on":true,"brightness":100,"mode":"time","effect":"none","inputs":{"meteo.condition":"","meteo.temperature":"","meteo.low":""}}
 items        {"images":[{"id":"12c","name":"left","saved":300,"volume":"flash"}],"used":6,"total":60,"volumes":[{"name":"flash","used":6,"total":60,"default":true}]}
 items_empty  {"images":[],"used":0,"total":60,"volumes":[{"name":"flash","used":0,"total":60,"default":true}]}
 web_info     {"name":"Salon \"Z\"","protocol":2,"width":35,"height":25,"ws_port":81,"esphome_ui":false,"home_entities":[],"features":["home","paint"]}
+setup_procedure {"extension":"test","title":"TEST","version":1,"results":["offset"],"steps":[{"instruction":"PRESS THE BUTTON","values":[{"key":"presses","label":"Presses","unit":""}],"controls":[{"kind":"button","key":"mark","label":"Press"}]},{"instruction":"SET THE OFFSET","values":[],"controls":[{"kind":"slider","key":"offset","label":"Offset","min":0,"max":10,"step":1}]}]}
+setup_state {"extension":"","step":0,"ready":false,"live":{},"states":{"test":"not set"},"defaults":{"test":{}}}

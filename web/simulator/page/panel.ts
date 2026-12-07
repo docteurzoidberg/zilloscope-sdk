@@ -217,9 +217,18 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
 
   // The extensions' entities (extension.h): their values, the settings and the writable ones set from here
   const extensions = buildExtensions(description.extension_entities ?? [], send);
+  // The setup assistants (components/zilloscope/setup.h) are led from the display's own page, its Setup tab: a link
+  // there, in the Capabilities card (else the Extensions card, else a card of its own), once the status names some.
+  const setupLink = el('a', { textContent: 'setup assistants: the display page\'s Setup tab', target: '_blank' });
+  const setupRow = el('div', { className: 'row' }, setupLink);
+  setupRow.hidden = true;
+  const setupCard = capabilityCard[0] ?? extensions.card;
+  if (setupCard) setupCard.append(setupRow);
 
+  const ownSetupCard = setupCard ? undefined : card('Setup', setupRow);
+  if (ownSetupCard) ownSetupCard.hidden = true;
   root.replaceChildren(modes, effects, notify, ...inputCards, device, ...capabilityCard,
-                       ...(extensions.card ? [extensions.card] : []), testCard, ...labCard, leds, log);
+                       ...(extensions.card ? [extensions.card] : []), ...(ownSetupCard ? [ownSetupCard] : []), testCard, ...labCard, leds, log);
 
   return {
     update(status: Status) {
@@ -232,6 +241,14 @@ export function buildPanel(root: HTMLElement, description: Description, inputs: 
       power.checked = status.display_on;
       for (const [name, box] of capabilityBoxes) box.checked = status.capabilities?.includes(name) ?? false;
       extensions.update(status.extension_values);
+      const assistants = Object.entries(status.setup?.states ?? {});
+      setupRow.hidden = !assistants.length || !status.web_port;
+      if (ownSetupCard) ownSetupCard.hidden = setupRow.hidden;
+      if (!setupRow.hidden) {
+        setupLink.href = `http://${location.hostname}:${status.web_port}/#setup`;
+        setupLink.textContent = `setup assistants (${assistants.map(([name, where]) => `${name}: ${where}`).join(', ')})` +
+          `: the display page's Setup tab`;
+      }
     },
     /* A line of the ESPHome native API, newest first */
     log(line: string) {

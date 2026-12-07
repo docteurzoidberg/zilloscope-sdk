@@ -151,6 +151,20 @@ SetupProcedure *Controller::setup_procedure_(const std::string &name) const {
   return found != nullptr ? found->setup() : nullptr;
 }
 
+const SetupInfo *Controller::setup_info(const std::string &name) const {
+  SetupProcedure *procedure = setup_procedure_(name);
+  return procedure != nullptr ? &procedure->info() : nullptr;
+}
+
+SetupValues Controller::setup_values(const std::string &name) const {
+  SetupProcedure *procedure = setup_procedure_(name);
+  SetupValues values;
+  if (procedure != nullptr && load_setup_(name, procedure->info(), values))
+    return values;
+  const auto found = setup_defaults_.find(name);
+  return found != setup_defaults_.end() ? found->second : SetupValues();
+}
+
 std::vector<std::string> Controller::setup_procedures() const {
   std::vector<std::string> names;
   for (const auto &made : extensions_)
@@ -175,13 +189,7 @@ bool Controller::load_setup_(const std::string &name, const SetupInfo &info, Set
 }
 
 void Controller::use_setup_(const std::string &name, SetupProcedure &procedure) const {
-  SetupValues kept;
-  if (!load_setup_(name, procedure.info(), kept)) {
-    const auto found = setup_defaults_.find(name);
-    if (found != setup_defaults_.end())
-      kept = found->second;
-  }
-  procedure.use(kept);
+  procedure.use(setup_values(name));
 }
 
 void Controller::add_setup_default(const std::string &name, const std::string &key, const std::string &value) {

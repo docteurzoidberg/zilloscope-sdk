@@ -41,5 +41,14 @@ pub const STORAGE_DELETE: u8 = 39;
 pub const LIVE_SUBSCRIBE: u8 = 40;
 pub const LIVE_SNAPSHOT: u8 = 41;
 pub const LIVE_SENSED: u8 = 42;
+pub const SETUP_REQUEST: u8 = 48;
+pub const SETUP_PROCEDURE: u8 = 49;
+pub const SETUP_STATE: u8 = 50;
+pub const SETUP_BEGIN: u8 = 51;
+pub const SETUP_COMMAND: u8 = 52;
+pub const SETUP_NEXT: u8 = 53;
+pub const SETUP_CANCEL: u8 = 54;
+pub const SETUP_RESET: u8 = 55;
 /// Each feature's types, first and last: what its HELLO entry must give.
-pub const FEATURES: &[(&str, u8, u8)] = &[("paint", 16, 20), ("home", 24, 29), ("storage", 32, 39), ("live", 40, 42)];
+pub const FEATURES: &[(&str, u8, u8)] =
+    &[("paint", 16, 20), ("home", 24, 29), ("storage", 32, 39), ("live", 40, 42), ("setup", 48, 55)];

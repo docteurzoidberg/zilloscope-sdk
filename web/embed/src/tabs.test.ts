@@ -23,3 +23,9 @@ test('a tab named as a feature, or malformed, left out', () => {
     { name: 'setup', label: '' }]), FEATURES);
   assert.deepEqual(tabs.map((t) => t.label), ['Home']);
 });
+
+test('the Setup tab only when the display has the setup feature (a compiled extension with a setup assistant)', () => {
+  const features = [...FEATURES, { name: 'setup', label: 'Setup' }];
+  assert.deepEqual(pageTabs(info(['home', 'paint', 'setup']), features).map((t) => t.name), ['home', 'paint', 'setup']);
+  assert.deepEqual(pageTabs(info(['home']), features).map((t) => t.name), ['home'], 'a display without one');
+});

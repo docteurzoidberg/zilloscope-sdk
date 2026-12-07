@@ -7,6 +7,7 @@ import type { Channel } from './channel';
 import './elements/extension-tab';
 import './elements/home/home-view';
 import './elements/paint/paint-view';
+import './elements/setup/setup-view';
 import { pageTabs } from './tabs';
 
 export interface Feature {
@@ -17,8 +18,8 @@ export interface Feature {
   hasFiles?: boolean;
 }
 
-/* The views the page has for the extensions' tabs, by extension name (none yet: setup will be the first, H16 of
-   PLAN-CAPABILITIES); the others get the generic one (elements/extension-tab.ts). */
+/* The views the page has for the extensions' tabs, by extension name (none yet); the others get the generic one
+   (elements/extension-tab.ts). */
 export const EXTENSION_TABS: Record<string, Feature['render']> = {};
 
 /* The tabs of this display's page (tabs.ts), each with its view */
@@ -44,5 +45,11 @@ export const FEATURES: Feature[] = [
     hasFiles: true,
     render: (channel, files, closeFiles) =>
       html`<zs-paint .channel=${channel} ?files-open=${files} @files-closed=${closeFiles}></zs-paint>`,
+  },
+  {
+    // When a compiled extension has a setup assistant (setup_feature.h): the extensions' setup assistants
+    name: 'setup',
+    label: 'Setup',
+    render: (channel) => html`<zs-setup .channel=${channel}></zs-setup>`,
   },
 ];

@@ -29,6 +29,9 @@
 #include "../zilloscope/zilloscope_esphome.h"
 #include "home_feature.h"
 #include "live_feature.h"
+#ifdef USE_ZILLOSCOPE_WEB_SETUP
+#include "setup_feature.h"
+#endif
 #include "image_store_esphome.h"
 #include "storage_feature.h"
 #include "protocol.h"
@@ -106,6 +109,9 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   ::zilloscope::WebApi api_;
   ::zilloscope::HomeFeature home_;
   ::zilloscope::LiveFeature live_;  // the values a mirror follows a live effect from (the add-on's relay)
+#ifdef USE_ZILLOSCOPE_WEB_SETUP
+  ::zilloscope::SetupFeature setup_;  // the extensions' setup assistants (the page's Setup tab)
+#endif
 #ifdef USE_ZILLOSCOPE_WEB_STORAGE
   LittleFsImageStore store_;
 #endif

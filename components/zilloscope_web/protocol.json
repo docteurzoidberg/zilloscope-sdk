@@ -54,6 +54,16 @@
       "SUBSCRIBE": 40,
       "SNAPSHOT": 41,
       "SENSED": 42
+    },
+    "setup": {
+      "REQUEST": 48,
+      "PROCEDURE": 49,
+      "STATE": 50,
+      "BEGIN": 51,
+      "COMMAND": 52,
+      "NEXT": 53,
+      "CANCEL": 54,
+      "RESET": 55
     }
   }
 }

@@ -56,6 +56,8 @@ void TestProcedure::begin(const zilloscope::StepContext &) {
 void TestProcedure::on_step(size_t index, const zilloscope::StepContext &, zilloscope::SetupValues &live) {
   if (index == 0)
     live["presses"] = std::to_string(presses_);
+  else
+    live["offset"] = offset_;  // where the slider starts
 }
 
 void TestProcedure::on_command(size_t index, const std::string &key, const std::string &value) {

@@ -14,5 +14,6 @@ export const PaintType = { OPS: 16, ACK: 17, CANVAS_REQUEST: 18, CANVAS: 19, DRA
 export const HomeType = { REQUEST: 24, INFO: 25, STATE: 26, CALL: 27, POWER: 28, BRIGHTNESS: 29 } as const;
 export const StorageType = { LIST: 32, ITEMS: 33, SAVE: 34, DATA: 35, NEXT: 36, GET: 37, IMAGE: 38, DELETE: 39 } as const;
 export const LiveType = { SUBSCRIBE: 40, SNAPSHOT: 41, SENSED: 42 } as const;
+export const SetupType = { REQUEST: 48, PROCEDURE: 49, STATE: 50, BEGIN: 51, COMMAND: 52, NEXT: 53, CANCEL: 54, RESET: 55 } as const;
 /* Each feature's types, first and last: what its HELLO entry must give */
-export const FEATURES: Record<string, readonly [number, number]> = { paint: [16, 20], home: [24, 29], storage: [32, 39], live: [40, 42] };
+export const FEATURES: Record<string, readonly [number, number]> = { paint: [16, 20], home: [24, 29], storage: [32, 39], live: [40, 42], setup: [48, 55] };

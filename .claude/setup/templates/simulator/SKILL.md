@@ -103,6 +103,10 @@ Shared by every project, from the core:
 - the **Extensions** card: the extensions' entities as Home Assistant sees them (their values), the declared settings
   (⚙) and the other writable ones set from the page as Home Assistant sets them. A declared setting is kept in
   `web/simulator/.state/<display>/settings/<extension>.txt` (the device: its NVS), so it survives a `restart`.
+- **setup assistants** (`setup.h`): led from the **Setup** tab of the display's page
+  (`http://localhost:<web_port>/#setup`), there when a compiled extension has one; the Capabilities card (else
+  Extensions) links to it. The result is kept in the same file as the settings (`setup.<key>`). The testbed has the
+  test extension's assistant (press, then set an offset) and its "Test setup state" sensor.
 - the **Test bench** card: an effect by its type (tried under the name `lab`), a screen by its slot or a mode's view,
   redefined with a type and its options, on the simulated device and on the page's mirror (`sim/lab.h`). They stay
   applied after a `restart`; `back to the YAML` restarts without them. The forms come from the catalog of

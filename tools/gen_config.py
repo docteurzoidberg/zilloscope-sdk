@@ -273,8 +273,10 @@ def generate(shared, out_root, check_device=False):
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
         "catalog": registry.catalog(config, identity),
-        # The display's own web page (zilloscope_web), served by the simulator on its web_port.
-        **({"web": {"features": list(config["zilloscope_web"]["features"]),
+        # The display's own web page (zilloscope_web), served by the simulator on its web_port; with the setup feature
+        # when a compiled extension has a setup assistant, as zilloscope_web adds it on the device.
+        **({"web": {"features": list(config["zilloscope_web"]["features"]) +
+                                (["setup"] if registry.setup_extensions(config) else []),
                     "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"]),
                     **({"gallery": config["zilloscope_web"]["gallery"].rstrip("/")}
                        if "gallery" in config["zilloscope_web"] else {}),

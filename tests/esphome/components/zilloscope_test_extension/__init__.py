@@ -30,6 +30,7 @@ EXTENSION = registry.register_extension(
     ),
     services=(registry.Service("test_echo", (("text", "string"),)),),
     tab=registry.Tab("Test", "The test extension's tab: an extension brings a tab to the display's page."),
+    setup=True,
 )
 
 CONFIG_SCHEMA = registry.extension_schema(EXTENSION)

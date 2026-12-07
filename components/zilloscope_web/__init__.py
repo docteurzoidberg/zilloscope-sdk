@@ -246,6 +246,9 @@ async def to_code(config):
     tabs = registry.extension_tabs(CORE.config)
     if tabs:
         cg.add(var.set_tabs(json.dumps(tabs, ensure_ascii=False)))
+    # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h)
+    if registry.setup_extensions(CORE.config):
+        cg.add_define("USE_ZILLOSCOPE_WEB_SETUP")
     if CONF_GALLERY in config:
         cg.add(var.set_gallery(config[CONF_GALLERY].rstrip("/")))
     if CONF_STORAGE in config:

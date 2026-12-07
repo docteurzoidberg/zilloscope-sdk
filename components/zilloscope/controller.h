@@ -68,8 +68,9 @@ class Controller {
   // Setup assistants (setup.h; PLAN-CAPABILITIES, H14): one at a time, led from the page through these calls, on the
   // device and in the simulator (a mirror refuses them: it follows the display state). Each change applies from the
   // next step, like a service; the display shows the setup screen while one runs (its mode keeps running beneath).
-  // The extensions that have one, in their order.
+  // The extensions that have one, in their order; a procedure's description (nullptr without one).
   std::vector<std::string> setup_procedures() const;
+  const SetupInfo *setup_info(const std::string &extension) const;
   // Starts one; false if there is no such procedure, if one runs already, or the display is not showing its modes.
   bool setup_begin(const std::string &extension);
   // A command of the running step (SetupControl's key; a button: "press"); false without a session.
@@ -90,6 +91,9 @@ class Controller {
   // that day; "set" without the time then), "from YAML" (nothing kept, calibration: given) or "not set". Published
   // at setup() and after each apply and reset.
   std::string setup_state(const std::string &extension) const;
+  // The result in use: the one kept, else the YAML's calibration (what a calibration: line in the hardware YAML would
+  // keep after an erase of the flash).
+  SetupValues setup_values(const std::string &extension) const;
   // The session: its extension (empty without one), its step from 0, whether the step's condition is met, the live
   // values of the last step.
   const std::string &setup_extension() const { return setup_extension_; }

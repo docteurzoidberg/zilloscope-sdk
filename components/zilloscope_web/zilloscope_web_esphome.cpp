@@ -87,6 +87,9 @@ void ZilloscopeWebComponent::setup() {
     hooks.set_brightness = [this](float percent) { this->parent_->on_brightness(percent); };
   this->home_.attach(this->api_, [this] { return this->parent_->controller(); }, std::move(hooks));
   this->live_.attach(this->api_, [this] { return this->parent_->controller(); });
+#ifdef USE_ZILLOSCOPE_WEB_SETUP
+  this->setup_.attach(this->api_, [this] { return this->parent_->controller(); });
+#endif
 #if defined(USE_ZILLOSCOPE_WEB_STORAGE) || defined(USE_ZILLOSCOPE_SD)
   // The images kept on the display: its flash partition (without it, a firmware sent by OTA: no flash volume), and
   // other volumes (a memory card). No volume at all: no storage feature.
@@ -142,6 +145,9 @@ void ZilloscopeWebComponent::enqueue_(Queued &&item) {
 void ZilloscopeWebComponent::loop() {
   this->home_.update();
   this->live_.update();
+#ifdef USE_ZILLOSCOPE_WEB_SETUP
+  this->setup_.update();
+#endif
   std::vector<Queued> items;
   {
     std::lock_guard<std::mutex> lock(this->mutex_);

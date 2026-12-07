@@ -73,5 +73,18 @@ constexpr uint8_t kSensed = 42;
 constexpr uint8_t kFirst = 40, kLast = 42;
 }  // namespace live
 
+// The setup feature: types 48 to 55
+namespace setup {
+constexpr uint8_t kRequest = 48;
+constexpr uint8_t kProcedure = 49;
+constexpr uint8_t kState = 50;
+constexpr uint8_t kBegin = 51;
+constexpr uint8_t kCommand = 52;
+constexpr uint8_t kNext = 53;
+constexpr uint8_t kCancel = 54;
+constexpr uint8_t kReset = 55;
+constexpr uint8_t kFirst = 48, kLast = 55;
+}  // namespace setup
+
 }  // namespace web_protocol
 }  // namespace zilloscope

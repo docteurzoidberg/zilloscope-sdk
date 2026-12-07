@@ -16,7 +16,8 @@ namespace zilloscope_test {
 // "threshold" is kept here (the display keeps and publishes it).
 //
 // Its setup assistant: "press the button" (the step goes on once it is pressed; live: the presses), then "set the
-// offset" (a slider, 0 to 10); its result, the offset, kept by the display. Without one kept, the offset is 0.
+// offset" (a slider, 0 to 10, from the offset in use: its live value); its result, the offset, kept by the display.
+// Without one kept, the offset is 0.
 class TestProcedure : public zilloscope::SetupProcedure {
  public:
   TestProcedure();

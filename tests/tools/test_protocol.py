@@ -22,7 +22,8 @@ class Generated(unittest.TestCase):
 
     def test_ranges(self):
         self.assertEqual(gen_protocol.ranges(gen_protocol.load()),
-                         {"paint": (16, 20), "home": (24, 29), "storage": (32, 39), "live": (40, 42)})
+                         {"paint": (16, 20), "home": (24, 29), "storage": (32, 39), "live": (40, 42),
+                          "setup": (48, 55)})
 
 
 class Refused(unittest.TestCase):

@@ -198,6 +198,9 @@ class Extension:
     # None, or {} returned: none.
     settings: object = None
     tab: object = None  # Tab, or None
+    # Whether its implementation has a setup assistant (setup.h, Extension::setup): the display's page then has the
+    # Setup tab (zilloscope_web's setup feature).
+    setup: bool = False
 
     @property
     def domain(self):
@@ -223,18 +226,19 @@ def _check_uses(uses, what):
 
 
 def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
-                       entities=(), services=(), settings=None, tab=None):
+                       entities=(), services=(), settings=None, tab=None, setup=False):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
     hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
     compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant.
-    settings: what its implementation gets of its block (Extension.settings). tab: a Tab of the display's page."""
+    settings: what its implementation gets of its block (Extension.settings). tab: a Tab of the display's page.
+    setup: its implementation has a setup assistant (setup.h)."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
     what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
                           cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
                           _check_entities(entities, what), _check_services(services, what), settings,
-                          _check_tab(tab, what))
+                          _check_tab(tab, what), bool(setup))
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -305,6 +309,13 @@ def extension_tabs(full):
     compiled = compiled_extensions(full)
     return [{"name": name, "label": info.tab.label, "description": info.tab.description}
             for name, info in extensions().items() if name in compiled and info.tab is not None]
+
+
+def setup_extensions(full):
+    """The compiled extensions that have a setup assistant (Extension.setup), by name: the display's page has the Setup
+    tab when there is one (zilloscope_web's setup feature)."""
+    compiled = compiled_extensions(full)
+    return [name for name, info in extensions().items() if name in compiled and info.setup]
 
 
 def extension_registers(full):

@@ -45,6 +45,9 @@ export class ZilloscopeApp extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    // A tab named by the address (#setup: the simulator's page leads there), else the first one
+    const asked = location.hash.slice(1);
+    if (!this.tab && this.features.some((f) => f.name === asked)) this.tab = asked;
     this.tab ??= this.features[0]?.name ?? (this.channel.info.esphome_ui ? 'logs' : '');
     this.stopListening = this.channel.onState(() => this.requestUpdate());
     this.stopTheme = onTheme((theme) => (this.theme = theme));

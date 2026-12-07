@@ -9,10 +9,11 @@ import { mock, test } from 'node:test';
 
 import { DISPLAY_STATE_VERSION, Field, displayFields } from '../../common/display-state';
 import { Writer } from '../../common/paint';
-import { HomeType, PaintType, StorageType } from '../../common/protocol';
+import { HomeType, PaintType, SetupType, StorageType } from '../../common/protocol';
 import { Channel, ErrorCode, HEADER, Type, VERSION, frame, helloFeatures, unframe, type ChannelHost } from './channel';
 import { HomeClient, encodeCall, parseInfo, parseState } from './home/client';
 import { PaintSession } from './paint/session';
+import { encodeCommand, encodeText, parseProcedure, parseSetupState } from './setup/client';
 import { DeviceStore, encodeSave, type StorageChannel } from './paint/stores';
 
 const VECTORS = new Map<string, Uint8Array>();
@@ -190,4 +191,22 @@ test('/zilloscope/info as the page reads it', () => {
   assert.equal(typeof info.esphome_ui, 'boolean');
   assert.ok(Array.isArray(info.features) && info.features.every((f) => typeof f === 'string'));
   assert.ok(Array.isArray(info.home_entities));
+});
+
+test('the setup feature: what the page writes, and the procedure and state it reads', () => {
+  sentAs('setup_request', { type: SetupType.REQUEST });
+  sentAs('setup_begin', { type: SetupType.BEGIN, payload: encodeText('test') });
+  sentAs('setup_command', { type: SetupType.COMMAND, payload: encodeCommand('mark', 'press') });
+  sentAs('setup_next', { type: SetupType.NEXT });
+  sentAs('setup_cancel', { type: SetupType.CANCEL });
+  sentAs('setup_reset', { type: SetupType.RESET, payload: encodeText('test') });
+  const procedure = parseProcedure(json('setup_procedure'));
+  assert.ok(procedure, 'setup_procedure read');
+  assert.equal(procedure.extension, 'test');
+  assert.deepEqual(procedure.steps.map((s) => s.instruction), ['PRESS THE BUTTON', 'SET THE OFFSET']);
+  assert.deepEqual(procedure.steps[1].controls[0], { kind: 'slider', key: 'offset', label: 'Offset', min: 0, max: 10, step: 1 });
+  const state = parseSetupState(json('setup_state'));
+  assert.ok(state, 'setup_state read');
+  assert.equal(state.extension, '');
+  assert.deepEqual(state.states, { test: 'not set' });
 });

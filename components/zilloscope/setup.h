@@ -27,7 +27,8 @@ struct SetupValue {
   std::string key, label, unit;
 };
 
-// A command of a step: a button (its value "press") or a bounded slider (its value as text).
+// A command of a step: a button (its value "press") or a bounded slider (its value as text). A slider starts at the
+// live value of its own key when the step gives one (on_step), else at its minimum.
 struct SetupControl {
   enum class Kind : uint8_t { BUTTON, SLIDER };
   Kind kind{Kind::BUTTON};
