@@ -1,6 +1,8 @@
-"""What the bindings of the capabilities share (capability_esphome.h): one flat component per capability,
-zilloscope_<capability>, in the device's hardware YAML. A binding needs its capability enabled in the shared YAML
-(zilloscope: capabilities:), which the simulator and the mirrors read too; the binding itself is the device's only.
+"""What the capabilities share: one flat component per capability, zilloscope_<capability>, which declares the
+capability's extension (declare(): its options in the shared YAML, zilloscope: capabilities: <capability>:, which the
+simulator and the mirrors read too) and binds it to the device's hardware in its hardware YAML
+(capability_esphome.h). A binding needs its capability enabled in the shared YAML; the binding itself is the device's
+only.
 
     zilloscope_light:
       sensor_id: room_lux
@@ -13,11 +15,19 @@ import esphome.config_validation as cv
 from esphome.const import CONF_ID
 import esphome.final_validate as fv
 
-from . import CONF_CAPABILITIES, CONF_ZILLOSCOPE_ID, ZilloscopeComponent, zilloscope_ns
+from . import CONF_CAPABILITIES, CONF_ZILLOSCOPE_ID, ZilloscopeComponent, registry, zilloscope_ns
 
 CONF_PRESENT = "present"
 
 CapabilityBinding = zilloscope_ns.class_("CapabilityBinding", cg.Component, cg.Parented.template(ZilloscopeComponent))
+
+
+def declare(name, *, label, options=None, component):
+    """Declares a capability's extension (registry.register_extension): its options in the shared YAML (a schema),
+    its label on the unavailable screen, and its C++ implementation, zilloscope::<name>_extension_register
+    (<name>_extension.h in the component)."""
+    return registry.register_extension(name, capability=True, label=label, options=options,
+                                       register=f"zilloscope::{name}_extension_register", component=component)
 
 
 def binding_schema(cls, extra):
@@ -53,11 +63,14 @@ def final_validate(capability):
     return validate
 
 
-async def register_binding(config):
-    """The binding's C++ object, a component whose parent is the display; its diagnostic sensor if any."""
+async def register_binding(config, capability):
+    """The binding's C++ object, a component whose parent is the display; its diagnostic sensor if any; and the
+    registration of the capability's extension (extension.h), which the controller creates for a bound capability."""
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await cg.register_parented(var, config[CONF_ZILLOSCOPE_ID])
+    registry.emit_register_function(await cg.get_variable(config[CONF_ZILLOSCOPE_ID]),
+                                    registry.extension(capability).register)
     if CONF_PRESENT in config:
         sensor = await binary_sensor.new_binary_sensor(config[CONF_PRESENT])
         cg.add(var.set_present_sensor(sensor))

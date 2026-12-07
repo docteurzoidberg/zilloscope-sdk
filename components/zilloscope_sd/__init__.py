@@ -26,6 +26,8 @@ CONF_CMD_PIN = "cmd_pin"
 CONF_D0_PIN = "d0_pin"
 CONF_D3_PIN = "d3_pin"
 
+capability.declare("sd", label="SD CARD", component=__name__)
+
 SdBinding = zilloscope_ns.class_("SdBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(SdBinding, {
@@ -39,7 +41,7 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("sd")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "sd")
     web = await cg.get_variable(config[CONF_ZILLOSCOPE_WEB_ID])
     cg.add(var.set_pins(config[CONF_CLK_PIN], config[CONF_CMD_PIN], config[CONF_D0_PIN], config[CONF_D3_PIN]))
     cg.add(var.set_web(web))

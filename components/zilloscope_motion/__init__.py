@@ -10,7 +10,7 @@ seen if a reading falls in it (50 ms or less). Device only: in the hardware YAML
 """
 import esphome.codegen as cg
 from esphome.components import motion
-from esphome.components.zilloscope import capability, zilloscope_ns
+from esphome.components.zilloscope import capability, registry, zilloscope_ns
 import esphome.config_validation as cv
 
 CODEOWNERS = []
@@ -27,6 +27,13 @@ def _acceleration(value):
     return cv.float_range(min=0.05, max=8)(cv.float_(value))
 
 
+CONF_ON_TAP = "on_tap"
+
+# The capability's options in the shared YAML: its action on a tap on the frame (the controller, at the step it is
+# seen), next_effect in the effects mode. The tap itself is the binding's to sense (tap_threshold, below).
+OPTIONS = cv.Schema({cv.Optional(CONF_ON_TAP): cv.one_of(*registry.TAP_ACTIONS[1:], lower=True)})
+capability.declare("motion", label="MOTION", options=OPTIONS, component=__name__)
+
 MotionBinding = zilloscope_ns.class_("MotionBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(
@@ -40,6 +47,6 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("motion")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "motion")
     cg.add(var.set_motion(await cg.get_variable(config[CONF_MOTION_ID])))
     cg.add(var.set_tap_threshold(config[CONF_TAP_THRESHOLD]))

@@ -36,8 +36,14 @@ class Controller {
   // "notification" (text of the shown notification) when they change.
   using StateListener = std::function<void(const char *key, const std::string &value)>;
 
-  // The registry must outlive the controller.
+  // The registry must outlive the controller. The extensions the display compiles are created here (extension.h):
+  // each enabled capability whose implementation is registered.
   Controller(const ControllerConfig &config, Registry &registry);
+
+  // An extension the controller created, by name; nullptr if the display does not compile it or nothing registered
+  // its implementation (on the device, a capability enabled but not bound).
+  Extension *extension(const std::string &name) const;
+  const std::vector<std::unique_ptr<Extension>> &extensions() const { return extensions_; }
 
   // Configuration, before setup(). False if the slot, the type or the name is unknown or already taken (the ESPHome
   // schema refuses such a configuration first). The first mode added is the default one unless
@@ -310,6 +316,7 @@ class Controller {
 
   ControllerConfig config_;
   Registry &registry_;
+  std::vector<std::unique_ptr<Extension>> extensions_;  // in the order of their names (capabilities.h's bits)
   // Screens by slot. Splash and waiting are created again at each start (stateful), from their type and options.
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];

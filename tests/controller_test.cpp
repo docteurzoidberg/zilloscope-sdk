@@ -10,6 +10,13 @@
 #include <vector>
 
 #include "test_project.h"
+#include "../components/zilloscope_clock/clock_extension.h"
+#include "../components/zilloscope_light/light_extension.h"
+#include "../components/zilloscope_motion/motion_extension.h"
+#include "../components/zilloscope_presence/presence_extension.h"
+#include "../components/zilloscope_sd/sd_extension.h"
+#include "../components/zilloscope_sound/sound_extension.h"
+#include "../components/zilloscope_sound_level/sound_level_extension.h"
 
 using namespace zilloscope;
 using namespace zilloscope_test;
@@ -1110,6 +1117,39 @@ void test_capabilities() {
 // A live effect followed by mirrors (zilloscope/live_state.h): without a snapshot, a placeholder; from a snapshot the
 // device took (later than the mirror's step, or earlier: the mirror goes back to it) and the values of each step, the
 // device's very frames; values that do not come hold the mirror, then a placeholder until the next snapshot.
+// Extensions (extension.h): each capability's component registers its implementation under the capability's name;
+// the controller creates those of the enabled capabilities whose implementation is registered, in the order of their
+// names, and finds them by name.
+void test_extensions() {
+  void (*const registers[])(Registry &) = {clock_extension_register,    light_extension_register,
+                                           motion_extension_register,   presence_extension_register,
+                                           sd_extension_register,       sound_extension_register,
+                                           sound_level_extension_register};
+  Registry all;
+  for (auto add : registers)
+    add(all);
+  for (size_t i = 0; i < kCapabilityCount; i++)
+    check(all.extensions().has(kCapabilityNames[i]), "extensions: each capability's implementation registered");
+
+  ControllerConfig config = make_config();
+  config.capabilities = capability_bit(Capability::SD) | capability_bit(Capability::LIGHT) |
+                        capability_bit(Capability::MOTION);
+  Controller c(config, all);
+  check(c.extensions().size() == 3 && c.extensions()[0]->name() == "light" && c.extensions()[1]->name() == "motion" &&
+            c.extensions()[2]->name() == "sd",
+        "extensions: those of the enabled capabilities, by name");
+  check(c.extension("motion") != nullptr && c.extension("motion")->name() == "motion" &&
+            c.extension("clock") == nullptr && c.extension("unknown") == nullptr,
+        "extensions: found by name, none for a capability not enabled");
+
+  // On the device, a capability enabled but not bound registers nothing: no extension, as if never present.
+  Registry bound;
+  motion_extension_register(bound);
+  Controller device(config, bound);
+  check(device.extensions().size() == 1 && device.extension("motion") != nullptr && device.extension("light") == nullptr,
+        "extensions: an enabled capability without its implementation has none");
+}
+
 void test_live_mirror() {
   const CapabilityMask motion = capability_bit(Capability::MOTION);
   CapabilityDevice device(motion);
@@ -1262,6 +1302,7 @@ int main() {
     test_events_and_sound();
     test_taps();
     test_live_mirror();
+    test_extensions();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

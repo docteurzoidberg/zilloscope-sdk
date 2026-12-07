@@ -1,0 +1,492 @@
+{
+  "device": "megazillo",
+  "entities": [
+    {
+      "platform": "BinarySensor",
+      "object_id": "imu",
+      "key": 579367688,
+      "name": "IMU",
+      "disabled_by_default": false,
+      "icon": "mdi:check-circle-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "is_status_binary_sensor": false
+    },
+    {
+      "platform": "BinarySensor",
+      "object_id": "microphone",
+      "key": 2872041301,
+      "name": "Microphone",
+      "disabled_by_default": false,
+      "icon": "mdi:check-circle-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "is_status_binary_sensor": false
+    },
+    {
+      "platform": "BinarySensor",
+      "object_id": "rtc",
+      "key": 728939322,
+      "name": "RTC",
+      "disabled_by_default": false,
+      "icon": "mdi:check-circle-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "is_status_binary_sensor": false
+    },
+    {
+      "platform": "BinarySensor",
+      "object_id": "sd_card",
+      "key": 4058148701,
+      "name": "SD card",
+      "disabled_by_default": false,
+      "icon": "mdi:check-circle-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "is_status_binary_sensor": false
+    },
+    {
+      "platform": "BinarySensor",
+      "object_id": "sound",
+      "key": 623086306,
+      "name": "Sound",
+      "disabled_by_default": false,
+      "icon": "mdi:check-circle-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "is_status_binary_sensor": false
+    },
+    {
+      "platform": "Button",
+      "object_id": "restart",
+      "key": 1203400786,
+      "name": "Restart",
+      "disabled_by_default": false,
+      "icon": "mdi:restart",
+      "entity_category": "config",
+      "device_class": "restart"
+    },
+    {
+      "platform": "Button",
+      "object_id": "restart_in_safe_mode",
+      "key": 589588710,
+      "name": "Restart in Safe Mode",
+      "disabled_by_default": false,
+      "icon": "mdi:restart-alert",
+      "entity_category": "config",
+      "device_class": "restart"
+    },
+    {
+      "platform": "Button",
+      "object_id": "send_notification",
+      "key": 906594731,
+      "name": "Send Notification",
+      "disabled_by_default": false,
+      "icon": "mdi:message-arrow-right",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "MediaPlayer",
+      "object_id": "speaker",
+      "key": 2748973500,
+      "name": "Speaker",
+      "disabled_by_default": false,
+      "icon": "",
+      "entity_category": "none",
+      "supports_pause": false,
+      "supported_formats": [
+        {
+          "format": "wav",
+          "sample_rate": 16000,
+          "num_channels": 1,
+          "purpose": "announcement",
+          "sample_bytes": 2,
+          "bitrate": 0
+        },
+        {
+          "format": "wav",
+          "sample_rate": 16000,
+          "num_channels": 1,
+          "purpose": "default",
+          "sample_bytes": 2,
+          "bitrate": 0
+        }
+      ],
+      "feature_flags": 1184268
+    },
+    {
+      "platform": "Number",
+      "object_id": "brightness",
+      "key": 4100859180,
+      "name": "Brightness",
+      "disabled_by_default": false,
+      "icon": "mdi:brightness-6",
+      "entity_category": "none",
+      "min_value": 0.0,
+      "max_value": 100.0,
+      "step": 1.0,
+      "unit_of_measurement": "%",
+      "mode": "auto",
+      "device_class": ""
+    },
+    {
+      "platform": "Select",
+      "object_id": "notification_type",
+      "key": 3372486023,
+      "name": "Notification Type",
+      "disabled_by_default": false,
+      "icon": "mdi:message-alert-outline",
+      "entity_category": "none",
+      "options": [
+        "info",
+        "warning",
+        "alert",
+        "text"
+      ]
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "esp_temperature",
+      "key": 3386785532,
+      "name": "ESP Temperature",
+      "disabled_by_default": false,
+      "icon": "",
+      "entity_category": "diagnostic",
+      "device_class": "temperature",
+      "unit_of_measurement": "°C",
+      "accuracy_decimals": 1,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "free_heap",
+      "key": 3331574148,
+      "name": "Free Heap",
+      "disabled_by_default": false,
+      "icon": "mdi:counter",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "unit_of_measurement": "B",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "free_psram",
+      "key": 3844304299,
+      "name": "Free PSRAM",
+      "disabled_by_default": false,
+      "icon": "mdi:counter",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "unit_of_measurement": "B",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "largest_free_block",
+      "key": 2548455042,
+      "name": "Largest Free Block",
+      "disabled_by_default": false,
+      "icon": "mdi:counter",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "unit_of_measurement": "B",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "loop_time",
+      "key": 4013087533,
+      "name": "Loop Time",
+      "disabled_by_default": false,
+      "icon": "mdi:timer-outline",
+      "entity_category": "diagnostic",
+      "device_class": "",
+      "unit_of_measurement": "ms",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "sound_level",
+      "key": 1385505913,
+      "name": "Sound Level",
+      "disabled_by_default": false,
+      "icon": "",
+      "entity_category": "none",
+      "device_class": "sound_pressure",
+      "unit_of_measurement": "dB",
+      "accuracy_decimals": 1,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "uptime",
+      "key": 1324261225,
+      "name": "Uptime",
+      "disabled_by_default": false,
+      "icon": "mdi:timer-outline",
+      "entity_category": "diagnostic",
+      "device_class": "duration",
+      "unit_of_measurement": "s",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "total_increasing",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Sensor",
+      "object_id": "wifi_signal",
+      "key": 799351157,
+      "name": "WiFi Signal",
+      "disabled_by_default": false,
+      "icon": "",
+      "entity_category": "diagnostic",
+      "device_class": "signal_strength",
+      "unit_of_measurement": "dBm",
+      "accuracy_decimals": 0,
+      "force_update": false,
+      "state_class": "measurement",
+      "legacy_last_reset_type": "none"
+    },
+    {
+      "platform": "Switch",
+      "object_id": "display",
+      "key": 3053340637,
+      "name": "Display",
+      "disabled_by_default": false,
+      "icon": "mdi:monitor",
+      "entity_category": "none",
+      "assumed_state": false,
+      "device_class": ""
+    },
+    {
+      "platform": "Text",
+      "object_id": "notification_text",
+      "key": 3377017362,
+      "name": "Notification Text",
+      "disabled_by_default": false,
+      "icon": "mdi:message-text-outline",
+      "entity_category": "none",
+      "min_length": 0,
+      "max_length": 255,
+      "pattern": "",
+      "mode": "text"
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "current_display_effect",
+      "key": 958710185,
+      "name": "Current Display Effect",
+      "disabled_by_default": false,
+      "icon": "mdi:auto-fix",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "current_display_mode",
+      "key": 845558159,
+      "name": "Current Display Mode",
+      "disabled_by_default": false,
+      "icon": "mdi:view-carousel",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "display_notification",
+      "key": 3723333485,
+      "name": "Display Notification",
+      "disabled_by_default": false,
+      "icon": "mdi:message-text",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "display_state",
+      "key": 3731190207,
+      "name": "Display State",
+      "disabled_by_default": false,
+      "icon": "mdi:monitor-eye",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "firmware_version",
+      "key": 1459297423,
+      "name": "Firmware Version",
+      "disabled_by_default": false,
+      "icon": "mdi:new-box",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "ip_address",
+      "key": 3849966195,
+      "name": "IP Address",
+      "disabled_by_default": false,
+      "icon": "",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    }
+  ],
+  "services": [
+    {
+      "name": "mode",
+      "key": 3313201736,
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "mode_next",
+      "key": 1370901304,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "mode_prev",
+      "key": 2098323792,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "next_effect",
+      "key": 1137785426,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "notify",
+      "key": 3065411006,
+      "args": [
+        {
+          "name": "type",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "notify_timed",
+      "key": 2564405194,
+      "args": [
+        {
+          "name": "type",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "timeout",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "previous_effect",
+      "key": 747755254,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "start_effect",
+      "key": 90329313,
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "start_stream",
+      "key": 2573122538,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "stop_effect",
+      "key": 2807867779,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "stop_stream",
+      "key": 1727553896,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    }
+  ]
+}

@@ -59,6 +59,20 @@ Controller::Controller(const ControllerConfig &config, Registry &registry)
   brightness_ = config.max_brightness;
   stream_rgb_.assign(size_t(config.width) * config.height * 3, 0);
   arbiter_.configure(config.e131_universe, e131_universe_count());
+  for (size_t i = 0; i < kCapabilityCount; i++) {
+    if ((config.capabilities & capability_bit(Capability(i))) == 0)
+      continue;
+    std::unique_ptr<Extension> made = registry_.extensions().make(kCapabilityNames[i], Params{}, registry_);
+    if (made)
+      extensions_.push_back(std::move(made));
+  }
+}
+
+Extension *Controller::extension(const std::string &name) const {
+  for (const auto &made : extensions_)
+    if (made->name() == name)
+      return made.get();
+  return nullptr;
 }
 
 // ---- configuration

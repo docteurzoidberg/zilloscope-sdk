@@ -17,6 +17,8 @@ CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
 AUTO_LOAD = capability.auto_load
 
+capability.declare("clock", label="CLOCK", component=__name__)
+
 ClockBinding = zilloscope_ns.class_("ClockBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(ClockBinding, {cv.Required(CONF_TIME_ID): cv.use_id(time.RealTimeClock)})
@@ -24,5 +26,5 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("clock")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "clock")
     cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))

@@ -232,6 +232,10 @@ def generate(shared, out_root, check_device=False):
     identity = registry.configuration(config)
     project, settings, registers, fingerprint = (identity.project, identity.settings, identity.registers,
                                                  identity.fingerprint)
+    # The implementations of the extensions the display compiles (extension.h): on the device each binding registers
+    # its capability's; here all of them, the simulator bringing its own hardware. Not in the fingerprint: which
+    # extensions a display compiles already is (its capabilities).
+    registers = [*registers, *registry.extension_registers(config["zilloscope"])]
     if project != stem:
         sys.exit(f"{shared}: project '{project}' must be the file's name ({stem}.yaml)")
     block = config["zilloscope"]
@@ -289,8 +293,6 @@ def header(project, source, settings, registers, calls, fingerprint, led, lab=()
         *namespace, name = function.split("::")
         if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", part) for part in [*namespace, name]):
             sys.exit(f"registration function '{function}' is not a qualified C++ name")
-        if namespace == ["zilloscope"]:
-            continue  # declared by the core's headers
         declarations.append(f"namespace {'::'.join(namespace)} {{\nvoid {name}(zilloscope::Registry &registry);\n}}")
     body = "\n".join(f"  {call}" for call in calls)
     register_body = "\n".join(f"  {function}(registry);" for function in registers)

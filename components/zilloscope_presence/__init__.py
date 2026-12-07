@@ -17,6 +17,26 @@ AUTO_LOAD = ["binary_sensor"]
 
 CONF_BINARY_SENSOR_ID = "binary_sensor_id"
 
+CONF_WHEN_ABSENT = "when_absent"
+CONF_AFTER = "after"
+CONF_ACTION = "action"
+
+# The capability's options in the shared YAML: its rule (controller.h, absent_off), dark after that long without
+# anyone, lit again when someone comes back (not after a switch off by hand). screen_off is its only action yet.
+OPTIONS = cv.Schema(
+    {
+        cv.Optional(CONF_WHEN_ABSENT): cv.Schema(
+            {
+                cv.Required(CONF_AFTER): cv.All(
+                    cv.positive_time_period_milliseconds, cv.Range(min=cv.TimePeriod(seconds=1))
+                ),
+                cv.Optional(CONF_ACTION, default="screen_off"): cv.one_of("screen_off", lower=True),
+            }
+        ),
+    }
+)
+capability.declare("presence", label="PRESENCE", options=OPTIONS, component=__name__)
+
 PresenceBinding = zilloscope_ns.class_("PresenceBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(
@@ -26,5 +46,5 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("presence")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "presence")
     cg.add(var.set_sensor(await cg.get_variable(config[CONF_BINARY_SENSOR_ID])))

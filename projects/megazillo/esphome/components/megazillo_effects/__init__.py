@@ -11,9 +11,9 @@ DEPENDENCIES = ["zilloscope"]
 _SIZE = registry.exactly(192, 64)
 
 
-def _effect(name, schema, capabilities=None):
+def _effect(name, schema, extensions=None):
     registry.register_effect(name, f"megazillo::register_{name}", sizes=_SIZE, schema=schema,
-                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__, capabilities=capabilities)
+                             sources=(f"{name}.cpp", f"{name}.h"), component=__name__, extensions=extensions)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
@@ -73,7 +73,7 @@ _effect("aquarium", cv.Schema({
 
 # marbles: glass marbles that roll with the display's tilt and jump at a tap on the frame (the motion capability,
 # required: without it, the unavailable screen). count: how many, 34 by default.
-_effect("marbles", cv.Schema({cv.Optional("count"): cv.int_range(4, 80)}), capabilities={"motion": registry.REQUIRED})
+_effect("marbles", cv.Schema({cv.Optional("count"): cv.int_range(4, 80)}), extensions={"motion": registry.REQUIRED})
 
 # sweep: a bar of light sweeping across the display and back.
 # speed: pace of the sweep, 1 = one way and back in 4 s.

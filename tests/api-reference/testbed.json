@@ -1,0 +1,204 @@
+{
+  "device": "testbed-sim",
+  "entities": [
+    {
+      "platform": "Button",
+      "object_id": "next_effect",
+      "key": 1137785426,
+      "name": "Next effect",
+      "disabled_by_default": false,
+      "icon": "mdi:skip-forward",
+      "entity_category": "config",
+      "device_class": ""
+    },
+    {
+      "platform": "Button",
+      "object_id": "next_mode",
+      "key": 1469321940,
+      "name": "Next mode",
+      "disabled_by_default": false,
+      "icon": "mdi:skip-next",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "display_notification",
+      "key": 3723333485,
+      "name": "Display notification",
+      "disabled_by_default": false,
+      "icon": "mdi:message-text",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "display_state",
+      "key": 3731190207,
+      "name": "Display state",
+      "disabled_by_default": false,
+      "icon": "mdi:monitor-eye",
+      "entity_category": "diagnostic",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "effect",
+      "key": 2161712798,
+      "name": "Effect",
+      "disabled_by_default": false,
+      "icon": "mdi:auto-fix",
+      "entity_category": "none",
+      "device_class": ""
+    },
+    {
+      "platform": "TextSensor",
+      "object_id": "mode",
+      "key": 3313201736,
+      "name": "Mode",
+      "disabled_by_default": false,
+      "icon": "mdi:view-carousel",
+      "entity_category": "none",
+      "device_class": ""
+    }
+  ],
+  "services": [
+    {
+      "name": "mode",
+      "key": 3313201736,
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "mode_next",
+      "key": 1370901304,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "mode_prev",
+      "key": 2098323792,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "next_effect",
+      "key": 1137785426,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "notify",
+      "key": 3065411006,
+      "args": [
+        {
+          "name": "type",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "notify_timed",
+      "key": 2564405194,
+      "args": [
+        {
+          "name": "type",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "content",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        },
+        {
+          "name": "timeout",
+          "type": "int",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "previous_effect",
+      "key": 747755254,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "start_effect",
+      "key": 90329313,
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "",
+          "example": "",
+          "optional": false,
+          "default_value": ""
+        }
+      ],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "start_stream",
+      "key": 2573122538,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "stop_effect",
+      "key": 2807867779,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    },
+    {
+      "name": "stop_stream",
+      "key": 1727553896,
+      "args": [],
+      "supports_response": "none",
+      "description": ""
+    }
+  ]
+}

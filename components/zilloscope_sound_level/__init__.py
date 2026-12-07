@@ -16,6 +16,8 @@ CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
 AUTO_LOAD = capability.auto_load
 
+capability.declare("sound_level", label="MIC", component=__name__)
+
 SoundLevelBinding = zilloscope_ns.class_("SoundLevelBinding", capability.CapabilityBinding)
 
 CONFIG_SCHEMA = capability.binding_schema(SoundLevelBinding, {cv.Required(CONF_SENSOR_ID): cv.use_id(sensor.Sensor)})
@@ -23,5 +25,5 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("sound_level")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "sound_level")
     cg.add(var.set_sensor(await cg.get_variable(config[CONF_SENSOR_ID])))

@@ -20,7 +20,6 @@ import esphome.codegen as cg
 from esphome.components import button, display, light, number, select, switch, text, text_sensor, time
 import esphome.config_validation as cv
 from esphome.const import (
-    CONF_BRIGHTNESS,
     CONF_DISPLAY_ID,
     CONF_HEIGHT,
     CONF_ID,
@@ -136,98 +135,6 @@ def item_name(value):
     return value
 
 
-CONF_CURVE = "curve"
-CONF_LUX = "lux"
-CONF_SMOOTHING = "smoothing"
-CONF_HYSTERESIS = "hysteresis"
-CONF_FLOOR = "floor"
-
-
-def _increasing_lux(points):
-    luxes = [point[CONF_LUX] for point in points]
-    if any(b <= a for a, b in zip(luxes, luxes[1:])):
-        raise cv.Invalid("the curve's points go by increasing lux")
-    return points
-
-
-# The light capability's automatic brightness (auto_brightness.h): with a curve, the illuminance sets the brightness,
-# Home Assistant's Brightness number its ceiling.
-LIGHT_OPTIONS = cv.Schema(
-    {
-        cv.Optional(CONF_CURVE): cv.All(
-            cv.ensure_list(
-                cv.Schema({cv.Required(CONF_LUX): cv.float_range(min=0), cv.Required(CONF_BRIGHTNESS): cv.percentage})
-            ),
-            cv.Length(min=1, max=8),
-            _increasing_lux,
-        ),
-        cv.Optional(CONF_SMOOTHING, default="10s"): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_HYSTERESIS, default="5%"): cv.percentage,
-        cv.Optional(CONF_FLOOR, default="0%"): cv.percentage,
-    }
-)
-
-CONF_WHEN_ABSENT = "when_absent"
-CONF_AFTER = "after"
-CONF_ACTION = "action"
-
-# The presence capability's rule (controller.h, absent_off): dark after that long without anyone, lit again when
-# someone comes back (not after a switch off by hand). screen_off is its only action yet.
-PRESENCE_OPTIONS = cv.Schema(
-    {
-        cv.Optional(CONF_WHEN_ABSENT): cv.Schema(
-            {
-                cv.Required(CONF_AFTER): cv.All(
-                    cv.positive_time_period_milliseconds, cv.Range(min=cv.TimePeriod(seconds=1))
-                ),
-                cv.Optional(CONF_ACTION, default="screen_off"): cv.one_of("screen_off", lower=True),
-            }
-        ),
-    }
-)
-
-CONF_NOTIFICATIONS = "notifications"
-CONF_QUIET_HOURS = "quiet_hours"
-
-# The sound capability's rule (controller.cpp, show_next_notification_): the notification types that sound (all by
-# default), never during the quiet hours. What each one plays is the device's (zilloscope_sound, hardware YAML).
-SOUND_OPTIONS = cv.Schema(
-    {
-        cv.Optional(CONF_NOTIFICATIONS, default=NOTIFICATION_TYPES): cv.ensure_list(
-            cv.one_of(*NOTIFICATION_TYPES, lower=True)
-        ),
-        cv.Optional(CONF_QUIET_HOURS): cv.Schema(
-            {cv.Required("from"): cv.time_of_day, cv.Required("to"): cv.time_of_day}
-        ),
-    }
-)
-
-CONF_ON_TAP = "on_tap"
-
-# The motion capability's action on a tap on the frame (the controller, at the step it is seen): next_effect, in the
-# effects mode. The tap itself is the device's to sense (zilloscope_motion, hardware YAML).
-MOTION_OPTIONS = cv.Schema({cv.Optional(CONF_ON_TAP): cv.one_of(*registry.TAP_ACTIONS[1:], lower=True)})
-
-# Each capability's options; {} for one without any (`motion: {}`, or `motion:` alone)
-CAPABILITY_OPTIONS = {
-    "light": LIGHT_OPTIONS,
-    "motion": MOTION_OPTIONS,
-    "presence": PRESENCE_OPTIONS,
-    "sound": SOUND_OPTIONS,
-}
-
-
-def _capability_options(capability):
-    schema = CAPABILITY_OPTIONS.get(capability, cv.Schema({}))
-    return lambda value: schema({} if value is None else value)
-
-
-# The capabilities the display enables (registry.CAPABILITIES), each with its options: shared with the simulator and
-# the mirrors (in the fingerprint). The device binds each one to its hardware in its own YAML.
-CAPABILITIES_SCHEMA = cv.Schema(
-    {cv.Optional(capability): _capability_options(capability) for capability in registry.CAPABILITIES}
-)
-
 SCREENS_SCHEMA = cv.Schema(
     {
         **{cv.Required(slot): registry.type_ref(registry.KIND_SCREEN, slot=slot) for slot in SLOTS},
@@ -249,9 +156,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
             # Every slot, all required: a missing screen refuses the configuration.
             cv.Required(CONF_SCREENS): SCREENS_SCHEMA,
-            # Optional hardware functions, enabled at build time: an effect that requires one, or an option that needs
-            # one, is refused without it.
-            cv.Optional(CONF_CAPABILITIES, default={}): CAPABILITIES_SCHEMA,
+            # Optional hardware functions, enabled at build time, each with its options (declared by its extension,
+            # zilloscope_<capability>; registry.capabilities_schema): an effect that requires one, or an option that
+            # needs one, is refused without it. Shared with the simulator and the mirrors (in the fingerprint); the
+            # device binds each one to its hardware in its own YAML.
+            cv.Optional(CONF_CAPABILITIES, default={}): registry.capabilities_schema,
             # Omitted: the first mode.
             cv.Optional(CONF_DEFAULT_MODE): item_name,
             # At power-on the splash plays whole, then the waiting screen while the time is missing (Wi-Fi or
@@ -361,6 +270,9 @@ def _final_validate(config):
     for slot, ref in config[CONF_SCREENS].items():
         registry.check_size(ref, width, height, f"screens: {slot}")
 
+    compiled = registry.compiled_extensions(config)
+    registry.check_dependencies(compiled)
+
     modes = full.get("zilloscope_mode", [])
     if not modes:
         raise cv.Invalid("zilloscope needs at least one mode (zilloscope_mode:)")
@@ -368,8 +280,10 @@ def _final_validate(config):
     for mode in modes:
         if names.count(mode["name"]) > 1:
             raise cv.Invalid(f"mode name '{mode['name']}' used twice")
+        registry.check_mode_extensions(mode, compiled, f"mode {mode['name']}")
         if "view" in mode:
             registry.check_size(mode["view"], width, height, f"mode {mode['name']}: view")
+            registry.check_extensions(mode["view"], compiled, f"mode {mode['name']}: view")
         if registry.mode_platform(mode[CONF_PLATFORM]) is not None:
             try:
                 registry.mode_params(mode[CONF_PLATFORM], mode)
@@ -380,12 +294,11 @@ def _final_validate(config):
 
     effects = full.get("zilloscope_effects", [])
     effect_names = [effect["name"] for effect in effects]
-    capabilities = config[CONF_CAPABILITIES]
     for effect in effects:
         if effect_names.count(effect["name"]) > 1:
             raise cv.Invalid(f"effect name '{effect['name']}' used twice")
         registry.check_size(effect["effect"], width, height, f"effect {effect['name']}")
-        registry.check_capabilities(effect["effect"], capabilities, f"effect {effect['name']}")
+        registry.check_extensions(effect["effect"], compiled, f"effect {effect['name']}")
     if effects and not any(mode[CONF_PLATFORM] == "zilloscope_mode_effects" for mode in modes):
         raise cv.Invalid("effects are declared but no mode shows them (platform: zilloscope_mode_effects)")
     for warning in sensor_name_warnings(config):

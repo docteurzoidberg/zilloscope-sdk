@@ -18,6 +18,13 @@ import registry  # noqa: E402
 
 PREFIX = "unittest_"
 
+# The capabilities as their components declare them (components/zilloscope_<capability>/__init__.py): those
+# components are not imported here (discover() is not run).
+for _capability, _label in (("clock", "CLOCK"), ("light", "LIGHT"), ("motion", "MOTION"), ("presence", "PRESENCE"),
+                            ("sd", "SD CARD"), ("sound", "SOUND"), ("sound_level", "MIC")):
+    registry.register_extension(_capability, capability=True, label=_label, component="unittest",
+                                register=f"zilloscope::{_capability}_extension_register")
+
 
 def name(text):
     return PREFIX + text
@@ -38,6 +45,8 @@ class Registered(unittest.TestCase):
             del registry._TYPES[key]
         for key in [key for key in registry._MODE_PLATFORMS if key.startswith(PREFIX)]:
             del registry._MODE_PLATFORMS[key]
+        for key in [key for key in registry._EXTENSIONS if key.startswith(PREFIX)]:
+            del registry._EXTENSIONS[key]
 
 
 class Sizes(unittest.TestCase):
@@ -125,9 +134,10 @@ class TypeChoice(Registered):
         self.assertEqual(expression, 'zilloscope::Params{{"a", "1"}, {"b", "say \\042hi\\042"}}')
 
 
-class Capabilities(Registered):
-    """Effects that use capabilities (required or optional), options that need one, and the check against those a
-    display enables."""
+class Extensions(Registered):
+    """Extensions: their declaration, the dependencies between them, the capabilities' options; the effects, views and
+    mode platforms that use them (required or optional), the options that need one, and the check against those a
+    display compiles."""
 
     def setUp(self):
         super().setUp()
@@ -136,45 +146,129 @@ class Capabilities(Registered):
             cv.Optional("tilt", default=False): registry.needs("motion", cv.boolean),
         })
         registry.register_effect(name("sand"), "a::register", schema=schema,
-                                 capabilities={"motion": registry.REQUIRED, "sound_level": registry.OPTIONAL})
+                                 extensions={"motion": registry.REQUIRED, "sound_level": registry.OPTIONAL})
         registry.register_effect(name("rain"), "a::register", schema=schema)
         self.effect = registry.type_ref(registry.KIND_EFFECT)
 
-    def test_registered(self):
-        self.assertEqual(registry.get(registry.KIND_EFFECT, name("sand")).capabilities,
-                         {"motion": "required", "sound_level": "optional"})
-        self.assertEqual(registry.get(registry.KIND_EFFECT, name("rain")).capabilities, {})
+    def test_declared(self):
+        options = cv.Schema({cv.Optional("range", default=3): cv.int_range(1, 9)})
+        declared = registry.register_extension(name("radar"), capability=True, options=options, label="RADAR",
+                                               register="zilloscope::radar_extension_register")
+        self.assertIs(registry.extension(name("radar")), declared)
+        self.assertEqual((declared.label, declared.register, declared.component),
+                         ("RADAR", "zilloscope::radar_extension_register", __name__))
+        self.assertIn(name("radar"), registry.capabilities())
+        self.assertEqual(list(registry.capabilities()), sorted(registry.capabilities()))  # the mask's bits: by name
+        registry.register_extension(name("store"))  # not a capability
+        self.assertNotIn(name("store"), registry.capabilities())
+        self.assertEqual(registry.register_extension(name("plain")).label, name("plain").upper())
+        self.assertIsNone(registry.extension(name("nowhere")))
 
     def test_mistakes_in_a_component(self):
-        with self.assertRaisesRegex(ValueError, "unknown capability 'radar'"):
-            registry.register_effect(name("x"), "a::register", capabilities={"radar": registry.REQUIRED})
+        registry.register_extension(name("radar"))
+        with self.assertRaisesRegex(ValueError, "declared twice"):
+            registry.register_extension(name("radar"), component="elsewhere")
+        with self.assertRaisesRegex(ValueError, "lowercase letters"):
+            registry.register_extension("Radar")
         with self.assertRaisesRegex(ValueError, "'always', not 'required' or 'optional'"):
-            registry.register_effect(name("x"), "a::register", capabilities={"sd": "always"})
-        with self.assertRaisesRegex(ValueError, "unknown capability 'gps'"):
-            registry.needs("gps", cv.boolean)
+            registry.register_effect(name("x"), "a::register", extensions={"sd": "always"})
+        with self.assertRaisesRegex(ValueError, "'always', not 'required' or 'optional'"):
+            registry.register_extension(name("x"), requires={"sd": "always"})
+        with self.assertRaisesRegex(ValueError, "'maybe', not 'required' or 'optional'"):
+            registry.register_mode_platform(name("p"), "clock", "a::register", extensions={"sd": "maybe"})
+
+    def test_unknown_extension_used(self):
+        # an effect may be registered before the extension it uses: the name is checked when a YAML chooses it
+        registry.register_effect(name("x"), "a::register", extensions={name("gps"): registry.REQUIRED})
+        with self.assertRaisesRegex(cv.Invalid, rf"effect x: effect type '.*x' uses the unknown extension "
+                                                rf"'{name('gps')}'"):
+            registry.check_extensions(self.effect(name("x")), {"motion"}, "effect x")
 
     def test_required(self):
         chosen = self.effect(name("sand"))
-        registry.check_capabilities(chosen, {"motion": {}}, "effect sand")  # the optional one may be missing
+        registry.check_extensions(chosen, {"motion"}, "effect sand")  # the optional one may be missing
         with self.assertRaisesRegex(cv.Invalid, r"effect sand: effect type '.*sand' requires the capability motion: "
                                                 r"enable it in zilloscope: capabilities:"):
-            registry.check_capabilities(chosen, {"sd": {}}, "effect sand")
+            registry.check_extensions(chosen, {"sd"}, "effect sand")
+        registry.register_effect(name("both"), "a::register",
+                                 extensions={"motion": registry.REQUIRED, "sd": registry.REQUIRED})
+        with self.assertRaisesRegex(cv.Invalid, r"requires the capabilities motion, sd: enable them in zilloscope: "
+                                                r"capabilities:"):
+            registry.check_extensions(self.effect(name("both")), set(), "effect both")
+
+    def test_required_extension_not_a_capability(self):
+        registry.register_extension(name("store"))
+        registry.register_effect(name("x"), "a::register", extensions={name("store"): registry.REQUIRED})
+        with self.assertRaisesRegex(cv.Invalid, rf"requires the extension {name('store')}: add the component that "
+                                                rf"brings it \(test_registry\)"):
+            registry.check_extensions(self.effect(name("x")), set(), "effect x")
+        registry.check_extensions(self.effect(name("x")), {name("store")}, "effect x")
+
+    def test_view_and_mode_platform(self):
+        registry.register_view("clock", name("face"), "a::register", extensions={"clock": registry.REQUIRED})
+        view = registry.type_ref(registry.view_kind("clock"))(name("face"))
+        with self.assertRaisesRegex(cv.Invalid, r"mode time: view: view.clock type '.*face' requires the capability "
+                                                r"clock"):
+            registry.check_extensions(view, set(), "mode time: view")
+        registry.check_extensions(view, {"clock"}, "mode time: view")
+        registry.register_mode_platform(name("p"), "clock", "a::register", extensions={"sd": registry.REQUIRED})
+        mode = {"platform": name("p"), "name": "time"}
+        with self.assertRaisesRegex(cv.Invalid, rf"mode time: platform {name('p')} requires the capability sd"):
+            registry.check_mode_extensions(mode, {"motion"}, "mode time")
+        registry.check_mode_extensions(mode, {"sd"}, "mode time")
+        registry.check_mode_extensions({"platform": name("unknown"), "name": "x"}, set(), "mode x")
+
+    def test_dependencies(self):
+        registry.register_extension(name("web"))
+        registry.register_extension(name("paint"), requires={name("web"): registry.REQUIRED, "sd": registry.OPTIONAL})
+        registry.check_dependencies({name("paint"), name("web")})  # sd optional: not needed
+        with self.assertRaisesRegex(cv.Invalid, rf"extension {name('paint')} requires the extension {name('web')}"):
+            registry.check_dependencies({name("paint")})
+        with self.assertRaisesRegex(cv.Invalid, rf"unknown extension '{name('nowhere')}'"):
+            registry.check_dependencies({name("nowhere")})
+
+    def test_capabilities_schema(self):
+        options = cv.Schema({cv.Optional("range", default=3): cv.int_range(1, 9)})
+        registry.register_extension(name("radar"), capability=True, options=options)
+        registry.register_extension(name("store"))
+        self.assertEqual(registry.capabilities_schema({name("radar"): None}), {name("radar"): {"range": 3}})
+        self.assertEqual(registry.capabilities_schema({name("radar"): {"range": 5}}), {name("radar"): {"range": 5}})
+        self.assertEqual(registry.capabilities_schema(None), {})
+        with self.assertRaises(cv.Invalid):
+            registry.capabilities_schema({name("radar"): {"range": 12}})
+        with self.assertRaisesRegex(cv.Invalid, f"unknown capability '{name('store')}'"):
+            registry.capabilities_schema({name("store"): {}})  # an extension, not a capability
+        with self.assertRaisesRegex(cv.Invalid, "unknown capability 'gps'"):
+            registry.capabilities_schema({"gps": {}})
+
+    def test_extension_registers(self):
+        registry.register_extension(name("radar"), capability=True, register="zilloscope::radar_extension_register")
+        registry.register_extension(name("quiet"), capability=True)  # nothing to register
+        block = {"capabilities": {name("radar"): {}, name("quiet"): {}}}
+        self.assertEqual(registry.extension_registers(block), ["zilloscope::radar_extension_register"])
+        self.assertEqual(registry.extension_registers({"capabilities": {}}), [])
+
+    def test_registered(self):
+        self.assertEqual(registry.get(registry.KIND_EFFECT, name("sand")).extensions,
+                         {"motion": "required", "sound_level": "optional"})
+        self.assertEqual(registry.get(registry.KIND_EFFECT, name("rain")).extensions, {})
 
     def test_option_that_needs_one(self):
         written = self.effect({"type": name("rain"), "tilt": True})
         self.assertEqual(written["needs"], {"tilt": "motion"})
         self.assertEqual(written["options"]["tilt"], "true")  # validated by the wrapped validator
-        registry.check_capabilities(written, {"motion": {}}, "effect rain")
-        with self.assertRaisesRegex(cv.Invalid, "option 'tilt' of effect type '.*rain' needs the capability motion"):
-            registry.check_capabilities(written, {}, "effect rain")
+        registry.check_extensions(written, {"motion"}, "effect rain")
+        with self.assertRaisesRegex(cv.Invalid, "option 'tilt' of effect type '.*rain' needs the capability motion: "
+                                                "enable it in zilloscope: capabilities:, or remove the option"):
+            registry.check_extensions(written, set(), "effect rain")
         with self.assertRaises(cv.Invalid):
             self.effect({"type": name("rain"), "tilt": "sideways"})
 
     def test_a_default_needs_nothing(self):
-        # tilt has a default: only an option written in the YAML needs its capability
+        # tilt has a default: only an option written in the YAML needs its extension
         chosen = self.effect(name("rain"))
         self.assertNotIn("needs", chosen)
-        registry.check_capabilities(chosen, {}, "effect rain")
+        registry.check_extensions(chosen, set(), "effect rain")
 
     def test_described_for_the_test_bench(self):
         options = {o["name"]: o for o in registry.describe_options(registry.get(registry.KIND_EFFECT,
@@ -256,10 +350,11 @@ class DisplayConfiguration(Registered):
         without = registry.configuration(self.full())
         self.assertNotIn("capabilities", without.settings)
         self.assertEqual(registry.configuration(self.full(capabilities={})).fingerprint, without.fingerprint)
-        # enabled: a mask, bit n for CAPABILITIES[n] (clock 0, sd 4), whatever the YAML's order
+        # enabled: a mask, bit n for capabilities()[n] (clock 0, sd 4), whatever the YAML's order
         enabled = registry.configuration(self.full(capabilities={"sd": {}, "clock": {}}))
         self.assertEqual(enabled.settings["capabilities"], 0b10001)
-        self.assertEqual(registry.capability_mask(registry.CAPABILITIES), 0x7F)
+        self.assertEqual(registry.capabilities(), ("clock", "light", "motion", "presence", "sd", "sound", "sound_level"))
+        self.assertEqual(registry.capability_mask(registry.capabilities()), 0x7F)
         self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
     def test_auto_brightness(self):

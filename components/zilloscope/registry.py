@@ -6,7 +6,8 @@ A component that brings types registers them when it is imported, with:
   called once by the generated code before the device's configuration;
 - the display sizes the type accepts, checked against the zilloscope: width and height (final validation);
 - the schema of its options, turned into text for the C++ factory (params.h);
-- for an effect, the capabilities it uses (required or optional), checked against those the display enables.
+- for an effect, a view or a mode platform, the extensions it uses (required or optional), checked against those the
+  display compiles (a capability is an extension: see register_extension).
 
 Such a component is not declared in the YAML: a type it does not know yet makes the registry import the local
 external components (discover), and the components that use types load the ones that bring them (auto_load). A
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 import functools
 import json
 from pathlib import Path
+import re
 import sys
 
 import esphome.codegen as cg
@@ -60,69 +62,209 @@ class Sizes:
 ANY_SIZE = Sizes()
 
 
-# ---- capabilities: optional hardware functions a display enables in its YAML (zilloscope: capabilities:), at build
-# time. The device binds each one to a generic ESPHome component in its hardware YAML; the simulator brings its own,
-# or reports it absent. An effect says which ones it uses: REQUIRED (refused by esphome config without it; at run
-# time, absent, it shows its unavailable screen) or OPTIONAL (it runs without it, minus what depends on it). An option
-# that needs one is marked with needs().
+# ---- extensions: what a component brings to the core besides types (PLAN-EXTENSIONS). An extension is declared once,
+# in its component's Python (register_extension); the generated code hands it to the device's C++, tools/gen_config.py
+# to the simulator's. Effects, views and mode platforms use extensions and never declare any: one that requires an
+# extension the display does not compile is refused by esphome config; one that uses it optionally runs without it.
+#
+# A capability is an extension bound to hardware: an optional function a display enables at build time in its shared
+# YAML (zilloscope: capabilities:), bound by the device to a generic ESPHome component in its hardware YAML
+# (zilloscope_<capability>); the simulator brings its own, or reports it absent. An option that needs an extension is
+# marked with needs().
 
-# Their names, in this order (plans: PLAN-CAPABILITIES). clock: a battery-backed real-time clock; light: an
-# illuminance sensor; motion: an IMU (ESPHome's motion component); presence: a presence sensor; sd: a microSD card;
-# sound: a speaker; sound_level: a microphone's sound level.
-CAPABILITIES = ("clock", "light", "motion", "presence", "sd", "sound", "sound_level")
 REQUIRED = "required"
 OPTIONAL = "optional"
+_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
 
 
-def _check_capabilities(capabilities, what):
-    """A type's capabilities as {name: REQUIRED or OPTIONAL}; ValueError for an unknown name or use (a mistake in the
-    component that registers the type, not in a YAML)."""
+@dataclass
+class Extension:
+    """An extension's declaration (register_extension)."""
+
+    name: str
+    component: str  # the module that declares it
+    # A capability's: its options in zilloscope: capabilities: <name>: (a schema; {} without any), and its label on
+    # the unavailable screen (capabilities.h, kCapabilityLabels).
+    capability: bool = False
+    options: object = None
+    label: str = ""
+    # The extensions it uses, {name: REQUIRED or OPTIONAL}: a required one the display does not compile refuses it.
+    requires: dict = field(default_factory=dict)
+    # The C++ function that adds its implementation to the registry (registry.h, extensions()), e.g.
+    # "zilloscope::light_extension_register"; called for a compiled extension, before the controller is created.
+    register: str = ""
+
+
+_EXTENSIONS = {}
+
+
+def _check_uses(uses, what):
+    """A {extension: REQUIRED or OPTIONAL} mapping; ValueError for a use that is neither (a mistake in the component
+    that registers it, not in a YAML). The names are checked against the declared extensions when a YAML uses them
+    (check_extensions): an extension may be declared after the types that use it."""
     checked = {}
-    for capability, use in dict(capabilities or {}).items():
-        if capability not in CAPABILITIES:
-            raise ValueError(f"zilloscope: {what}: unknown capability '{capability}' (known: {', '.join(CAPABILITIES)})")
+    for name, use in dict(uses or {}).items():
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"zilloscope: {what}: an extension is named by a string, not {name!r}")
         if use not in (REQUIRED, OPTIONAL):
-            raise ValueError(f"zilloscope: {what}: capability '{capability}' is '{use}', not '{REQUIRED}' or "
-                             f"'{OPTIONAL}'")
-        checked[capability] = use
+            raise ValueError(f"zilloscope: {what}: extension '{name}' is '{use}', not '{REQUIRED}' or '{OPTIONAL}'")
+        checked[name] = use
     return checked
 
 
+def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component=""):
+    """Declares an extension; called by its component when it is imported. capability: an extension bound to
+    hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label."""
+    if not _NAME_PATTERN.match(name):
+        raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
+    extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
+                          cv.Schema({}), label or name.upper(), _check_uses(requires, f"extension '{name}'"), register)
+    known = _EXTENSIONS.get(name)
+    if known is not None and known.component != extension.component:
+        raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
+    _EXTENSIONS[name] = extension
+    return extension
+
+
+def extension(name):
+    """An extension's declaration, None if no component declares it (after discover)."""
+    if name not in _EXTENSIONS:
+        discover()
+    return _EXTENSIONS.get(name)
+
+
+def extensions():
+    """Every declared extension, by name (after discover)."""
+    discover()
+    return dict(sorted(_EXTENSIONS.items()))
+
+
+def capabilities():
+    """The capabilities' names, in the order of their bits (capabilities.h, Capability): by name."""
+    return tuple(name for name, info in extensions().items() if info.capability)
+
+
 def capability_mask(names):
-    """The CapabilityMask of capabilities.h for these names: bit n for CAPABILITIES[n]."""
-    return sum(1 << index for index, capability in enumerate(CAPABILITIES) if capability in names)
+    """The CapabilityMask of capabilities.h for these names: bit n for capabilities()[n]."""
+    return sum(1 << index for index, capability in enumerate(capabilities()) if capability in names)
 
 
-def needs(capability, validator):
-    """An option's validator, marked as needing a capability: a YAML that sets the option on a display without the
-    capability is refused (check_capabilities). The option's value is validated by `validator`."""
-    _check_capabilities({capability: REQUIRED}, "needs()")
+def compiled_extensions(block):
+    """The extensions a display compiles, from its zilloscope: block: its capabilities (zilloscope: capabilities:)."""
+    return set(block.get("capabilities", {}))
+
+
+def extension_registers(block):
+    """The C++ functions registering the implementations of the extensions a display compiles, by name (extension.h);
+    the simulator and the mirrors call them (tools/gen_config.py), the device's bindings each its own."""
+    return [info.register for name, info in extensions().items() if name in compiled_extensions(block) and info.register]
+
+
+def needs(extension_name, validator):
+    """An option's validator, marked as needing an extension: a YAML that sets the option on a display without it is
+    refused (check_extensions). The option's value is validated by `validator`."""
+    _check_uses({extension_name: REQUIRED}, "needs()")
 
     def validate(value):
         return validator(value)
 
-    validate.zs_needs = capability
+    validate.zs_needs = extension_name
     validate.zs_inner = validator
     return validate
 
 
-def check_capabilities(ref, enabled, where):
-    """Raises cv.Invalid if the type chosen by `ref` (a type_ref result) requires a capability the display does not
-    enable, or if one of its options needs one."""
+def _enable_hint(name):
+    """How a display compiles an extension, as the refusals tell it."""
+    info = _EXTENSIONS.get(name)
+    if info is None:
+        failed = "".join(f"; the component {component} failed to load: {why}"
+                         for component, why in sorted(_FAILED.items()))
+        return f"no component declares the extension {name}{failed}"
+    if info.capability:
+        return "enable it in zilloscope: capabilities:"
+    return f"add the component that brings it ({info.component.rsplit('.', 1)[-1]})"
+
+
+def _what(name):
+    info = _EXTENSIONS.get(name)
+    return "capability" if info is None or info.capability else "extension"
+
+
+def _unknown(uses, what):
+    """cv.Invalid for a name in `uses` that no component declares (a mistake in the component that uses it)."""
+    for name in sorted(uses):
+        if extension(name) is None:
+            known = ", ".join(sorted(_EXTENSIONS)) or "none"
+            raise cv.Invalid(f"{what} uses the unknown extension '{name}' (known: {known})")
+
+
+def check_extensions(ref, compiled, where):
+    """Raises cv.Invalid if the type chosen by `ref` (a type_ref result) requires an extension the display does not
+    compile, or if one of its options needs one."""
     info = get(ref["kind"], ref["type"])
     if info is None:
         return
-    enabled = set(enabled)
-    missing = [capability for capability, use in sorted(info.capabilities.items())
-               if use == REQUIRED and capability not in enabled]
-    if missing:
-        raise cv.Invalid(f"{where}: {ref['kind']} type '{ref['type']}' requires the capabilit"
-                         f"{'ies' if len(missing) > 1 else 'y'} {', '.join(missing)}: enable "
-                         f"{'them' if len(missing) > 1 else 'it'} in zilloscope: capabilities:")
-    for option, capability in sorted(ref.get("needs", {}).items()):
-        if capability not in enabled:
-            raise cv.Invalid(f"{where}: option '{option}' of {ref['kind']} type '{ref['type']}' needs the capability "
-                             f"{capability}: enable it in zilloscope: capabilities:, or remove the option")
+    _unknown(info.extensions, f"{where}: {ref['kind']} type '{ref['type']}'")
+    _unknown(ref.get("needs", {}).values(), f"{where}: {ref['kind']} type '{ref['type']}'")
+    _check_required(info.extensions, compiled, f"{where}: {ref['kind']} type '{ref['type']}'")
+    for option, name in sorted(ref.get("needs", {}).items()):
+        if name not in compiled:
+            raise cv.Invalid(f"{where}: option '{option}' of {ref['kind']} type '{ref['type']}' needs the "
+                             f"{_what(name)} {name}: {_enable_hint(name)}, or remove the option")
+
+
+def _check_required(uses, compiled, what):
+    missing = [name for name, use in sorted(uses.items()) if use == REQUIRED and name not in compiled]
+    if not missing:
+        return
+    kinds = {_what(name) for name in missing}
+    kind = kinds.pop() if len(kinds) == 1 else "extension"
+    plural = len(missing) > 1
+    noun = (kind[:-1] + "ies" if kind.endswith("y") else kind + "s") if plural else kind
+    hints = sorted({_enable_hint(name) for name in missing})
+    hint = hints[0].replace(" it ", " them ") if plural and len(hints) == 1 else "; ".join(hints)
+    raise cv.Invalid(f"{what} requires the {noun} {', '.join(missing)}: {hint}")
+
+
+def check_mode_extensions(mode, compiled, where):
+    """Raises cv.Invalid if a mode's platform requires an extension the display does not compile."""
+    info = mode_platform(mode["platform"])
+    if info is None:
+        return
+    _unknown(info.extensions, f"{where}: platform {mode['platform']}")
+    _check_required(info.extensions, compiled, f"{where}: platform {mode['platform']}")
+
+
+def check_dependencies(compiled):
+    """Raises cv.Invalid if a compiled extension requires one the display does not compile."""
+    for name in sorted(compiled):
+        info = extension(name)
+        if info is None:
+            raise cv.Invalid(f"unknown extension '{name}': {_enable_hint(name)}")
+        _unknown(info.requires, f"extension {name}")
+        _check_required(info.requires, compiled, f"extension {name}")
+
+
+def capabilities_schema(value):
+    """Validator of zilloscope: capabilities:, the capabilities the display enables, each with its options (its
+    extension's schema; {} or nothing for one without any)."""
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise cv.Invalid("expected a mapping of capabilities, e.g. motion: {}")
+    result = {}
+    for key, options in value.items():
+        name = cv.string_strict(key)
+        info = extension(name)
+        if info is None or not info.capability:
+            known = ", ".join(capabilities())
+            raise cv.Invalid(f"unknown capability '{name}' (known: {known})", [key])
+        try:
+            result[name] = info.options({} if options is None else options)
+        except cv.Invalid as error:
+            error.prepend([key])
+            raise
+    return result
 
 
 def exactly(width, height):
@@ -145,8 +287,8 @@ class TypeInfo:
     # its YAML uses the type (source_filter); a type without them is always compiled.
     sources: tuple = ()
     component: str = ""
-    # Effects: the capabilities it uses, {name: REQUIRED or OPTIONAL}.
-    capabilities: dict = field(default_factory=dict)
+    # Effects and views: the extensions it uses, {name: REQUIRED or OPTIONAL}.
+    extensions: dict = field(default_factory=dict)
 
 
 _TYPES = {}
@@ -161,10 +303,13 @@ class ModePlatform:
     mode_type: str
     register: str
     params: object = None  # function(config) -> {key: text}, or None
+    extensions: dict = field(default_factory=dict)  # the extensions it uses, {name: REQUIRED or OPTIONAL}
 
 
-def register_mode_platform(platform, mode_type, register, params=None):
-    _MODE_PLATFORMS[platform] = ModePlatform(mode_type, register, params)
+def register_mode_platform(platform, mode_type, register, params=None, extensions=None):
+    """extensions: the ones its modes use, {name: REQUIRED or OPTIONAL}."""
+    _MODE_PLATFORMS[platform] = ModePlatform(mode_type, register, params,
+                                             _check_uses(extensions, f"mode platform '{platform}'"))
 
 
 def mode_platform(platform):
@@ -208,14 +353,16 @@ def register_notification(name, register, *, sizes=ANY_SIZE, schema=None, source
     _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
 
 
-def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
+def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None):
+    """extensions: the ones it uses, {name: REQUIRED or OPTIONAL}."""
+    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources),
+                  component or _caller(), _check_uses(extensions, f"view type '{name}'")))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", capabilities=None):
-    """capabilities: the ones it uses, {name: REQUIRED or OPTIONAL} (CAPABILITIES)."""
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None):
+    """extensions: the ones it uses, {name: REQUIRED or OPTIONAL} (a capability is an extension)."""
     _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller(),
-                  _check_capabilities(capabilities, f"effect type '{name}'")))
+                  _check_uses(extensions, f"effect type '{name}'")))
 
 
 def source_filter(component):
@@ -275,10 +422,10 @@ def type_ref(kind, *, slot=None):
         given = {k: v for k, v in value.items() if k != "type"}
         options = info.schema(given)
         ref = {"kind": kind, "type": name, "options": {k: _option_text(v) for k, v in options.items()}}
-        # The options written in the YAML (not those set by a default) that need a capability (needs()).
+        # The options written in the YAML (not those set by a default) that need an extension (needs()).
         wanted = {str(key): getattr(validator, "zs_needs", None) for key, validator in info.schema.schema.items()
                   if str(key) in given}
-        wanted = {option: capability for option, capability in wanted.items() if capability}
+        wanted = {option: extension_name for option, extension_name in wanted.items() if extension_name}
         if wanted:
             ref["needs"] = wanted
         return ref
@@ -376,7 +523,7 @@ def configuration(full):
         "max_watts": float(block.get("max_watts", 0)),
         "e131_universe": int(block["e131_universe"]),
     }
-    # The enabled capabilities, as the controller takes them: a mask, bit n for CAPABILITIES[n] (capabilities.h);
+    # The enabled capabilities, as the controller takes them: a mask, bit n for capabilities()[n] (capabilities.h);
     # absent without any, so that the fingerprint of a display without them stays what it was.
     capabilities = capability_mask(block.get("capabilities", {}))
     if capabilities:
@@ -482,9 +629,9 @@ def _describe_validator(validator):
     import voluptuous as vol
     from esphome.schema_extractors import SCHEMA_EXTRACT
 
-    capability = getattr(validator, "zs_needs", None)
-    if capability:
-        return {**_describe_validator(validator.zs_inner), "needs": capability}
+    needed = getattr(validator, "zs_needs", None)
+    if needed:
+        return {**_describe_validator(validator.zs_inner), "needs": needed}
     marked = getattr(validator, "zs_option", None)
     if marked:
         return dict(marked)
@@ -604,8 +751,8 @@ def catalog(full, identity):
     for (kind, name), info in _available(full).items():
         entry = {"options": describe_options(info.schema)}
         if kind == KIND_EFFECT:
-            if info.capabilities:
-                entry["capabilities"] = dict(sorted(info.capabilities.items()))
+            if info.extensions:
+                entry["extensions"] = dict(sorted(info.extensions.items()))
             types["effects"][name] = entry
         elif kind == KIND_SCREEN:
             types["screens"][name] = {**entry, "slots": list(info.slots)}

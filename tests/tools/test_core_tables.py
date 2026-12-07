@@ -34,6 +34,21 @@ def python_default(option):
     return ast.literal_eval(match.group(1))
 
 
+def declared_extensions():
+    """The extensions the core's components declare, read from their __init__.py: capability.declare(name, label=...)
+    calls (a capability, its implementation zilloscope::<name>_extension_register)."""
+    found = []
+    for init in sorted((ROOT / "components").glob("zilloscope*/__init__.py")):
+        for node in ast.walk(ast.parse(init.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "declare" and \
+                    getattr(node.func.value, "id", None) == "capability":
+                name = ast.literal_eval(node.args[0])
+                keywords = {k.arg: k.value for k in node.keywords}
+                found.append({"name": name, "capability": True, "label": ast.literal_eval(keywords["label"]),
+                              "register": f"zilloscope::{name}_extension_register", "folder": init.parent})
+    return found
+
+
 def cpp_strings(file, name):
     """The strings of a C++ array of const char *."""
     text = (CORE / file).read_text(encoding="utf-8")
@@ -122,12 +137,25 @@ class Tables(unittest.TestCase):
             self.assertLessEqual(keys, set().union(*(services[n] for n in names)), f"{where}: {names} {keys}")
 
     def test_capabilities(self):
-        """registry.py's CAPABILITIES: the names and the order (the mask's bits) of capabilities.h, a label each"""
-        tree = ast.parse((CORE / "registry.py").read_text(encoding="utf-8"))
-        names = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
-                     and any(getattr(target, "id", None) == "CAPABILITIES" for target in node.targets))
-        self.assertEqual(list(names), cpp_strings("capabilities.h", "kCapabilityNames"))
-        self.assertEqual(len(cpp_strings("capabilities.h", "kCapabilityLabels")), len(names))
+        """The capabilities their components declare (capability.declare): the names and the order (the mask's bits:
+        by name, registry.capabilities) of capabilities.h, and its labels"""
+        declared = {d["name"]: d for d in declared_extensions() if d["capability"]}
+        names = sorted(declared)
+        self.assertEqual(names, cpp_strings("capabilities.h", "kCapabilityNames"))
+        self.assertEqual([declared[n]["label"] for n in names], cpp_strings("capabilities.h", "kCapabilityLabels"))
+
+    def test_extensions_have_their_implementation(self):
+        """Every declared extension's registration function is defined in its component's C++, and registers the
+        implementation under the extension's own name (extension.h)"""
+        declared = declared_extensions()
+        self.assertGreaterEqual(len(declared), 7)
+        for extension in declared:
+            *_, function = extension["register"].split("::")
+            sources = "".join(path.read_text(encoding="utf-8") for path in extension["folder"].glob("*.cpp")
+                              if "_esphome." not in path.name)
+            body = re.search(rf"void {function}\(Registry &registry\) \{{(.*?)\n\}}", sources, re.S)
+            self.assertIsNotNone(body, f"{extension['name']}: {function} not in {extension['folder'].name}")
+            self.assertIn(f'extensions().add("{extension["name"]}"', body.group(1), extension["name"])
 
     def test_defaults(self):
         for option in ("seed", "waiting_min_ms"):

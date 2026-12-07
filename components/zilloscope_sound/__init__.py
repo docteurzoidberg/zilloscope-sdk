@@ -24,6 +24,23 @@ DEPENDENCIES = ["zilloscope", "media_player"]
 CONF_MEDIA_PLAYER_ID = "media_player_id"
 CONF_SOUNDS = "sounds"
 
+CONF_NOTIFICATIONS = "notifications"
+CONF_QUIET_HOURS = "quiet_hours"
+
+# The capability's options in the shared YAML: its rule (controller.cpp, show_next_notification_), the notification
+# types that sound (all by default), never during the quiet hours. What each one plays is the binding's (below).
+OPTIONS = cv.Schema(
+    {
+        cv.Optional(CONF_NOTIFICATIONS, default=NOTIFICATION_TYPES): cv.ensure_list(
+            cv.one_of(*NOTIFICATION_TYPES, lower=True)
+        ),
+        cv.Optional(CONF_QUIET_HOURS): cv.Schema(
+            {cv.Required("from"): cv.time_of_day, cv.Required("to"): cv.time_of_day}
+        ),
+    }
+)
+capability.declare("sound", label="SOUND", options=OPTIONS, component=__name__)
+
 SoundBinding = zilloscope_ns.class_("SoundBinding", capability.CapabilityBinding)
 
 SOUND_SCHEMA = cv.All(
@@ -44,7 +61,7 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("sound")
 
 
 async def to_code(config):
-    var = await capability.register_binding(config)
+    var = await capability.register_binding(config, "sound")
     cg.add(var.set_player(await cg.get_variable(config[CONF_MEDIA_PLAYER_ID])))
     for name, sound in config[CONF_SOUNDS].items():
         if CONF_FILE in sound:
