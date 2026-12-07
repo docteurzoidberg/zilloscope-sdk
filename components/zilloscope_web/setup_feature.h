@@ -39,20 +39,25 @@ class SetupFeature {
   // Adds the feature to the channel. The controller may come later (the device makes it after the web server
   // starts): until then the feature's messages are refused.
   bool attach(WebApi &api, std::function<Controller *()> controller);
-  // In the platform's loop: sends STATE to every client when it changed, at most once per step.
+  // In the platform's loop: sends STATE to every client when it changed: at once when the session, its step, its
+  // condition or the states change; when only the live values change, at most every kLiveEvery steps (they change
+  // at nearly every step: 30 messages a second to each client filled the device's sending queue, PLAN-CAPABILITIES
+  // H24).
   void update();
+  static constexpr uint32_t kLiveEvery = 8;  // ~4 a second
 
   // The JSON payloads (and for the tests): a procedure's description, and the state.
   static std::string procedure(const std::string &extension, const SetupInfo &info);
   std::string state() const;
 
  private:
+  std::string state_(bool live) const;  // live false: the live values left out (what changes at once)
   ErrorCode handle_(const WebRequest &request, const uint8_t *payload, size_t length);
 
   WebApi *api_{nullptr};
   std::function<Controller *()> controller_;
-  std::string last_state_;
-  uint32_t checked_step_{0};
+  std::string last_state_, last_head_;
+  uint32_t checked_step_{0}, sent_step_{0};
   bool checked_{false};
 };
 

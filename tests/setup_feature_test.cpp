@@ -164,6 +164,32 @@ void test_session() {
   check(d.refused(), "no controller yet: refused");
 }
 
+// Live values that change at every step (an IMU's readings): sent at most every kLiveEvery steps, the last ones
+// still sent once they settle; a change of the step's condition at once (on the device, 30 messages a second to each
+// client exhausted its memory: PLAN-CAPABILITIES H24).
+void test_live_rate() {
+  Device d;
+  d.handle(1, SetupFeature::kBegin, text("test"));
+  d.tick();
+  d.sent.clear();
+  size_t states = 0;
+  for (int i = 0; i < 24; i++) {
+    const Bytes payload = command("mark", "press");
+    const Bytes message = WebApi::message(SetupFeature::kCommand, payload.data(), payload.size());
+    d.api.handle(1, message.data(), message.size());
+    d.tick();
+  }
+  for (const auto &m : d.sent)
+    states += m.type == SetupFeature::kState && m.to == zilloscope::kBroadcast;
+  check(states >= 3 && states <= 5, "live rate: 24 changing steps, " + std::to_string(states) + " broadcasts");
+  check(d.sent.size() > 1 && d.sent[1].text.find("\"ready\":true") != std::string::npos,
+        "live rate: the condition met sent at once");
+  d.sent.clear();
+  d.tick(SetupFeature::kLiveEvery);
+  check(!d.sent.empty() && d.sent.back().text.find("\"presses\":\"24\"") != std::string::npos,
+        "live rate: the last values sent once settled");
+}
+
 void test_procedure_json() {
   zilloscope::SetupInfo info;
   info.title = "T";
@@ -216,6 +242,7 @@ void test_vectors(const zilloscope_test::WebVectors &v) {
 int main(int argc, char **argv) {
   const zilloscope_test::WebVectors vectors(argc, argv);
   test_session();
+  test_live_rate();
   test_procedure_json();
   test_vectors(vectors);
   std::printf("setup feature: %d failure(s)\n", g_failures);

@@ -61,7 +61,9 @@ std::string SetupFeature::procedure(const std::string &extension, const SetupInf
          ",\"version\":" + std::to_string(info.version) + ",\"results\":" + results + "],\"steps\":" + steps + "]}";
 }
 
-std::string SetupFeature::state() const {
+std::string SetupFeature::state() const { return this->state_(true); }
+
+std::string SetupFeature::state_(bool live) const {
   Controller *c = this->controller_ ? this->controller_() : nullptr;
   if (c == nullptr)
     return "{}";
@@ -73,7 +75,7 @@ std::string SetupFeature::state() const {
                 json_object(c->setup_values(name));
   }
   return "{\"extension\":" + web_json_string(c->setup_extension()) + ",\"step\":" + std::to_string(c->setup_step()) +
-         ",\"ready\":" + (c->setup_ready() ? "true" : "false") + ",\"live\":" + json_object(c->setup_live()) +
+         ",\"ready\":" + (c->setup_ready() ? "true" : "false") + ",\"live\":" + (live ? json_object(c->setup_live()) : "{}") +
          ",\"states\":" + states + "},\"defaults\":" + defaults + "}}";
 }
 
@@ -88,7 +90,12 @@ void SetupFeature::update() {
   std::string json = this->state();
   if (json == this->last_state_)
     return;
+  std::string head = this->state_(false);
+  if (head == this->last_head_ && c->step() - this->sent_step_ < kLiveEvery)
+    return;  // only the live values changed, and lately sent: later
+  this->last_head_ = std::move(head);
   this->last_state_ = std::move(json);
+  this->sent_step_ = c->step();
   this->api_->broadcast(WebApi::message(kState, this->last_state_));
 }
 

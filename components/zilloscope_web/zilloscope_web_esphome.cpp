@@ -1,6 +1,7 @@
 #include "zilloscope_web_esphome.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -39,6 +40,16 @@ static void set_nodelay(int fd) {
 }
 
 namespace {
+// The frames given to the WebSocket server's task and not sent yet. Each holds internal RAM (the work, its buffer, the
+// server's control message) until the task sends it, one client after the other: when the task falls behind (a slow
+// client, a burst), a broadcast beyond kMaxInFlight is dropped rather than exhaust the memory (the setup assistant's
+// live values once took the heap from 71 KB to 23 bytes in 15 s, PLAN-CAPABILITIES H24); an answer, beyond
+// kMaxInFlightAnswers.
+constexpr int kMaxInFlight = 24;
+constexpr int kMaxInFlightAnswers = 48;
+std::atomic<int> g_in_flight{0};
+uint32_t g_dropped = 0, g_dropped_logged_ms = 0;
+
 // A frame to send from the WebSocket server's task (httpd_queue_work). The clients of a broadcast share its buffer:
 // a CANVAS of Megazillo (36 KB) is not copied once per client.
 struct SendWork {
@@ -55,6 +66,7 @@ void send_work(void *arg) {
   frame.len = work->data->size();
   httpd_ws_send_frame_async(work->server, work->fd, &frame);
   delete work;
+  g_in_flight--;
 }
 }  // namespace
 
@@ -211,10 +223,23 @@ void ZilloscopeWebComponent::send_(::zilloscope::WebClient client, ::zilloscope:
     fds[count++] = client;
   }
   auto shared = std::make_shared<std::vector<uint8_t>>(std::move(message));
+  const int limit = client == ::zilloscope::kBroadcast ? kMaxInFlight : kMaxInFlightAnswers;
   for (size_t i = 0; i < count; i++) {
+    if (g_in_flight >= limit) {
+      g_dropped++;
+      continue;
+    }
     auto *work = new SendWork{this->ws_server_, fds[i], shared};
-    if (httpd_queue_work(this->ws_server_, send_work, work) != ESP_OK)
+    g_in_flight++;
+    if (httpd_queue_work(this->ws_server_, send_work, work) != ESP_OK) {
       delete work;
+      g_in_flight--;
+    }
+  }
+  if (g_dropped > 0 && millis() - g_dropped_logged_ms >= 10000) {
+    ESP_LOGW(TAG, "%u frame(s) dropped: the WebSocket server falls behind", unsigned(g_dropped));
+    g_dropped = 0;
+    g_dropped_logged_ms = millis();
   }
 }
 
