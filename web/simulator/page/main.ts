@@ -192,13 +192,17 @@ view.start();
 // alert. The browser plays it once the page has been clicked.
 const TONES: Record<string, number> = { info: 660, warning: 520, alert: 880, text: 440 };
 let audio: AudioContext | undefined;
-function tone(type: string): void {
+// A notification's sound: "type", or "type@40" at the chimes' volume of the speaker's setup assistant (percent; the
+// tone without it is the one at 50 %)
+function tone(sound: string): void {
+  const [type, volume] = sound.split('@');
+  const level = volume === undefined ? 0.15 : 0.3 * Math.min(100, Math.max(0, Number(volume))) / 100;
   try {
     audio ??= new AudioContext();
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
     oscillator.frequency.value = TONES[type] ?? 600;
-    gain.gain.setValueAtTime(0.15, audio.currentTime);
+    gain.gain.setValueAtTime(Math.max(level, 0.0011), audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.4);
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start();

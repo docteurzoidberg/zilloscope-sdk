@@ -10,13 +10,22 @@ hardware YAML.
       sounds:
         alert: { file: chime_alert }
         info: { url: http://homeassistant.local:8123/local/zilloscope/info.flac }
+
+Its setup assistant (speaker_setup.h, the display page's Setup tab) tries each sound and sets the chimes' volume, for
+them only (the player's announcement volume while a chime plays, the YAML's given back after); calibration: keeps it in
+the YAML, as the page gives the line, and setup_state: says where it comes from:
+
+      calibration: { volume: 40 }
+      setup_state:
+        name: Speaker setup
 """
 import esphome.codegen as cg
 from esphome.components import audio
 from esphome.components.speaker.media_player import SpeakerMediaPlayer
 from esphome.components.zilloscope import NOTIFICATION_TYPES, capability, zilloscope_ns
 import esphome.config_validation as cv
-from esphome.const import CONF_FILE, CONF_URL
+from esphome.const import CONF_FILE, CONF_ID, CONF_URL
+from esphome.core import CORE
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope", "media_player"]
@@ -52,7 +61,7 @@ def settings(speaker):
     return found
 
 
-capability.declare("speaker", label="SPEAKER", options=OPTIONS, settings=settings, component=__name__)
+capability.declare("speaker", label="SPEAKER", options=OPTIONS, settings=settings, setup=True, component=__name__)
 
 SpeakerBinding = zilloscope_ns.class_("SpeakerBinding", capability.CapabilityBinding)
 
@@ -60,6 +69,21 @@ SOUND_SCHEMA = cv.All(
     cv.Schema({cv.Optional(CONF_FILE): cv.use_id(audio.AudioFile), cv.Optional(CONF_URL): cv.url}),
     cv.has_exactly_one_key(CONF_FILE, CONF_URL),
 )
+
+def _volume(value):
+    """The chimes' volume as the assistant keeps it, in percent: 40, or 40%."""
+    if isinstance(value, str) and value.strip().endswith("%"):
+        value = value.strip()[:-1]
+    return cv.float_range(min=0, max=100)(cv.float_(value))
+
+
+def _announcement_volume(player_id):
+    """The announcement_volume of the media player `player_id` in the YAML (0 to 1), None without one."""
+    for player in CORE.config.get("media_player", []) if CORE.config else []:
+        if str(player.get(CONF_ID)) == str(player_id):
+            return player.get("announcement_volume")
+    return None
+
 
 CONFIG_SCHEMA = capability.binding_schema(
     SpeakerBinding,
@@ -69,6 +93,7 @@ CONFIG_SCHEMA = capability.binding_schema(
             {cv.Optional(name): SOUND_SCHEMA for name in NOTIFICATION_TYPES}
         ),
     },
+    calibration={"volume": _volume},
 )
 FINAL_VALIDATE_SCHEMA = capability.final_validate("speaker")
 
@@ -76,6 +101,9 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("speaker")
 async def to_code(config):
     var = await capability.register_binding(config, "speaker")
     cg.add(var.set_player(await cg.get_variable(config[CONF_MEDIA_PLAYER_ID])))
+    announcement = _announcement_volume(config[CONF_MEDIA_PLAYER_ID])
+    if announcement is not None:
+        cg.add(var.set_announcement_volume(announcement))
     for name, sound in config[CONF_SOUNDS].items():
         if CONF_FILE in sound:
             cg.add(var.add_file(name, await cg.get_variable(sound[CONF_FILE])))

@@ -147,3 +147,19 @@ class ClockCheck(unittest.TestCase):
         self.assertTrue(clock.capability.registry.extension("clock").setup)
         self.assertIn("pcf85063", clock.WRITABLE)
         self.assertNotIn("homeassistant", clock.WRITABLE)
+
+
+class SpeakerCalibration(unittest.TestCase):
+    """The speaker binding's calibration: (zilloscope_speaker): the chimes' volume, in percent."""
+
+    def test_declared(self):
+        self.assertTrue(component("zilloscope_speaker").capability.registry.extension("speaker").setup)
+
+    def test_volume(self):
+        import esphome.config_validation as cv
+        volume = component("zilloscope_speaker")._volume
+        self.assertEqual(volume("40%"), 40.0)
+        self.assertEqual(volume(55), 55.0)
+        for wrong in (-1, 101, "loud"):
+            with self.assertRaises(cv.Invalid, msg=str(wrong)):
+                volume(wrong)
