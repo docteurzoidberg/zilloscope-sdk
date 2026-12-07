@@ -8,6 +8,9 @@ feature), the default one while the card is in. The card is never formatted. Dev
       cmd_pin: 44
       d0_pin: 17
       d3_pin: 14          # held high: the card stays in SD mode
+
+Its setup assistant (sd_setup.h, the display page's Setup tab) checks the card (mounted, unreadable, its file system,
+size and free room), writes and reads a witness file, and ejects it. A check: nothing kept, so no calibration:.
 """
 import esphome.codegen as cg
 from esphome.components.esp32 import add_idf_sdkconfig_option, include_builtin_idf_component
@@ -26,7 +29,7 @@ CONF_CMD_PIN = "cmd_pin"
 CONF_D0_PIN = "d0_pin"
 CONF_D3_PIN = "d3_pin"
 
-capability.declare("sd", label="SD CARD", component=__name__)
+capability.declare("sd", label="SD CARD", setup=True, component=__name__)
 
 SdBinding = zilloscope_ns.class_("SdBinding", capability.CapabilityBinding)
 

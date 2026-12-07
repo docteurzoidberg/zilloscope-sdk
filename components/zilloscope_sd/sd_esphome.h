@@ -12,6 +12,9 @@
 //
 // No card-detect pin: the task looks for the card every 2 s, mounts it when it comes, unmounts it when it no longer
 // answers. Never formatted: a card that cannot be mounted stays out.
+//
+// The setup assistant (sd_setup.h) gets the card's state from it (card()) and has it test the card (a witness file,
+// in the task) or eject it: unmounted, then only probed (never mounted) until it no longer answers, taken out.
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -30,6 +33,7 @@
 #include "../zilloscope/capability_esphome.h"
 #include "../zilloscope_web/file_image_store.h"
 #include "../zilloscope_web/zilloscope_web_esphome.h"
+#include "sd_extension.h"
 
 
 namespace esphome::zilloscope_esphome {
@@ -61,10 +65,18 @@ class SdImageStore : public ::zilloscope::ImageStore {
   bool reads_later() const override { return true; }
   bool read_later(const std::string &id, size_t length, std::function<void(const uint8_t *pixels)> done) override;
 
+  // The setup assistant's: the card as the loop knows it; a witness test and an eject, answered to `tested` and
+  // `ejected` in poll()
+  const ::zilloscope::SdCard &card() const { return this->card_state_; }
+  bool test();
+  bool eject();
+  std::function<void(const ::zilloscope::SdWitness &)> tested;
+  std::function<void(bool)> ejected;
+
  protected:
   // What the loop asks the task to do, in order.
   struct Op {
-    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE } kind;
+    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE, TEST, EJECT } kind;
     ::zilloscope::StoredImageInfo info;  // BEGIN; READ and REMOVE: its id
     size_t length = 0;                   // BEGIN, READ
     std::vector<uint8_t> data;           // APPEND
@@ -72,13 +84,16 @@ class SdImageStore : public ::zilloscope::ImageStore {
   };
   // What the task tells the loop.
   struct Event {
-    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ } kind;
+    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED } kind;
     std::vector<::zilloscope::StoredImageInfo> images;  // MOUNTED
     uint64_t used = 0, total = 0;                       // MOUNTED, ROOM
     std::string id;                                     // LOST
     uint32_t token = 0;                                 // READ
-    bool ok = false;                                    // READ
+    bool ok = false;                                    // READ, EJECTED
     std::vector<uint8_t> data;                          // READ
+    std::string file_system;                            // MOUNTED
+    ::zilloscope::SdCard::State state = ::zilloscope::SdCard::NONE;  // LOOKED: no card mounted, and why
+    ::zilloscope::SdWitness witness;                    // TESTED
   };
 
   static void task_(void *self);
@@ -87,6 +102,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   void look_for_card_();
   bool mount_();
   void unmount_();
+  bool probe_();  // whether a card answers, without mounting it
+  void looked_(::zilloscope::SdCard::State state);
   void tell_(Event *event);
   void tell_room_();
   bool ask_(Op *op);
@@ -99,6 +116,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   esp_err_t mount_error_ = ESP_OK;  // the last failure to mount, told once (the task's only)
   std::unique_ptr<::zilloscope::FileImageStore> files_;
   bool writing_ok_ = false;
+  bool ejected_ = false;  // ejected, not taken out yet
+  ::zilloscope::SdCard::State looked_state_ = ::zilloscope::SdCard::NONE;
   // Between the two
   QueueHandle_t ops_ = nullptr;
   QueueHandle_t events_ = nullptr;
@@ -106,6 +125,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   bool available_ = false;
   std::vector<::zilloscope::StoredImageInfo> index_;  // newest first
   size_t used_ = 0, total_ = 0;
+  ::zilloscope::SdCard card_state_;
   bool writing_ = false;
   ::zilloscope::StoredImageInfo writing_info_;  // its length: the pixels'
   uint32_t next_token_ = 1;
@@ -122,13 +142,14 @@ class SdBinding : public CapabilityBinding {
   void set_web(zilloscope_web_esphome::ZilloscopeWebComponent *web) { this->web_ = web; }
   SdImageStore *store() { return &this->store_; }
   void setup() override;
-  void loop() override { this->store_.poll(); }
+  void loop() override;
   void dump_config() override;
 
  protected:
   SdPins pins_{};
   SdImageStore store_;
   zilloscope_web_esphome::ZilloscopeWebComponent *web_ = nullptr;
+  ::zilloscope::SdExtension *extension_ = nullptr;
 };
 
 }  // namespace esphome::zilloscope_esphome

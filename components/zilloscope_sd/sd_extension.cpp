@@ -7,7 +7,9 @@
 namespace zilloscope {
 
 void sd_extension_register(Registry &registry) {
-  registry.extensions().add("sd", [](const Params &, Registry &) { return std::make_unique<Extension>("sd"); });
+  registry.extensions().add("sd", [](const Params &, Registry &) -> std::unique_ptr<Extension> {
+    return std::make_unique<SdExtension>();
+  });
 }
 
 }  // namespace zilloscope

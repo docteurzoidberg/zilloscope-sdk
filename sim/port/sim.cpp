@@ -18,6 +18,7 @@
 #include "../lab.h"
 #include "zilloscope_clock/clock_extension.h"
 #include "zilloscope_config.h"
+#include "zilloscope_sd/sd_extension.h"
 #include "zilloscope_speaker/speaker_extension.h"
 #include "zilloscope_mode_paint/paint_feature.h"
 #include "zilloscope_web/file_image_store.h"
@@ -148,6 +149,8 @@ std::unique_ptr<zilloscope::FileImageStore> g_store;
 size_t g_web_sd_storage = 0;
 std::string g_web_sd_storage_dir;
 std::unique_ptr<zilloscope::FileImageStore> g_sd_store;
+// Ejected by the sd setup assistant (sd_setup.h): out until the page takes the card out and puts it back
+bool g_sd_ejected = false;
 zilloscope::StorageFeature g_storage;
 bool g_storage_attached = false;
 std::vector<uint8_t> g_web_out;
@@ -631,8 +634,48 @@ static void serve_clock_chip() {
   }
 }
 
+// The sd setup assistant (sd_setup.h; on the device, the binding sd_esphome.h): the card volume's state, its witness
+// test in the volume's folder, an eject
+static void serve_card() {
+  auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
+  if (sd == nullptr)  // a display without the sd capability
+    return;
+  zilloscope::SdProcedure &procedure = sd->procedure();
+  zilloscope::SdCard card;
+  if (g_sd_store && g_sd_store->available()) {
+    card.state = zilloscope::SdCard::MOUNTED;
+    card.file_system = "FAT32 (imitated)";
+    card.total = g_web_sd_storage;
+    card.free = g_web_sd_storage - std::min(g_web_sd_storage, g_sd_store->used());
+  } else if (g_sd_ejected) {
+    card.state = zilloscope::SdCard::EJECTED;
+  }
+  procedure.set_card(card);
+  switch (procedure.take_request()) {
+    case zilloscope::SdRequest::TEST:
+      if (card.state == zilloscope::SdCard::MOUNTED)
+        procedure.report_test(zilloscope::sd_witness_test(g_web_sd_storage_dir, zilloscope::kWitnessBytes,
+                                                          [] { return emscripten_get_now(); }));
+      else
+        procedure.report_test(zilloscope::SdWitness{false, 0, 0, "no card mounted"});
+      break;
+    case zilloscope::SdRequest::EJECT:
+      if (card.state == zilloscope::SdCard::MOUNTED) {
+        g_sd_ejected = true;
+        g_sd_store->set_available(false);
+        g_controller->set_capability_present(zilloscope::Capability::SD, false);
+        g_storage.volumes_changed();
+      }
+      procedure.report_eject(card.state == zilloscope::SdCard::MOUNTED);
+      break;
+    default:
+      break;
+  }
+}
+
 EMSCRIPTEN_KEEPALIVE void zs_tick(double epoch_ms, uint32_t dt_ms) {
   serve_clock_chip();
+  serve_card();
   g_now_ms += dt_ms;
   zsapi::tick(g_now_ms);
   g_controller->tick(zilloscope::step_of_epoch_ms(uint64_t(epoch_ms)));
@@ -679,7 +722,11 @@ EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
     return 0;
   g_controller->set_capability_present(capability, present != 0);
   if (capability == zilloscope::Capability::SD && g_sd_store) {  // the card put in or taken out
-    g_sd_store->set_available(present != 0);
+    if (present == 0)
+      g_sd_ejected = false;
+    const bool in = present != 0 && !g_sd_ejected;
+    g_controller->set_capability_present(capability, in);
+    g_sd_store->set_available(in);
     g_storage.volumes_changed();
   }
   return 1;

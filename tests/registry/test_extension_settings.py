@@ -163,3 +163,10 @@ class SpeakerCalibration(unittest.TestCase):
         for wrong in (-1, 101, "loud"):
             with self.assertRaises(cv.Invalid, msg=str(wrong)):
                 volume(wrong)
+
+
+class SdCheck(unittest.TestCase):
+    """The sd binding (zilloscope_sd): its assistant, a check."""
+
+    def test_declared(self):
+        self.assertTrue(component("zilloscope_sd").capability.registry.extension("sd").setup)
