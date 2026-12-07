@@ -35,7 +35,11 @@ differences, page.
 
 What it creates: `esphome/components/<name>_screens/` (type `<name>_screen` for every slot, with `label`, `color`,
 `duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effects/` (effect
-`gradient`), `esphome/devices/<name>.yaml`, `<name>.simulator.json`, `CLAUDE.md`, `README.md`.
+`gradient`), `esphome/devices/<name>.yaml`, `<name>.simulator.json`, `CLAUDE.md`, `README.md`. The shared YAML has
+the core's entities (the `zilloscope:` block's options), the modes clock, effects and paint, and the paint extension's
+block `zilloscope_paint:` (the Paint tab of the display's page, a clear button, the images' count, the services
+`paint_show` and `paint_clear`): to leave paint out, remove the mode and the block together (one without the other is
+refused).
 
 ## 2. Screens, views, effects
 
@@ -71,6 +75,12 @@ out. `{{python}} tools/simulator.py <name> test mirror` must stay at 0 differenc
 The project's components are **not declared** in the YAML: an unknown type makes the local components import
 (`registry.discover`) and the blocks that name types load the components that bring them (`registry.auto_load`). A
 screens component that uses a file of another component declares it (`AUTO_LOAD = ["<name>_effects"]`).
+
+**Entities, services, a tab of the page** for the project: not written by hand, but declared by an **extension** in
+the component's Python (`registry.register_extension`: `registry.Entity`, `registry.Service`, `registry.Tab`), its C++
+deriving from `zilloscope::Extension`; the core makes the entities and services on the device and in the simulator.
+Models: `components/zilloscope_paint/` (with a mode, a feature of the web channel, the platform's loop) and
+`tests/esphome/components/zilloscope_test_extension/`; documentation `dev/custom/component-extension`.
 
 After each addition: `{{python}} tools/simulator.py <name> build` then `test mirror`, and the page's test bench (card
 "Test bench") to try the options.

@@ -47,7 +47,7 @@ A container has no mDNS here (Docker Desktop has no host network): its ports are
   card tries a look live and shows the `"led"` line to copy into the JSON (restart the instance afterwards). The
   variables `ZS_PORT`, `ZS_API_PORT`, `ZS_MDNS` come first.
 - The display's own web page (`zilloscope_web` in the YAML): served on `web_port` of the `simulator.json` (default:
-  the page's port + 10), with its home, paint and, if the YAML says so, storage features (`storage:`: `.zsi` files as on
+  the page's port + 10), with its home feature, paint (the paint extension, `zilloscope_paint:`) and, if the YAML says so, storage (`storage:`: `.zsi` files as on
   the device, in `web/simulator/.state/<project>/storage/flash`, kept across restarts; `ZS_STORAGE_DIR` for another
   folder). With the `sd` capability, a second volume, the memory card, in `storage/sd` (64 MB, `ZS_SD_STORAGE`): out
   until the page's **Capabilities** card puts it in, and out again after a restart of the server. From the sources by default (`ZS_WEB_PAGE=built`: the built

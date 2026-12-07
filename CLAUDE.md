@@ -42,7 +42,8 @@ can have its own `CLAUDE.md` (Megazillo has one).
   besides types (Home Assistant entities and services, settings, declared settings kept by the display, rules of the
   step, a tab of the display's page), declared once in Python. The capabilities are extensions bound to hardware
   (`capability.declare`, a binding in the hardware YAML). Effects, views and modes use them (`extensions=`), never
-  declare one. Docs: `dev/custom/component-extension`.
+  declare one. The core is one too (`core`: its entities and services), and `paint` (`components/zilloscope_paint`,
+  compiled by its block `zilloscope_paint:`) is the complete example. Docs: `dev/custom/component-extension`.
 - Never compile nor flash a firmware without an explicit request. Firmware: `tools/toolchain.py run esphome config`
   or `compile <yaml>`.
 - Skills produced by `/setup` (`simulator`, `card-deploy`, `cast-addon`, `new-display`, depending on the machine):
