@@ -93,9 +93,9 @@ class Tables(unittest.TestCase):
         self.assertEqual(python_list("NOTIFICATION_TYPES"), cpp_strings("types.h", "kNotificationTypeNames"))
 
     def test_entities(self):
-        """The simulator knows every entity of the core's extension (sim/port/sim.cpp's g_entities, until it announces
-        the core as an extension: PLAN-EXTENSIONS EX10), in the same order, a button with the core's service it
-        calls (button_service: its option without _button)"""
+        """The core's extension declares its 13 entities (CORE_ENTITIES), each button <service>_button but the
+        notification's calling one of its declared services (button_service); the simulator copies none of them (it
+        announces the core as an extension: sim/port/sim.cpp)"""
         init = (CORE / "__init__.py").read_text(encoding="utf-8")
         constants = dict(re.findall(r'^(CONF_\w+) = "(\w+)"', init, re.M))
         entities = []
@@ -106,15 +106,9 @@ class Tables(unittest.TestCase):
                     key = constants[key.id] if isinstance(key, ast.Name) else ast.literal_eval(key)
                     entities.append((key, ast.literal_eval(call.args[1])))
         self.assertEqual(len(entities), 13)
-        services = list(core_services())
-        expected = {key: key[:-len("_button")] for key, platform in entities
-                    if platform == "button" and key[:-len("_button")] in services}
-        text = (ROOT / "sim" / "port" / "sim.cpp").read_text(encoding="utf-8")
-        table = re.search(r"EntityConfig g_entities\[\] = \{(.*?)\n\};", text, re.S).group(1)
-        cpp = {option: service for option, service in re.findall(r'\{"(\w+)", (?:"(\w+)"|nullptr)\}', table)}
-        self.assertEqual(list(cpp), [key for key, _ in entities])
-        self.assertEqual({o: s for o, s in cpp.items() if s}, expected)
-        self.assertEqual(len(expected), 4)
+        buttons = [key[:-len("_button")] for key, platform in entities if platform == "button"]
+        self.assertEqual(set(buttons) - set(core_services()), {"notification"})
+        self.assertNotIn("g_entities", (ROOT / "sim" / "port" / "sim.cpp").read_text(encoding="utf-8"))
 
     def test_notification_types_of_the_web(self):
         """The card's and the simulator panel's list (web/common/notification-types.ts): types.h's names and numbers"""

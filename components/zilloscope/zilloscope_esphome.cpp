@@ -99,17 +99,16 @@ void ZilloscopeComponent::setup() {
   this->high_frequency_.start();
   if (this->effect_timing_)
     this->controller_->set_timing_clock([]() -> uint32_t { return micros(); });
-  // The controller's published states, to the core's text sensors.
+  // The core's entities: what Home Assistant setting one does, and the controller's published states to its text
+  // sensors.
+  this->core_entities_ = std::make_unique<::zilloscope::CoreEntities>(
+      *this->controller_, ::zilloscope::CoreEntities::Hooks{[this](float percent) { this->on_brightness(percent); },
+                                                            [this](bool on) { this->on_display(on); }});
   this->controller_->set_state_listener([this](const char *key, const std::string &value) {
-    static const char *const kSensors[][2] = {{"mode", "mode_sensor"},
-                                              {"effect", "effect_sensor"},
-                                              {"display", "display_state_sensor"},
-                                              {"notification", "display_notification_sensor"}};
     if (this->publish_paused_)
       return;
-    for (const auto &sensor : kSensors)
-      if (std::strcmp(key, sensor[0]) == 0)
-        this->publish_extension(kCore, sensor[1], value);
+    if (const char *sensor = ::zilloscope::CoreEntities::sensor_of(key))
+      this->publish_extension(kCore, sensor, value);
   });
 
   // Stream mode: E1.31 received here, decided by the controller.
@@ -164,8 +163,8 @@ void ZilloscopeComponent::setup() {
   this->controller_->set_display_on(on);
   this->publish_extension(kCore, "display_switch", on ? "true" : "false");
   this->apply_brightness_();
-  this->publish_extension(kCore, "notification_text", "");
-  this->publish_extension(kCore, "notification_type", ::zilloscope::kNotificationTypeNames[0]);
+  this->publish_extension(kCore, "notification_text", this->core_entities_->notification_text());
+  this->publish_extension(kCore, "notification_type", this->core_entities_->notification_type());
 
   this->controller_->setup();
 #ifdef USE_OTA_STATE_LISTENER
@@ -310,38 +309,6 @@ void ZilloscopeComponent::on_display(bool on) {
 void ZilloscopeComponent::apply_brightness_() {
   if (this->brightness_writer_)
     this->brightness_writer_(this->controller_->brightness());
-}
-
-void ZilloscopeComponent::send_notification_() {
-  if (this->notification_text_.empty()) {
-    ESP_LOGW(TAG, "No notification text to send");
-    return;
-  }
-  const size_t index = this->notification_type_ < ::zilloscope::kNotificationTypeCount ? this->notification_type_ : 0;
-  this->call_("notify", {{"type", std::to_string(::zilloscope::kNotificationTypeValues[index])},
-                         {"content", this->notification_text_}});
-}
-
-void ZilloscopeComponent::core_control_(const char *key, const std::string &value) {
-  const std::string option = key;
-  if (option == "brightness_number") {
-    this->on_brightness(std::strtof(value.c_str(), nullptr));
-  } else if (option == "display_switch") {
-    this->on_display(value == "true");
-  } else if (option == "notification_text") {
-    this->notification_text_ = value;  // kept as typed, and after it is sent
-  } else if (option == "notification_type") {
-    for (size_t i = 0; i < ::zilloscope::kNotificationTypeCount; i++)
-      if (value == ::zilloscope::kNotificationTypeNames[i])
-        this->notification_type_ = i;
-  } else if (option == "notification_button") {
-    this->send_notification_();
-  } else if (option.size() > 7 && option.compare(option.size() - 7, 7, "_button") == 0) {
-    // <service>_button: the core's service of that name, without arguments, as the service would
-    this->call_(option.substr(0, option.size() - 7).c_str());
-  } else {
-    ESP_LOGW(TAG, "The core has no entity %s", key);
-  }
 }
 
 EntityBase *ZilloscopeComponent::core_entity_(const char *key) const {
@@ -603,9 +570,10 @@ void ExtensionNumber::control(float value) {
 }
 
 void ZilloscopeComponent::extension_control(const char *extension, const char *key, const std::string &value) {
-  if (std::strcmp(extension, kCore) == 0)
-    this->core_control_(key, value);
-  else if (this->controller_ != nullptr)
+  if (std::strcmp(extension, kCore) == 0) {
+    if (this->core_entities_ != nullptr && !this->core_entities_->control(key, value))
+      ESP_LOGW(TAG, "%s: refused", key);  // a notification without text, a service refused
+  } else if (this->controller_ != nullptr)
     this->controller_->extension_control(extension, key, value);
 }
 

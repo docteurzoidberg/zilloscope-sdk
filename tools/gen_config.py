@@ -104,29 +104,6 @@ def validate(shared):
     return project, result
 
 
-def entities(block):
-    """The core's entities the YAML declares (CORE_ENTITIES of the component), by option: name, icon and category as
-    the validated configuration gives them (the schema's defaults applied), and a service button's service. The
-    simulator announces them as the device does, from its own table until it announces the core as an extension
-    (PLAN-EXTENSIONS EX10)."""
-    from esphome.components.zilloscope import CORE_ENTITIES, button_service
-
-    out = {}
-    for entity in CORE_ENTITIES:
-        key, value = entity.key, block.get(entity.key)
-        if not value:
-            continue
-        category = str(value.get("entity_category") or "")
-        service = button_service(key) if entity.platform == "button" else None
-        out[key] = {
-            "name": str(value.get("name", key)),
-            "icon": str(value.get("icon", "")),
-            **({"category": category} if category else {}),
-            **({"service": service} if service else {}),
-        }
-    return out
-
-
 CALL = re.compile(r"(set_screen|add_mode|add_effect|add_extension)\((.*)\);$")
 
 
@@ -243,7 +220,6 @@ def generate(shared, out_root, check_device=False):
     registers = [*registers, *registry.extension_registers(config)]
     if project != stem:
         sys.exit(f"{shared}: project '{project}' must be the file's name ({stem}.yaml)")
-    block = config["zilloscope"]
     modes = config.get("zilloscope_mode", [])
     effects = config.get("zilloscope_effects", [])
     calls = [f"controller.{method}({cpp_string(name)}, {cpp_string(kind)}, {cpp_params(params)});"
@@ -264,9 +240,7 @@ def generate(shared, out_root, check_device=False):
     write_if_changed(out / "zilloscope_config.h",
                      header(project, source, settings, registers, calls, fingerprint, led, lab,
                             registry.extension_tabs(config))
-                     + extension_tables([entry for entry in registry.configured_entities(config)
-                                         if entry[0] != registry.CORE_EXTENSION],  # the core's: entities() above
-                                        registry.extension_services(config)))
+                     + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     description = {
         "project": project,
         "source": str(source),
@@ -287,7 +261,6 @@ def generate(shared, out_root, check_device=False):
                     **({"storage": config["zilloscope_web"]["storage"]}
                        if "storage" in config["zilloscope_web"] else {})}}
            if "zilloscope_web" in config else {}),
-        "entities": entities(block),
     }
     write_if_changed(out / "config.json", json.dumps(description, indent=2) + "\n")
     return out, fingerprint

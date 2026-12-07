@@ -120,27 +120,14 @@ struct Connection {
 };
 
 Identity g_identity;
-std::vector<TextSensor> g_sensors;
 std::vector<Subscription> g_subscriptions;
 Callbacks g_callbacks;
 Connection g_connections[kMaxConnections];
-std::map<std::string, std::string> g_text_states;
 bool g_has_light = false;
 Light g_light;
 LightState g_light_state;
 constexpr uint32_t kColorModeRgb = 35;
-bool g_has_number = false;
-Number g_number;
-float g_number_state = 0;
-bool g_has_switch = false;
-Switch g_switch;
-bool g_switch_state = false;
-constexpr uint32_t kNumberModeSlider = 2;
-bool g_has_notification = false;
-Notification g_notification;
-std::string g_notification_text_state, g_notification_type_state;
-std::vector<Button> g_buttons;
-// The extensions' entities, their kept states (an event keeps none) and their indices by key; their services.
+// The extensions' entities (the core's included), their kept states (an event keeps none) and their indices by key; their services.
 struct EntityState {
   bool has{false};
   std::string value;
@@ -149,7 +136,6 @@ std::vector<Entity> g_entities;
 std::vector<EntityState> g_entity_states;
 std::map<uint32_t, size_t> g_entity_by_key;
 std::vector<zilloscope::ServiceInfo> g_extra_services;
-constexpr uint32_t kTextMaxLength = 255;
 // One message being written: big enough for a select or an event with many options.
 uint8_t g_message[4096];
 uint32_t g_last_time_request_ms = 0;
@@ -246,17 +232,6 @@ void send_empty(Connection &c, uint32_t type) {
   send(c, type, empty);
 }
 
-void send_text_state(Connection &c, const std::string &object_id) {
-  auto it = g_text_states.find(object_id);
-  ProtoWriter m(g_message, sizeof(g_message));
-  m.fixed32Field(1, fnv1(object_id));
-  if (it != g_text_states.end())
-    m.stringField(2, it->second.c_str());
-  else
-    m.boolField(3, true);  // missing_state
-  send(c, msg::TextSensorStateResponse, m);
-}
-
 void send_light_state(Connection &c) {
   ProtoWriter m(g_message, sizeof(g_message));
   m.fixed32Field(1, fnv1(g_light.object_id));
@@ -299,111 +274,6 @@ void on_light_command(const uint8_t *payload, size_t length) {
       command.has_effect ? " effect " : "", command.has_effect ? effect : "");
   if (g_callbacks.light_command)
     g_callbacks.light_command(command);
-}
-
-void send_number_state(Connection &c) {
-  ProtoWriter m(g_message, sizeof(g_message));
-  m.fixed32Field(1, fnv1(g_number.object_id));
-  m.floatField(2, g_number_state);
-  send(c, msg::NumberStateResponse, m);
-}
-
-void send_switch_state(Connection &c) {
-  ProtoWriter m(g_message, sizeof(g_message));
-  m.fixed32Field(1, fnv1(g_switch.object_id));
-  m.boolField(2, g_switch_state);
-  send(c, msg::SwitchStateResponse, m);
-}
-
-// The core's number, switch, notification and buttons: false when the key is none of theirs.
-bool on_number_command(const uint8_t *payload, size_t length) {
-  ProtoReader reader(payload, length);
-  uint32_t key = 0;
-  float value = 0;
-  while (reader.next()) {
-    if (reader.field() == 1)
-      key = reader.uint32();
-    else if (reader.field() == 2)
-      value = reader.float32();
-  }
-  if (!g_has_number || key != fnv1(g_number.object_id))
-    return false;
-  log("api: %s %g", g_number.name.c_str(), double(value));
-  if (g_callbacks.number_command)
-    g_callbacks.number_command(value);
-  return true;
-}
-
-bool on_switch_command(const uint8_t *payload, size_t length) {
-  ProtoReader reader(payload, length);
-  uint32_t key = 0;
-  bool state = false;
-  while (reader.next()) {
-    if (reader.field() == 1)
-      key = reader.uint32();
-    else if (reader.field() == 2)
-      state = reader.boolean();
-  }
-  if (!g_has_switch || key != fnv1(g_switch.object_id))
-    return false;
-  log("api: %s %s", g_switch.name.c_str(), state ? "on" : "off");
-  if (g_callbacks.switch_command)
-    g_callbacks.switch_command(state);
-  return true;
-}
-
-void send_notification_states(Connection &c) {
-  {
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.fixed32Field(1, fnv1(g_notification.text_object_id));
-    m.stringField(2, g_notification_text_state.c_str());
-    send(c, msg::TextStateResponse, m);
-  }
-  ProtoWriter m(g_message, sizeof(g_message));
-  m.fixed32Field(1, fnv1(g_notification.type_object_id));
-  m.stringField(2, g_notification_type_state.c_str());
-  send(c, msg::SelectStateResponse, m);
-}
-
-// Text and select commands: key (1), state (2). The button: key (1) only.
-bool on_notification_command(uint32_t type, const uint8_t *payload, size_t length) {
-  ProtoReader reader(payload, length);
-  uint32_t key = 0;
-  char state[kTextMaxLength + 1] = "";
-  while (reader.next()) {
-    if (reader.field() == 1)
-      key = reader.uint32();
-    else if (reader.field() == 2)
-      reader.copyString(state, sizeof(state));
-  }
-  if (type == msg::ButtonCommandRequest) {
-    for (const auto &button : g_buttons) {
-      if (key != fnv1(button.object_id))
-        continue;
-      log("api: %s", button.name.c_str());
-      if (g_callbacks.call)
-        g_callbacks.call(button.service, {});
-      return true;
-    }
-  }
-  if (!g_has_notification)
-    return false;
-  if (type == msg::TextCommandRequest && key == fnv1(g_notification.text_object_id)) {
-    log("api: %s \"%s\"", g_notification.text_name.c_str(), state);
-    if (g_callbacks.notification_text)
-      g_callbacks.notification_text(state);
-  } else if (type == msg::SelectCommandRequest && key == fnv1(g_notification.type_object_id)) {
-    log("api: %s %s", g_notification.type_name.c_str(), state);
-    if (g_callbacks.notification_type)
-      g_callbacks.notification_type(state);
-  } else if (type == msg::ButtonCommandRequest && key == fnv1(g_notification.button_object_id)) {
-    log("api: %s", g_notification.button_name.c_str());
-    if (g_callbacks.notification_send)
-      g_callbacks.notification_send();
-  } else {
-    return false;
-  }
-  return true;
 }
 
 // The extensions' entities (set_entities): their states are kept as text, converted when sent.
@@ -546,7 +416,7 @@ void send_event(Connection &c, const Entity &e, const std::string &type) {
   send(c, msg::EventResponse, m);
 }
 
-// A command for one of the extensions' entities, the core's having declined it.
+// A command for one of the extensions' entities, the core's included.
 void on_entity_command(uint32_t type, const uint8_t *payload, size_t length) {
   ProtoReader reader(payload, length);
   uint32_t key = 0;
@@ -594,23 +464,8 @@ void on_entity_command(uint32_t type, const uint8_t *payload, size_t length) {
     g_callbacks.entity_command(object_id, value);
 }
 
-// The core's entities, by key: an extension's entity must not take one of their keys.
-bool core_key(uint32_t key) {
-  if ((g_has_light && key == fnv1(g_light.object_id)) || (g_has_number && key == fnv1(g_number.object_id)) ||
-      (g_has_switch && key == fnv1(g_switch.object_id)))
-    return true;
-  if (g_has_notification &&
-      (key == fnv1(g_notification.text_object_id) || key == fnv1(g_notification.type_object_id) ||
-       key == fnv1(g_notification.button_object_id)))
-    return true;
-  for (const auto &button : g_buttons)
-    if (key == fnv1(button.object_id))
-      return true;
-  for (const auto &sensor : g_sensors)
-    if (key == fnv1(sensor.object_id))
-      return true;
-  return false;
-}
+// The light's key: an extension's entity must not take it.
+bool core_key(uint32_t key) { return g_has_light && key == fnv1(g_light.object_id); }
 
 void list_service(Connection &c, const zilloscope::ServiceInfo &service) {
   uint8_t args_buffer[512];
@@ -684,77 +539,6 @@ void on_list_entities(Connection &c) {
     m.stringField(14, g_light.icon.c_str());
     send(c, msg::ListEntitiesLightResponse, m);
   }
-  if (g_has_number) {
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.stringField(1, g_number.object_id.c_str());
-    m.fixed32Field(2, fnv1(g_number.object_id));
-    m.stringField(3, g_number.name.c_str());
-    m.stringField(5, g_number.icon.c_str());
-    m.floatField(6, g_number.min);
-    m.floatField(7, g_number.max);
-    m.floatField(8, g_number.step);
-    m.uint32Field(10, g_number.category);
-    m.stringField(11, g_number.unit.c_str());
-    m.uint32Field(12, kNumberModeSlider);
-    send(c, msg::ListEntitiesNumberResponse, m);
-  }
-  if (g_has_switch) {
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.stringField(1, g_switch.object_id.c_str());
-    m.fixed32Field(2, fnv1(g_switch.object_id));
-    m.stringField(3, g_switch.name.c_str());
-    m.stringField(5, g_switch.icon.c_str());
-    m.uint32Field(8, g_switch.category);
-    send(c, msg::ListEntitiesSwitchResponse, m);
-  }
-  if (g_has_notification) {
-    {
-      ProtoWriter m(g_message, sizeof(g_message));
-      m.stringField(1, g_notification.text_object_id.c_str());
-      m.fixed32Field(2, fnv1(g_notification.text_object_id));
-      m.stringField(3, g_notification.text_name.c_str());
-      m.stringField(5, g_notification.text_icon.c_str());
-      m.uint32Field(7, g_notification.text_category);
-      m.uint32Field(9, kTextMaxLength);
-      send(c, msg::ListEntitiesTextResponse, m);
-    }
-    {
-      ProtoWriter m(g_message, sizeof(g_message));
-      m.stringField(1, g_notification.type_object_id.c_str());
-      m.fixed32Field(2, fnv1(g_notification.type_object_id));
-      m.stringField(3, g_notification.type_name.c_str());
-      m.stringField(5, g_notification.type_icon.c_str());
-      for (const auto &type : g_notification.types)
-        m.stringField(6, type.c_str());
-      m.uint32Field(8, g_notification.type_category);
-      send(c, msg::ListEntitiesSelectResponse, m);
-    }
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.stringField(1, g_notification.button_object_id.c_str());
-    m.fixed32Field(2, fnv1(g_notification.button_object_id));
-    m.stringField(3, g_notification.button_name.c_str());
-    m.stringField(5, g_notification.button_icon.c_str());
-    m.uint32Field(7, g_notification.button_category);
-    send(c, msg::ListEntitiesButtonResponse, m);
-  }
-  for (const auto &button : g_buttons) {
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.stringField(1, button.object_id.c_str());
-    m.fixed32Field(2, fnv1(button.object_id));
-    m.stringField(3, button.name.c_str());
-    m.stringField(5, button.icon.c_str());
-    m.uint32Field(7, button.category);
-    send(c, msg::ListEntitiesButtonResponse, m);
-  }
-  for (const auto &sensor : g_sensors) {
-    ProtoWriter m(g_message, sizeof(g_message));
-    m.stringField(1, sensor.object_id.c_str());
-    m.fixed32Field(2, fnv1(sensor.object_id));
-    m.stringField(3, sensor.name.c_str());
-    m.stringField(5, sensor.icon.c_str());
-    m.uint32Field(7, sensor.category);
-    send(c, msg::ListEntitiesTextSensorResponse, m);
-  }
   for (const auto &entity : g_entities)
     list_entity(c, entity);
   for (const auto &service : g_extra_services)
@@ -764,16 +548,8 @@ void on_list_entities(Connection &c) {
 
 void on_subscribe_states(Connection &c) {
   c.states = true;
-  for (const auto &sensor : g_sensors)
-    send_text_state(c, sensor.object_id);
   if (g_has_light)
     send_light_state(c);
-  if (g_has_number)
-    send_number_state(c);
-  if (g_has_switch)
-    send_switch_state(c);
-  if (g_has_notification)
-    send_notification_states(c);
   for (size_t i = 0; i < g_entities.size(); i++)
     send_entity_state(c, i);
   g_time_wanted = true;
@@ -927,19 +703,10 @@ void handle(Connection &c, uint32_t type, const uint8_t *payload, size_t length)
     case msg::ExecuteServiceRequest: on_execute_service(payload, length); break;
     case msg::LightCommandRequest: on_light_command(payload, length); break;
     case msg::NumberCommandRequest:
-      if (!on_number_command(payload, length))
-        on_entity_command(type, payload, length);
-      break;
     case msg::SwitchCommandRequest:
-      if (!on_switch_command(payload, length))
-        on_entity_command(type, payload, length);
-      break;
     case msg::TextCommandRequest:
     case msg::SelectCommandRequest:
-    case msg::ButtonCommandRequest:
-      if (!on_notification_command(type, payload, length))
-        on_entity_command(type, payload, length);
-      break;
+    case msg::ButtonCommandRequest: on_entity_command(type, payload, length); break;
     case msg::DeviceCapabilitiesRequest: send_empty(c, msg::DeviceCapabilitiesResponse); break;
     case msg::NoiseEncryptionSetKeyRequest: on_set_key(c, payload, length); break;
     default: break;  // logs, services of Home Assistant, unknown: ignored
@@ -1011,12 +778,10 @@ void on_noise_handshake(Connection &c) {
 
 }  // namespace
 
-void init(const Identity &identity, const std::vector<TextSensor> &sensors,
-          const std::vector<Subscription> &subscriptions, const Callbacks &callbacks,
+void init(const Identity &identity, const std::vector<Subscription> &subscriptions, const Callbacks &callbacks,
           const std::string &key_base64) {
   load_key(key_base64);
   g_identity = identity;
-  g_sensors = sensors;
   g_subscriptions = subscriptions;
   g_callbacks = callbacks;
   for (auto &c : g_connections)
@@ -1094,13 +859,6 @@ void closed(int id) {
   }
 }
 
-void publish_text(const std::string &object_id, const std::string &value) {
-  g_text_states[object_id] = value;
-  for (auto &c : g_connections)
-    if (c.used && c.states)
-      send_text_state(c, object_id);
-}
-
 void set_light(const Light &light) {
   g_light = light;
   g_has_light = true;
@@ -1113,47 +871,8 @@ void publish_light(const LightState &state) {
       send_light_state(c);
 }
 
-void set_number(const Number &number) {
-  g_number = number;
-  g_has_number = true;
-}
-
-void publish_number(float value) {
-  g_number_state = value;
-  for (auto &c : g_connections)
-    if (c.used && c.states)
-      send_number_state(c);
-}
-
-void set_switch(const Switch &entity) {
-  g_switch = entity;
-  g_has_switch = true;
-}
-
-void publish_switch(bool state) {
-  g_switch_state = state;
-  for (auto &c : g_connections)
-    if (c.used && c.states)
-      send_switch_state(c);
-}
-
-void set_buttons(const std::vector<Button> &buttons) { g_buttons = buttons; }
-
 uint32_t entity_category(const std::string &name) {
   return name == "config" ? 1 : name == "diagnostic" ? 2 : 0;
-}
-
-void set_notification(const Notification &notification) {
-  g_notification = notification;
-  g_has_notification = true;
-}
-
-void publish_notification(const std::string &text, const std::string &type) {
-  g_notification_text_state = text;
-  g_notification_type_state = type;
-  for (auto &c : g_connections)
-    if (c.used && c.states)
-      send_notification_states(c);
 }
 
 void set_entities(const std::vector<Entity> &entities) {

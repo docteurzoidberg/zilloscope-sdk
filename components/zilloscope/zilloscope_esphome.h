@@ -52,6 +52,7 @@
 #endif
 
 #include "controller.h"
+#include "core_entities.h"
 #include "registry.h"
 
 namespace esphome::zilloscope_esphome {
@@ -187,7 +188,7 @@ class ZilloscopeComponent : public Component,
   // not declare. Also the capabilities' bindings, for their present sensor.
   void publish_extension(const std::string &extension, const std::string &key, const std::string &value);
   // Home Assistant set an extension's entity (ExtensionEntity): to the extension, once the controller is there; the
-  // core's to core_control_.
+  // core's to CoreEntities (core_entities.h).
   void extension_control(const char *extension, const char *key, const std::string &value);
   void set_size(uint16_t width, uint16_t height) {
     this->config_.width = width;
@@ -255,11 +256,8 @@ class ZilloscopeComponent : public Component,
 
  protected:
   void call_(const char *service, const ::zilloscope::ServiceArgs &args = {});
-  // The core's entities (the core's extension, CORE_ENTITIES of __init__.py): Home Assistant set one, by its option.
-  void core_control_(const char *key, const std::string &value);
-  // One of them, nullptr when the YAML does not declare it.
+  // One of the core's entities (CORE_ENTITIES of __init__.py) by its option, nullptr when the YAML does not declare it.
   EntityBase *core_entity_(const char *key) const;
-  void send_notification_();
 
   bool configure_();
   void subscribe_inputs_();
@@ -345,9 +343,8 @@ class ZilloscopeComponent : public Component,
   void report_effect_timing_(uint32_t step);
   std::function<void(uint8_t)> brightness_writer_;
   ESPPreferenceObject brightness_pref_;
-  // The next notification, as notification_text and notification_type hold it: sent only by notification_button.
-  std::string notification_text_;
-  size_t notification_type_{0};  // index in kNotificationTypeNames
+  // What Home Assistant setting one of the core's entities does (core_entities.h), made with the controller.
+  std::unique_ptr<::zilloscope::CoreEntities> core_entities_;
   bool publish_paused_{false};  // during the OTA: no entity is published (frames come from another task)
 #ifdef USE_OTA_STATE_LISTENER
   // Set by the OTA's callbacks, which run on the loop (the esphome platform) or on another task (web_server's): read

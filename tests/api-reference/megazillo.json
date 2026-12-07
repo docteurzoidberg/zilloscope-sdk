@@ -23,7 +23,7 @@
       "max_value": 100.0,
       "step": 1.0,
       "unit_of_measurement": "%",
-      "mode": "slider",
+      "mode": "auto",
       "device_class": ""
     },
     {

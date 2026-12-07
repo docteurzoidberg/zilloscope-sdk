@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "test_project.h"
+#include "../components/zilloscope/core_entities.h"
 #include "../components/zilloscope/settings_store.h"
 #include "../components/zilloscope/setup_screen.h"
 #include "../components/zilloscope_clock/clock_extension.h"
@@ -910,6 +911,32 @@ void test_events_and_sound() {
 // which shows them as live values.
 // The assistants' states and values, which the web channel asks for at every step, read from the store once, then
 // again only once they can have changed (applied, reset): the device's store reads its NVS (PLAN-CAPABILITIES H24).
+// The core's entities (core_entities.h), as the device's binding and the simulator hand Home Assistant's commands to
+// them: brightness and power to the platform's hooks, the notification sent with its text and type, a button calling
+// its service, the text sensor of each published state.
+void test_core_entities() {
+  Device device;
+  device.tick(200);  // past the splash
+  Controller &c = device.controller;
+  float brightness = -1;
+  int display = -1;
+  zilloscope::CoreEntities core(c, {[&](float percent) { brightness = percent; }, [&](bool on) { display = on; }});
+  check(core.control("brightness_number", "42.5") && brightness == 42.5f && core.control("display_switch", "false") &&
+            display == 0,
+        "core entities: brightness and power to the platform");
+  check(!core.control("notification_button", "press"), "core entities: no notification without its text");
+  check(core.control("notification_text", "hello") && core.control("notification_type", "alert") &&
+            std::string(core.notification_type()) == "alert" && core.control("notification_button", "press") &&
+            c.pending_notifications() >= 1,
+        "core entities: the notification sent with its text and type");
+  const std::string mode = c.mode();
+  check(core.control("mode_next_button", "press") && c.mode() != mode, "core entities: a button calls its service");
+  check(!core.control("unknown", "x"), "core entities: none of them");
+  check(std::string(zilloscope::CoreEntities::sensor_of("display")) == "display_state_sensor" &&
+            zilloscope::CoreEntities::sensor_of("brightness") == nullptr,
+        "core entities: the text sensor of a published state");
+}
+
 void test_setup_cache() {
   // Wraps the memory store (the core is built without RTTI: no class of it is derived from here).
   struct CountingStore : zilloscope::SettingsStore {
@@ -1683,6 +1710,7 @@ int main() {
     test_taps();
     test_corrected();
     test_setup_cache();
+    test_core_entities();
     test_live_mirror();
     test_extensions();
     test_setup();
