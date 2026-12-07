@@ -137,3 +137,13 @@ class LightCalibration(unittest.TestCase):
         for wrong in ("3:8", "3:8,2:20", "3:8,120", "3:8,120:135", "a:8,120:35", ",".join(f"{i}:{i}" for i in range(9))):
             with self.assertRaises(cv.Invalid, msg=wrong):
                 points(wrong)
+
+
+class ClockCheck(unittest.TestCase):
+    """The clock binding (zilloscope_clock): its assistant, a check; the RTC platforms it can write the time to."""
+
+    def test_declared(self):
+        clock = component("zilloscope_clock")
+        self.assertTrue(clock.capability.registry.extension("clock").setup)
+        self.assertIn("pcf85063", clock.WRITABLE)
+        self.assertNotIn("homeassistant", clock.WRITABLE)

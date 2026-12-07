@@ -87,14 +87,17 @@ export class SetupView extends LitElement {
       <div class="actions">
         <button class="btn" @click=${() => client.cancel()}>Cancel</button>
         <span class="hint">${state.ready ? '' : 'waiting for the step\'s condition'}</span>
-        <button class="btn on" ?disabled=${!state.ready} @click=${() => client.next()}>${last ? 'Apply' : 'Next'}</button>
+        <button class="btn on" ?disabled=${!state.ready} @click=${() => client.next()}>${
+          !last ? 'Next' : procedure.results.length ? 'Apply' : 'Done'}</button>
       </div>
     </section>`;
   }
 
   private card(procedure: SetupProcedure, busy: boolean) {
     const client = this.client!, state = client.state!;
-    const where = state.states[procedure.extension] ?? '?';
+    // A check (no result: the clock's) keeps nothing: neither its state nor a reset
+    const check = !procedure.results.length;
+    const where = check ? 'a check, nothing kept' : state.states[procedure.extension] ?? '?';
     const line = calibrationLine(state.defaults[procedure.extension] ?? {});
     return html`<section class="panel card">
       <span class="title">${procedure.title}</span>
@@ -102,8 +105,8 @@ export class SetupView extends LitElement {
       ${line ? html`<p class="dim">To keep it after an erase of the flash, in the binding of the hardware YAML:</p>
         <code>${line}</code>` : nothing}
       <div class="actions">
-        <button class="btn" ?disabled=${busy || !where.startsWith('set')}
-          @click=${() => client.reset(procedure.extension)}>Reset</button>
+        ${check ? html`<span></span>` : html`<button class="btn" ?disabled=${busy || !where.startsWith('set')}
+          @click=${() => client.reset(procedure.extension)}>Reset</button>`}
         <span class="hint"></span>
         <button class="btn on" ?disabled=${busy} @click=${() => client.begin(procedure.extension)}>Start</button>
       </div>

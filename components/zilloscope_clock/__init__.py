@@ -6,18 +6,34 @@ in the hardware YAML.
 
     zilloscope_clock:
       time_id: rtc_time
+
+Its setup assistant (clock_setup.h, the display page's Setup tab) checks the chip: running or stopped (its battery),
+its offset from the system's time, and writes the network's time into it, for the platforms whose driver can
+(WRITABLE). A check: nothing kept, so no calibration:.
 """
 import esphome.codegen as cg
 from esphome.components import time
 from esphome.components.zilloscope import capability, zilloscope_ns
 import esphome.config_validation as cv
-from esphome.const import CONF_TIME_ID
+from esphome.const import CONF_ID, CONF_PLATFORM, CONF_TIME_ID
+from esphome.core import CORE
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
 AUTO_LOAD = capability.auto_load
 
-capability.declare("clock", label="CLOCK", component=__name__)
+capability.declare("clock", label="CLOCK", setup=True, component=__name__)
+
+# The RTC platforms of ESPHome whose component has write_time(): the assistant writes the time with it
+WRITABLE = ("bm8563", "ds1307", "pcf85063", "pcf8563", "rx8130")
+
+
+def _platform(time_id):
+    """The platform of the time source `time_id`, from the whole configuration; None if not found."""
+    for source in CORE.config.get("time", []) if CORE.config else []:
+        if str(source.get(CONF_ID)) == str(time_id):
+            return source.get(CONF_PLATFORM)
+    return None
 
 ClockBinding = zilloscope_ns.class_("ClockBinding", capability.CapabilityBinding)
 
@@ -27,4 +43,7 @@ FINAL_VALIDATE_SCHEMA = capability.final_validate("clock")
 
 async def to_code(config):
     var = await capability.register_binding(config, "clock")
-    cg.add(var.set_time(await cg.get_variable(config[CONF_TIME_ID])))
+    source = await cg.get_variable(config[CONF_TIME_ID])
+    cg.add(var.set_time(source))
+    if _platform(config[CONF_TIME_ID]) in WRITABLE:
+        cg.add(var.set_writer(cg.RawExpression(f"[]() {{ {source}->write_time(); }}")))
