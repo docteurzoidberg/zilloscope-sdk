@@ -41,6 +41,9 @@ void test_store(SettingsStore &store, const std::string &what) {
   check(!store.load("other", "threshold", 7, value), what + ": another extension's apart");
   check(store.save("test", "empty", 1, "") && store.load("test", "empty", 1, value) && value.empty(),
         what + ": an empty value kept");
+  check(store.erase("test", "note") && !store.load("test", "note", 3, value), what + ": erased, found no more");
+  check(store.load("test", "threshold", 7, value) && value == "30", what + ": the others kept after an erase");
+  check(store.erase("test", "missing") && store.erase("nothing", "missing"), what + ": erasing nothing is fine");
 }
 
 void test_file_reopened(const std::string &folder) {

@@ -2,7 +2,7 @@
    components/zilloscope/display_state.h writes them. Only the mirror module (WebAssembly) decodes it whole; the web
    code reads a few fields through these names.
    "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-    seed;live;clock;shift;utc_offset;capabilities" */
+    seed;live;clock;shift;utc_offset;capabilities;setup" */
 
 export const DISPLAY_STATE_VERSION = '2';
 
@@ -28,6 +28,7 @@ export const Field = {
   SHIFT: 18,
   UTC_OFFSET: 19,
   CAPABILITIES: 20,  // those present, a mask in hexadecimal (components/zilloscope/capabilities.h)
+  SETUP: 21,  // the setup assistant running, "<extension>:<step>" (components/zilloscope/setup.h), empty without one
 } as const;
 
 /* The fields of a display state of this version, undefined for another or a truncated one */
@@ -41,6 +42,15 @@ export function utcOffset(fields: string[]): number | undefined {
   const text = fields[Field.UTC_OFFSET];
   const minutes = text ? Number(text) : NaN;
   return Number.isInteger(minutes) ? minutes : undefined;
+}
+
+/* The setup assistant the device runs (its extension, its step from 0); undefined without one */
+export function setupSession(fields: string[]): { extension: string; step: number } | undefined {
+  const text = fields[Field.SETUP] ?? '';
+  const colon = text.indexOf(':');
+  if (colon <= 0) return undefined;
+  const step = Number(text.slice(colon + 1));
+  return Number.isInteger(step) && step >= 0 ? { extension: text.slice(0, colon), step } : undefined;
 }
 
 export interface WallTime {

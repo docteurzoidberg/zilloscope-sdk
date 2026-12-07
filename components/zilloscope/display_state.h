@@ -5,13 +5,14 @@
 // which names the same fields:
 //
 //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-//    seed;live;clock;shift;utc_offset;capabilities"
+//    seed;live;clock;shift;utc_offset;capabilities;setup"
 //
 // at: the step from which it applies (every change applies from the start of a step); state: state_name(); ntype:
 // the shown notification's type, -1 without one; seed: hexadecimal; live: the stream has a live source; clock: the
 // device has the time (shown by the waiting screen); shift: the steps its time jumps skipped (Controller);
 // utc_offset: the offset from UTC of the time it shows, in minutes (WallClock::utc_offset_min), 0 without the time;
-// capabilities: those present, a CapabilityMask in hexadecimal (capabilities.h).
+// capabilities: those present, a CapabilityMask in hexadecimal (capabilities.h); setup: the setup assistant running
+// (setup.h), "<extension>:<step>" with its step from 0, empty without one.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -48,11 +49,13 @@ struct DisplayState {
   int16_t utc_offset{0};
   bool utc_offset_known{true};  // false: a device older than the field (its mirrors use their own time zone)
   uint32_t capabilities{0};      // CapabilityMask; 0 from a device older than the field
+  std::string setup_extension;   // the setup assistant running, empty without one (or from an older device)
+  uint32_t setup_step{0};
 };
 
 std::string encode_display_state(const DisplayState &state);
 // False if the text is not a display state of this version. The fields after the seed may be missing (a device
-// older than them): live and clock are then true, shift 0, utc_offset unknown, no capability.
+// older than them): live and clock are then true, shift 0, utc_offset unknown, no capability, no setup.
 bool decode_display_state(const std::string &text, DisplayState &state);
 
 }  // namespace zilloscope

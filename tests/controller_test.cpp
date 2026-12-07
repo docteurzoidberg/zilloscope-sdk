@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "test_project.h"
+#include "../components/zilloscope/settings_store.h"
+#include "../components/zilloscope/setup_screen.h"
 #include "../components/zilloscope_clock/clock_extension.h"
 #include "../components/zilloscope_light/light_extension.h"
 #include "../components/zilloscope_motion/motion_extension.h"
@@ -415,6 +417,8 @@ void test_display_state() {
   s.shift = 100000;
   s.utc_offset = -300;
   s.capabilities = 0x5a;
+  s.setup_extension = "light";
+  s.setup_step = 2;
   DisplayState d;
   const std::string text = encode_display_state(s);
   check(decode_display_state(text, d) && d.project == s.project && d.width == 192 && d.height == 64 &&
@@ -422,8 +426,12 @@ void test_display_state() {
             d.mode == "effects" && d.effect == "sparks" && d.effect_since == 456 && d.notification_type == 3 &&
             d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
             d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000 && d.utc_offset_known &&
-            d.utc_offset == -300 && d.capabilities == 0x5a,
+            d.utc_offset == -300 && d.capabilities == 0x5a && d.setup_extension == "light" && d.setup_step == 2,
         "display state: every field back (" + text + ")");
+  DisplayState idle = s;
+  idle.setup_extension.clear();
+  check(decode_display_state(encode_display_state(idle), d) && d.setup_extension.empty() && d.setup_step == 0,
+        "display state: no setup assistant");
   s.notification_type = -1;
   check(decode_display_state(encode_display_state(s), d) && d.notification_type == -1,
         "display state: no notification");
@@ -441,6 +449,8 @@ void test_display_state() {
   big.width = big.height = 65535;
   big.utc_offset = -32768;
   big.capabilities = kAllCapabilities;
+  big.setup_extension = longest;
+  big.setup_step = 4294967295u;
   const size_t length = encode_display_state(big).size();
   check(length <= kMaxDisplayState, "display state: the longest is " + std::to_string(length) + " characters, under " +
                                         std::to_string(kMaxDisplayState));
@@ -449,7 +459,10 @@ void test_display_state() {
   const std::string old = text.substr(0, text.find(";0;0;100000"));
   check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0 && !d.utc_offset_known,
         "display state: an older device's");
-  const std::string before_capabilities = text.substr(0, text.rfind(';'));
+  const std::string before_setup = text.substr(0, text.rfind(';'));
+  check(decode_display_state(before_setup, d) && d.capabilities == 0x5a && d.setup_extension.empty(),
+        "display state: a device before the setup assistants, none running");
+  const std::string before_capabilities = before_setup.substr(0, before_setup.rfind(';'));
   check(decode_display_state(before_capabilities, d) && d.utc_offset_known && d.utc_offset == -300 &&
             d.capabilities == 0,
         "display state: a device before the capabilities, none present");
@@ -1128,6 +1141,178 @@ void test_capabilities() {
 // Extensions (extension.h): each capability's component registers its implementation under the capability's name;
 // the controller creates those of the enabled capabilities whose implementation is registered, in the order of their
 // names, and finds them by name.
+// A setup assistant of two steps (setup.h): "hold still" until three steps have passed, then a slider; its result,
+// the slider's value, is what the extension uses.
+class CalibrationProcedure : public SetupProcedure {
+ public:
+  CalibrationProcedure() {
+    info_.title = "CALIB";
+    info_.version = 3;
+    info_.results = {"gain"};
+    SetupStepInfo hold;
+    hold.instruction = "HOLD STILL";
+    hold.values.push_back({"steps", "Steps", ""});
+    SetupStepInfo gain;
+    gain.instruction = "SET THE GAIN";
+    SetupControl slider;
+    slider.kind = SetupControl::Kind::SLIDER;
+    slider.key = "gain";
+    slider.label = "Gain";
+    slider.max = 10;
+    gain.controls.push_back(slider);
+    info_.steps = {hold, gain};
+  }
+  const SetupInfo &info() const override { return info_; }
+  void begin(const StepContext &) override {
+    still_ = 0;
+    gain_ = "5";
+  }
+  void on_step(size_t index, const StepContext &, SetupValues &live) override {
+    if (index == 0)
+      live["steps"] = std::to_string(++still_);
+  }
+  void on_command(size_t index, const std::string &key, const std::string &value) override {
+    if (index == 1 && key == "gain")
+      gain_ = value;
+  }
+  bool ready(size_t index) const override { return index != 0 || still_ >= 3; }
+  SetupValues result() const override { return {{"gain", gain_}}; }
+  void use(const SetupValues &kept) override {
+    const auto found = kept.find("gain");
+    used = found != kept.end() ? found->second : "yaml";
+    uses++;
+  }
+  std::string used = "none";
+  int uses = 0;
+
+ private:
+  SetupInfo info_;
+  int still_ = 0;
+  std::string gain_;
+};
+
+class CalibrationExtension : public Extension {
+ public:
+  CalibrationExtension() : Extension("calib") {}
+  SetupProcedure *setup() override { return &procedure; }
+  CalibrationProcedure procedure;
+};
+
+void test_setup() {
+  auto make = [](Registry &registry) {
+    register_all(registry);
+    registry.extensions().add("calib", [](const Params &, Registry &) -> std::unique_ptr<Extension> {
+      return std::unique_ptr<Extension>(new CalibrationExtension());
+    });
+  };
+  Registry registry, mirror_registry;
+  make(registry);
+  make(mirror_registry);
+  MemorySettingsStore store;
+  auto start = [&](Controller &c, bool kept) {
+    configure(c);
+    c.add_extension("calib");
+    if (kept)
+      c.set_settings_store(&store);
+    c.set_time(noon());
+    c.setup();
+  };
+  Controller device(make_config(), registry);
+  start(device, true);
+  Controller mirror(make_config(), mirror_registry);
+  start(mirror, false);
+  mirror.set_mirror_mode();
+  auto *calib = static_cast<CalibrationExtension *>(device.extension("calib"));
+  CalibrationProcedure &procedure = calib->procedure;
+  check(procedure.used == "yaml" && procedure.uses == 1, "setup: nothing kept, the YAML's values at the start");
+  check(device.setup_procedures() == std::vector<std::string>{"calib"}, "setup: the extensions with a procedure");
+
+  uint32_t step = kStart;
+  int differences = 0;
+  auto tick = [&](uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++) {
+      device.tick(++step);
+      mirror.set_time(noon());
+      mirror.mirror(device.display_state(), device.notification_text());
+      mirror.tick(step);
+      if (frame_hash(mirror.frame()) != frame_hash(device.frame()))
+        differences++;
+    }
+  };
+  check(!device.setup_begin("calib"), "setup: refused before the display shows its modes");
+  tick(kStartSteps);
+  const uint64_t mode_frame = frame_hash(device.frame());
+  check(!device.setup_begin("unknown") && !mirror.setup_begin("calib"),
+        "setup: refused for an unknown procedure, and on a mirror");
+  check(device.setup_begin("calib") && !device.setup_begin("calib"), "setup: begun, one at a time");
+  tick(1);
+  DisplayState d;
+  decode_display_state(device.display_state(), d);
+  check(d.setup_extension == "calib" && d.setup_step == 0 && device.setup_extension() == "calib",
+        "setup: the display state names the session and its step");
+  check(frame_hash(device.frame()) != mode_frame, "setup: the setup screen instead of the mode");
+  check(!device.setup_ready() && !device.setup_next(), "setup: the step's condition not met, no going on");
+  tick(2);
+  check(device.setup_live().at("steps") == "3" && device.setup_ready(), "setup: live values, the condition met");
+  check(device.setup_next() && device.setup_step() == 1 && device.setup_live().empty(), "setup: the next step");
+  tick(1);
+  const uint64_t second_step = frame_hash(device.frame());
+  check(device.setup_command("gain", "7"), "setup: a command of the step");
+  check(device.setup_cancel() && device.setup_extension().empty() && procedure.used == "yaml",
+        "setup: cancelled, nothing applied, the result before handed back");
+  tick(1);
+  check(frame_hash(device.frame()) != second_step, "setup: cancelled, the mode again");
+
+  // Again, to the end: applied, kept, used
+  check(device.setup_begin("calib"), "setup: begun again");
+  tick(3);
+  check(device.setup_next(), "setup: second step again");
+  tick(1);
+  device.setup_command("gain", "8");
+  check(device.setup_next() && device.setup_extension().empty() && procedure.used == "8",
+        "setup: applied after the last step, the result used");
+  check(device.setup_kept("calib"), "setup: the result kept");
+  std::string kept;
+  check(store.load("calib", "setup.gain", 3, kept) && kept == "8", "setup: kept under the procedure's version");
+  tick(2);
+  check(differences == 0, "setup: the mirror draws the same screens (" + std::to_string(differences) + " different)");
+
+  // A restart: the kept result handed at the start; another version of the procedure ignores it
+  Registry again_registry;
+  make(again_registry);
+  Controller again(make_config(), again_registry);
+  start(again, true);
+  check(static_cast<CalibrationExtension *>(again.extension("calib"))->procedure.used == "8",
+        "setup: the kept result used after a restart");
+  store.save("calib", "setup.gain", 4, "9");  // a newer form of the result
+  Registry newer_registry;
+  make(newer_registry);
+  Controller newer(make_config(), newer_registry);
+  start(newer, true);
+  check(static_cast<CalibrationExtension *>(newer.extension("calib"))->procedure.used == "yaml" &&
+            !newer.setup_kept("calib"),
+        "setup: a result kept under another version ignored");
+
+  // Reset: forgotten, the YAML's values again; refused while it runs
+  store.save("calib", "setup.gain", 3, "8");
+  check(device.setup_kept("calib"), "setup: kept before the reset");
+  check(device.setup_begin("calib") && !device.setup_reset("calib"), "setup: no reset while it runs");
+  device.setup_cancel();
+  check(device.setup_reset("calib") && !device.setup_kept("calib") && procedure.used == "yaml",
+        "setup: reset, the YAML's values again");
+  check(!device.setup_reset("unknown"), "setup: no reset of an unknown procedure");
+
+  // The setup screen at every size: it fits, the bar shows the steps
+  Canvas screen(g_width, g_height);
+  draw_setup(screen, "CALIB", 0, 2, "HOLD THE DISPLAY STILL ON A FLAT SURFACE");
+  int lit = 0;
+  for (int x = 0; x < g_width; x++) {
+    const uint8_t *p = screen.data() + (size_t(g_height - 1) * g_width + x) * 3;
+    lit += p[2] > 100 ? 1 : 0;
+  }
+  check(lit == g_width / 2, "setup screen: the bar shows one step of two (" + std::to_string(lit) + ")");
+}
+
 void test_extensions() {
   void (*const registers[])(Registry &) = {clock_extension_register,    light_extension_register,
                                            motion_extension_register,   presence_extension_register,
@@ -1331,6 +1516,7 @@ int main() {
     test_taps();
     test_live_mirror();
     test_extensions();
+    test_setup();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

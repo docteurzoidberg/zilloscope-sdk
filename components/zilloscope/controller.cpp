@@ -1,10 +1,13 @@
 #include "controller.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+
+#include "setup_screen.h"
 
 namespace zilloscope {
 
@@ -133,6 +136,150 @@ Controller::DeclaredSetting *Controller::find_setting_(const std::string &extens
     if (setting.extension == extension && setting.key == key)
       return &setting;
   return nullptr;
+}
+
+// ---- setup assistants (setup.h)
+
+namespace {
+// A setup result's key in the settings store, beside the declared settings
+std::string setup_key(const std::string &key) { return "setup." + key; }
+}  // namespace
+
+SetupProcedure *Controller::setup_procedure_(const std::string &name) const {
+  Extension *found = extension(name);
+  return found != nullptr ? found->setup() : nullptr;
+}
+
+std::vector<std::string> Controller::setup_procedures() const {
+  std::vector<std::string> names;
+  for (const auto &made : extensions_)
+    if (made->setup() != nullptr)
+      names.push_back(made->name());
+  return names;
+}
+
+bool Controller::load_setup_(const std::string &name, const SetupInfo &info, SetupValues &kept) const {
+  kept.clear();
+  if (settings_store_ == nullptr || info.results.empty())
+    return false;
+  for (const std::string &key : info.results) {
+    std::string value;
+    if (!settings_store_->load(name, setup_key(key), info.version, value)) {
+      kept.clear();
+      return false;
+    }
+    kept[key] = value;
+  }
+  return true;
+}
+
+void Controller::use_setup_(const std::string &name, SetupProcedure &procedure) const {
+  SetupValues kept;
+  load_setup_(name, procedure.info(), kept);
+  procedure.use(kept);
+}
+
+bool Controller::setup_kept(const std::string &name) const {
+  SetupProcedure *procedure = setup_procedure_(name);
+  SetupValues kept;
+  return procedure != nullptr && load_setup_(name, procedure->info(), kept);
+}
+
+bool Controller::setup_begin(const std::string &name) {
+  SetupProcedure *procedure = setup_procedure_(name);
+  if (mirror_ || procedure == nullptr || procedure->info().steps.empty() || !setup_extension_.empty() ||
+      (state_ != State::MAIN && state_ != State::NOTIFY))
+    return false;
+  setup_extension_ = name;
+  setup_step_ = 0;
+  setup_live_.clear();
+  procedure->begin(step_context_(present_));
+  changed_();
+  return true;
+}
+
+bool Controller::setup_command(const std::string &key, const std::string &value) {
+  SetupProcedure *procedure = setup_procedure_(setup_extension_);
+  if (procedure == nullptr || mirror_)
+    return false;
+  procedure->on_command(setup_step_, key, value);
+  return true;
+}
+
+bool Controller::setup_ready() const {
+  SetupProcedure *procedure = setup_procedure_(setup_extension_);
+  return procedure != nullptr && procedure->ready(setup_step_);
+}
+
+bool Controller::setup_next() {
+  SetupProcedure *procedure = setup_procedure_(setup_extension_);
+  if (procedure == nullptr || mirror_ || !procedure->ready(setup_step_))
+    return false;
+  const SetupInfo &info = procedure->info();
+  if (setup_step_ + 1 < info.steps.size()) {
+    setup_step_++;
+    setup_live_.clear();
+    changed_();
+    return true;
+  }
+  // The last step: applied. The result is kept under the procedure's version, then handed to the extension.
+  if (!info.results.empty()) {
+    const SetupValues result = procedure->result();
+    if (settings_store_ != nullptr)
+      for (const std::string &key : info.results) {
+        const auto found = result.find(key);
+        settings_store_->save(setup_extension_, setup_key(key), info.version,
+                              found != result.end() ? found->second : std::string());
+      }
+    procedure->use(result);
+  }
+  end_setup_();
+  return true;
+}
+
+bool Controller::setup_cancel() {
+  SetupProcedure *procedure = setup_procedure_(setup_extension_);
+  if (procedure == nullptr || mirror_)
+    return false;
+  if (!procedure->info().results.empty())
+    use_setup_(setup_extension_, *procedure);
+  end_setup_();
+  return true;
+}
+
+bool Controller::setup_reset(const std::string &name) {
+  SetupProcedure *procedure = setup_procedure_(name);
+  if (procedure == nullptr || mirror_ || setup_extension_ == name)
+    return false;
+  if (settings_store_ != nullptr)
+    for (const std::string &key : procedure->info().results)
+      settings_store_->erase(name, setup_key(key));
+  if (!procedure->info().results.empty())
+    procedure->use(SetupValues());
+  return true;
+}
+
+void Controller::end_setup_() {
+  setup_extension_.clear();
+  setup_step_ = 0;
+  setup_live_.clear();
+  changed_();
+}
+
+// The setup screen of the running session; the procedure's text from the extension (a mirror has the same ones),
+// or the extension's name alone if it does not have it.
+void Controller::render_setup_() {
+  SetupProcedure *procedure = setup_procedure_(setup_extension_);
+  if (procedure == nullptr || procedure->info().steps.empty()) {
+    std::string title = setup_extension_;
+    for (char &c : title)
+      c = char(std::toupper(static_cast<unsigned char>(c)));
+    draw_setup(canvas_, title, setup_step_, 0, "");
+    return;
+  }
+  const SetupInfo &info = procedure->info();
+  const size_t step = std::min<size_t>(setup_step_, info.steps.size() - 1);
+  draw_setup(canvas_, info.title, step, info.steps.size(), info.steps[step].instruction);
 }
 
 bool Controller::extension_service(const std::string &name, const std::string &service, const ServiceArgs &args) {
@@ -421,6 +568,12 @@ void Controller::setup() {
     if (extension_publisher_)
       extension_publisher_(setting.extension, setting.key, setting.value);
   }
+  // The setup assistants' kept results (none on a mirror: a result acts before what it receives)
+  for (const auto &made : extensions_) {
+    SetupProcedure *procedure = made->setup();
+    if (procedure != nullptr && !procedure->info().results.empty())
+      use_setup_(made->name(), *procedure);
+  }
 }
 
 Rng Controller::scene_rng_(const char *scene, uint32_t since) const {
@@ -559,6 +712,9 @@ void Controller::advance_capabilities_() {
   const CapabilityMask present = present_next_ & config_.capabilities;
   if (!extensions_.empty()) {
     const StepContext context = step_context_(present);
+    // The setup assistant's measures, from the same snapshot as the rules
+    if (SetupProcedure *procedure = setup_procedure_(setup_extension_))
+      procedure->on_step(setup_step_, context, setup_live_);
     StepRequests requests;
     for (const auto &made : extensions_)
       made->on_step(context, requests);
@@ -728,7 +884,10 @@ void Controller::render_state_() {
       }
       break;
     case State::MAIN:
-      render_mode_();
+      if (setup_extension_.empty())
+        render_mode_();
+      else
+        render_setup_();
       break;
     case State::NOTIFY:
       notification_done_ = !render_notification_();  // a blank frame at its end
@@ -922,6 +1081,8 @@ std::string Controller::display_state() const {
   s.shift = seed_shift_;
   s.utc_offset = utc_offset_published_;
   s.capabilities = present_;
+  s.setup_extension = setup_extension_;
+  s.setup_step = setup_step_;
   return encode_display_state(s);
 }
 
@@ -1007,6 +1168,8 @@ void Controller::apply_mirror_(const PendingState &p) {
   utc_offset_published_ = d.utc_offset;
   // A change that concerns the running effect restarts it on the device: the display state says so (effect_since).
   present_ = d.capabilities;
+  setup_extension_ = d.setup_extension;
+  setup_step_ = d.setup_step;
 
   State state = state_;
   for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)

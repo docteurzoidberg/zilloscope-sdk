@@ -64,6 +64,31 @@ class Controller {
   // A declared setting's current value; nullptr if there is no such setting.
   const std::string *extension_setting(const std::string &extension, const std::string &key) const;
 
+  // Setup assistants (setup.h; PLAN-CAPABILITIES, H14): one at a time, led from the page through these calls, on the
+  // device and in the simulator (a mirror refuses them: it follows the display state). Each change applies from the
+  // next step, like a service; the display shows the setup screen while one runs (its mode keeps running beneath).
+  // The extensions that have one, in their order.
+  std::vector<std::string> setup_procedures() const;
+  // Starts one; false if there is no such procedure, if one runs already, or the display is not showing its modes.
+  bool setup_begin(const std::string &extension);
+  // A command of the running step (SetupControl's key; a button: "press"); false without a session.
+  bool setup_command(const std::string &key, const std::string &value);
+  // Goes on once the step's condition is met (SetupProcedure::ready): the next step, or after the last one, applies
+  // (the result kept and handed to the extension). False without a session, or the condition not met.
+  bool setup_next();
+  // Ends the session without applying: the extension gets back the result kept before (or none).
+  bool setup_cancel();
+  // Forgets the extension's kept result (the YAML's values again); false without such a procedure, or while it runs.
+  bool setup_reset(const std::string &extension);
+  // Whether a result of the extension's procedure is kept.
+  bool setup_kept(const std::string &extension) const;
+  // The session: its extension (empty without one), its step from 0, whether the step's condition is met, the live
+  // values of the last step.
+  const std::string &setup_extension() const { return setup_extension_; }
+  uint32_t setup_step() const { return setup_step_; }
+  bool setup_ready() const;
+  const SetupValues &setup_live() const { return setup_live_; }
+
   // Configuration, before setup(). False if the slot, the type or the name is unknown or already taken (the ESPHome
   // schema refuses such a configuration first). The first mode added is the default one unless
   // config.default_mode names another.
@@ -347,6 +372,17 @@ class Controller {
   std::vector<DeclaredSetting> settings_;
   SettingsStore *settings_store_{nullptr};
   DeclaredSetting *find_setting_(const std::string &extension, const std::string &key);
+  // The setup assistant running (a mirror: as the display state says), and the live values of its last step.
+  std::string setup_extension_;
+  uint32_t setup_step_{0};
+  SetupValues setup_live_;
+  SetupProcedure *setup_procedure_(const std::string &extension) const;
+  // The result kept for a procedure (its keys, under its version): false if one of them is missing.
+  bool load_setup_(const std::string &extension, const SetupInfo &info, SetupValues &kept) const;
+  // Hands a procedure the result kept, or none.
+  void use_setup_(const std::string &extension, SetupProcedure &procedure) const;
+  void end_setup_();
+  void render_setup_();
   // Screens by slot. Splash and waiting are created again at each start (stateful), from their type and options.
   Configured screen_types_[size_t(Slot::COUNT)];
   std::unique_ptr<Screen> screens_[size_t(Slot::COUNT)];

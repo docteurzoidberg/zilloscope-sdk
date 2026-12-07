@@ -555,7 +555,8 @@ ESPPreferenceObject PreferencesSettingsStore::preference_(const std::string &ext
 bool PreferencesSettingsStore::load(const std::string &extension, const std::string &key, uint32_t version,
                                     std::string &value) {
   Record record{};
-  if (!preference_(extension, key).load(&record) || record.version != version || record.length > kMaxLength)
+  if (!preference_(extension, key).load(&record) || record.version == 0 || record.version != version ||
+      record.length > kMaxLength)
     return false;
   value.assign(record.value, record.length);
   return true;

@@ -23,13 +23,13 @@ class FireEffect : public zilloscope::Effect {
   void render(zilloscope::Canvas &canvas, uint64_t now_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  uint32_t pace_;  // the speed option, in thousandths
   void step_(uint32_t n);
   void draw_(zilloscope::fx::Fb &fb);
 
   static constexpr int kSparks = 16;
   static constexpr uint32_t kSparkPeriod = 3200;  // ms: a spark rises once per period
   int block_;
+  uint32_t pace_;  // the speed option, in thousandths
   int fw_{0}, fh_{0}, mask_{0}, base_{0}, rate_{0};
   uint32_t seed_{0};
   int64_t last_step_{0};  // the last step run (numbered from the effect's start)

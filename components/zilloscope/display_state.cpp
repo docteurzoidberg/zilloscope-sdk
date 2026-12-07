@@ -31,6 +31,7 @@ enum Field : size_t {
   SHIFT,
   UTC_OFFSET,
   CAPABILITIES,
+  SETUP,
   COUNT,
 };
 constexpr char kVersion[] = "2";
@@ -95,6 +96,7 @@ std::string encode_display_state(const DisplayState &s) {
   char capabilities[9];
   std::snprintf(capabilities, sizeof(capabilities), "%x", unsigned(s.capabilities));
   field(capabilities);
+  field(s.setup_extension.empty() ? std::string() : s.setup_extension + ":" + std::to_string(s.setup_step));
   return out;
 }
 
@@ -123,6 +125,15 @@ bool decode_display_state(const std::string &text, DisplayState &s) {
   s.utc_offset_known = f.size() > UTC_OFFSET && !f[UTC_OFFSET].empty();
   s.utc_offset = s.utc_offset_known ? int16_t(std::atoi(f[UTC_OFFSET].c_str())) : 0;
   s.capabilities = f.size() > CAPABILITIES ? number(f[CAPABILITIES], 16) : 0;
+  s.setup_extension.clear();
+  s.setup_step = 0;
+  if (f.size() > SETUP) {
+    const size_t colon = f[SETUP].find(':');
+    if (colon != std::string::npos && colon > 0) {
+      s.setup_extension = f[SETUP].substr(0, colon);
+      s.setup_step = number(f[SETUP].substr(colon + 1));
+    }
+  }
   return true;
 }
 

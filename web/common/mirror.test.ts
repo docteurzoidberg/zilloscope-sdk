@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { utcOffset, wallTime } from './display-state';
+import { setupSession, utcOffset, wallTime } from './display-state';
 import { MIRROR_ABI, Mirror, MirrorPool } from './mirror';
 
 /* A module answering the calls the mirror makes; `abi`: its zsm_abi, none for an older module. Its tick goes to
@@ -208,6 +208,13 @@ test('the time shown: the device\'s offset from UTC, or this browser\'s zone for
   assert.equal(wallTime(local.getTime()).hour, 12, 'no offset: this browser\'s zone');
   assert.equal(utcOffset('2;z;35;25;f;0;main;0;time;none;0;-1;0;0;255;1;1;1;0;-300'.split(';')), -300);
   assert.equal(utcOffset('2;z;35;25;f;0;main;0;time;none;0;-1;0;0;255;1;1;1;0'.split(';')), undefined, 'older');
+});
+
+test('the setup assistant the device runs, from its display state', () => {
+  const base = '2;z;35;25;f;0;main;0;time;none;0;-1;0;0;255;1;1;1;0;60;5a';
+  assert.deepEqual(setupSession(`${base};motion:2`.split(';')), { extension: 'motion', step: 2 });
+  assert.equal(setupSession(`${base};`.split(';')), undefined, 'none running');
+  assert.equal(setupSession(base.split(';')), undefined, 'an older device');
 });
 
 test('the mirror shows the device\'s time, the new offset from its step on', async () => {

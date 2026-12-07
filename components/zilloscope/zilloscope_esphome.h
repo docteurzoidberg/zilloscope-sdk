@@ -159,6 +159,8 @@ class PreferencesSettingsStore : public ::zilloscope::SettingsStore {
   static constexpr size_t kMaxLength = 123;
   bool load(const std::string &extension, const std::string &key, uint32_t version, std::string &value) override;
   bool save(const std::string &extension, const std::string &key, uint32_t version, const std::string &value) override;
+  // ESPHome's preferences cannot remove a value: an empty one under version 0, which no setting has.
+  bool erase(const std::string &extension, const std::string &key) override { return this->save(extension, key, 0, ""); }
 
  private:
   struct Record {

@@ -20,6 +20,11 @@ bool MemorySettingsStore::save(const std::string &extension, const std::string &
   return true;
 }
 
+bool MemorySettingsStore::erase(const std::string &extension, const std::string &key) {
+  values_.erase(extension + "." + key);
+  return true;
+}
+
 namespace {
 
 std::string escape(const std::string &text) {
@@ -93,6 +98,17 @@ bool FileSettingsStore::save(const std::string &extension, const std::string &ke
                              const std::string &value) {
   Lines lines = read_(extension);
   lines[key] = {version, value};
+  return write_(extension, lines);
+}
+
+bool FileSettingsStore::erase(const std::string &extension, const std::string &key) {
+  Lines lines = read_(extension);
+  if (lines.erase(key) == 0)
+    return true;
+  return write_(extension, lines);
+}
+
+bool FileSettingsStore::write_(const std::string &extension, const Lines &lines) const {
   std::string text;
   for (const auto &line : lines) {
     char hex[9];

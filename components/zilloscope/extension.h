@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "services.h"
+#include "setup.h"
 #include "types.h"
 
 namespace zilloscope {
@@ -81,6 +82,9 @@ class Extension {
   // Whether a notification of this type (an index in kNotificationTypeNames) sounds as it shows: the SOUND event,
   // emitted when one extension says so.
   virtual bool sounds(size_t type, const StepContext &context) const { return false; }
+
+  // Its setup assistant (setup.h), owned by the extension; nullptr without one.
+  virtual SetupProcedure *setup() { return nullptr; }
 
   void set_publisher(Publisher publisher) { publisher_ = std::move(publisher); }
 
