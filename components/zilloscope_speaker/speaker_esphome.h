@@ -29,8 +29,8 @@ class SpeakerBinding : public CapabilityBinding {
   void setup() override {
     this->set_present_(true);
     // A chime played at its own volume: the YAML's announcement volume again once the announcement is over
-    this->player_->add_on_state_callback([this]() {
-      const bool announcing = this->player_->state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+    this->player_->add_on_state_callback([this](media_player::MediaPlayerState state) {
+      const bool announcing = state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
       if (announcing) {
         this->announced_ = true;
       } else if (this->restore_ && this->announced_) {
