@@ -24,8 +24,9 @@ struct AutoBrightness {
   float floor{0};       // percent
 };
 
-// From the setting the YAML gives (registry.py): "lux:percent,lux:percent...;smoothing_ms;hysteresis;floor", the
-// lux strictly increasing. False (and nothing set) for an empty or malformed text.
+// From the extension's setting "curve" (__init__.py, curve_setting):
+// "lux:percent,lux:percent...;smoothing_ms;hysteresis;floor", the lux strictly increasing. False (and nothing set) for
+// an empty or malformed text.
 bool parse_auto_brightness(const std::string &text, AutoBrightness &out);
 
 // The brightness the curve asks for at that illuminance, in percent (no smoothing, no hysteresis).

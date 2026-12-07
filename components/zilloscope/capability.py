@@ -26,13 +26,13 @@ PRESENT = registry.Entity(CONF_PRESENT, "binary_sensor", icon="mdi:check-circle-
                           in_binding=True)
 
 
-def declare(name, *, label, options=None, entities=(), services=(), component):
+def declare(name, *, label, options=None, entities=(), services=(), settings=None, component):
     """Declares a capability's extension (registry.register_extension): its options in the shared YAML (a schema),
     its label on the unavailable screen, its entities (present, then its own, declared in its block of the shared
-    YAML) and services, and its C++ implementation, zilloscope::<name>_extension_register (<name>_extension.h in the
-    component)."""
+    YAML) and services, its settings (what its implementation gets of its options), and its C++ implementation,
+    zilloscope::<name>_extension_register (<name>_extension.h in the component)."""
     return registry.register_extension(name, capability=True, label=label, options=options,
-                                       entities=(PRESENT, *entities), services=services,
+                                       entities=(PRESENT, *entities), services=services, settings=settings,
                                        register=f"zilloscope::{name}_extension_register", component=component)
 
 

@@ -12,14 +12,47 @@
 //
 // The platform makes the entities (the ESPHome binding, or the simulator's API) and links them to the extension by
 // (extension, key): the extension publishes their states as text, and gets the values Home Assistant sets, as text.
+// Its settings, from its block of the shared YAML, come as Params when the controller creates it (registry.py,
+// register_extension's settings; ControllerConfig::extension_params).
+//
+// The step's rules: at the start of every step, on the device and in the simulator (a mirror runs none: it reads the
+// published state), the controller asks each extension, in its own order (the capabilities', then those added), what
+// it wants of the step (on_step, StepRequests), then applies the requests in a fixed order: the brightness limits, the
+// darkness, the events, the actions. It keeps the composition: the brightness is the lowest of the limits and of Home
+// Assistant's number.
+//
 // Platform-free, like the rest of the core: a binding to hardware lives in the component's *_esphome.* files.
 #include <functional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "services.h"
+#include "types.h"
 
 namespace zilloscope {
+
+// What an extension sees of the display at a step (Controller), or when a notification shows.
+struct StepContext {
+  uint32_t step{0};
+  CapabilityMask present{0};      // the capabilities present at this step
+  CapabilityMask was_present{0};  // and at the step before
+  Sensed sensed;                  // their values at this step
+  WallClock clock;                // the time shown
+  bool display_on{true};          // Home Assistant's power switch
+  CapabilityMask effect_uses{0};  // the capabilities the effects mode's running effect uses (0: none running)
+};
+
+// An action an extension has the controller play at a step.
+enum class StepAction : uint8_t { NEXT_EFFECT };
+
+// What the extensions ask of a step, gathered from all of them.
+struct StepRequests {
+  float brightness_limit{100};  // a percentage of max_brightness: the lowest limit wins
+  bool off{false};              // dark, the power switch left on (Controller::rule_off)
+  std::vector<std::pair<EventKind, std::string>> events;  // emitted in this order (types.h, Event)
+  std::vector<StepAction> actions;                        // played in this order
+};
 
 class Extension {
  public:
@@ -39,6 +72,15 @@ class Extension {
   virtual void on_control(const std::string &key, const std::string &value) {}
   // One of its services was called, with its arguments as text. False: not one of its services.
   virtual bool on_service(const std::string &service, const ServiceArgs &args) { return false; }
+
+  // The step's rules (see above): what it asks of this step, added to the requests of the extensions before it.
+  virtual void on_step(const StepContext &context, StepRequests &requests) {}
+  // Home Assistant switched the display on or off, between two steps (context.step: the last one). Switched on, it
+  // also ends the darkness the rules asked for: an extension starts counting again.
+  virtual void on_display_power(bool on, const StepContext &context) {}
+  // Whether a notification of this type (an index in kNotificationTypeNames) sounds as it shows: the SOUND event,
+  // emitted when one extension says so.
+  virtual bool sounds(size_t type, const StepContext &context) const { return false; }
 
   void set_publisher(Publisher publisher) { publisher_ = std::move(publisher); }
 

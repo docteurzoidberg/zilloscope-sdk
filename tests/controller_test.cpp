@@ -697,10 +697,16 @@ struct CapabilityDevice {
                             uint32_t absent_off_ms = 0,
                             const std::function<void(ControllerConfig &)> &tweak = nullptr) {
     register_all(registry);
+    light_extension_register(registry);  // the extensions of the capabilities with a rule (extension.h)
+    motion_extension_register(registry);
+    presence_extension_register(registry);
+    speaker_extension_register(registry);
     ControllerConfig config = make_config();
     config.capabilities = enabled;
-    parse_auto_brightness(auto_brightness, config.auto_brightness);
-    config.absent_off_ms = absent_off_ms;
+    if (!auto_brightness.empty())
+      config.extension_params["light"]["curve"] = auto_brightness;
+    if (absent_off_ms > 0)
+      config.extension_params["presence"]["absent_off_ms"] = std::to_string(absent_off_ms);
     if (tweak)
       tweak(config);
     controller.reset(new Controller(config, registry));
@@ -814,9 +820,9 @@ void test_auto_brightness() {
 void test_events_and_sound() {
   const CapabilityMask sound = capability_bit(Capability::SPEAKER);
   CapabilityDevice device(sound, false, "", 0, [](ControllerConfig &config) {
-    config.sound_notifications = 0b0101;  // info, alert
-    config.quiet_from_min = 22 * 60;     // 22:00 to 07:00
-    config.quiet_to_min = 7 * 60;
+    config.extension_params["speaker"] = {{"notifications", "5"},  // info, alert
+                                          {"quiet_from_min", std::to_string(22 * 60)},  // 22:00 to 07:00
+                                          {"quiet_to_min", std::to_string(7 * 60)}};
   });
   Controller &c = *device.controller;
   std::vector<Event> events;
@@ -847,13 +853,14 @@ void test_events_and_sound() {
   WallClock night = noon();
   night.hour = 23;
   c.set_time(night);
-  check(c.quiet_hours(), "events: 23:00 within the quiet hours across midnight");
+  const auto *speaker = static_cast<const SpeakerExtension *>(c.extension("speaker"));
+  check(speaker->quiet_hours(night), "events: 23:00 within the quiet hours across midnight");
   notify(0);
   check(count(EventKind::NOTIFICATION) == 1 && count(EventKind::SOUND) == 0, "events: no sound in the quiet hours");
   night.hour = 7;
   night.minute = 0;
   c.set_time(night);
-  check(!c.quiet_hours(), "events: 07:00, the quiet hours over");
+  check(!speaker->quiet_hours(night), "events: 07:00, the quiet hours over");
   notify(0);
   check(count(EventKind::SOUND) == 1 && events.back().name == "info", "events: info sounds again");
   c.set_time(noon());
@@ -883,7 +890,7 @@ void test_events_and_sound() {
 void test_taps() {
   const CapabilityMask motion = capability_bit(Capability::MOTION);
   CapabilityDevice device(motion, false, "", 0,
-                          [](ControllerConfig &config) { config.tap_action = ControllerConfig::TapAction::NEXT_EFFECT; });
+                          [](ControllerConfig &config) { config.extension_params["motion"]["on_tap"] = "next_effect"; });
   Controller &c = *device.controller;
   int taps = 0;
   c.add_event_listener([&](const Event &event) { taps += event.kind == EventKind::TAP; });
@@ -940,9 +947,9 @@ void test_taps() {
   check(plain_taps == 1 && plain.controller->effect() == "tilt", "taps: without on_tap, the event, same effect");
 }
 
-// The presence capability's rule (config.absent_off_ms): dark after that long without anyone, published (brightness
-// 0) and followed by a mirror; lit again when someone comes back; a switch off by hand kept when someone comes back; a
-// switch on by hand during the darkness, which counts the absence again; the sensor gone, lit.
+// The presence capability's rule (its extension's setting absent_off_ms): dark after that long without anyone,
+// published (brightness 0) and followed by a mirror; lit again when someone comes back; a switch off by hand kept when
+// someone comes back; a switch on by hand during the darkness, which counts the absence again; the sensor gone, lit.
 void test_presence_rule() {
   const CapabilityMask presence = capability_bit(Capability::PRESENCE);
   const uint32_t after = 10 * 1000;  // 10 s
@@ -955,13 +962,13 @@ void test_presence_rule() {
   c.set_sensed(sensed);
   c.set_capability_present(Capability::PRESENCE, true);
   device.tick(steps * 2);
-  check(c.brightness() == 255 && !c.absent_off(), "presence: someone there, lit");
+  check(c.brightness() == 255 && !c.rule_off(), "presence: someone there, lit");
   sensed.presence = false;
   c.set_sensed(sensed);
   device.tick(steps - 2);
   check(c.brightness() == 255, "presence: lit until the delay");
   device.tick(2);
-  check(c.absent_off() && c.brightness() == 0 && c.display_on() && device.state().brightness == 0,
+  check(c.rule_off() && c.brightness() == 0 && c.display_on() && device.state().brightness == 0,
         "presence: dark after the delay, the switch still on, published");
   CapabilityDevice mirror(presence, true);
   mirror.controller->mirror(c.display_state(), c.notification_text());
@@ -970,14 +977,14 @@ void test_presence_rule() {
   sensed.presence = true;
   c.set_sensed(sensed);
   device.tick();
-  check(!c.absent_off() && c.brightness() == 255, "presence: someone back, lit at once");
+  check(!c.rule_off() && c.brightness() == 255, "presence: someone back, lit at once");
 
   // Switched off by hand, then nobody, then someone: off still
   c.set_display_on(false);
   sensed.presence = false;
   c.set_sensed(sensed);
   device.tick(steps + 5);
-  check(!c.absent_off() && c.brightness() == 0, "presence: switched off by hand, not the rule's darkness");
+  check(!c.rule_off() && c.brightness() == 0, "presence: switched off by hand, not the rule's darkness");
   sensed.presence = true;
   c.set_sensed(sensed);
   device.tick();
@@ -988,16 +995,16 @@ void test_presence_rule() {
   sensed.presence = false;
   c.set_sensed(sensed);
   device.tick(steps + 1);
-  check(c.absent_off(), "presence: dark again");
+  check(c.rule_off(), "presence: dark again");
   c.set_display_on(true);
-  check(!c.absent_off() && c.brightness() == 255, "presence: switched on by hand, lit");
+  check(!c.rule_off() && c.brightness() == 255, "presence: switched on by hand, lit");
   device.tick(steps - 2);
   check(c.brightness() == 255, "presence: the absence counted from the switch");
   device.tick(2);
-  check(c.absent_off(), "presence: and dark after the delay again");
+  check(c.rule_off(), "presence: and dark after the delay again");
   c.set_capability_present(Capability::PRESENCE, false);
   device.tick();
-  check(!c.absent_off() && c.brightness() == 255, "presence: the sensor gone, lit");
+  check(!c.rule_off() && c.brightness() == 255, "presence: the sensor gone, lit");
 
   CapabilityDevice plain(presence);
   plain.tick(kStartSteps);

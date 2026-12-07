@@ -1,7 +1,7 @@
 """Binding of the presence capability (zilloscope: capabilities: presence): whether someone is there, from any ESPHome
 binary sensor (a radar's presence: ld2410, ld2450, ld6004...; a PIR; a sensor of another device through
 packet_transport; a Home Assistant binary sensor). Present once the sensor has a state. Its rule (when_absent:) is the
-shared YAML's, played by the controller. Device only: in the hardware YAML.
+shared YAML's, played by its extension (presence_extension.h). Device only: in the hardware YAML.
 
     zilloscope_presence:
       binary_sensor_id: radar_presence
@@ -21,7 +21,7 @@ CONF_WHEN_ABSENT = "when_absent"
 CONF_AFTER = "after"
 CONF_ACTION = "action"
 
-# The capability's options in the shared YAML: its rule (controller.h, absent_off), dark after that long without
+# The capability's options in the shared YAML: its rule (presence_extension.h), dark after that long without
 # anyone, lit again when someone comes back (not after a switch off by hand). screen_off is its only action yet.
 OPTIONS = cv.Schema(
     {
@@ -35,7 +35,18 @@ OPTIONS = cv.Schema(
         ),
     }
 )
-capability.declare("presence", label="PRESENCE", options=OPTIONS, component=__name__)
+
+
+def settings(presence):
+    """The extension's settings (presence_extension.h): the absence that darkens the display, none without a rule."""
+    absent = presence.get(CONF_WHEN_ABSENT)
+    if not absent:
+        return {}
+    after = absent[CONF_AFTER]
+    return {"absent_off_ms": int(getattr(after, "total_milliseconds", after))}
+
+
+capability.declare("presence", label="PRESENCE", options=OPTIONS, settings=settings, component=__name__)
 
 PresenceBinding = zilloscope_ns.class_("PresenceBinding", capability.CapabilityBinding)
 

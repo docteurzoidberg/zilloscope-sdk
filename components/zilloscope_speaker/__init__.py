@@ -27,8 +27,7 @@ CONF_SOUNDS = "sounds"
 CONF_NOTIFICATIONS = "notifications"
 CONF_QUIET_HOURS = "quiet_hours"
 
-# The capability's options in the shared YAML: its rule (controller.cpp, show_next_notification_), the notification
-# types that sound (all by default), never during the quiet hours. What each one plays is the binding's (below).
+# The capability's options in the shared YAML: its rule (speaker_extension.h), the notification types that sound (all by default), never during the quiet hours. What each one plays is the binding's (below).
 OPTIONS = cv.Schema(
     {
         cv.Optional(CONF_NOTIFICATIONS, default=NOTIFICATION_TYPES): cv.ensure_list(
@@ -39,7 +38,21 @@ OPTIONS = cv.Schema(
         ),
     }
 )
-capability.declare("speaker", label="SPEAKER", options=OPTIONS, component=__name__)
+
+
+def settings(speaker):
+    """The extension's settings (speaker_extension.h): the mask of the notification types that sound (bit n for
+    NOTIFICATION_TYPES[n]; all by default), and the quiet hours in minutes of the day, when there are some."""
+    names = speaker.get(CONF_NOTIFICATIONS, NOTIFICATION_TYPES)
+    found = {"notifications": sum(1 << NOTIFICATION_TYPES.index(name) for name in set(names))}
+    quiet = speaker.get(CONF_QUIET_HOURS)
+    if quiet:
+        found["quiet_from_min"] = quiet["from"]["hour"] * 60 + quiet["from"]["minute"]
+        found["quiet_to_min"] = quiet["to"]["hour"] * 60 + quiet["to"]["minute"]
+    return found
+
+
+capability.declare("speaker", label="SPEAKER", options=OPTIONS, settings=settings, component=__name__)
 
 SpeakerBinding = zilloscope_ns.class_("SpeakerBinding", capability.CapabilityBinding)
 

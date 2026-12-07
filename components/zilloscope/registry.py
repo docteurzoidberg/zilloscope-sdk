@@ -160,6 +160,10 @@ class Extension:
     register: str = ""
     entities: tuple = ()  # Entity, each declared by its key in the YAML
     services: tuple = ()  # Service
+    # Its settings, from its block (extension_block): a function of the block that returns {key: value}, given to
+    # its implementation as Params when the controller creates it (types.h, ControllerConfig::extension_params);
+    # None, or {} returned: none.
+    settings: object = None
 
     @property
     def domain(self):
@@ -185,16 +189,17 @@ def _check_uses(uses, what):
 
 
 def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
-                       entities=(), services=()):
+                       entities=(), services=(), settings=None):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
     hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
-    compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant."""
+    compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant.
+    settings: what its implementation gets of its block (Extension.settings)."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
     what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
                           cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
-                          _check_entities(entities, what), _check_services(services, what))
+                          _check_entities(entities, what), _check_services(services, what), settings)
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -244,6 +249,19 @@ def extension_block(full, name):
     info = extension(name)
     block = full["zilloscope"].get("capabilities", {}).get(name) if info.capability else full.get(info.domain)
     return block or {}
+
+
+def extension_settings(full):
+    """The settings of the extensions a display compiles that have some, by name: {name: {key: value as text}}
+    (Extension.settings), as the controller hands them to each (types.h, ControllerConfig::extension_params)."""
+    compiled = compiled_extensions(full)
+    found = {}
+    for name, info in extensions().items():
+        if name in compiled and info.settings is not None:
+            params = {str(key): str(value) for key, value in (info.settings(extension_block(full, name)) or {}).items()}
+            if params:
+                found[name] = dict(sorted(params.items()))
+    return found
 
 
 def extension_registers(full):
@@ -671,19 +689,10 @@ def configuration(full):
     capabilities = capability_mask(block.get("capabilities", {}))
     if capabilities:
         settings["capabilities"] = capabilities
-    auto = auto_brightness(block.get("capabilities", {}).get("light") or {})
-    if auto:
-        settings["auto_brightness"] = auto
-    on_tap = (block.get("capabilities", {}).get("motion") or {}).get("on_tap")
-    if on_tap:
-        settings["tap_action"] = TAP_ACTIONS.index(on_tap)
-    sound = block.get("capabilities", {}).get("speaker")
-    if sound is not None:
-        settings.update(sound_rule(sound))
-    absent = (block.get("capabilities", {}).get("presence") or {}).get("when_absent")
-    if absent:
-        after = absent["after"]
-        settings["absent_off_ms"] = int(getattr(after, "total_milliseconds", after))
+    # The extensions' settings (extension_settings): absent without any.
+    params = extension_settings(full)
+    if params:
+        settings["extensions"] = params
     project = str(block["project"])
     code = code_digest()
     fingerprinted = [project, settings, registers, [list(call) for call in calls], code]
@@ -694,37 +703,6 @@ def configuration(full):
         fingerprinted.append(added)
     text = json.dumps(fingerprinted, sort_keys=True)
     return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code)
-
-
-NOTIFICATION_TYPES = ("info", "warning", "alert", "text")  # types.h, kNotificationTypeNames
-TAP_ACTIONS = ("none", "next_effect")  # types.h, ControllerConfig::TapAction
-
-
-def sound_rule(sound):
-    """The speaker capability's rule as the controller takes it (types.h): the mask of the notification types that sound
-    (bit n for NOTIFICATION_TYPES[n]; all by default) and the quiet hours in minutes of the day, when there are some."""
-    names = (sound or {}).get("notifications", NOTIFICATION_TYPES)
-    rule = {"sound_notifications": sum(1 << NOTIFICATION_TYPES.index(name) for name in set(names))}
-    quiet = (sound or {}).get("quiet_hours")
-    if quiet:
-        rule["quiet_from_min"] = quiet["from"]["hour"] * 60 + quiet["from"]["minute"]
-        rule["quiet_to_min"] = quiet["to"]["hour"] * 60 + quiet["to"]["minute"]
-    return rule
-
-
-def auto_brightness(light):
-    """The light capability's curve as the controller parses it (auto_brightness.h, parse_auto_brightness):
-    "lux:percent,...;smoothing_ms;hysteresis;floor", percentages from 0 to 100; "" without a curve."""
-    if not light.get("curve"):
-        return ""
-
-    def number(value):
-        return f"{round(float(value), 3):g}"
-
-    points = ",".join(f"{number(p['lux'])}:{number(p['brightness'] * 100)}" for p in light["curve"])
-    smoothing = light["smoothing"]
-    smoothing_ms = int(getattr(smoothing, "total_milliseconds", smoothing))
-    return f"{points};{smoothing_ms};{number(light['hysteresis'] * 100)};{number(light['floor'] * 100)}"
 
 
 LOGIC_SUFFIXES = (".c", ".cpp", ".h")

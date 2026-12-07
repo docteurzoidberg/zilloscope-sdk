@@ -62,7 +62,8 @@ Controller::Controller(const ControllerConfig &config, Registry &registry)
   for (size_t i = 0; i < kCapabilityCount; i++) {
     if ((config.capabilities & capability_bit(Capability(i))) == 0)
       continue;
-    std::unique_ptr<Extension> made = registry_.extensions().make(kCapabilityNames[i], Params{}, registry_);
+    const char *name = kCapabilityNames[i];
+    std::unique_ptr<Extension> made = registry_.extensions().make(name, extension_params_(name), registry_);
     if (made)
       extensions_.push_back(std::move(made));
   }
@@ -78,7 +79,7 @@ Extension *Controller::extension(const std::string &name) const {
 bool Controller::add_extension(const std::string &name) {
   if (extension(name) != nullptr)
     return false;
-  std::unique_ptr<Extension> made = registry_.extensions().make(name, Params{}, registry_);
+  std::unique_ptr<Extension> made = registry_.extensions().make(name, extension_params_(name), registry_);
   if (!made)
     return false;
   made->set_publisher(extension_publisher_);
@@ -349,18 +350,21 @@ void Controller::set_brightness_percent(float percent) {
 
 void Controller::set_display_on(bool on) {
   display_on_ = on;
-  if (on) {  // switched on by hand while nobody is there: lit, and the absence counted from now
-    absent_off_ = false;
-    last_seen_step_ = step_;
+  if (!mirror_) {
+    const StepContext context = step_context_(present_);
+    for (const auto &made : extensions_)
+      made->on_display_power(on, context);
   }
+  if (on)  // switched on by hand during a rule's darkness: lit, and the rule counts again
+    rule_off_ = false;
   update_brightness_();
 }
 
 void Controller::update_brightness_() {
   uint8_t brightness = 0;
-  // Home Assistant's percentage, the ceiling of the automatic brightness when there is one
-  const float percent = std::min(brightness_percent_, auto_brightness_.limit());
-  if (display_on_ && !absent_off_ && percent > 0)  // 1 at least: a low percentage must not look like "off"
+  // Home Assistant's percentage, the ceiling of the limit the extensions' rules set (the light capability's)
+  const float percent = std::min(brightness_percent_, rule_limit_);
+  if (display_on_ && !rule_off_ && percent > 0)  // 1 at least: a low percentage must not look like "off"
     brightness = uint8_t(std::max(1L, std::lround(config_.max_brightness * percent / 100.0f)));
   if (brightness == brightness_)
     return;
@@ -392,14 +396,6 @@ void Controller::emit_(EventKind kind, const std::string &name, int value) {
   const Event event{kind, name, value, change_step_()};  // a call between two steps: the next one
   for (const EventListener &listener : event_listeners_)
     listener(event);
-}
-
-bool Controller::quiet_hours() const {
-  const int from = config_.quiet_from_min, to = config_.quiet_to_min;
-  if (from < 0 || to < 0 || from == to || !clock_.valid)
-    return false;
-  const int now = clock_.hour * 60 + clock_.minute;
-  return from < to ? now >= from && now < to : now >= from || now < to;
 }
 
 std::string Controller::effect() const {
@@ -508,38 +504,28 @@ void Controller::advance_effect_() {
   }
 }
 
-// The capabilities' presence and values, as the platform last gave them, taken for this step. A change of presence
-// that concerns the running effect restarts it here: its state then never depends on when a capability came or went,
-// and a mirror replays it from this step with the presence the display state gives.
+// The capabilities' presence and values, as the platform last gave them, taken for this step, and the extensions'
+// rules (extension.h): their requests applied in a fixed order (limits, darkness, events, actions). A change of
+// presence that concerns the running effect restarts it here: its state then never depends on when a capability came
+// or went, and a mirror replays it from this step with the presence the display state gives.
 void Controller::advance_capabilities_() {
   sensed_ = sensed_next_;
   const CapabilityMask present = present_next_ & config_.capabilities;
-  if (config_.auto_brightness.count > 0) {
-    const float before = auto_brightness_.limit();
-    if (present & capability_bit(Capability::LIGHT))
-      auto_brightness_.step(config_.auto_brightness, sensed_.lux, kStepMs);
-    else
-      auto_brightness_.reset();
-    if (auto_brightness_.limit() != before)
+  if (!extensions_.empty()) {
+    const StepContext context = step_context_(present);
+    StepRequests requests;
+    for (const auto &made : extensions_)
+      made->on_step(context, requests);
+    if (requests.brightness_limit != rule_limit_ || requests.off != rule_off_) {
+      rule_limit_ = requests.brightness_limit;
+      rule_off_ = requests.off;
       update_brightness_();
-  }
-  if (config_.absent_off_ms > 0)
-    advance_presence_(present);
-  // A tap: the counter moved since the last step (its first value, when the capability comes, is none). An effect
-  // that uses the motion capability takes the taps itself: the on_tap action then waits for another effect.
-  if (present & capability_bit(Capability::MOTION)) {
-    if (taps_known_ && sensed_.taps != taps_seen_) {
-      emit_(EventKind::TAP, "tap");
-      const EffectCapabilities &uses = effect_capabilities_;
-      const bool effect_taps = effect_ && effects_mode_() &&
-                               ((uses.required | uses.optional) & capability_bit(Capability::MOTION)) != 0;
-      if (config_.tap_action == ControllerConfig::TapAction::NEXT_EFFECT && !effect_taps)
-        step_effect_(1);
     }
-    taps_seen_ = sensed_.taps;
-    taps_known_ = true;
-  } else {
-    taps_known_ = false;
+    for (const auto &event : requests.events)
+      emit_(event.first, event.second);
+    for (StepAction action : requests.actions)
+      if (action == StepAction::NEXT_EFFECT)
+        step_effect_(1);
   }
   if (present == present_)
     return;
@@ -551,22 +537,23 @@ void Controller::advance_capabilities_() {
     start_effect_at_(effect_index_, step_);
 }
 
-// The presence rule (config.absent_off_ms): dark once nobody has been there that long, lit again when someone comes
-// back. Without its sensor, no rule: lit, and the absence counted from its return.
-void Controller::advance_presence_(CapabilityMask present) {
-  const bool sensor = (present & capability_bit(Capability::PRESENCE)) != 0;
-  const bool was_sensor = (present_ & capability_bit(Capability::PRESENCE)) != 0;
-  bool off = absent_off_;
-  if (!sensor || !was_sensor || sensed_.presence) {
-    last_seen_step_ = step_;
-    off = false;
-  } else if (uint64_t(step_ - last_seen_step_) * kStepMs >= config_.absent_off_ms) {
-    off = display_on_;  // switched off by hand: not this rule's darkness (nothing to wake)
-  }
-  if (off != absent_off_) {
-    absent_off_ = off;
-    update_brightness_();
-  }
+StepContext Controller::step_context_(CapabilityMask present) const {
+  StepContext context;
+  context.step = step_;
+  context.present = present;
+  context.was_present = present_;
+  context.sensed = sensed_;
+  context.clock = clock_;
+  context.display_on = display_on_;
+  if (effect_ && effects_mode_())
+    context.effect_uses = effect_capabilities_.required | effect_capabilities_.optional;
+  return context;
+}
+
+const Params &Controller::extension_params_(const std::string &name) const {
+  static const Params kNone;
+  const auto found = config_.extension_params.find(name);
+  return found == config_.extension_params.end() ? kNone : found->second;
 }
 
 void Controller::run_step_(uint32_t step) {
@@ -855,9 +842,13 @@ void Controller::show_next_notification_() {
   if (index < 0)
     return;
   emit_(EventKind::NOTIFICATION, kNotificationTypeNames[index], current_.type);
-  // The speaker capability's rule: this type sounds, outside the quiet hours, while the capability is present
-  if ((present_ & capability_bit(Capability::SPEAKER)) && (config_.sound_notifications >> index & 1) && !quiet_hours())
-    emit_(EventKind::SOUND, kNotificationTypeNames[index], current_.type);
+  // An extension's rule (the speaker capability's): this type sounds
+  const StepContext context = step_context_(present_);
+  for (const auto &made : extensions_)
+    if (made->sounds(size_t(index), context)) {
+      emit_(EventKind::SOUND, kNotificationTypeNames[index], current_.type);
+      break;
+    }
 }
 
 // ---- display state and mirror

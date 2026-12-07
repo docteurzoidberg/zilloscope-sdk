@@ -86,11 +86,12 @@ class Controller {
   // Brightness as Home Assistant sets it, a percentage of config.max_brightness, and the display power.
   // brightness() is what the panels get, 0 when off or at 0 %. The mirrors only tell lit (> 0) from dark (0).
   void set_brightness_percent(float percent);
-  // The display's power as Home Assistant sets it. Switched on, it also ends a darkness of the presence rule (and its
-  // count starts again); switched off, it stays off when someone comes back.
+  // The display's power as Home Assistant sets it. Switched on, it also ends the darkness an extension's rule asked
+  // for (extension.h, on_display_power: its count starts again); switched off, it stays off whatever the rules ask.
   void set_display_on(bool on);
-  // Dark for want of anyone (the presence capability's rule, config.absent_off_ms), the power switch left on.
-  bool absent_off() const { return absent_off_; }
+  // Dark by an extension's rule (extension.h, StepRequests::off: the presence capability's when nobody is there), the
+  // power switch left on.
+  bool rule_off() const { return rule_off_; }
   // Capabilities (capabilities.h): the platform tells whether each enabled one is present, and gives their values; the
   // controller takes both at the start of the next step (a mirror gets the presence from the display state, and no
   // values: the effects that draw them are not mirrored). A capability the YAML does not enable is never present.
@@ -146,8 +147,6 @@ class Controller {
   // The core's events (types.h, Event), to as many listeners as want them: none in mirror mode.
   using EventListener = std::function<void(const Event &)>;
   void add_event_listener(EventListener listener) { event_listeners_.push_back(std::move(listener)); }
-  // Within the speaker capability's quiet hours at the time set (types.h, quiet_from_min): no sound then.
-  bool quiet_hours() const;
 
   // Stream mode: E1.31 (sACN) frames own the display while a source sends. The platform hands over every UDP
   // payload of the E1.31 port (kE131Port); the controller checks it, arbitrates between the sources
@@ -266,6 +265,10 @@ class Controller {
   // Mirror, before running step s: loads the snapshot taken at step s - 1 (or earlier: going back there).
   bool apply_live_snapshot_(uint32_t s);
   void advance_capabilities_();
+  // What the extensions see of this step (extension.h), with the capabilities present at it.
+  StepContext step_context_(CapabilityMask present) const;
+  // An extension's settings (ControllerConfig::extension_params), none when the configuration gives none.
+  const Params &extension_params_(const std::string &name) const;
   void advance_stream_();
   uint32_t now_ms_() const { return step_ * kStepMs; }  // wraps around: E131Arbiter takes differences
   // Leaves the stream mode for the mode before it.
@@ -359,10 +362,9 @@ class Controller {
   uint8_t brightness_{255};
   float brightness_percent_{100};
   bool display_on_{true};
-  // The presence rule: dark since nobody was there for config.absent_off_ms, and the step someone was last there
-  bool absent_off_{false};
-  uint32_t last_seen_step_{0};
-  void advance_presence_(CapabilityMask present);
+  // What the extensions' rules ask of the step (extension.h, StepRequests): a limit of the brightness, the darkness.
+  float rule_limit_{100};
+  bool rule_off_{false};
   // estimated_power_w's light per channel value after the driver's gamma (0..65535), built for power_table_gamma_.
   uint16_t power_table_[256]{};
   float power_table_gamma_{0};
@@ -401,10 +403,6 @@ class Controller {
   // Capabilities: as the platform last said (present_next_, sensed_next_), and as the current step has them.
   CapabilityMask present_next_{0}, present_{0};
   Sensed sensed_next_, sensed_;
-  AutoBrightnessFollower auto_brightness_;
-  // The motion capability's tap counter as last seen (taps_known_: since the capability came)
-  uint32_t taps_seen_{0};
-  bool taps_known_{false};  // the limit the light capability sets (auto_brightness.h)
 
   // Live effects: the device's recorder; a mirror's snapshots and values waiting for their step, and whether it
   // follows the running effect (from a snapshot, with the values of every step since).

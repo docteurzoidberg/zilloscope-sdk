@@ -423,39 +423,19 @@ class DisplayConfiguration(Registered):
         self.assertEqual(registry.capability_mask(registry.capabilities()), 0x7F)
         self.assertNotEqual(enabled.fingerprint, without.fingerprint)
 
-    def test_auto_brightness(self):
-        # the light capability's curve, as the controller parses it (auto_brightness.h); none without a curve
-        light = {"curve": [{"lux": 0, "brightness": 0.1}, {"lux": 150.5, "brightness": 0.6}], "smoothing": 10000,
-                 "hysteresis": 0.05, "floor": 0.03}
-        self.assertEqual(registry.auto_brightness(light), "0:10,150.5:60;10000;5;3")
-        self.assertEqual(registry.auto_brightness({"smoothing": 10000, "hysteresis": 0.05, "floor": 0}), "")
-        with_curve = registry.configuration(self.full(capabilities={"light": light}))
-        self.assertEqual(with_curve.settings["auto_brightness"], "0:10,150.5:60;10000;5;3")
-        self.assertNotIn("auto_brightness", registry.configuration(self.full(capabilities={"light": {}})).settings)
-
-    def test_sound_rule(self):
-        # the notification types that sound as a mask (all by default), the quiet hours in minutes, when given
-        self.assertEqual(registry.sound_rule({}), {"sound_notifications": 0b1111})
-        rule = {"notifications": ["alert", "info"], "quiet_hours": {"from": {"hour": 22, "minute": 30, "second": 0},
-                                                                  "to": {"hour": 7, "minute": 0, "second": 0}}}
-        self.assertEqual(registry.sound_rule(rule),
-                         {"sound_notifications": 0b0101, "quiet_from_min": 1350, "quiet_to_min": 420})
-        settings = registry.configuration(self.full(capabilities={"speaker": rule})).settings
-        self.assertEqual(settings["quiet_to_min"], 420)
-        self.assertNotIn("sound_notifications", registry.configuration(self.full(capabilities={"light": {}})).settings)
-
-    def test_tap_action(self):
-        # the motion capability's on_tap as its number (types.h, TapAction); none without it
-        self.assertEqual(registry.configuration(self.full(capabilities={"motion": {"on_tap": "next_effect"}}))
-                         .settings["tap_action"], 1)
-        self.assertNotIn("tap_action", registry.configuration(self.full(capabilities={"motion": {}})).settings)
-
-    def test_absent_off(self):
-        # the presence capability's rule, in milliseconds; none without when_absent
-        rule = {"when_absent": {"after": 600000, "action": "screen_off"}}
-        self.assertEqual(registry.configuration(self.full(capabilities={"presence": rule})).settings["absent_off_ms"],
-                         600000)
-        self.assertNotIn("absent_off_ms", registry.configuration(self.full(capabilities={"presence": {}})).settings)
+    def test_extension_settings(self):
+        # an extension's settings (register_extension's settings, a function of its block), as text, by extension:
+        # in the settings and the fingerprint; none when the function gives none
+        registry.register_extension(name("rule"), capability=True, component="unittest",
+                                    settings=lambda block: {"after_ms": block["after"]} if block.get("after") else {})
+        self.addCleanup(registry._EXTENSIONS.pop, name("rule"))
+        with_rule = registry.configuration(self.full(capabilities={name("rule"): {"after": 600000}}))
+        self.assertEqual(with_rule.settings["extensions"], {name("rule"): {"after_ms": "600000"}})
+        without = registry.configuration(self.full(capabilities={name("rule"): {}}))
+        self.assertNotIn("extensions", without.settings)
+        self.assertNotEqual(with_rule.fingerprint, without.fingerprint)
+        # a capability not enabled gives none, whatever its block would be
+        self.assertNotIn("extensions", registry.configuration(self.full(capabilities={"light": {}})).settings)
 
     def test_fnv1a(self):
         self.assertEqual(registry.fnv1a(""), 0x811C9DC5)

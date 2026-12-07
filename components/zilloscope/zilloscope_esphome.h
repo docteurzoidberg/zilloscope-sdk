@@ -203,22 +203,10 @@ class ZilloscopeComponent : public Component,
   void set_max_watts(float watts) { this->config_.max_watts = watts; }
   // The capabilities the YAML enables (zilloscope: capabilities:), a CapabilityMask.
   void set_capabilities(uint32_t capabilities) { this->config_.capabilities = capabilities; }
-  // The presence capability's rule: dark after that long without anyone (0: none).
-  void set_absent_off_ms(uint32_t ms) { this->config_.absent_off_ms = ms; }
-  // The motion capability's action on a tap (types.h, ControllerConfig::TapAction).
-  void set_tap_action(uint32_t action) {
-    this->config_.tap_action = ::zilloscope::ControllerConfig::TapAction(action);
-  }
-  // The speaker capability's rule: the notification types that sound (a mask), the quiet hours (-1: none).
-  void set_sound_rule(uint32_t notifications, int from_min, int to_min) {
-    this->config_.sound_notifications = notifications;
-    this->config_.quiet_from_min = from_min;
-    this->config_.quiet_to_min = to_min;
-  }
-  // The light capability's curve (auto_brightness.h), "" for none: its text checked by the YAML's validation.
-  void set_auto_brightness(const char *text) {
-    if (*text != '\0')
-      ::zilloscope::parse_auto_brightness(text, this->config_.auto_brightness);
+  // One of an extension's settings (registry.py, extension_settings; types.h, ControllerConfig::extension_params),
+  // before the controller is created.
+  void set_extension_param(const char *extension, const char *key, const char *value) {
+    this->config_.extension_params[extension][key] = value;
   }
   // Capabilities (capabilities.h): their bindings (zilloscope_<capability> components, capability_esphome.h) say
   // here, at any time, whether each one is present and what it senses; each step hands both to the controller.

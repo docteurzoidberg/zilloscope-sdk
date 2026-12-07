@@ -1,11 +1,12 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
-#include "auto_brightness.h"
 #include "capabilities.h"
+#include "params.h"
 
 namespace zilloscope {
 
@@ -76,19 +77,9 @@ struct ControllerConfig {
   uint16_t e131_universe{1};
   // The capabilities the display enables (capabilities.h), from its YAML: only these can be present.
   CapabilityMask capabilities{0};
-  // The light capability's curve (auto_brightness.h): none, no automatic brightness.
-  AutoBrightness auto_brightness;
-  // The presence capability's rule: the display dark after that long without anyone (0: never), lit again when
-  // someone comes back, unless it was switched off meanwhile.
-  uint32_t absent_off_ms{0};
-  // The speaker capability's rule: the notification types that sound (bit n for kNotificationTypeNames[n]), and the quiet
-  // hours, in minutes of the local day (from == to, or negative: none; from > to: across midnight).
-  uint8_t sound_notifications{0};
-  int16_t quiet_from_min{-1};
-  int16_t quiet_to_min{-1};
-  // The motion capability's action on a tap on the frame (the shared YAML's on_tap).
-  enum class TapAction : uint8_t { NONE, NEXT_EFFECT };
-  TapAction tap_action{TapAction::NONE};
+  // The extensions' settings, by extension (registry.py, register_extension's settings): each gets its own when the
+  // controller creates it (extension.h), none when absent.
+  std::map<std::string, Params> extension_params;
 };
 
 // The core's events (Controller::add_event_listener), at the step they happen, on the device and in the simulator,
@@ -96,7 +87,7 @@ struct ControllerConfig {
 enum class EventKind : uint8_t {
   NOTIFICATION,  // a notification starts showing: name its type (kNotificationTypeNames), value its number
   MODE,          // a mode is entered: name the mode
-  SOUND,         // a sound to play, by the speaker capability's rule: name the notification type it announces
+  SOUND,         // a sound to play, by an extension's rule (Extension::sounds): name the notification type it announces
   TAP,           // a tap on the frame (the motion capability), whatever its action
 };
 

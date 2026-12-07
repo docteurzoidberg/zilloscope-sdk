@@ -10,7 +10,7 @@ seen if a reading falls in it (50 ms or less). Device only: in the hardware YAML
 """
 import esphome.codegen as cg
 from esphome.components import motion
-from esphome.components.zilloscope import capability, registry, zilloscope_ns
+from esphome.components.zilloscope import capability, zilloscope_ns
 import esphome.config_validation as cv
 
 CODEOWNERS = []
@@ -29,10 +29,20 @@ def _acceleration(value):
 
 CONF_ON_TAP = "on_tap"
 
-# The capability's options in the shared YAML: its action on a tap on the frame (the controller, at the step it is
-# seen), next_effect in the effects mode. The tap itself is the binding's to sense (tap_threshold, below).
-OPTIONS = cv.Schema({cv.Optional(CONF_ON_TAP): cv.one_of(*registry.TAP_ACTIONS[1:], lower=True)})
-capability.declare("motion", label="MOTION", options=OPTIONS, component=__name__)
+TAP_ACTIONS = ("next_effect",)  # motion_extension.h
+
+# The capability's options in the shared YAML: its action on a tap on the frame (its extension's rule,
+# motion_extension.h, at the step it is seen), next_effect in the effects mode. The tap itself is the binding's to
+# sense (tap_threshold, below).
+OPTIONS = cv.Schema({cv.Optional(CONF_ON_TAP): cv.one_of(*TAP_ACTIONS, lower=True)})
+
+
+def settings(motion):
+    """The extension's settings (motion_extension.h): its action on a tap, none without one."""
+    return {"on_tap": motion[CONF_ON_TAP]} if motion.get(CONF_ON_TAP) else {}
+
+
+capability.declare("motion", label="MOTION", options=OPTIONS, settings=settings, component=__name__)
 
 MotionBinding = zilloscope_ns.class_("MotionBinding", capability.CapabilityBinding)
 

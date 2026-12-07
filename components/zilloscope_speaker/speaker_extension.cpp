@@ -6,8 +6,29 @@
 
 namespace zilloscope {
 
+SpeakerExtension::SpeakerExtension(const Params &params)
+    : Extension("speaker"),
+      notifications_(uint32_t(param_int(params, "notifications", 0))),
+      quiet_from_min_(int(param_int(params, "quiet_from_min", -1))),
+      quiet_to_min_(int(param_int(params, "quiet_to_min", -1))) {}
+
+bool SpeakerExtension::quiet_hours(const WallClock &clock) const {
+  const int from = quiet_from_min_, to = quiet_to_min_;
+  if (from < 0 || to < 0 || from == to || !clock.valid)
+    return false;
+  const int now = clock.hour * 60 + clock.minute;
+  return from < to ? now >= from && now < to : now >= from || now < to;
+}
+
+bool SpeakerExtension::sounds(size_t type, const StepContext &context) const {
+  return (context.present & capability_bit(Capability::SPEAKER)) && (notifications_ >> type & 1) &&
+         !quiet_hours(context.clock);
+}
+
 void speaker_extension_register(Registry &registry) {
-  registry.extensions().add("speaker", [](const Params &, Registry &) { return std::make_unique<Extension>("speaker"); });
+  registry.extensions().add("speaker", [](const Params &params, Registry &) -> std::unique_ptr<Extension> {
+    return std::make_unique<SpeakerExtension>(params);
+  });
 }
 
 }  // namespace zilloscope

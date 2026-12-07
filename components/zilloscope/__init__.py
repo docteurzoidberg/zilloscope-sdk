@@ -365,14 +365,9 @@ async def to_code(config):
     cg.add(var.set_max_watts(settings["max_watts"]))
     cg.add(var.set_max_brightness(settings["max_brightness"]))
     cg.add(var.set_capabilities(settings.get("capabilities", 0)))
-    cg.add(var.set_auto_brightness(settings.get("auto_brightness", "")))
-    cg.add(var.set_absent_off_ms(settings.get("absent_off_ms", 0)))
-    cg.add(var.set_tap_action(settings.get("tap_action", 0)))
-    cg.add(
-        var.set_sound_rule(
-            settings.get("sound_notifications", 0), settings.get("quiet_from_min", -1), settings.get("quiet_to_min", -1)
-        )
-    )
+    for name, params in settings.get("extensions", {}).items():
+        for key, value in params.items():
+            cg.add(var.set_extension_param(name, key, value))
     cg.add(var.set_identity(identity.project, identity.fingerprint))
     if config[CONF_EFFECT_TIMING]:
         cg.add(var.set_effect_timing(True))

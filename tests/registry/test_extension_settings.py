@@ -1,0 +1,61 @@
+"""The capabilities' settings (each component's settings function, registry.register_extension): what each extension's
+implementation gets of its block of the shared YAML (components/zilloscope_<capability>/<capability>_extension.h).
+The components are imported as ESPHome imports them, from the repository's components folder:
+
+    ~/esphome/venv/bin/python -m unittest discover -s tests/registry
+"""
+import importlib
+import unittest
+from pathlib import Path
+
+import esphome.components
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "components") not in esphome.components.__path__:
+    esphome.components.__path__.append(str(ROOT / "components"))
+
+
+def component(name):
+    return importlib.import_module(f"esphome.components.{name}")
+
+
+class CapabilitySettings(unittest.TestCase):
+    def test_light(self):
+        # the curve as the extension parses it (auto_brightness.h); none without a curve
+        light = component("zilloscope_light")
+        block = {"curve": [{"lux": 0, "brightness": 0.1}, {"lux": 150.5, "brightness": 0.6}], "smoothing": 10000,
+                 "hysteresis": 0.05, "floor": 0.03}
+        self.assertEqual(light.settings(block), {"curve": "0:10,150.5:60;10000;5;3"})
+        self.assertEqual(light.settings({"smoothing": 10000, "hysteresis": 0.05, "floor": 0}), {})
+
+    def test_presence(self):
+        # the absence that darkens the display, in milliseconds; none without when_absent
+        presence = component("zilloscope_presence")
+        self.assertEqual(presence.settings({"when_absent": {"after": 600000, "action": "screen_off"}}),
+                         {"absent_off_ms": 600000})
+        self.assertEqual(presence.settings({}), {})
+
+    def test_motion(self):
+        # the action on a tap; none without on_tap
+        motion = component("zilloscope_motion")
+        self.assertEqual(motion.settings({"on_tap": "next_effect"}), {"on_tap": "next_effect"})
+        self.assertEqual(motion.settings({}), {})
+
+    def test_speaker(self):
+        # the notification types that sound as a mask (all by default), the quiet hours in minutes, when given
+        speaker = component("zilloscope_speaker")
+        self.assertEqual(speaker.settings({}), {"notifications": 0b1111})
+        rule = {"notifications": ["alert", "info"], "quiet_hours": {"from": {"hour": 22, "minute": 30, "second": 0},
+                                                                  "to": {"hour": 7, "minute": 0, "second": 0}}}
+        self.assertEqual(speaker.settings(rule), {"notifications": 0b0101, "quiet_from_min": 1350, "quiet_to_min": 420})
+
+    def test_declared(self):
+        # each capability with a rule hands its settings function to its declaration
+        for name in ("light", "presence", "motion", "speaker"):
+            module = component(f"zilloscope_{name}")
+            info = module.capability.registry.extension(name)
+            self.assertIs(info.settings, module.settings, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

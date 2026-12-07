@@ -30,8 +30,8 @@ def _increasing_lux(points):
     return points
 
 
-# The capability's options in the shared YAML: its automatic brightness (auto_brightness.h). With a curve, the
-# illuminance sets the brightness, Home Assistant's Brightness number its ceiling.
+# The capability's options in the shared YAML: its automatic brightness (auto_brightness.h, its rule in
+# light_extension.h). With a curve, the illuminance sets the brightness, Home Assistant's Brightness number its ceiling.
 OPTIONS = cv.Schema(
     {
         cv.Optional(CONF_CURVE): cv.All(
@@ -46,7 +46,30 @@ OPTIONS = cv.Schema(
         cv.Optional(CONF_FLOOR, default="0%"): cv.percentage,
     }
 )
-capability.declare("light", label="LIGHT", options=OPTIONS, component=__name__)
+
+
+def curve_setting(light):
+    """The curve as the extension parses it (auto_brightness.h, parse_auto_brightness):
+    "lux:percent,...;smoothing_ms;hysteresis;floor", percentages from 0 to 100; "" without a curve."""
+    if not light.get(CONF_CURVE):
+        return ""
+
+    def number(value):
+        return f"{round(float(value), 3):g}"
+
+    points = ",".join(f"{number(p[CONF_LUX])}:{number(p[CONF_BRIGHTNESS] * 100)}" for p in light[CONF_CURVE])
+    smoothing = light[CONF_SMOOTHING]
+    smoothing_ms = int(getattr(smoothing, "total_milliseconds", smoothing))
+    return f"{points};{smoothing_ms};{number(light[CONF_HYSTERESIS] * 100)};{number(light[CONF_FLOOR] * 100)}"
+
+
+def settings(light):
+    """The extension's settings (light_extension.h): its curve, none without one."""
+    curve = curve_setting(light)
+    return {"curve": curve} if curve else {}
+
+
+capability.declare("light", label="LIGHT", options=OPTIONS, settings=settings, component=__name__)
 
 LightBinding = zilloscope_ns.class_("LightBinding", capability.CapabilityBinding)
 

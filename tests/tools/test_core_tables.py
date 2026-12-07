@@ -252,10 +252,6 @@ class Settings(unittest.TestCase):
   zilloscope_zilloscope->set_max_watts(59.0f);
   zilloscope_zilloscope->set_max_brightness(255);
   zilloscope_zilloscope->set_capabilities(0);
-  zilloscope_zilloscope->set_auto_brightness("");
-  zilloscope_zilloscope->set_absent_off_ms(0);
-  zilloscope_zilloscope->set_tap_action(0);
-  zilloscope_zilloscope->set_sound_rule(0, -1, -1);
 """
     SETTINGS = {"width": 35, "height": 25, "default_mode": "time", "splash": True, "waiting_min_ms": 3000,
                 "seed": 0x4D5A4C4F, "e131_universe": 1, "full_white_watts": 158.0, "power_gamma": 1.8,
@@ -273,6 +269,15 @@ class Settings(unittest.TestCase):
         main = self.MAIN.replace("set_capabilities(0)", "set_capabilities(20)")
         self.assertEqual(settings_differences(main, {**self.SETTINGS, "capabilities": 20}), [])
         self.assertEqual(settings_differences(main, self.SETTINGS), ["capabilities: device 20, simulator 0"])
+
+    def test_extension_params(self):
+        """The extensions' settings, one set_extension_param call per setting: the same on both sides"""
+        main = self.MAIN + ('  zilloscope_zilloscope->set_extension_param("speaker", "notifications", "5");\n'
+                            '  zilloscope_zilloscope->set_extension_param("light", "curve", "0:10;10000;5;0");\n')
+        params = {"light": {"curve": "0:10;10000;5;0"}, "speaker": {"notifications": "5"}}
+        self.assertEqual(settings_differences(main, {**self.SETTINGS, "extensions": params}), [])
+        self.assertEqual(settings_differences(self.MAIN, {**self.SETTINGS, "extensions": params}),
+                         [f"extensions: device {{}}, simulator {params!r}"])
 
     def test_missing(self):
         self.assertEqual(settings_differences(self.MAIN.replace("set_splash(true)", "x()"), self.SETTINGS),
