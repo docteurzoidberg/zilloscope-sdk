@@ -104,7 +104,11 @@ display:
     layout: TOP_LEFT_DOWN_ZIGZAG   # to confirm with the real chain wiring
     double_buffer: true
     bit_depth: 8
-    clock_speed: 20MHZ             # fallback 16MHZ, then 10MHZ, if the image is unstable (PSRAM, long chain)
+    # 16 MHz, not 20: at 20 MHz the DMA reads the PSRAM framebuffers 96 times a second, and an effect that also
+    # works the PSRAM hard (plasmas, bubbles) starved it: the LCD peripheral stopped (lcd_start cleared) and the
+    # panels stayed dark until a restart. 16 MHz: 77 refreshes a second, all 26 effects held (2026-12-09).
+    # 10MHZ next, if it ever comes back.
+    clock_speed: 16MHZ
     # No brightness: here: the core sets it (max_brightness x the Home Assistant percentage, 0 when off).
     auto_clear_enabled: false      # the core writes whole frames
     update_interval: never         # the core pushes a frame at each display step (33 ms)

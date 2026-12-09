@@ -22,8 +22,13 @@ output takes **11.6 ms** a frame, whatever the effect (the copy of the frame and
 PSRAM, by esp-hub75 0.4.0 with a fast whole-frame drawing, Megazillo's fork; 29 ms with 0.4.0 as released), the other
 components about 1.5 ms (the IMU's reading 0.64 ms, 30 times a second), and ESPHome's sleep of 16 ms after each pass is
 gone. All 25 of its effects then hold 30 frames a second without a late step, the heaviest (aquarium, full) at 7.1 ms;
-about 20 ms is left for an effect: aim **under 15 ms**, for the margin. Its effects' computation alone, on the bench
-(stage 2 below):
+about 20 ms is left for an effect: aim **under 15 ms**, for the margin. With the panels wired (2026-12-09), the
+**PSRAM's bandwidth** is the other limit: the DMA reads the framebuffers from PSRAM at every refresh, and at a
+20 MHz HUB75 clock (96 refreshes a second) an effect that also works the PSRAM hard (the plasmas, bubbles) starved
+it: the LCD peripheral stopped and the panels stayed dark until a restart, while the loop ran on and measured
+nothing wrong. Megazillo runs at 16 MHz (77 refreshes a second, all 26 effects held); an effect that moves a lot
+of PSRAM is to be watched on the panels, not only timed. Its effects' computation alone, on the bench (stage 2
+below):
 
 | Effect | avg | max |  | Effect | avg | max |
 |---|---|---|---|---|---|---|
