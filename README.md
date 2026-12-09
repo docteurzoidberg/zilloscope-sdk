@@ -75,7 +75,7 @@ One repository for the whole family: the shared **core**, and the display **proj
 
 | | Display | Matrix | Hardware |
 |---|---|---|---|
-| <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/megazillo/effects/sunset.webp" width="240" alt="Megazillo"> | **[Megazillo](projects/megazillo/)** | 192 × 64 | HUB75 panels, ESP32-S3 |
+| <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/megazillo/effects/sunset.webp" width="240" alt="Megazillo"> | **[Megazillo](projects/megazillo/)** | 192 × 64 | HUB75 panels, ESP32-S3 ([hardware and enclosure](https://github.com/docteurzoidberg/megazillo), [3D mockup](https://docteurzoidberg.github.io/megazillo/?lang=en)) |
 | <img src="https://docteurzoidberg.github.io/zilloscope-docs/media/zillominee/cover.webp" width="140" alt="Zillominee"> | **[Zillominee](projects/zillominee/)** | 35 × 25 | WS2812 LEDs, ESP32 |
 
 **Zilloscope** is the name of the family and of the shared core, not of a display: each display is a project in
@@ -163,7 +163,7 @@ docker/         image of the build tools, if /setup chooses it (ZS_TOOLCHAIN=doc
 .claude/        the /setup skill and the templates of the skills it writes
 projects/
   zillominee/   35 x 25, WS2812
-  megazillo/    192 x 64, HUB75 (the hardware stays in Megazillo's original repository)
+  megazillo/    192 x 64, HUB75 (the hardware: github.com/docteurzoidberg/megazillo)
 build/          everything built or generated (out of git): WebAssembly, card,
                 add-on, firmware, dashboards
 ```

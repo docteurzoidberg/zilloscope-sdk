@@ -1,10 +1,11 @@
 # Megazillo
 
-A 192 × 64 wall display (6 HUB75 panels of 64 × 32, P2.5, a Waveshare ESP32-S3-RGB-Matrix board) on the zilloscope
-core. Code taken on 2026-11-27 from Megazillo's original repository (commit `41971da`, repository still to be
-published) and rewritten in the core's format: same drawings, same effects, same entity names. Without the git
-history, which stays in the original repository; the hardware (Blender enclosure, printing, datasheets, PDF sources)
-and the studies stay there too.
+A 192 × 64 wall display (6 HUB75 panels of 64 × 32, P2.5, a Waveshare ESP32-S3-RGB-Matrix board) on the zilloscope core.
+Code taken on 2026-11-27 from Megazillo's original repository,
+[docteurzoidberg/megazillo](https://github.com/docteurzoidberg/megazillo) (commit `41971da`), and rewritten in the
+core's format: same drawings, same effects, same entity names. Without the git history, which stays in the original
+repository; the hardware (enclosure designed in Fusion, printing, datasheets) and the studies stay there too. The
+enclosure in 3D, assembled or exploded: [the mockup](https://docteurzoidberg.github.io/megazillo/?lang=en).
 
 | Folder | Content |
 |---|---|
