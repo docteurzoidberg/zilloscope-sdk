@@ -101,7 +101,10 @@ display:
     panel_height: 32
     layout_cols: 3
     layout_rows: 2
-    layout: TOP_LEFT_DOWN_ZIGZAG   # to confirm with the real chain wiring
+    # The chain, seen from the front: the ESP feeds the top right panel, then top middle, top left, bottom left,
+    # bottom middle, bottom right; the bottom row is mounted upside down (short ribbons). The top row confirmed
+    # 2026-12-09; TOP_LEFT_DOWN_ZIGZAG instead if the bottom row is upright, fed from the top left to the bottom right.
+    layout: TOP_RIGHT_DOWN
     double_buffer: true
     bit_depth: 8
     # 16 MHz, not 20: at 20 MHz the DMA reads the PSRAM framebuffers 96 times a second, and an effect that also
