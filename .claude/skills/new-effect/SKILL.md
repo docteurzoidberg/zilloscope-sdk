@@ -153,9 +153,10 @@ The full sheet: `components/zilloscope_fx/PERFORMANCE.md` (read it first); this 
 
 **Budget**: on the Zillominee (ESP32, 875 LEDs) aim **under 8 ms** per 33 ms step, in the device's loop (8 ms never
 missed a step; 14 ms missed 3 %, 24 ms all of them: the image stutters at about 13 frames per second). Megazillo's
-ESP32-S3 drives 12 288 pixels (1 µs per pixel is 12 ms a frame); in its real loop the panels' output takes 11.6 ms
-and the other components about 1.5 ms, which leaves about 20 ms: aim **under 15 ms** there (its 25 effects take 0.7
-to 7.1 ms and none misses a step).
+ESP32-S3 drives 12 288 pixels (1 µs per pixel is 12 ms a frame); in its real loop the panels' output takes 13.7 ms
+(HUB75 clock at 16 MHz), the core's tick about 3 ms besides the effect and the other components about 1.5 ms, which
+leaves about 14 ms: aim **under 12 ms** there (its 26 effects take 1.8 to 7.7 ms and none misses a step), and watch
+an effect that moves a lot of PSRAM on the panels (PERFORMANCE.md).
 
 **First line of every effect source file**: `#include "../zilloscope_fx/hot.h"`, before any other include: the file
 is then compiled with `-O2` in ESPHome's `-Os` firmware (same pixels). Under `-Os` the small helpers of the inner
