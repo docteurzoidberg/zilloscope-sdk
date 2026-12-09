@@ -108,12 +108,14 @@ display:
     # No brightness: here: the core sets it (max_brightness x the Home Assistant percentage, 0 when off).
     auto_clear_enabled: false      # the core writes whole frames
     update_interval: never         # the core pushes a frame at each display step (33 ms)
+    # The panels take green and blue swapped (RBG order, seen 2026-12-09: amber #ffb000 showed pink):
+    # the board's G lines (5, 15) drive blue and its B lines (6, 16) drive green.
     r1_pin: 4
-    g1_pin: 5
-    b1_pin: 6
+    g1_pin: 6
+    b1_pin: 5
     r2_pin: 7
-    g2_pin: 15
-    b2_pin: 16
+    g2_pin: 16
+    b2_pin: 15
     a_pin: 18
     b_pin: 8
     c_pin: 3         # strapping pin, imposed by the board wiring (ESPHome warns)
