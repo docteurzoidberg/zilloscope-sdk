@@ -10,8 +10,8 @@ A component that brings types registers them when it is imported, with:
   display compiles (a capability is an extension: see register_extension).
 
 Such a component is not declared in the YAML: a type it does not know yet makes the registry import the local
-external components (discover), and the components that use types load the ones that bring them (auto_load). A
-type with its own sources is compiled only when used (source_filter).
+external components (discover), and the components that use types load the ones that bring them (auto_load): an
+effect, alone in its component, is compiled only when used; so is a view that names its own sources (source_filter).
 
 In the YAML a type is chosen by name, or by a mapping with `type:` and its options:
 
@@ -654,27 +654,13 @@ def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sou
                   component or _caller(), _check_uses(extensions, f"view type '{name}'"), dict(traits or {})))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None, icon=""):
-    """An effect type. In a component of its own, the whole of its declaration: the device compiles that component only
-    when its YAML uses the effect (auto_load), so nothing is to filter. extensions: the ones it uses, {name: REQUIRED or
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=None, icon=""):
+    """An effect type, in a component of its own: the device compiles that component only when its YAML uses the effect
+    (auto_load), the simulator every one of them (its test bench). extensions: the ones it uses, {name: REQUIRED or
     OPTIONAL} (a capability is an extension); icon: its icon on the display's Home Assistant dashboard, written as a
     plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome)."""
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller(),
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), (), _caller(),
                   _check_uses(extensions, f"effect type '{name}'"), icon=cv.icon(icon) if icon else ""))
-
-
-def effects_of(namespace, sizes, component):
-    """A project's effects in one component (an effect may have its own: register_effect), one pair of files each: the type <name> has its <name>.cpp and <name>.h and its registration
-    function <namespace>::register_<name>, so that the device compiles only the effects its YAML names (with
-    FILTER_SOURCE_FILES = source_filter(component)), the simulator all of them (its test bench). Returns the function
-    each effect of the component's __init__.py calls: effect(name, schema, extensions=None, sources=()); sources: the
-    other files of an effect written in several, left out with it."""
-
-    def effect(name, schema, extensions=None, sources=()):
-        register_effect(name, f"{namespace}::register_{name}", sizes=sizes, schema=schema,
-                        sources=(f"{name}.cpp", f"{name}.h", *sources), component=component, extensions=extensions)
-
-    return effect
 
 
 def source_filter(component):

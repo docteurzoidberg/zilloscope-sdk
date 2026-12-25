@@ -34,12 +34,12 @@ tells its ESPHome devices apart by it; without `mac`, a simulator takes `02:5A:5
 differences, page.
 
 What it creates: `esphome/components/<name>_screens/` (type `<name>_screen` for every slot, with `label`, `color`,
-`duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effects/` (effect
-`gradient`, and `pen.h`, the core's pen of pixel art at this size), `esphome/devices/<name>.yaml`, `<name>.simulator.json`, `CLAUDE.md`, `README.md`. The shared YAML has
-the core's entities (the `zilloscope:` block's options), the modes clock, effects and paint, and the paint extension's
-block `zilloscope_paint:` (the Paint tab of the display's page, a clear button, the images' count, the services
-`paint_show` and `paint_clear`): to leave paint out, remove the mode and the block together (one without the other is
-refused).
+`duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effect_gradient/` (the example
+effect, in a component of its own: code, options, icon, test), `esphome/devices/<name>.yaml`, `<name>.simulator.json`,
+`CLAUDE.md`, `README.md`. The shared YAML has the core's entities (the `zilloscope:` block's options), the modes
+clock, effects and paint, and the paint extension's block `zilloscope_paint:` (the Paint tab of the display's page, a
+clear button, the images' count, the services `paint_show` and `paint_clear`): to leave paint out, remove the mode and
+the block together (one without the other is refused).
 
 ## 2. Screens, views, effects
 
@@ -60,12 +60,12 @@ refused.
 
 **Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the
 render budget, the measurements; and read the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`,
-before designing one (what costs on the ESP32, how to make it cheaper). Here, only what the skeleton gives. A pair `<type>.cpp` / `<type>.h` and a function
-`register_<type>` per effect, declared by the
-skeleton's `_effect(name, schema)` (`_effect = registry.effects_of("<namespace>", _SIZE, __name__)`) with `FILTER_SOURCE_FILES =
-registry.source_filter(__name__)`: the device compiles only the effects its YAML names, the simulator all of them
-(test bench). The tools of drawing are the core's (`zilloscope_fx`), never a kit of the project. An effect that uses a
-capability names it: `_effect(name, schema, extensions={"motion": registry.REQUIRED})` (skill `new-effect`).
+before designing one (what costs on the ESP32, how to make it cheaper). Here, only what the skeleton gives. Each
+effect is a component of its own, `esphome/components/<name>_effect_<type>/`: `<type>.cpp` / `<type>.h` and their
+function `register_<type>`, `registry.register_effect(...)` with its options and its icon in `__init__.py`, its tests
+in `tests/`. The device compiles only the effects its YAML names, the simulator all of them (test bench). The tools of
+drawing are the core's (`zilloscope_fx`), never a kit of the project. An effect that uses a capability names it:
+`registry.register_effect(..., extensions={"motion": registry.REQUIRED})` (skill `new-effect`).
 
 **Determinism** (the card's mirror must draw the same pixels): drawing as a function of the time given (no clock of
 its own), randomness only through the `Rng` received, no floating point that depends on the platform outside the core
@@ -74,8 +74,7 @@ its own), randomness only through the `Rng` received, no floating point that dep
 out. `{{python}} tools/simulator.py <name> test mirror` must stay at 0 differences.
 
 The project's components are **not declared** in the YAML: an unknown type makes the local components import
-(`registry.discover`) and the blocks that name types load the components that bring them (`registry.auto_load`). A
-screens component that uses a file of another component declares it (`AUTO_LOAD = ["<name>_effects"]`).
+(`registry.discover`) and the blocks that name types load the components that bring them (`registry.auto_load`).
 
 **Entities, services, a tab of the page** for the project: not written by hand, but declared by an **extension** in
 the component's Python (`registry.register_extension`: `registry.Entity`, `registry.Service`, `registry.Tab`), its C++

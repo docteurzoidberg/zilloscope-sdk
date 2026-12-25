@@ -28,8 +28,7 @@ For an optimisation of an existing effect, go to section 5: the pixels must not 
 Which project (its size and chip), what the effect shows, and whether it ports something (an effect of another
 project, Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects: they are the
 models, a component each (`projects/<p>/esphome/components/<p>_effect_<type>/`; Megazillo's `megazillo_effect_snow` for
-a small one, `megazillo_effect_llamas` for one in several files). Those of before 2026-12-25 are moving there one by
-one from `megazillo_effects/` and `zillominee_effects/`: nothing new goes in these two.
+a small one, `megazillo_effect_llamas` for one in several files).
 
 ## 2. Mock-ups before code
 
@@ -289,7 +288,7 @@ and table work, about 200 times slower when it is float-heavy. The ESP32's FPU i
 - compute once per row, per column or per frame what depends only on them (tables of waves of x, of y, of x + y; a
   sample row's palette colours, depths, stripes), **keeping the very same float expressions in the same order** so
   that the pixels do not change: `sunset` 24 ms → 5.5 ms, `plasma_neon` 16 ms → 4.8 ms (with `hot.h`) (`sample_row` in
-  `zillominee_effects/sunset.cpp`, the `columns_`, `rows_`, `diagonals_` of `plasma.h`);
+  `zillominee_effect_sunset/sunset.cpp`, the `columns_`, `rows_`, `diagonals_` of `zillominee_effect_plasma/plasma.h`);
 - `fx::floor` instead of `std::floor` everywhere: `plasma_arc_en_ciel` 4.7 → 3.7 ms, `aquarium` 8.6 → 6.8 ms;
 - skip a `sqrt` when the squared distance already decides (`if (q >= r * r) return ...;`);
 - member buffers instead of a vector allocated each frame.
@@ -352,7 +351,8 @@ An optimisation must leave **every pixel witness identical** (`tests/witness_tes
 - **The effect's own tests**, in its component: `tests/<name>_test.cpp`, a program without arguments that includes the
   effect (`"../<type>.h"`), prints what fails and ends with 1 (the build finds it: target
   `zs_<component>_<name>_test`); `tests/test_options.py` for its options (`tests/registry/component.py` loads the
-  component). At least that a frame drawn alone is the one played (stateless effects), and what its scene promises: the
+  component). At least that a frame drawn alone is the one played, for a stateless effect: a line per style through
+  `StatelessCheck` (`tests/stateless_effect.h`, as in every effect of the Zillominee); and what its scene promises: the
   rules of a game, how long a round lasts. Models: `zilloscope_test_effect_ripple/tests/`,
   `megazillo_effect_llamas/tests/`.
 - **All the tests and the witnesses**: `python3 tools/run_tests.py`. Adding the

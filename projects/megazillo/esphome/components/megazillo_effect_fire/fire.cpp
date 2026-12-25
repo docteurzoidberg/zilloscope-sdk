@@ -3,7 +3,6 @@
 #include "fire.h"
 #include "../zilloscope_fx/pen.h"
 
-
 #include <algorithm>
 
 namespace megazillo {

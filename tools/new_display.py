@@ -8,9 +8,8 @@ Created (nothing is overwritten; the command stops if projects/<name>/ exists):
 - esphome/components/<name>_screens/: a placeholder screen type for every slot (<name>_screen: its label, a colour,
   the status line, a dot drawn by the step's generator), a notification screen and a clock view, all for this size
   only; to be replaced by the project's own drawings;
-- esphome/components/<name>_effects/: one example effect (gradient), with its own sources and registration function,
-  so the device compiles only the effects its YAML names (registry.source_filter), and pen.h, the core's pen of pixel
-  art at this size, which the effect draws with;
+- esphome/components/<name>_effect_gradient/: one example effect, in a component of its own as every effect: its code,
+  its options and its icon, its test; the device compiles only the effects its YAML names;
 - esphome/devices/<name>.yaml: the shared YAML (screens, modes clock and effects, the entities of the dashboard);
 - esphome/devices/<name>.simulator.json: free ports for the simulator (page, ESPHome API, E1.31) and its own MAC (Home
   Assistant tells its ESPHome devices apart by it), mDNS off;
@@ -175,61 +174,38 @@ void @NAME@_screens_register(Registry &registry) {
 }  // namespace @NS@
 '''
 
-EFFECTS_INIT = '''"""Effects of @TITLE@ (@W@ x @H@), registered in the zilloscope registry. Each effect has its own files (<type>.cpp,
-<type>.h) and registration function (@NS@::register_<type>): the device compiles only the effects its YAML names,
-the simulator all of them (its test bench)."""
+GRADIENT_INIT = '''"""gradient: a rainbow sliding diagonally, the example made by tools/new_display.py. For @W@ x @H@.
+
+speed: pace of the colours, 1 = a turn of them every 10 s."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
-
-_SIZE = registry.exactly(@W@, @H@)
-# _effect(name, schema, extensions=None); extensions: those the effect uses ({"motion": registry.REQUIRED} or
-# registry.OPTIONAL), none by default.
-_effect = registry.effects_of("@NS@", _SIZE, __name__)
-
-
-FILTER_SOURCE_FILES = registry.source_filter(__name__)
-
-# speed: colour turns per minute.
-_effect("gradient", cv.Schema({cv.Optional("speed"): cv.float_range(0.1, 60)}))
-
 CONFIG_SCHEMA = cv.Schema({})
-'''
 
-PEN_H = '''#pragma once
-// The pen of the effects of @TITLE@: the core's pen of pixel art (zilloscope_fx/pen.h: shapes, light, drawings in
-// letters, 3 x 5 text), at this display's @W@ x @H@ and under the names of these effects.
-#include "../zilloscope_fx/pen.h"
-
-namespace @NS@ {
-
-namespace pen = zilloscope::fx::pen;
-using Pen = zilloscope::fx::Pen<@W@, @H@>;
-
-}  // namespace @NS@
+registry.register_effect("gradient", "@NS@::register_gradient", sizes=registry.exactly(@W@, @H@),
+                         icon="mdi:gradient-horizontal", schema=cv.Schema({cv.Optional("speed"): registry.SPEED}))
 '''
 
 GRADIENT_H = '''#pragma once
-// Example effect made by tools/new_display.py: a rainbow sliding diagonally. Stateless: each frame is a function of
-// the time since the effect started, so a late mirror draws the same pixels.
-#include <cstdint>
-
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace @NS@ {
 
+// A rainbow sliding diagonally. Stateless: each frame is a function of the time since the effect started, so a late
+// mirror draws the same pixels. Option: speed.
 class GradientEffect : public zilloscope::Effect {
  public:
-  explicit GradientEffect(const zilloscope::Params &params);
+  explicit GradientEffect(const zilloscope::Params &params) : pace_(params) {}
   const char *type() const override { return "gradient"; }
   void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
 
  private:
-  uint32_t period_ms_;  // one turn of the colours
+  zilloscope::fx::Pace pace_;
 };
 
 // Adds the "gradient" effect type to the registry (called by the generated configuration when the YAML uses it).
@@ -240,38 +216,21 @@ void register_gradient(zilloscope::Registry &registry);
 
 GRADIENT_CPP = '''#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "gradient.h"
-
-#include <memory>
-
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace @NS@ {
 
 using namespace zilloscope;
-
-namespace {
-
-// A colour of the wheel, 0 to 767.
-Rgb wheel(uint32_t h) {
-  h %= 768;
-  const uint8_t v = uint8_t(h % 256);
-  if (h < 256) return Rgb(uint8_t(255 - v), v, 0);
-  if (h < 512) return Rgb(0, uint8_t(255 - v), v);
-  return Rgb(v, 0, uint8_t(255 - v));
-}
-
-}  // namespace
-
-GradientEffect::GradientEffect(const Params &params)
-    : period_ms_(uint32_t(60000.0f / param_float(params, "speed", 6.0f))) {}
+using Pen = fx::Pen<@W@, @H@>;  // the core's pen of pixel art, at this display's size
 
 void GradientEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, Rng &rng) {
-  const uint32_t shift = uint32_t(uint64_t(elapsed_ms % period_ms_) * 768 / period_ms_);
+  constexpr int kSpan = Pen::kWidth + Pen::kHeight;
+  const int shift = fx::turn(pace_.at(elapsed_ms), 10000);
   Pen pen(canvas.data());  // straight on the canvas's bytes
-  const int span = Pen::kWidth + Pen::kHeight;
   for (int y = 0; y < Pen::kHeight; y++) {
     uint8_t *q = pen.row(y);
-    for (int x = 0; x < Pen::kWidth; x++, q += 3) Pen::write(q, wheel(uint32_t((x + y) * 768 / span) + shift));
+    for (int x = 0; x < Pen::kWidth; x++, q += 3)
+      Pen::write(q, hsv(uint8_t((x + y) * 256 / kSpan + shift), 255, 255));
   }
 }
 
@@ -280,12 +239,25 @@ void register_gradient(Registry &registry) { registry.effects().add<GradientEffe
 }  // namespace @NS@
 '''
 
+GRADIENT_TEST = '''// The gradient of @TITLE@ (../gradient.h): a frame drawn alone, at any time, is the one drawn after all
+// the frames before it. Sped up too: its time times `speed` passes 2^32 ms within the 30 days.
+#include "../gradient.h"
+#include "stateless_effect.h"
+
+int main() {
+  zilloscope_test::StatelessCheck stateless(@W@, @H@);
+  stateless("gradient", @W@ * @H@, [] { return @NS@::GradientEffect({}); });
+  stateless("gradient speed 4", @W@ * @H@, [] { return @NS@::GradientEffect({{"speed", "4"}}); });
+  return stateless.failures() ? 1 : 0;
+}
+'''
+
 SHARED_YAML = '''# @TITLE@ on the zilloscope core: what the device and its simulator share (screens, modes, effects, names seen by
 # Home Assistant). Made by tools/new_display.py; the hardware goes in its own file (e.g. @NAME@-esp32.yaml), which
 # includes this one through packages. The screens are placeholders (components/@NAME@_screens).
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
-  - source: { type: local, path: ../components }           # @NAME@_screens, @NAME@_effects
+  - source: { type: local, path: ../components }           # @NAME@_screens, the effects (@NAME@_effect_<type>)
 
 zilloscope:
   project: @NAME@
@@ -354,9 +326,8 @@ CLAUDE_MD = '''# @TITLE@: instructions for Claude
 Display project, @W@ × @H@, on the zilloscope core (`CLAUDE.md` at the root of the repository: its rules apply here).
 Skeleton made by `tools/new_display.py` (skill `new-display`).
 
-- Screens, views and effects of this size: `esphome/components/@NAME@_screens/` and `@NAME@_effects/`
-  (namespace `@NS@`); one `<type>.cpp` / `<type>.h` file and one `register_<type>` function per effect; they draw
-  with `@NAME@_effects/pen.h`, the core's pen of pixel art at this size.
+- Screens, views and effects of this size: `esphome/components/@NAME@_screens/` and one component per effect,
+  `@NAME@_effect_<type>/` (namespace `@NS@`): its code, its options and its icon (`__init__.py`), its tests (`tests/`).
 - YAML shared by the device and the simulator: `esphome/devices/@NAME@.yaml`; the hardware in a separate file.
 - Simulator: skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`); ports in
   `esphome/devices/@NAME@.simulator.json`.
@@ -373,7 +344,7 @@ A @W@ × @H@ display on the zilloscope core. Skeleton made by `tools/new_display
 | Folder | Content |
 |---|---|
 | `esphome/components/@NAME@_screens/` | screens (one per slot), notification, views of the modes |
-| `esphome/components/@NAME@_effects/` | effects, a pair of files per effect; `pen.h`, the core's pen at this size |
+| `esphome/components/@NAME@_effect_<type>/` | an effect, in a component of its own: its code, its options and its icon (`__init__.py`), its tests (`tests/`) |
 | `esphome/devices/@NAME@.yaml` | shared YAML: screens, modes, effects, entities seen by Home Assistant |
 | `esphome/devices/@NAME@.simulator.json` | ports of the simulator, mDNS, look of the LEDs |
 
@@ -462,10 +433,10 @@ def main():
         components / f"{name}_screens" / "__init__.py": SCREENS_INIT,
         components / f"{name}_screens" / "screens.h": SCREENS_H,
         components / f"{name}_screens" / "screens.cpp": SCREENS_CPP,
-        components / f"{name}_effects" / "__init__.py": EFFECTS_INIT,
-        components / f"{name}_effects" / "pen.h": PEN_H,
-        components / f"{name}_effects" / "gradient.h": GRADIENT_H,
-        components / f"{name}_effects" / "gradient.cpp": GRADIENT_CPP,
+        components / f"{name}_effect_gradient" / "__init__.py": GRADIENT_INIT,
+        components / f"{name}_effect_gradient" / "gradient.h": GRADIENT_H,
+        components / f"{name}_effect_gradient" / "gradient.cpp": GRADIENT_CPP,
+        components / f"{name}_effect_gradient" / "tests" / "gradient_test.cpp": GRADIENT_TEST,
         project / "esphome" / "devices" / f"{name}.yaml": SHARED_YAML,
         project / "esphome" / "devices" / f"{name}.simulator.json": json.dumps(simulator, indent=2) + "\n",
         project / "CLAUDE.md": CLAUDE_MD,

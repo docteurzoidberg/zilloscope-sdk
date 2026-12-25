@@ -2,7 +2,7 @@
 # tools/run_tests.py); the device's YAML has the radar. Not a device: only its configuration is generated.
 external_components:
   - source: { type: local, path: ../../../../../components }  # the core
-  - source: { type: local, path: ../../../esphome/components }  # zillominee_screens, zillominee_effects
+  - source: { type: local, path: ../../../esphome/components }  # zillominee_screens, the effects (zillominee_effect_<type>)
 
 zilloscope:
   project: zillominee

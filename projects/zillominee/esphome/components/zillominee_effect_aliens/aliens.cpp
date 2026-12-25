@@ -155,7 +155,8 @@ SaucerAt saucer_at(uint64_t now_ms) {
   else
     x = xc + dir * 60 * ((f - 9) / 4) * ((f - 9) / 4);
   const float beam = f < 5 || f > 8.6f ? 0 : std::min({1.0f, (f - 5) / 0.3f, (8.6f - f) / 0.3f});
-  const float pull = f < 2 ? 0 : f < 4 ? fx::ease((f - 2) / 2) : f < 9.5f ? 1 : f < 11.5f ? 1 - fx::ease((f - 9.5f) / 2) : 0;
+  const float pull = f < 2 ? 0 : f < 4 ? fx::ease((f - 2) / 2) : f < 9.5f ? 1
+                     : f < 11.5f ? 1 - fx::ease((f - 9.5f) / 2) : 0;
   return {wrapf(x, float(kWorld)), 5 + isin(turn(now_ms, 2618)) * 0.7f, f, beam, pull, f < 13};
 }
 

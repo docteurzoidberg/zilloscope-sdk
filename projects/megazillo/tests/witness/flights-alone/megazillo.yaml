@@ -3,7 +3,7 @@
 # device's YAML has both together. Not a device: only its configuration is generated.
 external_components:
   - source: { type: local, path: ../../../../../components }  # the core
-  - source: { type: local, path: ../../../esphome/components }  # megazillo_screens, megazillo_effects
+  - source: { type: local, path: ../../../esphome/components }  # megazillo_screens, the effects (megazillo_effect_<type>)
 
 zilloscope:
   project: megazillo
