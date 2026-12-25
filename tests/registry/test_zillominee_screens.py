@@ -42,13 +42,6 @@ SCREENS = load_screens()
 
 
 class Colors(unittest.TestCase):
-    def test_clock_colours(self):
-        schema = registry._TYPES[(registry.view_kind("clock"), "zillominee_clock")].schema
-        self.assertEqual(schema({"hour_color": "#A271FF"})["hour_color"], "#a271ff")
-        for value in (0xA271FF, "a271ff", "0xa271ff"):
-            with self.subTest(value=value), self.assertRaises(cv.Invalid):
-                schema({"hour_color": value})
-
     def test_temperature_colours(self):
         steps = [{"below": 0, "color": "#A271FF"}, {"below": 12.5, "color": "#61d3e3"}, {"color": "#ff3c28"}]
         self.assertEqual(SCREENS._temp_colors(steps), "0:#a271ff;12.5:#61d3e3;:#ff3c28")

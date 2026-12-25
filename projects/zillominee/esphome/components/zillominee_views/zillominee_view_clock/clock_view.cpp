@@ -2,9 +2,9 @@
 
 #include <cstdio>
 
-#include "../zilloscope_fx/fx.h"
-#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/look.h"
 
 namespace zillominee {
 
@@ -66,7 +66,7 @@ void ClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext
   else
     digital_(canvas, clock);
   if (scroller_)  // the legacy colour line, 1 px per 40 ms
-    style::color_line(canvas, canvas.height() - 1, ctx.now_ms, 40);
+    fx::color_line(canvas, canvas.height() - 1, 1, ctx.now_ms, 5);
 }
 
 // Megazillo's clock: hours:minutes, the colon blinking, the seconds bar, the date (day/month).
@@ -123,5 +123,7 @@ void ClockView::analog_(Canvas &canvas, const WallClock &clock) {
   if (clock.second % 2 == 0)
     canvas.hline(kDigitsX + 6, 12, 2, hour_);
 }
+
+void register_clock_view(Registry &registry) { registry.views<zilloscope::ClockView>().add<ClockView>("zillominee_clock"); }
 
 }  // namespace zillominee

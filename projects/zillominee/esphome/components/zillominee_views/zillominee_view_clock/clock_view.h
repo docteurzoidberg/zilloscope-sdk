@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope_mode_clock/clock_mode.h"
 
 namespace zillominee {
@@ -30,5 +31,8 @@ class ClockView : public zilloscope::ClockView {
   bool analog_style_, scroller_;
   zilloscope::Rgb hour_, minute_, date_, second_;
 };
+
+// Adds the "zillominee_clock" view type to the registry (called by the generated configuration when the YAML uses it).
+void register_clock_view(zilloscope::Registry &registry);
 
 }  // namespace zillominee

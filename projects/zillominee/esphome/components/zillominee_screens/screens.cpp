@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "../zilloscope_fonts/fonts.h"
-#include "clock_view.h"
 #include "weather_icons.h"
 #include "../zilloscope_fx/fx.h"
 #include "../zilloscope_mode_weather/weather_mode.h"
@@ -101,7 +100,6 @@ class WeatherView : public zilloscope::WeatherView {
 }  // namespace
 
 void zillominee_screens_register(Registry &registry) {
-  registry.views<zilloscope::ClockView>().add<ClockView>("zillominee_clock");
   registry.views<zilloscope::WeatherView>().add<WeatherView>("zillominee_meteo");
 }
 

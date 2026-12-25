@@ -13,23 +13,6 @@ _SIZE = registry.exactly(35, 25)
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
 
 
-# The clock view (clock_view.h): digital (Megazillo's clock) or analog (a dial), its colours, the colour line.
-registry.register_view(
-    "clock",
-    "zillominee_clock",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
-        cv.Optional("style"): cv.one_of("digital", "analog", lower=True),
-        cv.Optional("hour_color"): registry.color,
-        cv.Optional("min_color"): registry.color,
-        cv.Optional("date_color"): registry.color,
-        cv.Optional("second_color"): registry.color,
-        cv.Optional("scroller"): cv.boolean,
-    }),
-)
-
-
 @registry.option_kind("text", hint="below:#rrggbb;...;:#rrggbb (ascending, the last one without below)")
 def _temp_colors(value):
     """The temperature's colours by steps: a list of {below: °C, color}, ascending, the last one without `below`
