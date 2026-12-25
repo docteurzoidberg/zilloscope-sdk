@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope/screen.h"
 
 namespace zillominee {
@@ -23,5 +24,9 @@ class OfflineScreen : public zilloscope::Screen {
   Style style_;
   bool scroller_;
 };
+
+// Adds the "zillominee_offline" screen type to the registry (called by the generated configuration when the YAML uses
+// it).
+void register_offline_screen(zilloscope::Registry &registry);
 
 }  // namespace zillominee

@@ -3,18 +3,23 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "style.h"
-#include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/look.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
+using fx::kLegacy;
+using fx::kLegacySize;
+using fx::kWhite;
 
 namespace {
 
-using style::kAmber, style::kKhaki, style::kDimKhaki, style::kWhite;
+constexpr Rgb kAmber = Rgb::hex(0xffb030);
 constexpr Rgb kMast = Rgb::hex(0x6f8a4a), kRed = Rgb::hex(0xff321e);
 constexpr Rgb kSpark = Rgb::hex(0xffdc78), kPin = Rgb::hex(0xc8c8c8), kSocket = Rgb::hex(0x3c3c38);
 
@@ -110,9 +115,11 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     for (int x = 0; x < w; x++) {
       const int d = std::abs(x - sweep);
       const uint8_t light = level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f);
-      canvas.set(x, canvas.height() - 1, scale(style::kLegacy[(x / 5) % style::kLegacySize], light));
+      canvas.set(x, canvas.height() - 1, scale(kLegacy[(x / 5) % kLegacySize], light));
     }
   }
 }
+
+void register_offline_screen(Registry &registry) { registry.screens().add<OfflineScreen>("zillominee_offline"); }
 
 }  // namespace zillominee

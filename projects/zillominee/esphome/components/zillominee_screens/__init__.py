@@ -11,16 +11,6 @@ _SIZE = registry.exactly(35, 25)
 
 # Notifications (notification.h): banner (Megazillo's), icon or big; the colour line.
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
-registry.register_screen(
-    "zillominee_offline",
-    _REGISTER,
-    sizes=_SIZE,
-    slots=("offline",),
-    schema=cv.Schema({
-        cv.Optional("style"): cv.one_of("mast", "unplugged", "no_signal", lower=True),
-        cv.Optional("scroller"): cv.boolean,
-    }),
-)
 
 
 # The clock view (clock_view.h): digital (Megazillo's clock) or analog (a dial), its colours, the colour line.
