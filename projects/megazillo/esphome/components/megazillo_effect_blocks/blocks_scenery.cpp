@@ -2,7 +2,6 @@
 #include "blocks_scenery.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
@@ -67,7 +66,7 @@ void paint_cave(Row &row, int y) {
   const float light = float(y - 32) / 200.0f - 0.12f;
   for (int x = 0; x < kWidth; x++) {
     const float level = large.at(x) * 0.7f + small.at(x) * 0.35f + light;
-    row.put(x, pen::mixed(kCave.rock[0], kCave.rock[1], std::clamp(level, 0.0f, 1.0f)));
+    row.put(x, pen::mixed(kCave.rock[0], kCave.rock[1], fx::clamp01(level)));
   }
   for (int i = 0; i < 34; i++) {
     const float along = float(i & 1 ? kHeight - 1 - y : y), length = 8 + drawn(i, 2) * 16;
@@ -113,7 +112,7 @@ void paint_sweets(Row &row, int y) {
       const float dy = float(y) - (12 + drawn(i, 2) * 20 + float((k & 1) * 2)), square = r * r - dy * dy;
       if (square < 0)
         continue;
-      const float half = std::sqrt(square);
+      const float half = fx::sqrt(square);
       row.span(pen::ceil(cx - half), pen::floor(cx + half), kSweets.cloud);
     }
   for (int x = 0; x < kWidth; x++) {
@@ -134,8 +133,8 @@ void paint_sweets(Row &row, int y) {
       if (square >= 36)
         continue;
       // A swirl of two arms, the sine of 1.3 x the distance + twice the angle: of the sum of two angles, no arctangent
-      const float turn = std::sqrt(float(square)) * (1.3f * fx::kUnits);
-      const float swirl = fx::wave(turn) * float(u * u - v * v) + fx::wave(turn + 64) * float(2 * u * v);
+      const float turn = fx::sqrt(float(square)) * (1.3f * fx::kUnits);
+      const float swirl = fx::wave(turn) * float(u * u - v * v) + fx::cowave(turn) * float(2 * u * v);
       row.put(x + u, swirl > 0 ? kSweets.lollipops[i % 3] : kSweets.white);
     }
   }

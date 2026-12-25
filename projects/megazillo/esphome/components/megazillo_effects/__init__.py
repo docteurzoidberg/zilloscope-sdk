@@ -14,18 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# blocks: two animals who play falling blocks against each other by themselves, a game every 44 s: the lines that one
-# clears go to the other as grey lines from below. blocks: the look of the blocks, random (another one each game, the
-# default), gems, neon, candy or wood. scene: the scenery, random (another one each game, the default) or one of the same
-# four; the two are drawn apart. speed: pace of the whole scene, 1 = as designed.
-_BLOCKS = ("random", "gems", "neon", "candy", "wood")
-_effect("blocks", cv.Schema({
-    cv.Optional("blocks"): cv.one_of(*_BLOCKS, lower=True),
-    cv.Optional("scene"): cv.one_of(*_BLOCKS, lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["blocks_game.cpp", "blocks_game.h", "blocks_scenery.cpp", "blocks_scenery.h", "blocks_art.h",
-             "blocks_draws.h"])
-
 # demons: a soldier alone against demons, seen through his eyes, who plays by himself, another map every 45 s, in four
 # places in turn: rooms of all heights, courtyards under the sky, pools, three weapons, a horned lord, then the gate.
 # place: tour (the four in turn, the default) or the one to stay in. hud (the bar under the view: shells, life, his

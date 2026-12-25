@@ -4,7 +4,7 @@
 // The players play by themselves: most draws taken at random give a game that is over too soon, or where nothing much
 // happens. AFTER A CHANGE OF THE RULES (blocks_game.h, blocks_game.cpp), CHOOSE THEM AGAIN: the same draws then give
 // other games. tools/run_tests.py says so when it is to be done (blocks_game: "choose the games again"); then
-//     build/native/zs_blocks_game_test choose
+//     build/native/zs_megazillo_effect_blocks_blocks_game_test choose
 // writes the lines to put in kDraws.
 #include <cstdint>
 

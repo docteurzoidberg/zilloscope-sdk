@@ -1,10 +1,10 @@
-// The games of Megazillo's blocks (megazillo_effects/blocks_game.h), played from their draws beside a well kept by the
+// The games of Megazillo's blocks (../blocks_game.h), played from their draws beside a well kept by the
 // test: each ends with one winner before its time is up; a piece never goes over another one nor out of the well, a
 // full line always goes, the grey lines sent are the ones received; both sides win about as often; the same game comes
 // out of the same draw. Those that are shown (blocks_draws.h) are what they were chosen for, and the look, the scenery
 // and the animals always change from a game to the next. Then the effect (blocks.h): a frame drawn alone is the one of
 // who has seen everything.
-//     zs_blocks_game_test choose
+//     zs_megazillo_effect_blocks_blocks_game_test choose
 // chooses the games again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cstdint>
@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/blocks.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/blocks_draws.h"
+#include "../blocks.h"
+#include "../blocks_draws.h"
 
 using megazillo::BlocksEffect;
 using megazillo::BlocksGame;
@@ -256,7 +256,7 @@ int choose() {
   }
   const auto key = [](uint32_t draw) { return zilloscope::fx::hash32(draw, 3); };
   std::sort(chosen.begin(), chosen.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
-  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effects/blocks_draws.h:\n");
+  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effect_blocks/blocks_draws.h:\n");
   for (size_t i = 0; i < chosen.size(); i++)
     std::printf("%s%u,%s", i % 16 ? " " : "    ", unsigned(chosen[i]), i % 16 == 15 ? "\n" : "");
   return 0;
@@ -275,9 +275,9 @@ void check_shown() {
     std::printf("FAIL blocks_game: choose the games again. The rules or the list have changed: %d game(s) of kDraws\n"
                 "are not fit to be shown, %d are there twice, and the left wins %d times, the right %d.\n"
                 "Run\n"
-                "    build/native/zs_blocks_game_test choose\n"
+                "    build/native/zs_megazillo_effect_blocks_blocks_game_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/blocks_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_blocks/blocks_draws.h.\n",
                 wrong, twice, wins[0], wins[1]);
   }
   bool whole = true;  // whatever the seed, and from any game on
