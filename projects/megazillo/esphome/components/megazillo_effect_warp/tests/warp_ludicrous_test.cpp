@@ -1,4 +1,4 @@
-// Megazillo's warp (megazillo_effects/warp.h) and its ludicrous jump (warp_ludicrous.h). Without the option, the four
+// Megazillo's warp (../warp.h) and its ludicrous jump (warp_ludicrous.h). Without the option, the four
 // entries of the effect draw what they drew before it came. With it: every tartan is a whole cloth; the depth flown
 // never goes back nor jumps, from a cycle to the next too, and stays exact after years; a frame is the same alone as
 // after all the others (a mirror that joins late has only the time and the seed); the picture goes on from a cycle to
@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope/hash.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/warp.h"
+#include "../zilloscope/hash.h"
+#include "../warp.h"
 
 using zilloscope::fx::kTour;
 using megazillo::LudicrousJump;

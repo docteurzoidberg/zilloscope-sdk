@@ -46,7 +46,6 @@ MODES = [("clock", "clock", "mdi:clock-outline"), ("weather", "weather", "mdi:we
 EFFECT_ICONS = {
     "aquarium_full": "mdi:jellyfish",
     "matrix_origin": "mdi:view-column",
-    "warp": "mdi:rocket-launch",
     "hyperspace": "mdi:star-shooting",
     "warp_tunnel": "mdi:tunnel",
     "warp_rainbow": "mdi:looks",

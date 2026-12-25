@@ -114,7 +114,7 @@ void write_large(Pen &pen, const char *text, Rgb color) {
 
 // distance: from the centre, in rows; light: of a wall or of the floor; across: the thread there.
 LudicrousJump::Level LudicrousJump::level_(float distance, float light, int across) {
-  const float blur = std::clamp((15 - distance) / 9, 0.0f, 1.0f), core = std::max(0.0f, 1 - distance / 7);
+  const float blur = fx::clamp01((15 - distance) / 9), core = std::max(0.0f, 1 - distance / 7);
   const float cloth = light * (0.62f + distance / 46) * (1 - core * core) * 4096;
   Level level;
   level.distance = distance;
@@ -203,7 +203,7 @@ void LudicrousJump::draw_cloth_(Canvas &canvas, int at, uint64_t depth, int ox, 
 
   // It opens from the centre with a soft edge, and tears off everywhere at once.
   const auto part_of = [at, woven](const Level &level) {
-    const float part = at < kTornAt ? std::clamp((woven * 44 - level.distance) / 6, 0.0f, 1.0f) : woven;
+    const float part = at < kTornAt ? fx::clamp01((woven * 44 - level.distance) / 6) : woven;
     return fx::round_js(part * 256);
   };
   const int wide = kWidth / 2 + std::abs(ox), tall = kHeight / 2 + std::abs(oy);
@@ -249,9 +249,9 @@ void LudicrousJump::draw_stars_(Canvas &canvas, int at, uint64_t depth, float pa
                                 const WarpStars &stars) const {
   constexpr float kOne = 1 << kDepthBits;
   Pen pen(canvas.data());
-  WarpStars::draw_sky(pen, std::clamp((pace - kCruise) / (kLight - kCruise), 0.0f, 1.0f));
+  WarpStars::draw_sky(pen, fx::clamp01((pace - kCruise) / (kLight - kCruise)));
   // From ridiculous speed on, the streaks take the colours of the cloth, until the ship stops.
-  const float dyed = at < kStopAt ? std::clamp(float(at - kRidiculousAt) / 60, 0.0f, 1.0f) : 0.0f;
+  const float dyed = at < kStopAt ? fx::clamp01(float(at - kRidiculousAt) / 60) : 0.0f;
   const auto dye = [this, dyed](float edge, float bri, WarpStars::Light &light) {
     const Rgb c = cloth_->thread[int(edge * (kThreads / 8))];
     const float bright = bri / 160;

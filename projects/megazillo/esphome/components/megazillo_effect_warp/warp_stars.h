@@ -41,7 +41,7 @@ class WarpStars {
       // As stars spread evenly over x in [-2.4, 2.4] and y in [-0.8, 0.8]: the larger of |x| / 2.4 and |y| / 0.8.
       zilloscope::Rng star = rng_of(seed, i);
       // a flight of 0.05 at least
-      exit_[i] = std::min(0.95f, std::max(0.03f, std::sqrt(zilloscope::fx::rangef(star, 0, 1))));
+      exit_[i] = std::min(0.95f, std::max(0.03f, zilloscope::fx::sqrt(zilloscope::fx::rangef(star, 0, 1))));
       offset_[i] = zilloscope::fx::rangef(star, 0, 1);
     }
   }

@@ -80,7 +80,7 @@ void WarpEffect::start(Canvas &canvas, Rng &rng) {
     for (int ay = 0; ay < half_h; ay++)
       for (int ax = 0; ax < half_w; ax++) {
         const float dx = float(ax) + 0.5f, dy = (float(ay) + 0.5f) * kOval;
-        const uint16_t d = uint16_t(fx::round_js(std::sqrt(dx * dx + dy * dy) * kDistanceSteps));
+        const uint16_t d = uint16_t(fx::round_js(fx::length(dx, dy) * kDistanceSteps));
         distances_[size_t(ay) * half_w + ax] = d;
         farthest = std::max(farthest, d);
       }
