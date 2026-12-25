@@ -20,7 +20,6 @@ namespace pen = fx::pen;
 namespace {
 
 constexpr int kOne = 65536;  // a pixel, in the loops
-constexpr int part(float k) { return int(k * 256); }
 int fixed(float v) { return int(v * kOne); }
 
 // The way back is made of lines between points this many steps apart: less than a tenth of a pixel from the way itself.
@@ -136,7 +135,7 @@ Place Shoal::way_(const Carp &carp, float t) const {
   if (hungry > 0) {
     const Place plate = meal(t);
     const float turn = carp.turn + p * 0.8f;
-    at.x += (plate.x + carp.reach * fx::wave(turn + 64) * 1.4f - at.x) * hungry;
+    at.x += (plate.x + carp.reach * fx::cowave(turn) * 1.4f - at.x) * hungry;
     at.y += (plate.y + carp.reach * fx::wave(turn) * 0.8f - at.y) * hungry;
   }
   return at;
@@ -157,7 +156,7 @@ void Swim::take_bones_(const Shoal &shoal, const Carp &carp, float t) {
     at -= kStride;
   for (int i = 0; i < kLongest && count < kPlaces; i++, at -= kStride) {
     const Place to = shoal.way_(carp, float(at));
-    const float dx = to.x - from.x, dy = to.y - from.y, far = std::sqrt(dx * dx + dy * dy);
+    const float dx = to.x - from.x, dy = to.y - from.y, far = fx::length(dx, dy);
     if (gone + far >= next) {
       const float inverse = 1 / far;
       for (; count < kPlaces && gone + far >= next; next += apart) {
@@ -175,7 +174,7 @@ void Swim::take_bones_(const Shoal &shoal, const Carp &carp, float t) {
   for (int i = 0; i < kBones; i++) {
     const Place &a = back[std::max(0, 2 * i - 3)], &b = back[std::min(kPlaces - 1, 2 * i + 3)];
     const float dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy;
-    const float inverse = square > 0 ? 1 / std::sqrt(square) : 0.0f;
+    const float inverse = square > 0 ? 1 / fx::sqrt(square) : 0.0f;
     const float u = float(i) / (kBones - 1);
     const float sway = carp.length * (0.012f + 0.085f * u * u) * fx::wave(beat - u * 170);
     Bone &bone = bones_[i];
@@ -252,7 +251,7 @@ void Swim::take_body_(const Shoal &shoal, const Carp &carp) {
       const int points = std::min(kMostPoints, int(2 * width * kPointsAPixel) + 2);
       const float apart = 2 * width * kParts.of[points - 1];
       const int step = fixed(2 * kParts.of[points - 1]), first = kOne - points * step;  // across, from 1 to -1
-      const int slant = int(part(0.14f) * (nx + ny));     // how much more light the right side has
+      const int slant = int(fx::part256(0.14f) * (nx + ny));     // how much more light the right side has
       const int wide = int(width * 256);
       const uint8_t *skin = carp.skin + int(along + 0.5f) * kAcross;
       const int line = int(row);
@@ -264,11 +263,11 @@ void Swim::take_body_(const Shoal &shoal, const Carp &carp) {
       for (uint32_t *const end = fresh_end_; pixel < end; pixel++) {
         const int left = int(*pixel >> 7 & 511);
         const int e = (first + left * step) >> 8, off = e * wide >> 8;  // 256: at the edge; a pixel from the middle
-        int light = part(1.06f) - (e * e * part(0.42f) >> 16) - (e * slant >> 8);
+        int light = fx::part256(1.06f) - (e * e * fx::part256(0.42f) >> 16) - (e * slant >> 8);
         if (scales && std::abs((((off * 160 >> 8) + shift) & 255) - 128) > 31)
-          light = light * part(0.74f) >> 8;
+          light = light * fx::part256(0.74f) >> 8;
         if (back && std::abs(off) < ridge)
-          light = light * part(0.7f) >> 8;
+          light = light * fx::part256(0.7f) >> 8;
         *pixel += (tone(skin[(e + 256 + 16) >> 5], uint32_t(light) >> 1) - uint32_t(left)) << 7;
       }
     }
@@ -305,10 +304,10 @@ void Swim::take_fins_(const Shoal &shoal, const Carp &carp, float t) {
     const Bone &a = bones_[bone], &b = bones_[bone + 1], &c = bones_[bone + 2];
     const float x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, nx = (a.side_x + b.side_x) / 2, ny = (a.side_y + b.side_y) / 2;
     const float back_x = (b.x + c.x) / 2 - x, back_y = (b.y + c.y) / 2 - y;
-    const float square = back_x * back_x + back_y * back_y, inverse = square > 0 ? 1 / std::sqrt(square) : 0.0f;
+    const float square = back_x * back_x + back_y * back_y, inverse = square > 0 ? 1 / fx::sqrt(square) : 0.0f;
     const float tx = back_x * inverse, ty = back_y * inverse, from = (a.half + b.half) * 0.4f, whole = 1 / far;
     for (float at = 0; at < far; at += kApart) {
-      const float z = at * whole, half = wide * std::sqrt(z) * (1 - 0.3f * z * z * z * z), out = from + at * flap;
+      const float z = at * whole, half = wide * fx::sqrt(z) * (1 - 0.3f * z * z * z * z), out = from + at * flap;
       for (const float side : {1.0f, -1.0f})
         row(x + nx * side * out + tx * at * 0.75f, y + ny * side * out + ty * at * 0.75f, tx, ty, half, 0, 1.2f, fin);
     }
@@ -320,7 +319,7 @@ void Swim::take_fins_(const Shoal &shoal, const Carp &carp, float t) {
   // The tail, split at its end, bends with the body.
   const Bone &end = bones_[kBones - 1], &before = bones_[kBones - 4];
   const float dx = end.x - before.x, dy = end.y - before.y, square = dx * dx + dy * dy;
-  const float inverse = square > 0 ? 1 / std::sqrt(square) : 0.0f, tx = dx * inverse, ty = dy * inverse;
+  const float inverse = square > 0 ? 1 / fx::sqrt(square) : 0.0f, tx = dx * inverse, ty = dy * inverse;
   const float tail = length * 0.24f, split = tail * 0.62f;
   const float bend = fx::wave(t * 5 * shoal.school_.pace + carp.a * 3 - 215) * 0.45f / tail;
   for (float far = 0; far < tail; far += kApart) {
@@ -412,7 +411,8 @@ void Swim::draw_carp_(Band &pen, int index, const Waves &waves) const {
   const Carp &carp = shoal_->carps_[index];
   const Rgb black = shoal_->black_;
   const uint32_t water = black.r | black.g << 8 | black.b << 16;  // over the body
-  constexpr int kCovers[kFins / 2] = {part(0.8f), part(0.82f), part(0.92f)};  // of the front fins, the rear ones, the tail
+  // Of the front fins, the rear ones, the tail.
+constexpr int kCovers[kFins / 2] = {fx::part256(0.8f), fx::part256(0.82f), fx::part256(0.92f)};
   const int bottom = std::min(shown.top + shown.rows, pen.bottom());
   for (int y = std::max(int(shown.top), pen.top()); y < bottom; y++) {
     const uint16_t *const from = shown.from + (y - shown.top), *const end = pixels_ + from[1];

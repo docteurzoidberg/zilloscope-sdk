@@ -28,14 +28,6 @@ uint16_t angle(float steps) { return uint16_t(int(fx::floor(steps * 256))); }
 // The tint of the water over the bed, and over all that is in it.
 constexpr float kDeep = 0.46f, kTint = 0.13f;
 
-struct Color {
-  float r, g, b;
-};
-Color times(Rgb c, float k) { return {float(c.r) * k, float(c.g) * k, float(c.b) * k}; }
-Color toward(Color a, Rgb b, float k) {
-  return {a.r + (float(b.r) - a.r) * k, a.g + (float(b.g) - a.g) * k, a.b + (float(b.b) - a.b) * k};
-}
-
 }  // namespace
 
 void noise_row(float *out, int count, float x, float dx, float y, uint32_t kind) {
@@ -94,13 +86,14 @@ void paint_bed(uint8_t *bed, int piece, const Season &season, float stone, uint3
           second = square;
         }
       }
-    const bool joint = std::sqrt(second) - std::sqrt(nearest) < 0.13f;
+    const bool joint = fx::sqrt(second) - fx::sqrt(nearest) < 0.13f;
     const float light = 1 + (toward_x + toward_y) * 0.42f, deep = 0.72f + 0.4f * depth[i];
     const float rough = 0.9f + 0.2f * grain(int(x0) + i, int(y), 4);
-    Color c = times(season.stones[mine], light * deep * rough * (joint ? 0.42f : 1.0f));
+    fx::Colorf c = fx::scaled(fx::colorf(season.stones[mine]), light * deep * rough * (joint ? 0.42f : 1.0f));
     if (!joint && mossy[i] > 0.66f)
-      c = toward(c, season.moss, 0.4f);
-    c = toward(toward(c, season.water, kDeep), season.water, kTint);
+      c = fx::mix(c, fx::colorf(season.moss), 0.4f);
+    const fx::Colorf water = fx::colorf(season.water);
+    c = fx::mix(fx::mix(c, water, kDeep), water, kTint);
     // The light of the waves is added without a look at the 255
     constexpr int kMost = 255 - Waves::kMostLight;
     q[0] = uint8_t(std::min(int(fx::channel(c.r)), kMost));

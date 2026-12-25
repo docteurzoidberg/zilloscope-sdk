@@ -15,12 +15,6 @@ EFFECTS = ROOT / "projects" / "megazillo" / "esphome" / "components" / "megazill
 load(EFFECTS)
 
 
-class Koi(unittest.TestCase):
-    def test_sources(self):
-        koi = registry.get(registry.KIND_EFFECT, "koi")
-        self.assertEqual(sorted(koi.sources), sorted(path.name for path in EFFECTS.glob("koi*")))
-
-
 class Orrery(unittest.TestCase):
     PLANETS = ("mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto")
 

@@ -1,4 +1,4 @@
-// Megazillo's koi (megazillo_effects/koi.h), a pond of carps. A frame is the same alone as after all the others, in
+// Megazillo's koi (../koi.h), a pond of carps. A frame is the same alone as after all the others, in
 // every style and every season, at any speed, after years, over a change of round and with the next round half painted (a
 // mirror that joins late has only the time and the seed). A day goes on without a jump, the change of season included:
 // the mist hides the whole pond when it happens. The lanterns are lit by night only. The carps come to their meal, by
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/koi.h"
+#include "../koi.h"
 
 using megazillo::KoiEffect;
 using megazillo::koi::kLanterns;

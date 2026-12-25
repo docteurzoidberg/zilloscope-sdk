@@ -25,8 +25,6 @@ static_assert(kSeasonCount == 4, "a season for each name of the option");
 
 namespace {
 
-constexpr int part(float k) { return int(k * 256); }  // of a colour, in 256ths
-
 // The three styles: 8 carps by day, 6 larger ones by night.
 constexpr School kSchools[] = {
     {8, 1.0f, 32, 104, 27, 1.0f, 18},   // cycling
@@ -146,7 +144,7 @@ void draw_ring(Band &pen, int x, int y, float radius, float strength) {
     for (; far[away] <= outer; away++, right += slope, left -= slope) {
       const int strong = lights[far[away]] * k >> 8;
       const auto shine = [=](uint8_t *q, int fall) {  // the same
-        const int part_of = strong * (part(0.7f) - (fall >> 4)) >> 8, keep = 256 - part_of, whole = part_of * 255;
+        const int part_of = strong * (fx::part256(0.7f) - (fall >> 4)) >> 8, keep = 256 - part_of, whole = part_of * 255;
         q[0] = uint8_t((q[0] * keep + whole - part_of * (255 - kRipple.r)) >> 8);
         q[1] = uint8_t((q[1] * keep + whole - part_of * (255 - kRipple.g)) >> 8);
         q[2] = uint8_t((q[2] * keep + whole) >> 8);
@@ -343,7 +341,7 @@ void KoiEffect::paint_pad_() {
     for (int i = 0; i < kPadSize; i++) {
       constexpr float kMiddle = (kPadSize - 1) / 2.0f, kRadius = kPadSize * 7 / 16.0f;
       const float x = (float(i) - kMiddle) / kRadius, y = (float(j) - kMiddle) / kRadius;
-      const float far = std::sqrt(x * x + y * y), turn = fx::turn_of(x, y);
+      const float far = fx::length(x, y), turn = fx::turn_of(x, y);
       const float vein = std::fabs(fx::wrapf(turn, 23) - 11.5f);
       quick_->pad[j][i] = turn < 13 && far > 0.12f                               ? NOTCH
                    : far > 0.88f                                          ? EDGE
@@ -380,7 +378,7 @@ void KoiEffect::draw_pad_(Band &pen, const Pad &pad, const Afloat &at, float ope
   const Rgb colors[] = {Rgb(), leaf, pen::mixed(leaf, kPadVein, 0.42f), pen::mixed(leaf, kPadEdge, 0.5f)};
   // From a pixel to a place of its square, in 65536ths
   const float scale = kPadSize * 7 / 16.0f / pad.radius * 65536;
-  const int along = int(fx::wave(at.turn + 64) * scale), across = int(fx::wave(at.turn) * scale);
+  const int along = int(fx::cowave(at.turn) * scale), across = int(fx::wave(at.turn) * scale);
   // The light comes from the left and from above
   const float slope = 0.168f / pad.radius;
   const int fall = int(slope * 65536);
@@ -414,7 +412,7 @@ void KoiEffect::paint_lily_() {
     const Petals &petals = kLily[ring];
     for (int i = 0; i < petals.count; i++, petal++) {
       const float turn = float(i) * 256 / float(petals.count) + float(petals.count) * 9;
-      lily.across[petal] = fx::wave(turn + 64);
+      lily.across[petal] = fx::cowave(turn);
       lily.down[petal] = fx::wave(turn);
     }
     for (int k = 0; k < kDabs; k++)
@@ -518,7 +516,7 @@ void KoiEffect::draw_pieces_(Band &pen, const Moment &now) const {
             if (uint8_t *q = pen.at(left + k, top + j))
               put(q, letter);
     };
-    each(x + 1, y + 2, [](uint8_t *q, char) { Band::blend(q, kPieceShade, part(0.3f)); });
+    each(x + 1, y + 2, [](uint8_t *q, char) { Band::blend(q, kPieceShade, fx::part256(0.3f)); });
     each(x, y, [&](uint8_t *q, char letter) {
       constexpr Inks kLights = make_inks(kPieceInks);
       const Rgb k = kLights.of[uint8_t(letter)];
@@ -600,10 +598,10 @@ void KoiEffect::draw_dragonfly_(Band &pen, float t) const {
   if (!pen.near(y, 8))
     return;
   const int head = pen::round(x), row = pen::round(y);
-  pen.veil(head, row + 5, 9, 1, kPieceShade, part(0.3f));
+  pen.veil(head, row + 5, 9, 1, kPieceShade, fx::part256(0.3f));
   for (int i = 0; i < 9; i++)
     pen.put(head - i, row, i < 2 ? kDragonflyHead : kDragonflyBody[i & 1]);
-  const int clear = int(t) >> 1 & 1 ? part(0.7f) : part(0.4f);  // the wings beat
+  const int clear = int(t) >> 1 & 1 ? fx::part256(0.7f) : fx::part256(0.4f);  // the wings beat
   for (const int side : {-1, 1})
     for (const bool back : {false, true})
       for (int i = 1; i < 6; i++)
@@ -619,7 +617,7 @@ void KoiEffect::draw_name_(Band &pen, float t) const {
   const float shown = std::min({(t - from) / 8, (to - t) / 8, 1.0f});
   if (shown <= 0 || pen.top() >= 41 || pen.bottom() <= 23)
     return;
-  pen.veil(0, 23, kWidth, 18, kTitleShade, int(part(0.6f) * shown));
+  pen.veil(0, 23, kWidth, 18, kTitleShade, int(fx::part256(0.6f) * shown));
   const char *name = stages_[shown_].season->name;
   int x = Band::centred(name, 2);
   for (; *name; name++, x += 8)

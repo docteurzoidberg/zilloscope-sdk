@@ -2,7 +2,6 @@
 #include "koi_light.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "../zilloscope_fx/cycles.h"
@@ -48,11 +47,11 @@ Light light_of(Style style, float t) {
   light.red = a.red + (b.red - a.red) * k;
   light.green = a.green + (b.green - a.green) * k;
   light.blue = a.blue + (b.blue - a.blue) * k;
-  light.day = std::clamp((light.green - kNightGreen) / (kDayGreen - kNightGreen), 0.0f, 1.0f);
+  light.day = fx::clamp01((light.green - kNightGreen) / (kDayGreen - kNightGreen));
   light.open = turned(kLiliesOpen, t) * (1 - turned(kLiliesClose, t));
   // The shadows go round with the sun, from the right to the left. They go out before those of the moon come, on the
   // other side, and the same before the sun is back.
-  const float across = std::clamp((t - 100) / 1250, 0.0f, 1.0f), strong = 0.25f + 0.75f * light.day;
+  const float across = fx::clamp01((t - 100) / 1250), strong = 0.25f + 0.75f * light.day;
   if (t < float(kSunSets.to))
     light.shade = {7 - 14 * across, 4, strong * (1 - turned(kSunSets, t))};
   else if (t < float(kMoonSets.to))
@@ -61,7 +60,7 @@ Light light_of(Style style, float t) {
     light.shade = {7, 4, strong * turned(kSunRises, t)};
   // Not eased here: the mist eases its own edges
   const auto straight = [t](const Turn &turn) {
-    return std::clamp((t - float(turn.from)) / float(turn.to - turn.from), 0.0f, 1.0f);
+    return fx::clamp01((t - float(turn.from)) / float(turn.to - turn.from));
   };
   light.mist = std::max(1 - straight(kMistGoes), straight(kMistComes));
   return light;
@@ -163,7 +162,7 @@ void add_lantern(uint16_t *glow, int y, const Lantern &lantern, int strength, in
   const float dy = (float(y) + 0.5f - lantern.y) * 1.15f, square = kReach - dy * dy;
   if (square <= 0)
     return;
-  const float half = std::sqrt(square) / 2, middle = (lantern.x - 0.5f) / 2;
+  const float half = fx::sqrt(square) / 2, middle = (lantern.x - 0.5f) / 2;
   const int from = std::max(0, pen::ceil(middle - half)), to = std::min(kPairs, pen::floor(middle + half) + 1);
   if (from >= to)
     return;
@@ -303,7 +302,7 @@ void draw_orb(Band &pen, float x, float y, int radius, Rgb c, float strength, fl
     const int row = pen::round(y + float(v));
     if (!pen.has(row))
       continue;
-    const float half = std::sqrt(float(radius * radius - v * v));
+    const float half = fx::sqrt(float(radius * radius - v * v));
     const int middle = pen::round(x + 1.7f * fx::wave(float(v) * 30 + t * 4));
     const int left = std::max(pen::floor(-half), -middle), right = std::min(pen::floor(half), kWidth - 1 - middle);
     int turn = pen::floor((float(v) * 44 - t * 5) * 256) + left * 768;
