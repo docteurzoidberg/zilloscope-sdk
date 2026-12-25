@@ -78,11 +78,18 @@ def chip_of(project: str) -> str:
 def effect_types(shared: Path) -> list:
     """The effect types the project's components register (registry.effects().add<C>("<type>")), in or out of its
     YAML"""
-    types = set()
-    for folder in (shared.parents[1] / "components").glob("*_effects"):
-        for source in folder.glob("*.cpp"):
-            types.update(ADD_EFFECT.findall(source.read_text(encoding="utf-8")))
-    return sorted(types)
+    return sorted({name for names in effect_components(shared.parents[1] / "components").values() for name in names})
+
+
+def effect_components(components: Path) -> dict:
+    """{folder: the effect types it registers} of the components that bring effects, one or several each"""
+    found = {}
+    for folder in sorted(path for path in components.iterdir() if path.is_dir()):
+        types = [name for source in sorted(folder.glob("*.cpp"))
+                 for name in ADD_EFFECT.findall(source.read_text(encoding="utf-8"))]
+        if types:
+            found[folder] = types
+    return found
 
 
 def effects_of(shared: Path, names) -> tuple:
@@ -108,10 +115,6 @@ def effects_of(shared: Path, names) -> tuple:
     return int(block["width"]), int(block["height"]), effects
 
 
-def effect_dirs(tree: Path, project: str) -> list:
-    return sorted(p for p in (tree / "projects" / project / "esphome" / "components").glob("*_effects") if p.is_dir())
-
-
 def stage(tree: Path, project: str, src: Path, width: int, height: int, effects: list, steps: int) -> None:
     """src/: the core's headers, the drawing kits' and the project's effects' sources, the bench and effects.inc"""
     if src.exists():
@@ -131,7 +134,7 @@ def stage(tree: Path, project: str, src: Path, width: int, height: int, effects:
         if folder.is_dir():
             copy(folder, folder.name in CORE_SOURCES)
     registers = []
-    for folder in effect_dirs(tree, project):
+    for folder in effect_components(tree / "projects" / project / "esphome" / "components"):
         copy(folder, True)
         for header in sorted(folder.glob("*.h")):
             text = header.read_text(encoding="utf-8")

@@ -60,6 +60,7 @@ its ducks (every pose and every costume has room in its picture, every option is
 the one played, in each style);
 its llamas (every visit within its time, no llama that jumps from a step to the next, the baby's three laps around its
 mother, a frame drawn alone the same as the one played, in each style);
+the tests that a component brings in its own tests/ folder, C++ (<name>_test.cpp) or Python (test_*.py);
 the core's contracts (tests/contracts_test.cpp: the text of a value by a format,
 tests/format/vectors.txt), natively and built to WebAssembly in build/wasm/ (Emscripten, run by Node); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
 witnesses after a deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel
@@ -115,6 +116,13 @@ def unittest_suite(suite: str, python, folder) -> None:
     result = quiet(suite, [python, "-m", "unittest", "discover", "-q", "-s", folder], ROOT)
     ran = next((line for line in result.stderr.splitlines() if line.startswith("Ran ")), "")
     print(f"{suite}: {ran.removeprefix('Ran ').split(' in ')[0]}, 0 failure(s)", flush=True)
+
+
+def component_suites() -> list:
+    """The tests/ folders of the components (an effect in its own) that hold Python tests, of their options; their C++
+    ones are in CMakeLists.txt's add_test, with the others."""
+    return sorted({path.parent for components in ("projects/*/esphome/components", "tests/esphome/components")
+                   for path in ROOT.glob(f"{components}/*/tests/test_*.py")})
 
 
 # The pixel witnesses (tests/witness_test.cpp): name, configuration (a YAML of the project), scenario, witness.
@@ -269,6 +277,8 @@ def main(argv) -> None:
     python = require_esphome_python()
     unittest_suite("registry", python, ROOT / "tests" / "registry")  # the core's type registry, with ESPHome
     unittest_suite("icons", python, ROOT / "tests" / "icons")  # the tiles mode's icons, with ESPHome's Pillow
+    for folder in component_suites():
+        unittest_suite(folder.parent.name, python, folder)
     sanitize = "--sanitize" in argv
     build = toolchain.build_dir(ROOT / "build" / ("native-sanitize" if sanitize else "native"))
 

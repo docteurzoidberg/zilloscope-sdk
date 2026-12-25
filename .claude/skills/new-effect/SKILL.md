@@ -223,8 +223,8 @@ required one, the core shows its unavailable screen (`render_unavailable`). An e
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
 short comment; the list's order is the effects' order. A variant chosen in the mock-up is a line with its options.
-Each effect of the YAML also has its icon in `EFFECT_ICONS` of `projects/<p>/home-assistant/dashboard.py` (a test
-compares the two lists).
+Each effect of the YAML also has its icon: its type's (`icon=` of `registry.register_effect`, for an effect in a component
+of its own), else one in `EFFECT_ICONS` of `projects/<p>/home-assistant/dashboard.py` (a test says which has none).
 Firmware: `python3 tools/toolchain.py run esphome config <yaml>` only; **never compile nor flash without the user's
 explicit request**.
 

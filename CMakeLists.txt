@@ -132,6 +132,24 @@ if(NOT EMSCRIPTEN)
   add_test(NAME flights COMMAND zs_flights_test)
   add_test(NAME image_decoder COMMAND zs_image_decoder_test ${ZS_TESTS})
   add_test(NAME contracts COMMAND zs_contracts_test ${ZS_TESTS})  # the core's shared vectors
+  # The tests a component brings, those of an effect in its own (<component>/tests/<name>_test.cpp): found here, not
+  # listed; zs_<component>_<name>_test, without arguments.
+  file(GLOB ZS_COMPONENT_TESTS CONFIGURE_DEPENDS
+       ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*/tests/*_test.cpp
+       ${CMAKE_CURRENT_SOURCE_DIR}/tests/esphome/components/*/tests/*_test.cpp)
+  foreach(source ${ZS_COMPONENT_TESTS})
+    get_filename_component(test ${source} NAME_WE)
+    get_filename_component(component ${source} DIRECTORY)
+    get_filename_component(component ${component} DIRECTORY)
+    get_filename_component(component ${component} NAME)
+    set(target zs_${component}_${test})
+    add_executable(${target} ${source})
+    target_link_libraries(${target} PRIVATE zs_projects zs_logic)
+    target_include_directories(${target} PRIVATE ${ZS_TESTS})
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -ffp-contract=off
+                                             -fno-rtti)
+    add_test(NAME ${component}_${test} COMMAND ${target})
+  endforeach()
   # The pixel witnesses (tests/witness_test.cpp), one per configuration that tools/run_tests.py generates into
   # build/witness/<name>/<project>/: zs_<name>_witness_test, and zs_<name>_join_test.
   file(GLOB ZS_WITNESS_CONFIGS CONFIGURE_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/../witness/*/*/zilloscope_config.h)

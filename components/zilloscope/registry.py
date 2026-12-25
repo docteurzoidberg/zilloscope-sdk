@@ -579,6 +579,7 @@ class TypeInfo:
     extensions: dict = field(default_factory=dict)
     # Views: what it declares it can draw, for its mode platform to check (the tiles mode's: tiles_config.py).
     traits: dict = field(default_factory=dict)
+    icon: str = ""  # effects: its icon in Home Assistant (mdi:...)
 
 
 _TYPES = {}
@@ -653,14 +654,17 @@ def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sou
                   component or _caller(), _check_uses(extensions, f"view type '{name}'"), dict(traits or {})))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None):
-    """extensions: the ones it uses, {name: REQUIRED or OPTIONAL} (a capability is an extension)."""
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None, icon=""):
+    """An effect type. In a component of its own, the whole of its declaration: the device compiles that component only
+    when its YAML uses the effect (auto_load), so nothing is to filter. extensions: the ones it uses, {name: REQUIRED or
+    OPTIONAL} (a capability is an extension); icon: its icon on the display's Home Assistant dashboard, written as a
+    plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome)."""
     _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller(),
-                  _check_uses(extensions, f"effect type '{name}'")))
+                  _check_uses(extensions, f"effect type '{name}'"), icon=cv.icon(icon) if icon else ""))
 
 
 def effects_of(namespace, sizes, component):
-    """A project's effects, one pair of files each: the type <name> has its <name>.cpp and <name>.h and its registration
+    """A project's effects in one component (an effect may have its own: register_effect), one pair of files each: the type <name> has its <name>.cpp and <name>.h and its registration
     function <namespace>::register_<name>, so that the device compiles only the effects its YAML names (with
     FILTER_SOURCE_FILES = source_filter(component)), the simulator all of them (its test bench). Returns the function
     each effect of the component's __init__.py calls: effect(name, schema, extensions=None, sources=()); sources: the

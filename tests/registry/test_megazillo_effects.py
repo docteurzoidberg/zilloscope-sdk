@@ -4,36 +4,15 @@ core's registry in the place of esphome.components.zilloscope's, as ESPHome give
 
     ~/esphome/venv/bin/python -m unittest discover -s tests/registry
 """
-import importlib.util
 import re
-import sys
-import types
 import unittest
-from pathlib import Path
-from unittest import mock
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "components" / "zilloscope"))
+import esphome.config_validation as cv
 
-import esphome.config_validation as cv  # noqa: E402
-
-import registry  # noqa: E402
+from component import ROOT, load, registry
 
 EFFECTS = ROOT / "projects" / "megazillo" / "esphome" / "components" / "megazillo_effects"
-
-
-def load_effects():
-    """The module, imported once; esphome.components.zilloscope stands in only while it loads."""
-    package = types.ModuleType("esphome.components.zilloscope")
-    package.registry = registry
-    spec = importlib.util.spec_from_file_location("unittest_megazillo_effects", EFFECTS / "__init__.py")
-    module = importlib.util.module_from_spec(spec)
-    with mock.patch.dict(sys.modules, {"esphome.components.zilloscope": package}):
-        spec.loader.exec_module(module)
-    return module
-
-
-load_effects()
+load(EFFECTS)
 
 
 class Warp(unittest.TestCase):

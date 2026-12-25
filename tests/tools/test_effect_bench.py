@@ -43,6 +43,19 @@ class EffectBenchTest(unittest.TestCase):
         _, _, typed = effect_bench.effects_of(effect_bench.project_yaml("megazillo"), ["plasma", "sweep"])
         self.assertEqual(typed, [("plasma", "plasma", {}), ("sweep", "sweep", {})])
 
+    def test_components_of_one_effect_and_of_several(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, sources in (("x_effects", {"fire.cpp": 'registry.effects().add<Fire>("fire");',
+                                                 "sea.cpp": 'registry.effects().add("sea", [](const Params &p) {});'}),
+                                  ("x_snow", {"snow.cpp": 'registry.effects().add<Snow>("snow");', "flake.cpp": ""}),
+                                  ("x_screens", {"x_screens.cpp": 'registry.screens().add<Splash>("splash");'})):
+                (Path(folder) / name / "tests").mkdir(parents=True)
+                for source, text in sources.items():
+                    (Path(folder) / name / source).write_text(text, encoding="utf-8")
+            found = effect_bench.effect_components(Path(folder))
+            self.assertEqual({path.name: types for path, types in found.items()},
+                             {"x_effects": ["fire", "sea"], "x_snow": ["snow"]})
+
     def test_stage_registers_every_effect_type(self):
         with tempfile.TemporaryDirectory() as folder:
             src = Path(folder) / "src"

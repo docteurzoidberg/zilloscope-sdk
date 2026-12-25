@@ -3,7 +3,7 @@
 # `npm run dev -- testbed` once tools/build_wasm.py has built it.
 external_components:
   - source: { type: local, path: ../../../components }  # the core
-  - source: { type: local, path: ../components }        # zilloscope_test, zilloscope_test_extension
+  - source: { type: local, path: ../components }        # zilloscope_test, zilloscope_test_extension, zilloscope_test_effect_ripple
 
 # An extension without hardware, compiled by its block (PLAN-EXTENSIONS): its entities, a declared setting kept by the
 # display, and its service test_echo, announced by the simulator.
@@ -177,3 +177,4 @@ zilloscope_effects:
   - glow: { name: glow }
   - icon: { name: icon_gif, icon: test_blink_16.gif }   # a compiled icon: 2 frames, 4 bits
   - icon: { name: icon_png, icon: test_square_16.png }  # 20 colours, 8 bits
+  - ripple: { name: ripple }  # an effect in a component of its own (zilloscope_test_effect_ripple)

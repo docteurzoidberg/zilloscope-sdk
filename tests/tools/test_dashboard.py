@@ -127,7 +127,9 @@ class Projects(unittest.TestCase):
             modes = {mode.get("name") for mode in config.get("zilloscope_mode", [])}
             self.assertLessEqual({name for name, _, _ in module.MODES}, modes, project)
             # An effect renamed: its icon would be the default one, the old key left (PR10)
-            self.assertEqual(set(module.EFFECT_ICONS), set(dashboard.effect_names(module.DEVICE_YAML)), project)
+            effects = set(dashboard.effect_types(module.DEVICE_YAML))
+            self.assertLessEqual(set(module.EFFECT_ICONS), effects, project)
+            self.assertEqual(set(dashboard.effect_icons(module.DEVICE_YAML, module.EFFECT_ICONS)), effects, project)
             # The device's brightness given by the view: a light of its hardware YAML
             for spec in module.VIEWS:
                 brightness = spec.get("brightness")
@@ -138,6 +140,21 @@ class Projects(unittest.TestCase):
                           for light in dashboard.load_yaml(path).get("light") or [] if isinstance(light, dict)]
                 self.assertIn(brightness, {f"light.{dashboard.object_id(spec['device'])}_{dashboard.object_id(name)}"
                                            for name in lights if name}, project)
+
+    def test_an_effects_icon_is_its_own_or_that_of_its_type(self):
+        folder = Path(temporary_folder())
+        for name, call in (("x_snow", 'registry.register_effect("snow", "x::snow", icon="mdi:snowflake")'),
+                           ("x_effects", '_effect("fire", None)\nregistry.register_effect("sea", "x::sea")')):
+            (folder / "components" / name).mkdir(parents=True)
+            (folder / "components" / name / "__init__.py").write_text(f"import nowhere\n{call}\n", encoding="utf-8")
+        (folder / "devices").mkdir()
+        device_yaml = folder / "devices" / "x.yaml"
+        device_yaml.write_text("zilloscope_effects:\n  - snow: { name: winter }\n  - snow: { name: blizzard, speed: 4 }\n"
+                               "  - fire: { name: fire }\n  - sea: { name: sea }\n", encoding="utf-8")
+        self.assertEqual(dashboard.effect_types(device_yaml),
+                         {"winter": "snow", "blizzard": "snow", "fire": "fire", "sea": "sea"})
+        self.assertEqual(dashboard.effect_icons(device_yaml, {"blizzard": "mdi:weather-snowy", "fire": "mdi:fire"}),
+                         {"winter": "mdi:snowflake", "blizzard": "mdi:weather-snowy", "fire": "mdi:fire"})
 
     def test_entity_ids_follow_the_names_of_the_yaml(self):
         folder = Path(temporary_folder())

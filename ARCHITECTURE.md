@@ -95,4 +95,4 @@ Docs: `dev/custom/component-extension` (and `component-effect`, `component-mode`
 | `tools/` | the Python tools: builds, simulators, tests, code generation, new display, copies to Home Assistant |
 | `addon/` | the Home Assistant add-on "Zilloscope Cast": E1.31 relay, DLNA casting |
 | `integrations/<name>/` | the Home Assistant integrations, named `zilloscope-<name>` (domain `zilloscope_<name>`): `zilloscope-flights`, the aircraft around the home |
-| `tests/` | native tests, the tools' tests, shared vectors, the test display (`testbed`), the reference lists |
+| `tests/` | native tests, the tools' tests, shared vectors, the test display (`testbed`, with an effect in a component of its own, `zilloscope_test_effect_ripple`: its code, its options, its icon, its tests), the reference lists |

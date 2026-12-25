@@ -1,11 +1,13 @@
 """The Home Assistant dashboards of the displays, in the user's language: what the projects' dashboard.py share.
 
 A project's projects/<name>/home-assistant/dashboard.py gives its views (the real device, its simulator), its modes
-and the icons of its effects, then calls main(). The labels come from LABELS, in the language of --lang, else of the
+and the icons of the effects of its YAML that have one of their own, then calls main(); the others have the icon of
+their type, which its component declares (registry.register_effect(icon=)). The labels come from LABELS, in the language of --lang, else of the
 ZS_LANG key (.env, see .env.example), else English. Only the labels are translated: the views' paths (their URLs),
 the entities, the services and the effects' names stay as they are. The dashboard is written to
 build/dashboards/<name>.yaml (out of git: it holds the addresses of .env), or printed as JSON with --json (for
 lovelace/config/save)."""
+import ast
 import json
 import sys
 from pathlib import Path
@@ -194,17 +196,40 @@ def web_row(url, t):
     return {"type": "weblink", "name": t["web_page"], "url": url, "icon": "mdi:web", "new_tab": True}
 
 
-def effect_names(device_yaml: Path) -> list:
+def effect_types(device_yaml: Path) -> dict:
+    """{name: type} of the YAML's effects, in its order."""
     import yaml
     config = yaml.safe_load(device_yaml.read_text(encoding="utf-8"))
-    return [next(iter(item.values()))["name"] for item in config["zilloscope_effects"]]
+    return {options["name"]: kind for item in config["zilloscope_effects"] for kind, options in item.items()}
+
+
+def type_icons(components: Path) -> dict:
+    """{type: icon} of the effects that declare theirs: register_effect("<type>", ..., icon="mdi:...") in the __init__.py
+    of the display's components, read without running them (they need ESPHome)."""
+    icons = {}
+    for init in sorted(components.glob("*/__init__.py")):
+        for node in ast.walk(ast.parse(init.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "register_effect":
+                icon = next((ast.literal_eval(word.value) for word in node.keywords if word.arg == "icon"), None)
+                if icon:
+                    icons[ast.literal_eval(node.args[0])] = icon
+    return icons
+
+
+def effect_icons(device_yaml: Path, own: dict) -> dict:
+    """{name: icon} of the YAML's effects: its own icon (`own`), else its type's; an effect without any is left out."""
+    of_type = type_icons(device_yaml.parents[1] / "components")
+    icons = {name: own.get(name) or of_type.get(kind) for name, kind in effect_types(device_yaml).items()}
+    return {name: icon for name, icon in icons.items() if icon}
 
 
 def dashboard(project, views, modes, icons, device_yaml: Path, lang: str, root: Path = ROOT) -> dict:
-    """The whole dashboard of a project. modes: (mode name, label key of LABELS, icon) in the order of the buttons."""
+    """The whole dashboard of a project. modes: (mode name, label key of LABELS, icon) in the order of the buttons; icons:
+    those of the YAML's effects that do not have their type's (effect_icons)."""
     # The Zilloscope Cast add-on on Home Assistant, on its ws_port
     relay = f"ws://{env.require('ZS_HA_HOST', root=root)}:{addon_options.relay_port(root)}/ws/"
-    effects = effect_names(device_yaml)
+    effects = list(effect_types(device_yaml))
+    icons = effect_icons(device_yaml, icons)
     return {"title": project, "views": [view(project, v, effects, modes, icons, relay, LABELS[lang], device_yaml)
                                         for v in views]}
 
