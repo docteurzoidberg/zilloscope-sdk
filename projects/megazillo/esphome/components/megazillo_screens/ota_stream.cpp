@@ -21,10 +21,6 @@ void draw_stream_placeholder(Canvas &canvas, uint64_t now_ms, bool waiting) {
 
 }  // namespace
 
-void StreamWaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
-  draw_stream_placeholder(canvas, ctx.elapsed_ms, true);
-}
-
 void StreamRemoteScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   draw_stream_placeholder(canvas, ctx.elapsed_ms, false);
 }

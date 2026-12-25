@@ -13,7 +13,6 @@ using namespace zilloscope;
 
 void megazillo_screens_register(Registry &registry) {
   auto &screens = registry.screens();
-  screens.add<StreamWaitingScreen>("megazillo_stream_waiting");
   screens.add<StreamRemoteScreen>("megazillo_stream_remote");
   screens.add<OfflineScreen>("megazillo_offline");
   registry.views<zilloscope::ClockView>().add<ClockView>("megazillo_clock");
