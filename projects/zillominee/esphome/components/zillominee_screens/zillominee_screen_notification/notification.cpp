@@ -1,16 +1,16 @@
 #include "notification.h"
 
-#include "../zilloscope_fx/fx.h"
-#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/look.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using fx::kWhite;
 
 namespace {
 
-using style::kWhite;
 constexpr uint32_t kStillMs = 4000;  // a text that fits stays this long (no timeout given)
 
 Rgb type_color(int type) {
@@ -92,8 +92,12 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &n, const Scr
     }
   }
   if (scroller_)  // the legacy colour line, 1 px per 40 ms
-    style::color_line(canvas, h - 1, e, 40);
+    fx::color_line(canvas, h - 1, 1, e, 5);
   return running;
+}
+
+void register_notification_screen(Registry &registry) {
+  registry.notifications().add<NotificationScreen>("zillominee_notification");
 }
 
 }  // namespace zillominee

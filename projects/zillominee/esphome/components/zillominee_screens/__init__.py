@@ -23,15 +23,6 @@ registry.register_screen(
         cv.Optional("scroller"): cv.boolean,
     }),
 )
-registry.register_notification(
-    "zillominee_notification",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
-        cv.Optional("style"): cv.one_of("banner", "icon", "big", lower=True),
-        cv.Optional("scroller"): cv.boolean,
-    }),
-)
 
 
 # The clock view (clock_view.h): digital (Megazillo's clock) or analog (a dial), its colours, the colour line.

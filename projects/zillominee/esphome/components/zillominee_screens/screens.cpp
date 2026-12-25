@@ -10,7 +10,6 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "clock_view.h"
-#include "notification.h"
 #include "offline.h"
 #include "ota_stream.h"
 #include "weather_icons.h"
@@ -109,7 +108,6 @@ void zillominee_screens_register(Registry &registry) {
   screens.add<StreamWaitingScreen>("zillominee_stream_waiting");
   screens.add<StreamRemoteScreen>("zillominee_stream_remote");
   screens.add<OfflineScreen>("zillominee_offline");
-  registry.notifications().add<NotificationScreen>("zillominee_notification");
   registry.views<zilloscope::ClockView>().add<ClockView>("zillominee_clock");
   registry.views<zilloscope::WeatherView>().add<WeatherView>("zillominee_meteo");
 }
