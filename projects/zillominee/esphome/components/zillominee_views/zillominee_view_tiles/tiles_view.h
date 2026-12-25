@@ -4,9 +4,10 @@
 // HUD_5 when it fits the width, else in the 3 x 5 font, else scrolled; a one-pixel gauge under it for a gauge row; the
 // line under it in the 3 x 5 font: the row's label (its unit when it has none) and its detail, the label cut to four
 // letters when both do not fit, then scrolled. No colour line (the user's choice). An item of two rows shows them in
-// turn, kRowMs each, from the time it came on screen. What it declares (screens' __init__.py, traits): icons of 8,
+// turn, kRowMs each, from the time it came on screen. What it declares (__init__.py, traits): icons of 8,
 // 2 rows, the styles value and gauge, the change animations none, roll (the characters that change roll up, 600 ms),
 // count (the mode's: the text counts, for the change_ms of 900 ms) and flash (from white, 900 ms).
+#include "../zilloscope/registry.h"
 #include "../zilloscope_gfx/scroll.h"
 #include "../zilloscope_mode_tiles/tiles_mode.h"
 
@@ -28,7 +29,7 @@ class TilesView : public zilloscope::TilesView {
   zilloscope::ScrolledText value_, below_;  // a value or a line too long for the width
 };
 
-// Its own registration (its sources compiled only when the device's YAML has a tiles mode: screens' __init__.py).
+// Adds the "zillominee_tiles" view type to the registry (called by the generated configuration when the YAML uses it).
 void register_tiles_view(zilloscope::Registry &registry);
 
 }  // namespace zillominee

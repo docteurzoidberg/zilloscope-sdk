@@ -5,21 +5,24 @@
 
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using style::kAmber, style::kDimKhaki, style::kKhaki, style::kWhite;
+using fx::kDimKhaki;
+using fx::kGaugeEmpty;
+using fx::kGreen;
+using fx::kKhaki;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb030);
 constexpr int kWidth = 33;             // the texts' column: the dots take the right edge
 constexpr int kCenter = kWidth / 2;    // 16
 constexpr int kIconLeft = kCenter - 4, kIconTop = 1;
 constexpr int kValueTop = 9;           // HUD_5's line, its ink on rows 10 to 15
 constexpr int kGaugeLeft = 3, kGaugeWidth = 27, kGaugeTop = 17;
-constexpr Rgb kGaugeEmpty = Rgb::hex(0x26301a), kGreen = Rgb::hex(0x40d860);
 const Scroll kScroll{20, 1500, 12};
 
 // The value, and its unit after a narrow space when `with_unit`; "--" when unavailable.

@@ -13,13 +13,6 @@ _SIZE = registry.exactly(35, 25)
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
 
 
-# The tiles mode's view (tiles_view.h): its sources compiled only when the YAML has a tiles mode (tiles_mode.h then
-# compiled); what it draws (components/zilloscope_mode_tiles/tiles_config.py). One value at a time: an item of two
-# rows shows them in turn.
-registry.register_view("tiles", "zillominee_tiles", "zillominee::register_tiles_view", sizes=_SIZE,
-                       sources=("tiles_view.cpp", "tiles_view.h"), component=__name__, traits={
-                           "icon_size": 8, "rows": 2, "styles": ("value", "gauge"),
-                           "on_change": ("none", "roll", "count", "flash"), "change_ms": 900})
 # The media mode's view (media_view.h): its sources compiled only when the YAML has a media mode. `clock: true`: the
 # time on the "nothing playing" screen.
 registry.register_view("media", "zillominee_media", "zillominee::register_media_view", sizes=_SIZE,
