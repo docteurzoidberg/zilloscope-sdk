@@ -63,7 +63,7 @@ float middle_of(int lane, float size) { return kMiddle + float(lane - 2) * kLane
 
 SteepNeck::SteepNeck() {
   for (int i = 0; i < kRoots; i++)
-    root_[i] = uint16_t(std::sqrt(float(i) / kRootSteps) * 1024);
+    root_[i] = uint16_t(fx::sqrt(float(i) / kRootSteps) * 1024);
   for (int i = 0; i < kGrains; i++)
     board_[i] = pen::scaled(kBoard, 0.8f + 0.4f / (kGrains - 1) * float(i));
   for (int y = 0; y < kGrainRows; y++)

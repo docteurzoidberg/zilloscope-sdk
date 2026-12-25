@@ -14,20 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# fretboard: notes of five colours come down the neck of a guitar and are struck on the beat, before a band on its
-# stage; it plays by itself, a song every 50 s. orientation: vertical (the default: the neck in perspective in the
-# middle, the band on both sides) or horizontal (the neck along the display, the notes from the right, the band above).
-# stage: tour (club, arena, festival in turn, the default) or the one to stay on. hud: the score, the multiplier, the
-# streak, the needle and the calls, on by default (the title and the result stay without it). speed: pace of the whole
-# scene, 1 = as designed.
-_effect("fretboard", cv.Schema({
-    cv.Optional("orientation"): cv.one_of("vertical", "horizontal", lower=True),
-    cv.Optional("stage"): registry.tour("club", "arena", "festival"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["fretboard_song.cpp", "fretboard_song.h", "fretboard_stage.cpp", "fretboard_stage.h",
-             "fretboard_neck.cpp", "fretboard_neck.h", "fretboard_art.h"])
-
 # war_room: the end of the world. style: phosphor (a green phosphor screen, the default: DEFCON 5 to 1, missiles over the map
 # of the world, a mushroom cloud, GAME OVER; a round every 42 s), cinema (a red alert and its countdown, the launch of a
 # missile, its fall on a city; 43.5 s) or archive (the same launch and city on an old brown reel, after its leader; 34.5 s).

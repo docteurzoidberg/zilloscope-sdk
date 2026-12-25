@@ -94,7 +94,7 @@ template<int N> void Spot<N>::ring(float radius, float wide) {
   for (int y = 0; y < N; y++)
     for (int x = 0; x < N; x++) {
       const int dx = x - N / 2, dy = y - N / 2;
-      at[y][x] = fx::channel(255 * (1 - std::fabs(std::sqrt(float(dx * dx + dy * dy)) - radius) / wide));
+      at[y][x] = fx::channel(255 * (1 - std::fabs(fx::sqrt(float(dx * dx + dy * dy)) - radius) / wide));
     }
 }
 

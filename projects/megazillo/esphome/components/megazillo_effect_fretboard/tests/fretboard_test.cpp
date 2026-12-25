@@ -1,4 +1,4 @@
-// Megazillo's fretboard (megazillo_effects/fretboard.h), its neck upright and along the display. Its songs: the notes
+// Megazillo's fretboard (../fretboard.h), its neck upright and along the display. Its songs: the notes
 // in order, no lane struck while it is held, nothing after the curtain, a score that only grows, the power in a chorus;
 // the three stages in turn, or the one it is told; what the neck hides is never seen, the long neck moves by two whole
 // pixels at every step; every word can be written and has room; a frame is the same alone as after all the others,
@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/fretboard.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/fretboard_neck.h"
-#include "../components/zilloscope_fx/pen.h"
+#include "../fretboard.h"
+#include "../fretboard_neck.h"
+#include "../zilloscope_fx/pen.h"
 
 using megazillo::FretboardEffect;
 using zilloscope::fx::kTour;

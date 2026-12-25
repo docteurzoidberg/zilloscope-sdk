@@ -92,7 +92,6 @@ EFFECT_ICONS = {
     "orrery_orbit": "mdi:earth",
     "getaway_night": "mdi:police-badge",
     "getaway_dynamic": "mdi:helicopter",
-    "fretboard": "mdi:guitar-electric",
     "fretboard_horizontal": "mdi:guitar-pick",
     "war_room": "mdi:nuke",
     "war_room_cinema": "mdi:rocket-launch",
