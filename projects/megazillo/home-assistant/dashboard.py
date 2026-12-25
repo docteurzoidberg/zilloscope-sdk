@@ -89,7 +89,6 @@ EFFECT_ICONS = {
     "artillery_close_up": "mdi:bullseye",
     "vu_meter_cassette": "mdi:cassette",
     "demo_pc": "mdi:desktop-tower-monitor",
-    "rescue": "mdi:pickaxe",
     "koi": "mdi:spa",
     "orrery": "mdi:orbit",
     "orrery_orbit": "mdi:earth",

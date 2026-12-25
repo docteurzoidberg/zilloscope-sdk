@@ -1,10 +1,10 @@
-// The levels of Megazillo's rescue (megazillo_effects/rescue_cave.h), played from their draws and looked at from
+// The levels of Megazillo's rescue (../rescue_cave.h), played from their draws and looked at from
 // outside: nobody ever stands inside the rock, in the air nor in the water, nobody falls for ever nor leaves the
 // display, a job is given once, whoever holds the others back is let go, a bridge has water under it to the end, the
 // ground changes nowhere else than where the level says so. In those that are shown (rescue_draws.h), all twenty get
 // home in good time and every kind of job is seen. Then the effect (rescue.h): a frame drawn alone is the one of who
 // has seen everything.
-//     zs_rescue_cave_test choose
+//     zs_megazillo_effect_rescue_rescue_cave_test choose
 // chooses the levels again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cstdint>
@@ -15,10 +15,10 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/rescue.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/rescue_art.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/rescue_draws.h"
-#include "../components/zilloscope_fx/tour.h"
+#include "../rescue.h"
+#include "../rescue_art.h"
+#include "../rescue_draws.h"
+#include "../zilloscope_fx/tour.h"
 
 using megazillo::RescueCave;
 using megazillo::RescueEffect;
@@ -256,7 +256,7 @@ int choose() {
       lines += (i ? ", " : "") + std::to_string(taken[i]);
     lines += "},\n";
   }
-  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effects/rescue_draws.h:\n%s",
+  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effect_rescue/rescue_draws.h:\n%s",
               lines.c_str());
   return 0;
 }
@@ -285,9 +285,9 @@ void check_shown() {
     std::printf("FAIL rescue_cave: choose the levels again. The rules or the list have changed: %d level(s) of kDraws\n"
                 "are not fit to be shown, %d are there twice, in %d place(s) a shaft or a ramp is not seen enough.\n"
                 "Run\n"
-                "    build/native/zs_rescue_cave_test choose\n"
+                "    build/native/zs_megazillo_effect_rescue_rescue_cave_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/rescue_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_rescue/rescue_draws.h.\n",
                 wrong, twice, missing);
   }
   std::printf("%d levels shown, all home between the steps %d and %d of %d\n", kPlacesDrawn * kEach, first, last,

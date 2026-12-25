@@ -14,18 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# rescue: twenty gnomes who go home through a cave on three floors, by themselves, a level every 57 s: they walk straight
-# on and turn back at walls; the first who gets where the way is cut builds a bridge, digs a tunnel, a shaft or a ramp,
-# or lays a bomb, and another holds the others back. Everybody gets home.
-# place: tour (default: mine, garden, ice, works in turn) or one of them to stay in.
-# hud: how many are home, and brackets around who works or is ahead, true by default.
-# speed: pace of the whole scene, 1 = as designed.
-_effect("rescue", cv.Schema({
-    cv.Optional("place"): registry.tour("mine", "garden", "ice", "works"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["rescue_cave.cpp", "rescue_cave.h", "rescue_draws.h", "rescue_art.h"])
-
 # koi: a pond seen from above, carps of seven coats over the pebbles, who come together when they are fed. style: cycling
 # (a whole day in 86 s, from the mist of the dawn to the night under the lanterns, the default), day or night (always
 # that hour, a round every 43 s). season: tour (the four in turn, one a round or a day, the default) or the one to stay

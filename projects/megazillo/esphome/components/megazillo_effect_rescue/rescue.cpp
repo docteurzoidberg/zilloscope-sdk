@@ -36,7 +36,6 @@ constexpr int kFadeIn = 8, kFadeOut = 10;  // steps
 // The next picture is painted in the last steps of a level, a few columns a step.
 constexpr int kColumnsAStep = 3, kPaint = RescueCave::kSlot - RescueCave::kWide / kColumnsAStep;
 
-constexpr int part(float k) { return int(k * 256); }  // of a colour, in 256ths
 
 // ---- the drawings ----
 
@@ -428,7 +427,7 @@ struct Falloff {
   uint8_t at[kLampReach * kLampReach];
 };
 constexpr Falloff make_falloff() {
-  constexpr int kSquare = kLampReach * kLampReach, kMiddle = part(0.45f);
+  constexpr int kSquare = kLampReach * kLampReach, kMiddle = fx::part256(0.45f);
   Falloff light{};
   for (int i = 0; i < kSquare; i++)
     light.at[i] = uint8_t((kSquare - i) * (kSquare - i) * kMiddle / (kSquare * kSquare));
@@ -443,7 +442,7 @@ void RescueEffect::draw_lamps_(Pen &pen) const {
       const int y = floor ? stage.cave.ground(floor - 1, x) + 9 : 5;
       if (stage.picture[size_t(y * kWidth + x)] < kAir)
         continue;
-      const int light = part(0.85f) + pen::round(38.4f * fx::isin(at_ * 9 + x * 30));
+      const int light = fx::part256(0.85f) + pen::round(38.4f * fx::isin(at_ * 9 + x * 30));
       behind_(pen, x, y, kLampReach - 1, [light](uint8_t *q, int u, int v) {
         const int square = u * u + v * v;
         if (square < kLampReach * kLampReach)
@@ -467,7 +466,7 @@ void RescueEffect::draw_clouds_(Pen &pen) const {
         const uint8_t *tones = &stage.picture[size_t(std::clamp(row + top_, 0, kHeight - 1) * kWidth)];
         for (int column = left; column <= right; column++)
           if (tones[std::clamp(column + left_, 0, kWidth - 1)] >= kAir)
-            Pen::blend(pen.at(column, row), kCloud, part(0.6f));
+            Pen::blend(pen.at(column, row), kCloud, fx::part256(0.6f));
       });
   }
 }
@@ -478,7 +477,7 @@ void RescueEffect::draw_glitter_(Pen &pen) const {
     if (light <= 0.8f)
       continue;
     const uint32_t draw = hash32(uint32_t(i), 31);
-    const int x = int(draw % uint32_t(kWidth)) - left_, y = int((draw >> 9) % 60) - top_, k = part(light);
+    const int x = int(draw % uint32_t(kWidth)) - left_, y = int((draw >> 9) % 60) - top_, k = fx::part256(light);
     pen.add(x, y, kGlitter, k);
     pen.add(x + 1, y, kGlitterLight, k / 2);
     pen.add(x - 1, y, kGlitterLight, k / 2);
@@ -497,7 +496,7 @@ void RescueEffect::draw_wheels_(Pen &pen) const {
         return;
       const int angle = wheel_angle_[v + kWheelReach][u + kWheelReach] * 10 + turned;
       if (in == RIM || (in == TEETH ? angle % 256 < 130 : angle % 640 <= 140))
-        Pen::blend(q, kWheel, part(0.36f));
+        Pen::blend(q, kWheel, fx::part256(0.36f));
     });
   }
 }
@@ -601,7 +600,7 @@ void RescueEffect::draw_event_(Pen &pen, const Cave::Event &event) const {
   if (event.kind == Kind::LANDING && age < 9)
     for (const int side : {-1, 1})
       if (uint8_t *q = pen.at(x + side * (3 + age / 2), y - 1))
-        Pen::blend(q, kDust, part(0.6f) * (9 - age) / 9);
+        Pen::blend(q, kDust, fx::part256(0.6f) * (9 - age) / 9);
 }
 
 void RescueEffect::draw_blast_(Pen &pen, const Cave::Event &blast, int age) const {
@@ -613,7 +612,7 @@ void RescueEffect::draw_blast_(Pen &pen, const Cave::Event &blast, int age) cons
   if (age >= 3 && age < 3 + kBurns) {
     const float heat = 1 - float(age - 3) / kBurns;
     pen.glow(x, y, r * 2, kBlastLight, 0.7f * heat);
-    const int thick = std::min(256, part(heat * 1.8f));
+    const int thick = std::min(256, fx::part256(heat * 1.8f));
     for (uint32_t i = 0; i < 12; i++) {
       constexpr float kSizes[3] = {1, 0.72f, 0.38f};
       const uint32_t draw = hash32(i, at);
@@ -647,7 +646,7 @@ void RescueEffect::draw_hud_(Pen &pen) const {
   constexpr int kLeft = kWidth - 41;
   const Stage &stage = stages_[shown_];
   const Cave &cave = stage.cave;
-  pen.veil(kLeft, 1, 40, 8, kBand, part(0.66f));
+  pen.veil(kLeft, 1, 40, 8, kBand, fx::part256(0.66f));
   show(pen, kIcon, kLeft + 6, 8, kThings);
   char home[12];
   std::snprintf(home, sizeof(home), "%d/%d", cave.home(), int(Cave::kCrowd));
@@ -663,7 +662,7 @@ void RescueEffect::draw_hud_(Pen &pen) const {
       for (int i = 0; i < 5; i++) {  // three pixels each way from the corner
         const int across = i < 3 ? away - i : away, along = i < 3 ? away : away - i + 2;
         if (uint8_t *q = pen.at(x + side * across, y + end * along))
-          Pen::blend(q, works ? kBracketBusy : kBracket, part(0.85f));
+          Pen::blend(q, works ? kBracketBusy : kBracket, fx::part256(0.85f));
       }
 }
 
@@ -671,7 +670,7 @@ void RescueEffect::draw_hud_(Pen &pen) const {
 void RescueEffect::draw_words_(Pen &pen) const {
   if (at_ < kNamed) {
     const int shown = std::min({at_, kNamed - at_, 8});
-    pen.veil(0, 20, kWidth, 23, kBand, part(0.72f) * shown / 8);
+    pen.veil(0, 20, kWidth, 23, kBand, fx::part256(0.72f) * shown / 8);
     if (shown > 4)
       title(pen, kPlaces[stages_[shown_].place].name, 27);
   }
@@ -679,7 +678,7 @@ void RescueEffect::draw_words_(Pen &pen) const {
   if (!end || since <= 0)
     return;
   const int shown = std::min(since, 10);
-  pen.veil(0, 15, kWidth, 34, kBand, part(0.74f) * shown / 10);
+  pen.veil(0, 15, kWidth, 34, kBand, fx::part256(0.74f) * shown / 10);
   if (shown <= 5)
     return;
   title(pen, "EVERYBODY HOME!", 19);

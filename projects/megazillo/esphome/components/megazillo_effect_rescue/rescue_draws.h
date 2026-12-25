@@ -4,7 +4,7 @@
 //
 // AFTER A CHANGE OF THE RULES (rescue_cave.h, rescue_cave.cpp), CHOOSE THEM AGAIN: the same draws then give other
 // levels. tools/run_tests.py says so when it is to be done (rescue_cave: "choose the levels again"); then
-//     build/native/zs_rescue_cave_test choose
+//     build/native/zs_megazillo_effect_rescue_rescue_cave_test choose
 // writes the lines to put in kDraws.
 #include <cstdint>
 

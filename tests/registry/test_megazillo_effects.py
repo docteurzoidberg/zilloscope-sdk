@@ -15,12 +15,6 @@ EFFECTS = ROOT / "projects" / "megazillo" / "esphome" / "components" / "megazill
 load(EFFECTS)
 
 
-class Rescue(unittest.TestCase):
-    def test_sources(self):
-        rescue = registry.get(registry.KIND_EFFECT, "rescue")
-        self.assertEqual(sorted(rescue.sources), sorted(path.name for path in EFFECTS.glob("rescue*")))
-
-
 class Koi(unittest.TestCase):
     def test_sources(self):
         koi = registry.get(registry.KIND_EFFECT, "koi")
