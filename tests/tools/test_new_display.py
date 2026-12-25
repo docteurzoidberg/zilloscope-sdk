@@ -71,7 +71,8 @@ class Skeleton(unittest.TestCase):
             shutil.copytree(folder, stage / folder.name)
             sources += [p for p in (stage / folder.name).glob("*.cpp") if "_esphome." not in p.name]
             sources += (stage / folder.name).glob("tests/*.cpp")
-        self.assertEqual(sorted(p.name for p in sources), ["gradient.cpp", "gradient_test.cpp", "screens.cpp"])
+        self.assertEqual(sorted(p.name for p in sources),
+                         ["clock_view.cpp", "gradient.cpp", "gradient_test.cpp", "notification.cpp", "placeholder.cpp"])
         for source in sources:
             result = subprocess.run([compiler(), "-std=gnu++17", "-fsyntax-only", "-Wall", "-Wextra",
                                      "-Wno-unused-parameter", "-Werror", "-I", str(stage / "zilloscope"),

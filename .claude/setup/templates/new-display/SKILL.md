@@ -33,13 +33,14 @@ tells its ESPHome devices apart by it; without `mac`, a simulator takes `02:5A:5
 `*.simulator.json`, mDNS off. Checked on a throwaway 64 × 32 project: configuration, `-Werror` build, mirror without
 differences, page.
 
-What it creates: `esphome/components/<name>_screens/` (type `<name>_screen` for every slot, with `label`, `color`,
-`duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effects/<name>_effect_gradient/`
-(the example effect, in a component of its own: code, options, icon, test), `esphome/devices/<name>.yaml`,
-`<name>.simulator.json`, `CLAUDE.md`, `README.md`. The shared YAML has the core's entities (the `zilloscope:` block's
-options), the modes clock, effects and paint, and the paint extension's block `zilloscope_paint:` (the Paint tab of the
-display's page, a clear button, the images' count, the services `paint_show` and `paint_clear`): to leave paint out,
-remove the mode and the block together (one without the other is refused).
+What it creates, in `esphome/components/`, one component per type: `<name>_screens/<name>_screen_placeholder/` (type
+`<name>_placeholder` for every slot, with `label`, `color`, `duration_ms`),
+`<name>_screens/<name>_screen_notification/`, `<name>_views/<name>_view_clock/` (type `<name>_clock`),
+`<name>_effects/<name>_effect_gradient/` (the example effect: code, options, icon, test); then
+`esphome/devices/<name>.yaml`, `<name>.simulator.json`, `CLAUDE.md`, `README.md`. The shared YAML has the core's
+entities (the `zilloscope:` block's options), the modes clock, effects and paint, and the paint extension's block
+`zilloscope_paint:` (the Paint tab of the display's page, a clear button, the images' count, the services `paint_show`
+and `paint_clear`): to leave paint out, remove the mode and the block together (one without the other is refused).
 
 ## 2. Screens, views, effects
 
@@ -53,6 +54,10 @@ Each type registers twice, with the same name:
   `notifications()`, `views<ClockView>()`, `views<WeatherView>()`, `effects()`: `add<C>` builds `C(params)` when the
   class takes its options, else `C()`); the options arrive as text (`param_text`, `param_int`, `param_float`,
   `param_color`, `params.h`).
+
+Each screen and each view is a component of its own, as the effects: `<name>_screens/<name>_screen_<slot>/` and
+`<name>_views/<name>_view_<view>/`. What they share (the colours of the texts, the scrolling line of colours, the page
+dots) is in the core, `zilloscope_fx/look.h`. The skeleton's placeholder goes away with the last slot that uses it.
 
 Required slots: `splash` (with `duration_ms() > 0`), `waiting`, `notification`, `ota` (`ctx.progress`,
 `ctx.status`), `stream_waiting`, `stream_remote`, `offline` (mirrors only). Without one of them, the configuration is
