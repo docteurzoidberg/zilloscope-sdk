@@ -1,9 +1,6 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "snow.h"
 
-#include <algorithm>
-#include <cmath>
-
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/frame.h"
 #include "../zilloscope_fx/fx.h"

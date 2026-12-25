@@ -13,7 +13,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-_effect("snow", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 _effect("aliens", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 _effect("aurora", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # style: rain (Megazillo's rain, one LED per character), glyphs (its 3 x 4 glyphs) or origin (the original effect).

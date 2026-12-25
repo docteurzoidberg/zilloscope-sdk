@@ -44,7 +44,6 @@ MODES = [("time", "time", "mdi:clock-outline"), ("meteo", "weather", "mdi:weathe
          ("effects", "effects", "mdi:auto-fix")]
 
 EFFECT_ICONS = {
-    "neige": "mdi:snowflake",
     "aliens": "mdi:alien",
     "aurora": "mdi:weather-night",
     "matrice": "mdi:matrix",

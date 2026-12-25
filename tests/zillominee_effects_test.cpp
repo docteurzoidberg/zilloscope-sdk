@@ -15,7 +15,6 @@
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/matrix.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/plasma.h"
-#include "../projects/zillominee/esphome/components/zillominee_effects/snow.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sunset.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/warp.h"
 
@@ -125,7 +124,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("snow", [] { return zillominee::SnowEffect({}); });
   stateless("aliens", [] { return zillominee::AliensEffect({}); });
   // Sped up: their time times `speed` passes 2^32 ms within the 30 days (in 64 bits since; the shooting star's hash
   // was a signed overflow)
