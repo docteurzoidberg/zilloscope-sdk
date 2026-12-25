@@ -111,7 +111,7 @@ void DemonsEffect::draw_weapon_(Pen &pen, int high) const {
   else if (since < 10)
     kick = since < 3 ? 5 : 5 * (1 - float(since - 3) / 7);
   const float x = 64 + sway * 3.4f * fx::wave(stride);
-  const float y = float(high - 27) + down + std::fabs(sway * 2 * fx::wave(stride + 64));
+  const float y = float(high - 27) + down + std::fabs(sway * 2 * fx::cowave(stride));
   const float tip_x = x + 31.5f, tip_y = y + kick + 2;
   if (since < 3 && !swap) {
     const float size = gun == LAUNCHER ? 15 : gun == SHOTGUN ? 13 : 9;

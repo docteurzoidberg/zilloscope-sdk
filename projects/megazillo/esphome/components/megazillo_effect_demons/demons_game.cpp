@@ -28,11 +28,8 @@ constexpr int kShotLasts = 200;
 // A room is to take so many steps, after those of the start: he presses on when he is late.
 constexpr int kStart = 120, kRoomTakes = 262;
 
-float length(float x, float y) { return std::sqrt(x * x + y * y); }
 float square(float x, float y) { return x * x + y * y; }
 
-// An angle brought back between -128 and 128.
-float around(float angle) { return angle - 256 * fx::floor(angle / 256 + 0.5f); }
 
 // A place within `wide`, around its middle, from one draw.
 float scatter(Rng &rng, float wide) { return (float(fx::below(rng, 100)) / 100 - 0.5f) * wide; }
@@ -72,7 +69,7 @@ bool Game::begin(uint32_t draw) {
   y_ = float(from.y) + 0.5f;
   eye_ = ground(x_, y_) + kEye;
   angle_ = fx::angle_of(float(to.x) - float(from.x), float(to.y) - float(from.y));
-  cos_ = fx::wave(angle_ + 64);
+  cos_ = fx::cowave(angle_);
   sin_ = fx::wave(angle_);
   find_way_();
   return true;
@@ -82,7 +79,7 @@ bool Game::begin(uint32_t draw) {
 bool Game::sees_(float x, float y) const {
   constexpr float kOne = 65536;
   const float dx = x - x_, dy = y - y_;
-  const int count = int(length(dx, dy) * 5) + 1;
+  const int count = int(fx::length(dx, dy) * 5) + 1;
   const int step_x = int(dx * kOne / float(count)), step_y = int(dy * kOne / float(count));
   int at_x = int(x_ * kOne), at_y = int(y_ * kOne);
   const Level::Cell *cells = level_.cells();
@@ -191,8 +188,8 @@ void Game::look_around_(int room_ahead) {
     if (!foe.seen)
       continue;
     const float dx = foe.x - x_, dy = foe.y - y_;
-    const float far = length(dx, dy), bearing = fx::angle_of(dx, dy);
-    const float score = far + std::fabs(around(bearing - angle_)) * (1.5f / fx::kUnits);
+    const float far = fx::length(dx, dy), bearing = fx::angle_of(dx, dy);
+    const float score = far + std::fabs(fx::half_turn(bearing - angle_)) * (1.5f / fx::kUnits);
     if (score < least) {
       least = score;
       target_ = i;
@@ -208,9 +205,9 @@ void Game::look_around_(int room_ahead) {
       stop++;
     bearing_ = fx::angle_of(float(stop->x) + 0.5f - x_, float(stop->y) + 0.5f - y_);
   }
-  turning_ = around(bearing_ - angle_);
-  angle_ = around(angle_ + std::clamp(turning_ * 0.2f, -kTurnMost, kTurnMost));
-  cos_ = fx::wave(angle_ + 64);
+  turning_ = fx::half_turn(bearing_ - angle_);
+  angle_ = fx::half_turn(angle_ + std::clamp(turning_ * 0.2f, -kTurnMost, kTurnMost));
+  cos_ = fx::cowave(angle_);
   sin_ = fx::wave(angle_);
 }
 
@@ -222,7 +219,7 @@ void Game::walk_(float late) {
     if (away_[here + step] < away_[next])
       next = here + step;
   const float to_x = float(next % kSide) + 0.5f - x_, to_y = float(next / kSide) + 0.5f - y_;
-  const float leg = length(to_x, to_y);
+  const float leg = fx::length(to_x, to_y);
   const Level::Stop &stop = level_.stop(goal_);
   const bool there = square(float(stop.x) + 0.5f - x_, float(stop.y) + 0.5f - y_) < 0.35f * 0.35f;
   const bool busy = !alone_ && at_ - saw_ < 45;
@@ -247,7 +244,7 @@ void Game::walk_(float late) {
   }
   const bool went = move_(x_, y_, dx, dy, [&](float x, float y) { return level_.free(cell_(x, y)); });
   if (went)
-    walked_ += length(dx, dy);
+    walked_ += fx::length(dx, dy);
   stuck_ = went || target_ >= 0 ? 0 : stuck_ + 1;
   if (stuck_ > 12) {  // held by a corner
     x_ += std::clamp(to_x, -0.05f, 0.05f);
@@ -291,7 +288,7 @@ void Game::fire_(float late) {
   if (target_ < 0 || loading_ > 0 || swap_ > 0 || std::fabs(turning_) >= kAimed)
     return;
   Foe &foe = foes_[target_];
-  const float dx = foe.x - x_, dy = foe.y - y_, far = length(dx, dy), force = 1 + late * 0.7f;
+  const float dx = foe.x - x_, dy = foe.y - y_, far = fx::length(dx, dy), force = 1 + late * 0.7f;
   const float under = ground(foe.x, foe.y);
   const auto puff = [&](float wide, float low) {
     const float x = foe.x + scatter(rng_, wide);
@@ -345,7 +342,7 @@ void Game::fly_() {
         for (int j = 0; j < foe_count(); j++) {
           const float far = square(foes_[j].x - shot.x, foes_[j].y - shot.y);
           if (!foes_[j].dead && far < 1.8f * 1.8f)
-            wound_(foes_[j], (120 - std::sqrt(far) * 40) * shot.force);
+            wound_(foes_[j], (120 - fx::sqrt(far) * 40) * shot.force);
         }
       } else if (square(shot.x - x_, shot.y - y_) < 0.3f * 0.3f) {
         gone = true;
@@ -369,7 +366,7 @@ void Game::fly_() {
 // A demon that is awake: it strikes, or comes nearer.
 void Game::act_(Foe &foe) {
   const Nature &nature = kNatures[foe.kind];
-  const float dx = x_ - foe.x, dy = y_ - foe.y, far = std::max(length(dx, dy), 0.05f);
+  const float dx = x_ - foe.x, dy = y_ - foe.y, far = std::max(fx::length(dx, dy), 0.05f);
   const float ahead_x = dx / far, ahead_y = dy / far;
   const int striking = at_ - foe.struck;
   if (striking < kStrike) {
@@ -383,7 +380,7 @@ void Game::act_(Foe &foe) {
     for (int i = 0; i < nature.fires; i++) {
       constexpr float kSpread = 0.24f * fx::kUnits;
       const float turn = (float(i) - float(nature.fires - 1) / 2) * kSpread;
-      const float c = fx::wave(turn + 64) * kFire / 2, s = fx::wave(turn) * kFire / 2;
+      const float c = fx::cowave(turn) * kFire / 2, s = fx::wave(turn) * kFire / 2;
       shoot_({foe.x + ahead_x * 0.4f, foe.y + ahead_y * 0.4f, ground(foe.x, foe.y) + 0.6f, ahead_x * c - ahead_y * s,
               ahead_y * c + ahead_x * s, 0, at_, false});
     }

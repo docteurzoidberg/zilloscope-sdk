@@ -1,9 +1,9 @@
-// Megazillo's demons (megazillo_effects/demons.h). Its maps are whole (demons_level.h): five rooms, a way from the
+// Megazillo's demons (../demons.h). Its maps are whole (demons_level.h): five rooms, a way from the
 // start to the gate, no step that the soldier cannot climb. Its games (demons_draws.h) are played from their draw: the
 // gate reached in time, every demon dead, every weapon fired, nobody inside a wall, never a halt, and a game is the
 // same whatever was played before. Then the view, whose columns may run out of windows, the stones of each place, and
 // the effect: its places in turn or a single one, and the frames of a mirror that joins late.
-//     zs_demons_game_test choose
+//     zs_megazillo_effect_demons_demons_game_test choose
 // chooses the games again after a change of the maps or of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cmath>
@@ -15,11 +15,11 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_gfx/canvas.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/demons.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/demons_art.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/demons_draws.h"
-#include "../components/zilloscope_fx/pen.h"
+#include "../zilloscope_gfx/canvas.h"
+#include "../demons.h"
+#include "../demons_art.h"
+#include "../demons_draws.h"
+#include "../zilloscope_fx/pen.h"
 
 using megazillo::DemonsEffect;
 using namespace megazillo::demons;
@@ -248,9 +248,9 @@ void check_games(Tally &tally) {
     failures++;
     std::printf("FAIL demons: choose the games again. The maps or the rules have changed: %d game(s) of kDraws are\n"
                 "not won in time any more, are there twice, or are not rough enough. Run\n"
-                "    build/native/zs_demons_game_test choose\n"
+                "    build/native/zs_megazillo_effect_demons_demons_game_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/demons_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_demons/demons_draws.h.\n",
                 stale);
   }
   check(tally.events < Game::kMostEvents && tally.shots < Game::kMostShots, "a game holds all that comes");

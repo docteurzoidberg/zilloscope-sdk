@@ -23,7 +23,6 @@ namespace {
 float grain(int x, int y, int what) {
   return float(hash32(91, uint32_t(x), uint32_t(y), uint32_t(what)) % 1000) / 1000;
 }
-float distance(float x, float y) { return std::sqrt(x * x + y * y); }
 
 // Blocks of wide x high pixels, the light from the top left, a joint on the right and under each one.
 Rgb block(int x, int y, int wide, int high, Rgb c) {
@@ -71,11 +70,11 @@ Rgb citadel(int pattern, int x, int y) {
       const float u = std::fabs(float(x) - 15.5f), v = float(y) - 16;
       if (u >= 10 || std::fabs(v) >= 12)
         return block(x, y, 32, 32, kMaskWall);
-      if (distance(u - 4.4f, v + 2) < 2.7f)
+      if (fx::length(u - 4.4f, v + 2) < 2.7f)
         return kMaskEyes;
       if (v > 5 && v < 9 && u < 6)
         return kMaskMouth;
-      return pen::scaled(kMask, 1.25f - distance(u, v) * 0.055f);
+      return pen::scaled(kMask, 1.25f - fx::length(u, v) * 0.055f);
     }
     case Stones::PASSAGE:
       return block(x + (y >> 2 & 1) * 4, y, 8, 4, kSmallBricks);
@@ -115,11 +114,11 @@ Rgb inferno(int pattern, int x, int y) {
     }
     case Stones::OTHER_WALL: {  // skulls in rows
       const float u = std::fabs(float(x % 16) - 7.5f), v = float(y % 16) - 6;
-      if (distance(u, v) >= 6 && !(u < 3.6f && v < 8 && v > 0))
+      if (fx::length(u, v) >= 6 && !(u < 3.6f && v < 8 && v > 0))
         return kBoneWall;
-      if (distance(u - 2.6f, v - 0.5f) < 1.7f || (v > 4 && (x & 1)))
+      if (fx::length(u - 2.6f, v - 0.5f) < 1.7f || (v > 4 && (x & 1)))
         return kBoneHoles;
-      return pen::scaled(kBone, 1.1f - distance(u, v) * 0.07f);
+      return pen::scaled(kBone, 1.1f - fx::length(u, v) * 0.07f);
     }
     case Stones::PASSAGE:
       return block(x + (y >> 3 & 1) * 5, y, 11, 8, kDarkBricks);
@@ -137,7 +136,7 @@ Rgb inferno(int pattern, int x, int y) {
 Rgb pool(const Rgb (&tones)[2], int x, int y) {
   const float v = 0.5f + 0.35f * fx::wave(float(x * 16) + 30 * fx::isin(y * 8)) +
                   0.35f * fx::wave(float(y * 16) + 20 * fx::isin(x * 8));
-  return pen::mixed(tones[0], tones[1], std::clamp(v, 0.0f, 1.0f));
+  return pen::mixed(tones[0], tones[1], fx::clamp01(v));
 }
 Rgb crate(int x, int y) {
   const int u = x % 16, v = y % 16;

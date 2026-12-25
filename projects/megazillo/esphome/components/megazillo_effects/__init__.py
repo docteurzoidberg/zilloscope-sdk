@@ -14,18 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# demons: a soldier alone against demons, seen through his eyes, who plays by himself, another map every 45 s, in four
-# places in turn: rooms of all heights, courtyards under the sky, pools, three weapons, a horned lord, then the gate.
-# place: tour (the four in turn, the default) or the one to stay in. hud (the bar under the view: shells, life, his
-# face, armour, demons killed), on by default: false gives the whole height to the view, with the weapon alone; the name
-# of the place and the score at the end stay. speed: pace of the whole scene, 1 = as designed.
-_effect("demons", cv.Schema({
-    cv.Optional("place"): registry.tour("base", "citadel", "foundry", "inferno"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["demons_level.cpp", "demons_level.h", "demons_game.cpp", "demons_game.h", "demons_stones.cpp",
-             "demons_stones.h", "demons_view.cpp", "demons_view.h", "demons_art.h", "demons_draws.h"])
-
 # tiny_racers: four tiny racers at home and around it, seen from above, who play by themselves, a race every 45 s: cars,
 # boats and planes. The picture follows the first one; whoever is left behind is out; three points win. place: tour (all
 # of them in turn, the default), breakfast, desk, workbench, billiards, bath, pond, bedroom or garden. hud (the points

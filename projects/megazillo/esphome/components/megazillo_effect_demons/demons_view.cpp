@@ -102,7 +102,7 @@ void veil_balls(const Ball (&balls)[kBalls], Pen &pen, Rgb c, int k) {
       const float dy = float(y) - ball.y, square = ball.r * ball.r - dy * dy;
       if (square < 0)
         continue;
-      const float half = std::sqrt(square);
+      const float half = fx::sqrt(square);
       const int left = std::max(0, pen::ceil(ball.x - half));
       const int right = std::min(Pen::kWidth - 1, pen::floor(ball.x + half));
       if (left > right)
@@ -665,7 +665,7 @@ void View::draw_gate_(Pen &pen, float far) {
     const uint32_t draw = hash32(i, 77);
     const float rise = fx::wrapf(float((draw >> 8) % 100) / 100 + float(at_) * 0.012f, 1);
     const float aside = float(draw % 200) / 100 - 1;
-    const float wide = spot.scale * 0.36f * std::sqrt(1 - std::min(1.0f, aside * aside) * 0.5f);
+    const float wide = spot.scale * 0.36f * fx::sqrt(1 - std::min(1.0f, aside * aside) * 0.5f);
     pen.add(pen::floor(spot.x + aside * wide), pen::floor(spot.y - rise * spot.scale * 1.05f), kPlaces[place_].ink,
             int(230 * (1 - rise)));
     if (i < 24)
@@ -712,7 +712,7 @@ void View::draw_event_(Pen &pen, const Game::Event &event) {
     return;
   }
   // Nine balls of fire that cool, around a heart that is gone before them
-  const float r = spot.scale * 0.09f * event.size * std::sqrt(e + 1), left = 1 - e / kBlast;
+  const float r = spot.scale * 0.09f * event.size * fx::sqrt(e + 1), left = 1 - e / kBlast;
   pen.glow(spot.x, spot.y, r * 2.4f, kBlastGlow, left);
   Ball balls[kBalls];
   for (int i = 0; i < kBalls; i++) {

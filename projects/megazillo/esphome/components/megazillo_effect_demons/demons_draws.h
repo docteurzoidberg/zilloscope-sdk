@@ -5,7 +5,7 @@
 // AFTER A CHANGE OF THE MAPS OR OF THE RULES (demons_level.h, demons_game.h and their .cpp), CHOOSE THEM AGAIN: the
 // same draws then give other games. tools/run_tests.py says so when it is to be done (demons_game: "choose the games
 // again"); then
-//     build/native/zs_demons_game_test choose
+//     build/native/zs_megazillo_effect_demons_demons_game_test choose
 // writes the lines to put in kDraws, in a few minutes.
 #include <cstdint>
 
