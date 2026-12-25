@@ -5,11 +5,17 @@
 
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
+using fx::kLegacy;
+using fx::kLegacySize;
+
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 
 void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   const uint64_t now_ms = ctx.elapsed_ms;
@@ -65,5 +71,7 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     canvas.vline(x, canvas.height() - 3, 3, scale(kLegacy[(x / kPixelsPerColor) % kLegacySize], level));
   }
 }
+
+void register_offline_screen(Registry &registry) { registry.screens().add<OfflineScreen>("megazillo_offline"); }
 
 }  // namespace megazillo
