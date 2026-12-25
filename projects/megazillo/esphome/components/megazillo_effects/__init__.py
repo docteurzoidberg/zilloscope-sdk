@@ -13,8 +13,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
-for _name in ("aurora",):
-    _effect(_name, cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # warp: hud (the HUD, on by default), tunnel (rings rushing past during the jump), colors (rainbow streaks during the
 # jump); they combine freely. ludicrous: another jump, through light speed, ridiculous speed and ludicrous speed until
 # the stars weave a tartan, then the brakes: tour (another tartan at each jump) or the one to keep; without it, the

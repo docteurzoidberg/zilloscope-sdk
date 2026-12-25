@@ -3,7 +3,6 @@
 #include "../zilloscope_fx/pen.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace megazillo {
 
@@ -33,7 +32,7 @@ struct AuroraLut {
     for (int k = 0; k < 40; k++) {
       const float d = float(k - 4);
       const float inten = d < 0 ? (1 + d / 4.5f) * 0.9f : d < 3 ? 1.0f : kFade[int(d) - 3];
-      const float t = std::min(1.0f, std::max(0.0f, d / 26.0f));
+      const float t = fx::clamp01(d / 26.0f);
       float a[3];
       if (t < 0.4f) {
         a[0] = 40 + (30 - 40) * t / 0.4f;
@@ -100,7 +99,7 @@ void AuroraEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, R
   for (int x = 0; x < W; x++) {
     base1_[x] = 28 + 5 * fx::isin(x + int(tA)) + 3 * fx::isin(x * 3 - int(tB));
     float r = 0.62f + 0.5f * fx::isin(x * 9 + int(tC)) * fx::isin(x * 4 - int(tD)) + 0.3f * fx::isin(x * 23 - tC17);
-    ray1_[x] = (r < 0 ? 0 : r > 1 ? 1 : r) * g;
+    ray1_[x] = fx::clamp01(r) * g;
     base2_[x] = 17 + 4 * fx::isin(x * 2 - tA13 + 80) + 2 * fx::isin(x * 5 + int(tB));
     r = 0.4f + 0.4f * fx::isin(x * 7 - tC08 + 40);
     ray2_[x] = r * g;
