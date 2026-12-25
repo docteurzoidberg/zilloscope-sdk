@@ -4,7 +4,6 @@
 
 #include "clock_view.h"
 #include "offline.h"
-#include "ota_stream.h"
 #include "weather_view.h"
 
 namespace megazillo {
@@ -13,7 +12,6 @@ using namespace zilloscope;
 
 void megazillo_screens_register(Registry &registry) {
   auto &screens = registry.screens();
-  screens.add<StreamRemoteScreen>("megazillo_stream_remote");
   screens.add<OfflineScreen>("megazillo_offline");
   registry.views<zilloscope::ClockView>().add<ClockView>("megazillo_clock");
   registry.views<zilloscope::WeatherView>().add<WeatherView>("megazillo_weather");
