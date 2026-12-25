@@ -1,13 +1,13 @@
 ---
 name: new-effect
-description: Write, port, mock up or speed up an effect of a zilloscope display project (projects/<name>/, the effects mode) — animated HTML mock-ups for the user to choose from first, then the C++ on the shared drawing kits of the core (zilloscope_fx and zilloscope_gfx), the determinism and short-memory rules, the registration and the YAML entry, the ESP32's render budget and what makes an effect fast, the measurement in three stages (native bench, bench firmware, the device), then the tests, the simulator, the mirror and the documentation. Load it for "new effect", "add an effect", "port this animation", "mock up an effect", "the effect stutters / is slow on the device", "optimise an effect".
+description: Write, port, mock up or speed up an effect of a zilloscope display project (projects/<name>/, the effects mode) — animated HTML mock-ups for the user to choose from first, then the C++ on the shared drawing kits of the core (zilloscope_fx and zilloscope_gfx), the determinism and short-memory rules, one component per effect (its folder, its options, its icon, its tests) and the YAML entry, the ESP32's render budget and what makes an effect fast, the measurement in three stages (native bench, bench firmware, the device), then the tests, the simulator, the mirror and the documentation. Load it for "new effect", "add an effect", "port this animation", "mock up an effect", "the effect stutters / is slow on the device", "optimise an effect".
 ---
 
 # A new effect
 
-An effect is a type of the `effects` mode, drawn by a display project for its size: a pair `<type>.cpp` / `<type>.h`
-in the project's `esphome/components/<project>_effects/`, a `register_<type>` function, an entry in the component's
-`__init__.py` and lines in the project's YAML. It runs on the device, in the simulator and in the card's WebAssembly
+An effect is a type of the `effects` mode, drawn by a display project for its size. **Each effect is a component of its
+own**, `projects/<p>/esphome/components/<p>_effect_<type>/`, which holds everything about it: its code, its
+description, its options, its icon, its tests (section 4). The project's YAML has a line per variant. It runs on the device, in the simulator and in the card's WebAssembly
 mirror, which must draw **the same pixels at the same step**. The core's rules are in `CLAUDE.md` at the root; to
 create a whole display, the `new-display` skill.
 
@@ -17,7 +17,7 @@ within their reach, direct canvas writes), the sine table, the budgets and the m
 summary; when an optimisation teaches something new, add it to the sheet (with its measurement).
 
 ```
-1 ask ─► 2 mock-ups, the user chooses ─► 3 write it on the kits ─► 4 register, YAML ─► 5 make it fast, measure
+1 ask ─► 2 mock-ups, the user chooses ─► 3 write it on the kits ─► 4 its component, YAML ─► 5 make it fast, measure
   ─► 6 tests, simulator, mirror ─► 7 illustrations, documentation
 ```
 
@@ -26,9 +26,10 @@ For an optimisation of an existing effect, go to section 5: the pixels must not 
 ## 1. Ask
 
 Which project (its size and chip), what the effect shows, and whether it ports something (an effect of another
-project, Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects folder:
-its existing effects are the models (Zillominee: `projects/zillominee/esphome/components/zillominee_effects/`,
-Megazillo: `projects/megazillo/esphome/components/megazillo_effects/`).
+project, Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects: they are the
+models, a component each (`projects/<p>/esphome/components/<p>_effect_<type>/`; Megazillo's `megazillo_effect_snow` for
+a small one, `megazillo_effect_llamas` for one in several files). Those of before 2026-12-25 are moving there one by
+one from `megazillo_effects/` and `zillominee_effects/`: nothing new goes in these two.
 
 ## 2. Mock-ups before code
 
@@ -159,7 +160,42 @@ What follows for an effect:
   (`tests/gfx_test.cpp`) and its row in the table above. The effect keeps only what is its own: its drawings, its
   colours, its rules, its scene.
 
-## 4. Write, register, YAML
+## 4. Its component, the YAML
+
+**The folder**, `projects/<p>/esphome/components/<p>_effect_<type>/`, the only place that knows the effect: to take it
+to another project, or to remove it, is to move or remove this folder and its lines of the YAML.
+
+| File | What it has |
+|---|---|
+| `__init__.py` | the description of the effect and of each option (its docstring), its declaration: type, size, icon, options, extensions |
+| `<type>.h`, `<type>.cpp` | the class and `register_<type>` |
+| `<type>_<part>.h`, `.cpp` | the parts of a large effect: its game, its scenery, its drawings in letters (`<type>_art.h`) |
+| `tests/<name>_test.cpp` | its native tests (section 6) |
+| `tests/test_options.py` | the tests of its options, when they have a rule of their own or many values |
+
+- **Flat**: ESPHome compiles the files at the root of a component, and only those (`tests/` stays out of the firmware).
+- An effect includes the core (`"../zilloscope/effect.h"`, `"../zilloscope_fx/fx.h"`) and its own files (`"ripple.h"`),
+  **never another effect**: what two of them want goes in the core (section 3). No ESPHome, ESP-IDF or Emscripten
+  header.
+- Nothing to declare elsewhere: the YAML's line loads the component, so the device compiles only the effects that its
+  YAML names; the simulator takes them all, for its test bench; the native build (`CMakeLists.txt`), the tests, the
+  bench and the dashboard find the folder by themselves.
+- The smallest complete example: `tests/esphome/components/zilloscope_test_effect_ripple/`.
+
+```python
+"""ripple: rings going out from the centre. For 192 x 64.
+
+speed: pace of the rings, 1 = a ring every 2 s."""
+import esphome.config_validation as cv
+from esphome.components.zilloscope import registry
+
+CODEOWNERS = []
+DEPENDENCIES = ["zilloscope"]
+CONFIG_SCHEMA = cv.Schema({})
+
+registry.register_effect("ripple", "<p>::register_ripple", sizes=registry.exactly(192, 64), icon="mdi:radar",
+                         schema=cv.Schema({cv.Optional("speed"): registry.SPEED}))
+```
 
 **The class** (`components/zilloscope/effect.h`): derive from `zilloscope::Effect`, return the type name from
 `type()`, take the options in the constructor from `const zilloscope::Params &` (`param_float`, `param_text`,
@@ -191,10 +227,8 @@ schema `cv.Optional("speed"): registry.SPEED`.
   steps). A frame must depend only on (the seed drawn at the start, the time), or on the last seconds of a stepped
   simulation (Megazillo's `fire`: step n draws from `rng_of(seed_, n)`). Nothing summed since the start, no next event
   drawn when the previous one ends. Best: stateless, a frame drawn alone at any time equals the one drawn after all
-  the others (what the Zillominee's effects do, and what `tests/zillominee_effects_test.cpp` checks).
+  the others (what the Zillominee's effects do, and what their tests check).
 - **Member buffers** (`std::vector` kept in the class and resized), no allocation per frame.
-- **Flat component**: the files at the root of `<project>_effects/` (ESPHome compiles only those), included as
-  `"../zilloscope/effect.h"`, `"../zilloscope_fx/fx.h"`. No ESPHome, ESP-IDF or Emscripten header in an effect.
 - **No lambdas in the YAML**: everything the effect needs is C++ and options.
 
 **Registration**, twice under the same type name:
@@ -202,17 +236,15 @@ schema `cv.Optional("speed"): registry.SPEED`.
   `registry.effects().add<<Type>Effect>("<type>");` (the class built from its options, `<Type>Effect(params)`, when
   it takes them, else with none); a lambda `add("<type>", [](const Params &, Registry &) {...})` only when the
   factory does more (Megazillo's `fire` reads its options before building).
-- Python, the component's `__init__.py`: one `_effect("<type>", cv.Schema({...}))` line, where
-  `_effect = registry.effects_of("<project>", _SIZE, __name__)` (the `register_<type>` function and the files
-  `<type>.cpp` / `<type>.h` of each effect, `extensions=` when it uses one); `_SIZE = registry.exactly(w, h)`;
-  `FILTER_SOURCE_FILES = registry.source_filter(__name__)` keeps on the device only the effects its YAML names (the
-  simulator builds them all, for its test bench). Options as `cv.Optional("speed"): registry.SPEED`,
-  `cv.Optional("style"): cv.one_of(..., lower=True)`, `cv.boolean`, with a comment above saying what each does. The
-  schema also gives the test bench its controls. The native build (`CMakeLists.txt`) globs the projects' `*.cpp`:
-  nothing to add there.
+- Python, the component's `__init__.py`: `registry.register_effect("<type>", "<p>::register_<type>", sizes=, icon=,
+  schema=, extensions=)`. `sizes=registry.exactly(w, h)` for a drawing made for one size. `icon`: a Material Design icon
+  (`mdi:...`), the one of its buttons on the dashboard. Options as `cv.Optional("speed"): registry.SPEED`,
+  `cv.Optional("style"): cv.one_of(..., lower=True)`, `registry.tour(...)`, `cv.boolean`, each described in the
+  docstring; the schema also gives the test bench its controls (`@registry.option_kind` describes a validator of one's
+  own). A rule between options: `.add_extra(function)`, whose message says what to change.
 
 **An effect that uses an extension** (a capability: `motion`, `light`, `mic`...): say so on its registration,
-`_effect("<type>", schema, extensions={"motion": registry.REQUIRED})` (Megazillo's `marbles`), or `registry.OPTIONAL`.
+`registry.register_effect(..., extensions={"motion": registry.REQUIRED})` (Megazillo's `marbles`), or `registry.OPTIONAL`.
 A display that does not compile a required one refuses the YAML; an optional one may be missing, and the effect then
 runs without it. The effect **uses** extensions, it never declares one. It draws in `draw_step(canvas, ctx)` instead
 of `render`: `ctx.has(Capability::MOTION)`, `ctx.sensed` (the values taken at the start of the step); without a
@@ -223,8 +255,8 @@ required one, the core shows its unavailable screen (`render_unavailable`). An e
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
 short comment; the list's order is the effects' order. A variant chosen in the mock-up is a line with its options.
-Each effect of the YAML also has its icon: its type's (`icon=` of `registry.register_effect`, for an effect in a component
-of its own), else one in `EFFECT_ICONS` of `projects/<p>/home-assistant/dashboard.py` (a test says which has none).
+The line has its type's icon on the dashboard; a variant that wants another one has it in `EFFECT_ICONS` of
+`projects/<p>/home-assistant/dashboard.py`.
 Firmware: `python3 tools/toolchain.py run esphome config <yaml>` only; **never compile nor flash without the user's
 explicit request**.
 
@@ -323,8 +355,13 @@ An optimisation must leave **every pixel witness identical** (`tests/witness_tes
 
 ## 6. Tests, simulator, mirror
 
-- **Native tests and witnesses**: `python3 tools/run_tests.py`. For the Zillominee, add a `stateless("<type> ...",
-  [] { return zillominee::<Type>Effect({...}); })` line per variant in `tests/zillominee_effects_test.cpp`. Adding the
+- **The effect's own tests**, in its component: `tests/<name>_test.cpp`, a program without arguments that includes the
+  effect (`"../<type>.h"`), prints what fails and ends with 1 (the build finds it: target
+  `zs_<component>_<name>_test`); `tests/test_options.py` for its options (`tests/registry/component.py` loads the
+  component). At least that a frame drawn alone is the one played (stateless effects), and what its scene promises: the
+  rules of a game, how long a round lasts. Models: `zilloscope_test_effect_ripple/tests/`,
+  `megazillo_effect_llamas/tests/`.
+- **All the tests and the witnesses**: `python3 tools/run_tests.py`. Adding the
   effect to a YAML that a witness replays may change that witness: record it again deliberately
   (`--record-witness`) and say why. The **late mirror** test (`tests/join_test.cpp`, the `JOINS` list of
   `tools/run_tests.py`) runs each effect of the witness configurations for 4 000 steps, then compares a fresh mirror
@@ -351,7 +388,7 @@ the other pages link to them, and give no number nor list of effects.
     first says in a paragraph what they share, and names the type;
   - the number of effects and of types, at the top;
   - "Type options" ("Les options des types"), in alphabetical order: a row for a new type, or the new option in its
-    row, with its values and its default (the schema in `<p>_effects/__init__.py`).
+    row, with its values and its default (the schema in the component's `__init__.py`).
 - **The grid of the project's page** (`user/projects/<p>.md`) shows six effects: a new one only in place of another.
 - `npm test` there.
 - The mock-up round and the choice in `projects/<p>/docs/mockups.md` (out of git).
