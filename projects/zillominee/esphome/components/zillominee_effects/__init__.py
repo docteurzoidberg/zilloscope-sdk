@@ -13,8 +13,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# speed: pace of the whole scene, 1 = the mock-up.
-_effect("sapin", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 _effect("snow", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 _effect("aliens", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 _effect("aurora", cv.Schema({cv.Optional("speed"): registry.SPEED}))
