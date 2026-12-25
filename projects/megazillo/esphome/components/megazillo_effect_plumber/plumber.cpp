@@ -6,6 +6,7 @@
 #include <cstdio>
 
 #include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "plumber_art.h"
 // A hero of this machine's own, out of git, takes the place of the repository's.
 #if __has_include("plumber_hero.local.h")
@@ -17,6 +18,7 @@
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using fx::cycle_at;
 using fx::CycleAt;
 using fx::hash32;
@@ -51,7 +53,7 @@ void Level::add_(Move move, float seconds, float dx, float y1) {
   y_ = y1;
 }
 
-float Level::fall_(float height) const { return std::sqrt(2 * std::max(0.0f, height) / kGravity); }
+float Level::fall_(float height) const { return fx::sqrt(2 * std::max(0.0f, height) / kGravity); }
 
 void Level::run_(float dx) {
   if (dx > 0.01f)
@@ -102,7 +104,7 @@ Level::Place Level::at(float t) const {
       hi = middle - 1;
   }
   const Segment &s = segments[lo];
-  const float u = s.t1 > s.t0 ? std::clamp((t - s.t0) / (s.t1 - s.t0), 0.0f, 1.0f) : 1.0f;
+  const float u = s.t1 > s.t0 ? fx::clamp01((t - s.t0) / (s.t1 - s.t0)) : 1.0f;
   float k = u;
   if (s.move == Move::UP)
     k = 1 - (1 - u) * (1 - u);
@@ -458,9 +460,6 @@ Rgb shade(Rgb c, float k) {
 }
 Rgb dim(Rgb c, float k = 1) { return shade(c, kDim * k); }
 
-int iround(float v) { return fx::round_js(v); }
-int ifloor(float v) { return int(fx::floor(v)); }
-
 void disc(Canvas &canvas, int cx, int cy, int r, Rgb c) {
   int dx = r;
   for (int dy = 0; dy <= r; dy++) {
@@ -477,7 +476,7 @@ struct Turned {
 };
 void blit(Canvas &canvas, const PlumberPicture &p, const Rgb *palette, float fx_, float fy_, Turned turned = {},
           int bottom = kHeight) {
-  const int x = iround(fx_), y = iround(fy_);
+  const int x = fx::round_js(fx_), y = fx::round_js(fy_);
   const int i0 = std::max(0, -x), i1 = std::min(int(p.w), kWidth - x);
   const int j0 = std::max(0, -y), j1 = std::min(int(p.h), std::min(bottom, kHeight) - y);
   for (int j = j0; j < j1; j++) {
@@ -519,15 +518,15 @@ void text(Canvas &canvas, const char *str, int x, int y, Rgb color, int scale = 
 // Things repeated along a layer that scrolls at `rate` of the camera: draw(their number, their column).
 template<typename Draw> void layer(float cam, float rate, int period, Draw draw) {
   const float off = cam * rate;
-  const int last = ifloor((off + kWidth) / float(period)) + 1;
-  for (int i = ifloor(off / float(period)) - 1; i <= last; i++)
-    draw(i, iround(float(i * period) - off));
+  const int last = pen::floor((off + kWidth) / float(period)) + 1;
+  for (int i = pen::floor(off / float(period)) - 1; i <= last; i++)
+    draw(i, fx::round_js(float(i * period) - off));
 }
 
 // A round hill, `squash` times as high as wide.
 void hill(Canvas &canvas, int cx, int base, int r, float squash, Rgb c, const Rgb *light = nullptr) {
   for (int dx = std::max(-r, -cx); dx <= r && cx + dx < kWidth; dx++) {
-    const int h = iround(std::sqrt(float(r * r - dx * dx)) * squash);
+    const int h = fx::round_js(fx::sqrt(float(r * r - dx * dx)) * squash);
     canvas.fill_rect(cx + dx, base - h, 1, h, c);
     if (light)
       canvas.fill_rect(cx + dx, base - h, 1, dx < 0 ? 2 : 1, *light);
@@ -541,7 +540,7 @@ struct View {
   int up;     // how far the camera has climbed
   float t;
   uint32_t seed;
-  int rise(float rate) const { return iround(float(up) * rate); }
+  int rise(float rate) const { return fx::round_js(float(up) * rate); }
   int foot(float rate) const { return kGround + rise(rate); }  // of a layer
 };
 
@@ -558,7 +557,7 @@ void day(Canvas &canvas, const View &v) {
     hill(canvas, cx, base, r + 1, tall, dim(line));
     hill(canvas, cx, base, r, tall, dim(Rgb(84, 200, 120), 0.8f), &light);
     for (int j = 0; j < 3; j++) {
-      const int y = base - iround(float(r) * tall * (0.75f - float(j) * 0.22f)), w = 2 + j * 2;
+      const int y = base - fx::round_js(float(r) * tall * (0.75f - float(j) * 0.22f)), w = 2 + j * 2;
       canvas.fill_rect(cx - w - 1, y, w, 2, stripe);
       canvas.fill_rect(cx + 2, y + 1, w, 2, stripe);
     }
@@ -589,7 +588,7 @@ void cave(Canvas &canvas, const View &v) {
     const Rgb rock(44, 36, 104), c = dim(rock), edge = dim(rock, 1.7f);
     const int r = 6 + int(h % 5), tall = 16 + int(h % 16), up = v.rise(0.4f);
     for (int j = 0; j < tall; j++) {  // a stalactite
-      const int q = iround(float(r) * (1 - float(j) / float(tall)));
+      const int q = fx::round_js(float(r) * (1 - float(j) / float(tall)));
       canvas.fill_rect(x - q, j + up, 2 * q + 1, 1, c);
       canvas.set(x - q, j + up, edge);
     }
@@ -600,7 +599,7 @@ void cave(Canvas &canvas, const View &v) {
 }
 
 void forest(Canvas &canvas, const View &v) {
-  const int twinkle = ifloor(v.t * 40);
+  const int twinkle = pen::floor(v.t * 40);
   for (uint32_t i = 0; i < 26; i++) {  // fireflies
     const uint32_t h = hash32(v.seed, i, 5);
     const float a = 50 + 90 * std::fabs(fx::isin(int(h >> 3 & 255) + twinkle));
@@ -631,7 +630,7 @@ void castle(Canvas &canvas, const View &v) {
       canvas.fill_rect(x + (y & 8), y + up % 16, 1, 8, joint);
   });
   layer(v.cam, 0.4f, 56, [&](int i, int x) {  // windows on the fire
-    const float glow = (0.75f + 0.25f * fx::isin(ifloor(v.t * 60) + i * 70)) * kDim;
+    const float glow = (0.75f + 0.25f * fx::isin(pen::floor(v.t * 60) + i * 70)) * kDim;
     const int y = 12 + up;
     disc(canvas, x + 5, y + 3, 5, frame);
     canvas.fill_rect(x, y + 3, 11, 20, frame);
@@ -670,7 +669,7 @@ void question(Canvas &canvas, int x, int y, float t, bool used) {
   for (const int i : {2, 13})
     for (const int j : {2, 13})
       canvas.set(x + i, y + j, kInk);
-  if (used || ifloor(t * 9) % 9 == 6)  // the mark goes away and comes back
+  if (used || pen::floor(t * 9) % 9 == 6)  // the mark goes away and comes back
     return;
   static constexpr const char *kMark[] = {" #### ", "##  ##", "##  ##", "   ## ", "  ##  ", "      ", "  ##  "};
   draw_rows(canvas, kMark, x + 6, y + 5, kInk);
@@ -697,7 +696,7 @@ class Scene {
   void draw(bool hud);
 
  private:
-  int sx_(float x) const { return iround(x) - left_; }  // a column of the level on the screen
+  int sx_(float x) const { return fx::round_js(x) - left_; }  // a column of the level on the screen
   bool seen_(float x, int margin = 40) const {
     return x > float(left_ - margin) && x < float(left_ + kWidth + margin);
   }
@@ -739,9 +738,9 @@ Scene::Scene(Canvas &canvas, const Level &level, const Rgb (*palettes)[128], flo
   for (int i = -5; i <= 5; i++)
     high += level.at(t + float(i) * 0.11f).y;
   cam_ = std::max(0.0f, std::min(along / 9 - kWidth * 0.33f, level.end_x - kWidth));
-  up_ = std::max(0, iround(high / 11 * 1.05f - 21));  // the camera climbs with him
+  up_ = std::max(0, fx::round_js(high / 11 * 1.05f - 21));  // the camera climbs with him
   ground_ = kGround + up_;
-  left_ = ifloor(cam_);
+  left_ = pen::floor(cam_);
 }
 
 // What comes out from behind the blocks, the pipes and the lava.
@@ -751,7 +750,7 @@ void Scene::behind_() {
     if (!p.plant || away <= 0 || !seen_(p.x))
       continue;
     const float out = std::min({1.0f, away * 2.5f, 0.9f + 1.6f * fx::wave(t_ * 110 + p.x)});
-    const PlumberPicture &plant = kPlants[ifloor(t_ * 5) & 1];
+    const PlumberPicture &plant = kPlants[pen::floor(t_ * 5) & 1];
     if (out > 0)
       put_(plant, sx_(p.x), p.h - (1 - out) * float(plant.h));
   }
@@ -769,7 +768,7 @@ void Scene::behind_() {
     const float u = fx::wrapf(t_ - e.t + 1.6f, 1.6f) / 1.1f;
     if (u >= 1)
       continue;
-    const int y = ground_ + 4 - iround(4 * u * (1 - u) * 2.6f * kT);
+    const int y = ground_ + 4 - fx::round_js(4 * u * (1 - u) * 2.6f * kT);
     disc(canvas_, sx_(e.x), y, 4, Rgb(230, 60, 10));
     disc(canvas_, sx_(e.x), y, 2, Rgb(255, 210, 60));
   }
@@ -785,7 +784,7 @@ void Scene::ground_line_() {
       hole = hole || (float(along) >= p.x0 && float(along) < p.x1);
     if (hole) {
       if (level_.world == Level::World::CASTLE) {
-        const int top = ground_ + 3 + iround(1.2f * fx::wave(float(along * 9) + t_ * 90));
+        const int top = ground_ + 3 + fx::round_js(1.2f * fx::wave(float(along * 9) + t_ * 90));
         canvas_.fill_rect(x, top, 1, kHeight - top, Rgb(214, 52, 8));
         canvas_.set(x, top, Rgb(255, 190, 50));
       }
@@ -828,7 +827,7 @@ void Scene::solids_() {
   for (const Level::Pipe &p : level_.pipes) {
     if (!seen_(p.x))
       continue;
-    const int x = sx_(p.x), top = iround(above_(p.h));
+    const int x = sx_(p.x), top = fx::round_js(above_(p.h));
     tube(canvas_, x - kTile + 2, top, 2 * kTile - 4, ground_ - top);
     tube(canvas_, x - kTile, top, 2 * kTile, 7);
     canvas_.hline(x - kTile, top, 2 * kTile, Rgb(4, 50, 10));
@@ -860,7 +859,7 @@ void Scene::blocks_() {
     const float dt = t_ - b.hit;
     if (!seen_(b.x) || (b.breaks && dt >= 0))
       continue;
-    const int bump = dt > 0 && dt < 0.2f ? iround(kT * 0.35f * fx::wave(dt / 0.2f * 128)) : 0;
+    const int bump = dt > 0 && dt < 0.2f ? fx::round_js(kT * 0.35f * fx::wave(dt / 0.2f * 128)) : 0;
     const int x = sx_(b.x - kT / 2), y = ground_ - int(b.y) - kTile - bump;
     if (!b.question) {
       brick(canvas_, x, y);
@@ -869,7 +868,7 @@ void Scene::blocks_() {
     question(canvas_, x, y, t_, dt >= 0);
     if (!b.gift && dt > 0 && dt < 0.6f) {
       const float u = dt / 0.6f;
-      put_(kCoins[ifloor(t_ * 16) & 3], sx_(b.x), b.y + kT + 4 * u * (1 - u) * kT * 1.2f);
+      put_(kCoins[pen::floor(t_ * 16) & 3], sx_(b.x), b.y + kT + 4 * u * (1 - u) * kT * 1.2f);
     }
   }
   for (const Level::Spot &d : level_.debris) {
@@ -879,14 +878,14 @@ void Scene::blocks_() {
     static constexpr int8_t kThrown[4][2] = {{-26, 80}, {26, 80}, {-18, 120}, {18, 120}};
     for (const auto &v : kThrown)
       canvas_.fill_rect(sx_(d.x + float(v[0]) * dt) - 1,
-                        iround(above_(d.y) - float(v[1]) * dt + 0.5f * Level::kGravity * dt * dt), 3, 3,
-                        ifloor(dt * 14) & 1 ? Rgb(250, 180, 40) : Rgb(130, 60, 10));
+                        fx::round_js(above_(d.y) - float(v[1]) * dt + 0.5f * Level::kGravity * dt * dt), 3, 3,
+                        pen::floor(dt * 14) & 1 ? Rgb(250, 180, 40) : Rgb(130, 60, 10));
   }
 }
 
 void Scene::pickups_() {
   static constexpr uint8_t kTurn[6] = {0, 0, 0, 1, 2, 3};
-  const PlumberPicture &coin = kCoins[kTurn[ifloor(t_ * 9) % 6]];
+  const PlumberPicture &coin = kCoins[kTurn[pen::floor(t_ * 9) % 6]];
   for (const Level::Coin &c : level_.coins) {
     if (t_ >= c.t + 0.25f || !seen_(c.x))
       continue;
@@ -894,7 +893,7 @@ void Scene::pickups_() {
       put_(coin, sx_(c.x), c.y);
       continue;
     }
-    const int r = iround(2 + (t_ - c.t) * 16), x = sx_(c.x), y = iround(above_(c.y) - 4);
+    const int r = fx::round_js(2 + (t_ - c.t) * 16), x = sx_(c.x), y = fx::round_js(above_(c.y) - 4);
     for (const int side : {-r, r}) {
       canvas_.set(x + side, y, Rgb(255, 230, 120));
       canvas_.set(x, y + side, Rgb(255, 230, 120));
@@ -911,8 +910,8 @@ void Scene::fire_bars_() {
     const float angle = (t_ - b.t) * 100 * float(b.turn) + 192;
     for (int i = 1; i <= 5; i++) {
       const float r = float(i) * kT * 0.42f;
-      const int x = sx_(b.x) + iround(fx::wave(angle + 64) * r);
-      const int y = iround(above_(b.y) - kT / 2 + fx::wave(angle) * r);
+      const int x = sx_(b.x) + fx::round_js(fx::cowave(angle) * r);
+      const int y = fx::round_js(above_(b.y) - kT / 2 + fx::wave(angle) * r);
       disc(canvas_, x, y, 2, Rgb(240, 90, 16));
       canvas_.set(x, y, Rgb(255, 230, 120));
     }
@@ -922,7 +921,7 @@ void Scene::fire_bars_() {
 // The gate, its tape going up and down until the hero takes it; the axe of the bridge.
 void Scene::goal_() {
   if (level_.bridge.on && t_ < level_.bridge.cut)
-    put_(kAxe, sx_(level_.bridge.axe), float(1 + iround(1.5f + 1.5f * fx::wave(t_ * 300))));
+    put_(kAxe, sx_(level_.bridge.axe), float(1 + fx::round_js(1.5f + 1.5f * fx::wave(t_ * 300))));
   const Level::Goal &goal = level_.goal;
   if (!goal.on || !seen_(goal.x))
     return;
@@ -931,7 +930,7 @@ void Scene::goal_() {
   post(canvas_, x - kTile, ground_);
   if (dt < 0) {
     const float y = goal.y + 15.2f * fx::wave(dt * 110) * std::min(1.0f, -dt * 2);
-    const int row = ground_ - iround(std::clamp(y, 4.0f, 42.0f));
+    const int row = ground_ - fx::round_js(std::clamp(y, 4.0f, 42.0f));
     canvas_.fill_rect(x - kTile + 3, row - 1, 2 * kTile - 2, 4, kInk);
     for (int i = 0; i < 2 * kTile - 2; i++)
       canvas_.fill_rect(x - kTile + 3 + i, row, 1, 2, i % 6 < 3 ? Rgb(250, 60, 60) : kWhite);
@@ -940,7 +939,7 @@ void Scene::goal_() {
       const uint32_t h = hash32(level_.seed, i, 31);
       const int angle = int(h & 255);
       const float r = dt * float(24 + (h >> 8) % 26);
-      canvas_.set(iround(float(x) + fx::icos(angle) * r), iround(above_(goal.y) + fx::isin(angle) * r * 0.8f),
+      canvas_.set(fx::round_js(float(x) + fx::icos(angle) * r), fx::round_js(above_(goal.y) + fx::isin(angle) * r * 0.8f),
                   hsv(uint8_t(h >> 14), 153, uint8_t(255 * (1 - dt))));
     }
   }
@@ -948,7 +947,7 @@ void Scene::goal_() {
 
 void Scene::foe_(const Level::Foe &f) {
   const float dt = t_ - f.t;
-  const int step = ifloor(t_ * 6) & 1;
+  const int step = pen::floor(t_ * 6) & 1;
   const PlumberPicture &p = f.kind == Level::Kind::WALKER   ? kWalkers[step]
                             : f.kind == Level::Kind::TURTLE ? kTurtles[step]
                                                             : kBullet;
@@ -959,8 +958,8 @@ void Scene::foe_(const Level::Foe &f) {
     put_(p, sx_(x), f.y);
     if (f.kind == Level::Kind::BULLET)
       for (int i = 0; i < 3; i++)
-        canvas_.fill_rect(sx_(x) + p.w / 2 + 2 + i * 4 + (ifloor(t_ * 20) & 1),
-                          iround(above_(f.y) - float(p.h) / 2) - 1 + (i & 1), 2, 2,
+        canvas_.fill_rect(sx_(x) + p.w / 2 + 2 + i * 4 + (pen::floor(t_ * 20) & 1),
+                          fx::round_js(above_(f.y) - float(p.h) / 2) - 1 + (i & 1), 2, 2,
                           shade(Rgb(190, 190, 200), 0.8f - float(i) * 0.22f));
     return;
   }
@@ -976,20 +975,21 @@ void Scene::foe_(const Level::Foe &f) {
       const float away = dt - 0.8f;
       for (const int i : {-1, 1})
         for (const int j : {-1, 1})
-          disc(canvas_, x + iround(float(i) * away * 22), ground_ - (p.h + 1) / 2 + iround(float(j) * away * 16), 2,
-               Rgb(230, 230, 240));
+          disc(canvas_, x + fx::round_js(float(i) * away * 22),
+               ground_ - (p.h + 1) / 2 + fx::round_js(float(j) * away * 16),
+               2, Rgb(230, 230, 240));
     }
     if (dt < 0.2f)
       for (int a = 0; a < 256; a += 32)
-        canvas_.set(iround(float(x) + fx::icos(a) * (4 + dt * 60)),
-                    iround(above_(float(p.h)) + fx::isin(a) * (3 + dt * 40)), Rgb(255, 250, 160));
+        canvas_.set(fx::round_js(float(x) + fx::icos(a) * (4 + dt * 60)),
+                    fx::round_js(above_(float(p.h)) + fx::isin(a) * (3 + dt * 40)), Rgb(255, 250, 160));
   } else if (f.end == Level::End::FLIPPED) {
     if (dt < 1.2f)
       put_(f.kind == Level::Kind::TURTLE ? kShell : p, sx_(f.x + 40 * dt), f.y + thrown(dt, 90), upside);
   } else if (t_ < f.kick) {
     put_(kShell, sx_(f.x), 0);
   } else if (t_ < f.stop) {
-    put_(kShell, sx_(f.x + f.shell_speed * (t_ - f.kick)), 0, {(ifloor(t_ * 16) & 1) == 1, false});
+    put_(kShell, sx_(f.x + f.shell_speed * (t_ - f.kick)), 0, {(pen::floor(t_ * 16) & 1) == 1, false});
   } else if (t_ < f.stop + 1) {
     const float after = t_ - f.stop;
     put_(kShell, sx_(f.x + f.shell_speed * (f.stop - f.kick) - 50 * after), thrown(after, 100), upside);
@@ -1001,7 +1001,7 @@ void Scene::boss_() {
   const Level::Boss &boss = level_.boss;
   if (!boss.on || t_ < boss.t - 6)
     return;
-  const PlumberPicture &p = kBosses[ifloor(t_ * 4) & 1];
+  const PlumberPicture &p = kBosses[pen::floor(t_ * 4) & 1];
   const float d = (t_ - boss.t) / 0.55f, fall = t_ - level_.bridge.cut - 0.55f;
   const int head = level_.hero_height(level_.tall(t_));
   float y = d > -1 && d < 1 ? float(head + 8) * (1 - d * d) : 0;
@@ -1015,7 +1015,7 @@ void Scene::boss_() {
       continue;
     const int row = ground_ - head - 9;
     for (int i = 0; i < 12; i++) {
-      const int half = iround((1 - float(i) / 12) * 2 + float(ifloor(t_ * 20 + float(i)) & 1));
+      const int half = fx::round_js((1 - float(i) / 12) * 2 + float(pen::floor(t_ * 20 + float(i)) & 1));
       canvas_.fill_rect(sx_(x) + i, row - half, 1, half * 2 + 1, i < 4 ? Rgb(255, 230, 120) : Rgb(240, 90, 16));
     }
   }
@@ -1024,17 +1024,17 @@ void Scene::boss_() {
 void Scene::hero_(bool gate_in_front) {
   const Level::Place p = level_.at(t_);
   const float grown = t_ - level_.tall_at;
-  const PlumberHero &hero = grown >= 0 && (grown > 0.6f || ifloor(grown * 14) & 1) ? kTallHero : kSmallHero;
+  const PlumberHero &hero = grown >= 0 && (grown > 0.6f || pen::floor(grown * 14) & 1) ? kTallHero : kSmallHero;
   const bool star = t_ >= level_.star_from && t_ < level_.star_to;
   const PlumberPicture *pose = &hero.stand;
   if (p.move == Move::RUN)
-    pose = &hero.run[ifloor(p.x / 9) % hero.runs];
+    pose = &hero.run[pen::floor(p.x / 9) % hero.runs];
   else if (p.move == Move::UP || p.move == Move::DOWN)
     pose = &hero.jump;
   else if (p.move == Move::WIN)
     pose = &hero.win;
-  blit(canvas_, *pose, palettes_[star ? ifloor(t_ * 14) & 3 : 0], float(sx_(p.x) - pose->w / 2),
-       float(ground_ - iround(p.y) - pose->h));
+  blit(canvas_, *pose, palettes_[star ? pen::floor(t_ * 14) & 3 : 0], float(sx_(p.x) - pose->w / 2),
+       float(ground_ - fx::round_js(p.y) - pose->h));
   if (gate_in_front && seen_(level_.goal.x))
     post(canvas_, sx_(level_.goal.x) + kTile, ground_);
 }
@@ -1044,7 +1044,7 @@ void Scene::counters_() {
   int taken = 0;
   for (const float event : level_.events)
     taken += event <= t_;
-  const int left = std::max(0, 400 - ifloor((std::min(t_, level_.done) - Level::kCard) * 9));
+  const int left = std::max(0, 400 - pen::floor((std::min(t_, level_.done) - Level::kCard) * 9));
   const auto label = [&](const char *str, int x) {
     text(canvas_, str, x + 1, 2, kBlack);
     text(canvas_, str, x, 3, kBlack);
@@ -1068,7 +1068,7 @@ void Scene::iris_() {
   const int cx = sx_(level_.at(t_).x), cy = ground_ - 10;
   for (int y = 0; y < kHeight; y++) {
     const float square = r * r - float((y - cy) * (y - cy));
-    const int half = square < 0 ? -1 : int(std::sqrt(square));
+    const int half = square < 0 ? -1 : int(fx::sqrt(square));
     if (half < 0) {
       canvas_.hline(0, y, kWidth, kBlack);
       continue;
@@ -1110,7 +1110,7 @@ void Scene::draw(bool hud) {
   }
   hero_(level_.goal.on && t_ < level_.goal.t + 1.2f && since <= 0);
   if (t_ > level_.done + 0.3f) {
-    const int count = ifloor((t_ - level_.done - 0.3f) * 14);
+    const int count = pen::floor((t_ - level_.done - 0.3f) * 14);
     text(canvas_, "COURSE CLEAR!", 45, 9, kBlack, 2, count);
     text(canvas_, "COURSE CLEAR!", 44, 8, Rgb(255, 240, 120), 2, count);
   }

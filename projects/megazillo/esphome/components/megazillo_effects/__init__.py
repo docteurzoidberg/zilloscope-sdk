@@ -14,15 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# plumber: a platform game that plays by itself, a new level every 48 s, four worlds in turn (day, cave, forest,
-# castle). world: tour (the four in turn, the default) or the one to stay in. hud (the coins and the time, on by
-# default). speed: pace of the whole scene, 1 = as designed.
-_effect("plumber", cv.Schema({
-    cv.Optional("world"): registry.tour("day", "cave", "forest", "castle"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # meteors: a ship in a field of rocks, that plays by itself, a new wave every 45 s. style: arcade (bare lines of light,
 # the default), neon (coloured tubes over a grid that every blast bends), relief (rocks in relief, a planet behind) or
 # deep (the same, the screen following the ship through a larger world, with a radar). ships: 1 (the default) or 2, each

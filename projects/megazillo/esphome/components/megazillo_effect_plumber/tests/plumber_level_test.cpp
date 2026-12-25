@@ -1,4 +1,4 @@
-// The levels of Megazillo's platform game (megazillo_effects/plumber.h), planned from a seed and a number: over
+// The levels of Megazillo's platform game (../plumber.h), planned from a seed and a number: over
 // thousands of them, the hero never walks on a hole nor through a block, a pipe or a stone, no foe walks where it
 // could not, the gifts reach him, and every level is won before its time.
 #include <algorithm>
@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <string>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/plumber.h"
+#include "../plumber.h"
 
 using megazillo::PlumberLevel;
 using Move = PlumberLevel::Move;

@@ -62,7 +62,6 @@ EFFECT_ICONS = {
     "bricks_pictures": "mdi:puzzle",
     "life_mandala": "mdi:flower",
     "life_machines": "mdi:grid",
-    "plumber": "mdi:gamepad-variant",
     "meteors": "mdi:rocket-launch",
     "meteors_neon": "mdi:grid-large",
     "meteors_relief": "mdi:meteor",
