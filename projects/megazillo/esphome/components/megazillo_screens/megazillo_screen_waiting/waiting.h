@@ -5,6 +5,7 @@
 // edge. Loops while the controller waits (Wi-Fi, Home Assistant, the time).
 #include <cstdint>
 
+#include "../zilloscope/registry.h"
 #include "../zilloscope/screen.h"
 
 namespace megazillo {
@@ -22,5 +23,9 @@ class WaitingScreen : public zilloscope::Screen {
   float angle_{0}, decay_acc_{0}, wx_{176};
   int wdir_{-1};
 };
+
+// Adds the "megazillo_waiting" screen type to the registry (called by the generated configuration when the YAML
+// uses it).
+void register_waiting_screen(zilloscope::Registry &registry);
 
 }  // namespace megazillo

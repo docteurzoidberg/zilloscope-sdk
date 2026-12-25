@@ -218,4 +218,6 @@ void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   }
 }
 
+void register_waiting_screen(Registry &registry) { registry.screens().add<WaitingScreen>("megazillo_waiting"); }
+
 }  // namespace megazillo
