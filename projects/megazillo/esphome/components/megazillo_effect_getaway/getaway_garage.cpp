@@ -82,7 +82,7 @@ void Garage::take_(const Picture &picture, const Palette &palette, const Pose &p
   rows_ = 0;
   if (!(pose.size > 1))
     return;
-  const float per_pixel = float(picture.wide) / pose.size, c = fx::wave(pose.angle + 64), s = fx::wave(pose.angle);
+  const float per_pixel = float(picture.wide) / pose.size, c = fx::cowave(pose.angle), s = fx::wave(pose.angle);
   const float wide = pose.size / 2 + 0.7f, high = pose.size * kHigh / float(picture.wide) / 2 + 0.7f;  // half of it
   const float across = std::fabs(c) * wide + std::fabs(s) * high, along = std::fabs(s) * wide + std::fabs(c) * high;
   // Also the pixels whose shadow alone is on the display

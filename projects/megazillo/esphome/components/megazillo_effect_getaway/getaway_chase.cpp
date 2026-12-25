@@ -22,8 +22,6 @@ namespace fx = zilloscope::fx;
 
 namespace {
 
-float cosine(float angle) { return fx::wave(angle + 64); }
-float sine(float angle) { return fx::wave(angle); }
 int sign(int v) { return (v > 0) - (v < 0); }
 
 // ---- the drive ----
@@ -103,7 +101,7 @@ Place Way::at(float s, float aside) const {
             float(leg.y) + float(leg.dy) * along + float(leg.dx) * aside, float(leg.angle)};
   const float angle = float(leg.angle) + float(leg.turn) * along * (64.0f / kArc);
   const float r = float(leg.turn) * kBend - aside;
-  return {float(leg.x) + sine(angle) * r, float(leg.y) - cosine(angle) * r, angle};
+  return {float(leg.x) + fx::wave(angle) * r, float(leg.y) - fx::cowave(angle) * r, angle};
 }
 
 int Way::corner_ahead(int s, int most) const {
@@ -313,7 +311,7 @@ void Plan::find_block_() {
 }
 
 // The angles of a way add up from corner to corner: going left is 128 as well as -128.
-int Plan::block_toward() const { return cosine(way_.at(float(block_)).angle) < 0 ? -1 : 1; }
+int Plan::block_toward() const { return fx::cowave(way_.at(float(block_)).angle) < 0 ? -1 : 1; }
 
 // Each police car comes out of a side street at a crossing that the car on the run is about to pass.
 void Plan::send_police_(int i) {
@@ -368,8 +366,8 @@ Place Plan::Route::at(const Way &way, float s, float aside) const {
     return way.at(there, aside);
   Place place = way.at(float(leaves), aside);
   const float on = there - float(leaves);
-  place.x += cosine(place.angle) * on;
-  place.y += sine(place.angle) * on;
+  place.x += fx::cowave(place.angle) * on;
+  place.y += fx::wave(place.angle) * on;
   return place;
 }
 
@@ -403,7 +401,7 @@ Place Chase::hero_at_(int step) const {
     return plan_->way_out().at(s, kLane * std::min(s / 30, 1.0f));
   }
   const float s = plan_->reached(step), left = float(plan_->way().length() - 2) - s;
-  Place place = plan_->way().at(s, aside_ * std::clamp(left / 26, 0.0f, 1.0f));
+  Place place = plan_->way().at(s, aside_ * fx::clamp01(left / 26));
   place.angle += lean_;
   return place;
 }
@@ -505,7 +503,7 @@ bool Chase::closed_(int street, float x, float near) const {
 // New cars come in at the edges, on both sides of a street that is seen; at the start they are there already.
 void Chase::enter_traffic_(int step) {
   const float wide = 96 / zoom_ + 26, high = 32 / zoom_ + 26, scale = base_zoom_ > 0 ? base_zoom_ : zoom_;
-  const int most = std::min(kMostCars, pen::round(18 / (scale * std::sqrt(scale))));
+  const int most = std::min(kMostCars, pen::round(18 / (scale * fx::sqrt(scale))));
   const Streets &streets = plan_->city().streets();
   const bool starts = step < 2;
   for (int tries = starts ? 20 : 3; tries > 0 && int(cars_.size()) < most; tries--) {
@@ -563,7 +561,7 @@ void Chase::bump_(Car &car, int step) {
   if (again && step - car.bumped < 9)
     return;
   if (step < plan_->parked() && air_ <= 0 &&
-      hit(hero_.x, hero_.y, cosine(hero_.angle) * hero_speed_, sine(hero_.angle) * hero_speed_)) {
+      hit(hero_.x, hero_.y, fx::cowave(hero_.angle) * hero_speed_, fx::wave(hero_.angle) * hero_speed_)) {
     if (!again) {
       money_ += 50;
       add_pop_(car.x, car.y, step, 50);
@@ -573,7 +571,7 @@ void Chase::bump_(Car &car, int step) {
   }
   for (const Cruiser &police : police_)
     if (police.here && !police.wreck && police.air <= 0 &&
-        hit(police.x, police.y, cosine(police.angle) * 2.4f, sine(police.angle) * 2.4f))
+        hit(police.x, police.y, fx::cowave(police.angle) * 2.4f, fx::wave(police.angle) * 2.4f))
       return;
 }
 
@@ -646,8 +644,8 @@ void Chase::drive_car_(Car &car, int step) {
 void Chase::step_eye_(int step) {
   const float v = plan_->speed(step);
   if (step >= kSetOff) {
-    eye_x_ += (hero_.x + cosine(hero_.angle) * v * 13 - eye_x_) * 0.09f;
-    eye_y_ += (hero_.y + sine(hero_.angle) * v * 4 - eye_y_) * 0.12f;
+    eye_x_ += (hero_.x + fx::cowave(hero_.angle) * v * 13 - eye_x_) * 0.09f;
+    eye_y_ += (hero_.y + fx::wave(hero_.angle) * v * 4 - eye_y_) * 0.12f;
   } else {
     eye_x_ += (hero_.x - eye_x_) * 0.09f;
     eye_y_ += (hero_.y - eye_y_) * 0.12f;
@@ -667,7 +665,7 @@ void Chase::step() {
   hero_ = hero_at_(step);
   hero_speed_ = step > parked + kOutAfter ? 1.2f : v;
   air_ = plan_->leaps() > 0 ? air_of_(float(step - plan_->leaps()) / kLeap) : 0;
-  const float c = cosine(hero_.angle), n = sine(hero_.angle);
+  const float c = fx::cowave(hero_.angle), n = fx::wave(hero_.angle);
   step_police_();
 
   // The traffic: away with who is far from the display
@@ -731,7 +729,7 @@ void Chase::find_dangers_() {
   danger_count_ = 0;
   const auto add = [this](float x, float y, float angle, float length) {
     if (danger_count_ < kMostDangers)
-      dangers_[danger_count_++] = {x, y, cosine(angle), sine(angle), length / 2};
+      dangers_[danger_count_++] = {x, y, fx::cowave(angle), fx::wave(angle), length / 2};
   };
   const bool drives = !inside() && air_ <= 0, fast = hero_speed_ > 0.5f;
   if (drives && fast)
@@ -780,7 +778,7 @@ Chase::Walker Chase::walker(const City::Block &block, int i) const {
     const float dx = walker.x - danger.x, dy = walker.y - danger.y, square = dx * dx + dy * dy;
     if (square >= kAway * kAway)
       continue;
-    const float far = std::max(std::sqrt(square), 0.1f), more = (kAway - far) / far;
+    const float far = std::max(fx::sqrt(square), 0.1f), more = (kAway - far) / far;
     walker.x += dx * more;
     walker.y += dy * more;
     moved = true;

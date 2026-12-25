@@ -63,7 +63,7 @@ inline float amount(float v, float period, float per, float wide) {
   return turns * wide + std::min(v - turns * period, wide);
 }
 // How much of a pattern shows when it comes back every so many pixels: nothing of what is too thin for the display.
-float sharpness(float pixels) { return std::clamp((pixels - 2) / 1.5f, 0.0f, 1.0f); }
+float sharpness(float pixels) { return fx::clamp01((pixels - 2) / 1.5f); }
 
 }  // namespace
 
@@ -288,11 +288,11 @@ void Scenery::add_yards_(int y, int row_block, uint8_t *line) const {
     lay(std::max(path - half, float(block.x0)), std::min(path + half, float(block.x1)), PATH);
     const float middle = float(block.x0) + wide * 0.62f, dy = (at - float(block.y0) - deep / 2) / 8;
     if (dy * dy < 1.35f) {
-      const float shore = 13 * std::sqrt(1.35f - dy * dy);
+      const float shore = 13 * fx::sqrt(1.35f - dy * dy);
       lay(middle - shore, middle + shore, PATH);
     }
     if (dy * dy < 1) {
-      const float water = 13 * std::sqrt(1 - dy * dy);
+      const float water = 13 * fx::sqrt(1 - dy * dy);
       lay(middle - water, middle + water, WATER);
     }
   }
@@ -490,7 +490,7 @@ void Scenery::draw_wall_(const Building &building, int face, float edge, float l
     const float thick = std::max(thick_at * per * per, 0.01f), per_thick = 1 / thick;
     const float down_to = height - thick / 2, up_to = down_to + thick;
     const auto part = [&](float a, float b) {
-      return uint32_t(std::clamp((std::min(up_to, b) - std::max(down_to, a)) * per_thick, 0.0f, 1.0f) * 256);
+      return uint32_t(fx::clamp01((std::min(up_to, b) - std::max(down_to, a)) * per_thick) * 256);
     };
 
     // Each pixel of the line, in turn: draw(pixel, its word of `shining`, its bit)
@@ -608,7 +608,7 @@ void Scenery::draw_wall_(const Building &building, int face, float edge, float l
           };
           const float under = glass_under(std::max(down_to - kShopHigh, 0.0f));
           const float over = glass_under(std::max(up_to - kShopHigh, 0.0f));
-          const uint32_t glass = uint32_t(std::clamp((over - under) * per_thick, 0.0f, 1.0f) * 256);
+          const uint32_t glass = uint32_t(fx::clamp01((over - under) * per_thick) * 256);
           if (glass < 16) {
             fill(plain);
           } else {
@@ -691,7 +691,7 @@ void Scenery::draw_roof_(const Building &building, float top) {
     };
     // How much of this row is between two places of the roof, in 256ths.
     const auto part = [&](float a, float b) {
-      return int(std::clamp((std::min(v + per / 2, b) - std::max(v - per / 2, a)) * top, 0.0f, 1.0f) * 256);
+      return int(fx::clamp01((std::min(v + per / 2, b) - std::max(v - per / 2, a)) * top) * 256);
     };
     // From a to b, of one material, over what is there. Its two ends take their part of a pixel, and the whole of it
     // `k` 256ths: nothing thin blinks as the zoom changes.
@@ -762,10 +762,10 @@ void Scenery::draw_roof_(const Building &building, float top) {
       case Building::HELIPAD: {
         if (across >= 8)
           break;
-        const float ring = 8 - std::max(1.4f, per), half = std::sqrt(64 - across * across);
+        const float ring = 8 - std::max(1.4f, per), half = fx::sqrt(64 - across * across);
         lay(middle - half, middle + half, materials_[PAD_RING]);
         if (across < ring) {
-          const float inner = std::sqrt(ring * ring - across * across);
+          const float inner = fx::sqrt(ring * ring - across * across);
           lay(middle - inner, middle + inner, materials_[PAD]);
         }
         const float stroke = std::max(1.2f, per);
@@ -815,7 +815,7 @@ void Scenery::draw_roof_(const Building &building, float top) {
         lay(x, x + 7, materials_[METAL_LIGHT], part(z, z + 1));
         const float blade = std::fabs(v - z - 3);
         if (blade < 2) {
-          const float half = std::sqrt(4 - blade * blade);
+          const float half = fx::sqrt(4 - blade * blade);
           lay(x + 3.5f - half, x + 3.5f + half, materials_[METAL_DARK]);
         }
         break;

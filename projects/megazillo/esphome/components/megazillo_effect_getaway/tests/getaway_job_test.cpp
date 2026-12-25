@@ -1,4 +1,4 @@
-// Megazillo's getaway (megazillo_effects/getaway.h). Over many jobs: the car reaches the paint shop in time, by the
+// Megazillo's getaway (../getaway.h). Over many jobs: the car reaches the paint shop in time, by the
 // streets, and leaps over its road block when there is one; the police comes, and never reaches it; nobody is under a
 // vehicle; the eye goes neither in jumps nor out of the city, at every zoom, the one that follows the speed too. The
 // tour shows every district. A frame is the same alone as after all the others (a mirror that joins late has only the
@@ -14,10 +14,10 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/getaway.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/getaway_art.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/getaway_chase.h"
-#include "../components/zilloscope_fx/pen.h"
+#include "../getaway.h"
+#include "../getaway_art.h"
+#include "../getaway_chase.h"
+#include "../zilloscope_fx/pen.h"
 
 using megazillo::GetawayEffect;
 using zilloscope::Canvas;

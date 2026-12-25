@@ -14,38 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-
-@registry.option_kind("choice", choices=["dynamic", *(f"{tenth / 10:g}" for tenth in range(5, 16))])
-def _zoom_level(value):
-    """A number, or dynamic; the C++ reads the text. The test bench offers a few of the numbers."""
-    text = str(value).lower()
-    if text == "dynamic":
-        return text
-    try:
-        zoom = float(text)
-    except ValueError:
-        zoom = 0
-    if not 0.5 <= zoom <= 1.5:
-        raise cv.Invalid(f"zoom_level: {value} is not dynamic nor a number from 0.5 to 1.5")
-    return f"{zoom:g}"
-
-
-# getaway: a city seen from the sky, whose buildings lean as the eye goes by, and a car on the run: the alarm, up to
-# four stars, the police, a helicopter, a road block to leap over, the paint shop. Another job every 50 s; nobody is
-# hurt. time: day (the default), night or cycling (a whole day in two jobs). zoom_level: 0.5 (more city, more cars) to
-# 1.5, 1 by default, or dynamic (the faster the car, the higher the eye). district: tour (the three in turn, the
-# default) or the one to stay in. hud: the stars, the money and the pager, on by default. speed: pace of the whole
-# scene, 1 = as designed.
-_effect("getaway", cv.Schema({
-    cv.Optional("time"): cv.one_of("day", "night", "cycling", lower=True),
-    cv.Optional("zoom_level"): _zoom_level,
-    cv.Optional("district"): registry.tour("downtown", "suburbs", "harbour"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["getaway_chase.cpp", "getaway_chase.h", "getaway_city.cpp", "getaway_city.h", "getaway_garage.cpp",
-             "getaway_garage.h", "getaway_picture.cpp", "getaway_picture.h", "getaway_scenery.cpp",
-             "getaway_scenery.h", "getaway_view.cpp", "getaway_view.h", "getaway_art.h"])
-
 # fretboard: notes of five colours come down the neck of a guitar and are struck on the beat, before a band on its
 # stage; it plays by itself, a song every 50 s. orientation: vertical (the default: the neck in perspective in the
 # middle, the band on both sides) or horizontal (the neck along the display, the notes from the right, the band above).

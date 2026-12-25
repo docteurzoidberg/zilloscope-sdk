@@ -5,7 +5,6 @@
 //
 // Distances are in pixels of the display when the zoom is 1. Every street goes along an axis: from its middle, 11
 // pixels of road on each side, then 5 of pavement.
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 

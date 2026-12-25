@@ -24,11 +24,7 @@ constexpr Rgb kRubber(20, 20, 24), kShade(10, 10, 16), kTrousers(40, 44, 70);
 constexpr Rgb kBeacon[2] = {{70, 120, 255}, {255, 60, 50}};
 constexpr int kShadowPart = 107;  // of a vehicle, in 256ths
 
-float cosine(float angle) { return fx::wave(angle + 64); }
-float sine(float angle) { return fx::wave(angle); }
-float bounded(float v) { return std::clamp(v, 0.0f, 1.0f); }
-float eased(float v) { return fx::smoothstep(bounded(v)); }
-int part(float k) { return int(bounded(k) * 256); }
+int part(float k) { return fx::part256(fx::clamp01(k)); }
 
 }  // namespace
 
@@ -85,7 +81,7 @@ void Picture::draw(uint8_t *pixels, const Chase &chase, float dark) {
   shining_.clear();
   light_->begin(ambient[0], ambient[1], ambient[2]);
   scenery_->look(plan_->city(), eye_, dark, ambient);
-  const float beams = eased(dark * 4 - 0.8f), zoom = eye_.zoom;
+  const float beams = fx::ease(dark * 4 - 0.8f), zoom = eye_.zoom;
   beams_on_ = beams > 0;
   if (beams_on_) {
     for (int i = 0; i < 4; i++) {
@@ -265,7 +261,7 @@ void Picture::drive_(VehicleKind kind, int paint, float x, float y, float angle,
 void Picture::light_beams_(float x, float y, float angle) {
   if (!beams_on_ || !eye_.sees(x, y, 50))
     return;
-  const float c = cosine(angle), s = sine(angle);
+  const float c = fx::cowave(angle), s = fx::wave(angle);
   const Shop &shop = plan_->city().shop();
   for (int i = 0; i < 4; i++) {
     const float far = float(12 + 7 * i), at_x = x + c * far, at_y = y + s * far;
@@ -282,7 +278,7 @@ void Picture::light_beacon_(float x, float y, float angle, int number) {
   if (!eye_.sees(x, y, 42))
     return;
   const int red = (at_ + number * 5) % 12 < 6 ? 1 : 0;
-  const float side = red ? 1 : -1, c = cosine(angle + 64) * side, s = sine(angle + 64) * side;
+  const float side = red ? 1 : -1, c = fx::cowave(angle + 64) * side, s = fx::wave(angle + 64) * side;
   pen_.glow(eye_.across(x + c * 2.6f), eye_.along(y + s * 2.6f), 2.4f * std::max(eye_.zoom, 0.8f), kBeacon[red], 0.75f);
   add_light_(beacons_[red], x + c * 10, y + s * 10);
 }
@@ -313,8 +309,8 @@ void Picture::draw_police_() {
     for (int k = 0; k < 26; k++) {
       const uint32_t draw = hash32(uint32_t(k), uint32_t(at_ >> 1));
       const float r = 2 + float(draw & 15) * 0.7f;
-      if (uint8_t *q = pixel_(car.x + 9 + cosine(float(draw >> 8 & 255)) * r * swell,
-                           car.y - 4 + sine(float(draw >> 8 & 255)) * r))
+      if (uint8_t *q = pixel_(car.x + 9 + fx::cowave(float(draw >> 8 & 255)) * r * swell,
+                           car.y - 4 + fx::wave(float(draw >> 8 & 255)) * r))
         Pen::blend(q, kSpray, 192);
     }
     if (car.since < 160)
@@ -347,9 +343,9 @@ void Picture::draw_hero_(bool above) {
 void Picture::draw_driver_() {
   if (at_ >= kSetOff - 14)
     return;
-  const float gone = bounded(float(at_ - 34) / 60);
+  const float gone = fx::clamp01(float(at_ - 34) / 60);
   const Place car = plan_->way().at(0, kLane + 2.4f);
-  const float x = car.x - 30 + 28 * gone, y = car.y + 11 - 5 * eased((gone - 0.7f) / 0.3f);
+  const float x = car.x - 30 + 28 * gone, y = car.y + 11 - 5 * fx::ease((gone - 0.7f) / 0.3f);
   draw_person_(x, y, eye_.zoom * 1.15f, kDriverCoat, kSkins[0], gone > 0 && gone < 1 ? at_ * 2 / 5 : 0, false);
 }
 
@@ -381,7 +377,7 @@ void Picture::draw_hits_() {
 void Picture::light_street_() {
   if (dark_ <= 0.3f)
     return;
-  const float k = 0.95f * eased(dark_ * 1.6f - 0.3f);
+  const float k = 0.95f * fx::ease(dark_ * 1.6f - 0.3f);
   const Light::Lamp lamp = Light::lamp(21 * eye_.zoom, k, 0.8f * k, 0.46f * k);
   for (int i = 0; i < scenery_->seen_count(); i++) {
     const City::Block &block = scenery_->seen(i);
@@ -405,12 +401,12 @@ void Picture::draw_copter_() {
   const int since = at_ - kCopterAt, gone = at_ - plan_->parked() - kGoes;
   if (since <= 0 || gone > 90)
     return;
-  const float near = eased(float(since) / 70) * (1 - eased(float(gone) / 90)), a = float(since) * 0.7f;
+  const float near = fx::ease(float(since) / 70) * (1 - fx::ease(float(gone) / 90)), a = float(since) * 0.7f;
   const Place &hero = chase_->hero();
   const float x = eye_.across(hero.x), y = eye_.along(hero.y), size = std::max(0.8f, eye_.zoom);
   const float hub_x = x + 26 * fx::wave(a) + (1 - near) * 170;
   const float hub_y = y - 12 + 9 * fx::wave(a * 1.3f + 40) - (1 - near) * 50;
-  const float angle = 100 + 14 * fx::wave(a + 60), c = cosine(angle), s = sine(angle);
+  const float angle = 100 + 14 * fx::wave(a + 60), c = fx::cowave(angle), s = fx::wave(angle);
 
   if (near > 0.6f) {
     const float r = 13 * size, light_x = x + 5 * fx::wave(a * 2), light_y = y + 3 * fx::wave(a * 1.7f);
@@ -434,7 +430,7 @@ void Picture::draw_copter_() {
                        {hub_x - c * kCopterHub * size, hub_y - s * kCopterHub * size, angle, kCopterLength * size},
                        shadow);
   for (int blade = 0; blade < 4; blade++) {
-    const float turn = float((since * 21 + blade * 64) & 255), dx = cosine(turn) * size, dy = sine(turn) * size;
+    const float turn = float((since * 21 + blade * 64) & 255), dx = fx::cowave(turn) * size, dy = fx::wave(turn) * size;
     for (float r = 1; r < 13; r += 0.5f)
       if (uint8_t *q = pen_.at(down(hub_x + dx * r), down(hub_y + dy * r)))
         Pen::blend(q, kCopterBlade, 141);
@@ -451,7 +447,7 @@ void Picture::draw_arrow_() {
   const Place &hero = chase_->hero();
   const Shop &shop = plan_->city().shop();
   float u = float(shop.x) - hero.x, v = float(shop.y - 10) - hero.y;
-  const float per = 1 / std::sqrt(std::max(u * u + v * v, 1.0f));
+  const float per = 1 / fx::sqrt(std::max(u * u + v * v, 1.0f));
   u *= per;
   v *= per;
   const float far = 14 * std::max(eye_.zoom, 0.75f) + (at_ % 20 < 10 ? 1 : 0);
@@ -526,7 +522,7 @@ void Picture::draw_titles_() {
   constexpr int kGone = 44;
   if (at_ >= kGone)
     return;
-  const float shown = bounded(float(kGone - at_) / 8);
+  const float shown = fx::clamp01(float(kGone - at_) / 8);
   pen_.veil(0, 21, kWidth, 22, kOutline, part(0.7f * shown));
   if (shown <= 0.4f)
     return;
