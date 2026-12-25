@@ -1,18 +1,16 @@
-#include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
+#include "hot.h"  // first: -O2 in a -Os firmware
 #include "toon.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "../zilloscope_fx/fx.h"
-#include "../zilloscope_fx/pen.h"
+#include "fx.h"
+#include "pen.h"
 
-namespace megazillo {
+namespace zilloscope {
+namespace fx {
 namespace toon {
-
-using namespace zilloscope;
-namespace pen = fx::pen;
 
 namespace {
 
@@ -408,4 +406,5 @@ void Toon::bake(Picture &picture) {
 }
 
 }  // namespace toon
-}  // namespace megazillo
+}  // namespace fx
+}  // namespace zilloscope

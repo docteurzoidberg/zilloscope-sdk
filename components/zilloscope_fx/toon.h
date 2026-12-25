@@ -11,10 +11,9 @@
 
 #include "../zilloscope_gfx/color.h"
 
-namespace megazillo {
+namespace zilloscope {
+namespace fx {
 namespace toon {
-
-using zilloscope::Rgb;
 
 // A flat colour, lighter where the shape faces up, darker below.
 struct Tones {
@@ -149,4 +148,5 @@ class Toon {
 };
 
 }  // namespace toon
-}  // namespace megazillo
+}  // namespace fx
+}  // namespace zilloscope

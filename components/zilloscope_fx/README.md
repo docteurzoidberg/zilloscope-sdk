@@ -13,6 +13,7 @@ below.
 |---|---|
 | [`fx.h`](#fxh-maths-and-colours) | the maths and the colours of any effect |
 | [`pen.h`](#penh-pixel-art) | pixel art: integers in the inner loops, light in 256ths |
+| [`toon.h`](#toonh-cartoon-figures) | cartoon figures: shapes with a dark outline, baked into a picture once a pose |
 | [`frame.h`](#frameh-soft-scenes-in-floats) | soft scenes blended in floats: faint lights that add up |
 | [`cycles.h`](#cyclesh-randomness-from-the-time) | particles and events: every draw from a seed and the time |
 | [`noise.h`](#noiseh-smooth-noise) | textures, clouds, water |
@@ -131,6 +132,21 @@ more than the pen, which rounds every pixel it draws: for pixel art, the pen.
 | `set(x, y, c)`, `mix(x, y, c, a)`, `add(x, y, c, a)` | a pixel replaced, mixed, lit; nothing outside |
 | `draw(drawing, inks, x, y, mirrored)` | a drawing in letters |
 | `out(canvas)` | rounded and bounded, to the canvas |
+
+## `toon.h`: cartoon figures
+
+In `fx::toon`. A figure is described in shapes once a pose (`Toon`), then baked into a picture of a byte a pixel
+(`Picture`), which is all that a frame draws. How to keep the bakes few: `PERFORMANCE.md`, item 16.
+
+| Function | What it does |
+|---|---|
+| `Toon::start(scale)` | a new figure, `scale` pixels a unit |
+| `push(x, y, turn, stretch_x, stretch_y)`, `pop()` | what follows is placed, turned and stretched |
+| `group(edge)` | the shapes that follow share one outline, over the shapes before |
+| `ellipse`, `stroke`, `polygon`, `dot` | the shapes: a stroke tapers, a dot is in whole pixels over all of them |
+| `bake(picture)`, `overflowed()` | into the cells that the caller gave; true if a shape had no room |
+| `Tones(base, light, dark)` | the flat colour of a shape, lighter where it faces up, darker below |
+| `Picture` | its size, its place around (0, 0), its palette, its cells; `whole`: false if they had no room for it |
 
 ## `cycles.h`: randomness from the time
 

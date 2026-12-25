@@ -23,6 +23,7 @@
 #include "../components/zilloscope_fx/palette.h"
 #include "../components/zilloscope_fx/pen.h"
 #include "../components/zilloscope_fx/stones.h"
+#include "../components/zilloscope_fx/toon.h"
 #include "../components/zilloscope_fx/tour.h"
 #include "../components/zilloscope_gfx/angle.h"
 #include "../components/zilloscope_gfx/canvas.h"
@@ -901,7 +902,44 @@ void test_noise() {
   check(close, "lattice noise: all the columns at once, as one place after the other");
 }
 
+// Cartoon figures: one outline around a group, none between its shapes; what has no room says so.
+void test_toon() {
+  namespace toon = fx::toon;
+  constexpr Rgb kGold(240, 200, 40);
+  constexpr int kInk = 1, kFirst = 2;  // colours of a palette
+  toon::Toon shapes;
+  uint8_t cells[900], again[900];
+  const auto bake = [&](uint8_t *into, int room) {
+    toon::Picture picture;
+    picture.cells = into;
+    picture.room = room;
+    shapes.start(1).group().ellipse(-3, 0, 5, 4, kGold).ellipse(3, 0, 5, 4, kGold);
+    shapes.bake(picture);
+    return picture;
+  };
+  const toon::Picture picture = bake(cells, 900);
+  check(picture.whole && !shapes.overflowed() && picture.w >= 18 && picture.w <= 22 && picture.h >= 9 && picture.h <= 13,
+        "toon: a figure and its outline, whole");
+  check(picture.palette[kInk] == toon::kOutline && picture.palette[kFirst] == kGold, "toon: its colours");
+  bool joined = true;
+  for (int x = -6; x <= 6; x++)
+    joined = joined && picture.cell(x - picture.left, -picture.top) == kFirst;
+  check(joined, "toon: no line between two shapes of a group");
+  int first = 0;
+  while (first < picture.w && picture.cell(first, -picture.top) == 0)
+    first++;
+  check(first < 2 && picture.cell(first, -picture.top) == kInk, "toon: the outline is around them");
+  bake(again, 900);
+  check(std::memcmp(cells, again, size_t(picture.w * picture.h)) == 0, "toon: the same pose, the same picture");
+  check(!bake(again, 40).whole, "toon: a picture without room says so");
+  shapes.start(1).group();
+  for (int i = 0; i < 100; i++)
+    shapes.ellipse(0, 0, 2, 2, kGold);
+  check(shapes.overflowed(), "toon: too many shapes say so");
+}
+
 int main() {
+  test_toon();
   test_noise();
   test_frame();
   test_tour();

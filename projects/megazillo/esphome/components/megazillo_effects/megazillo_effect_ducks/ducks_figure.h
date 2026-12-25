@@ -5,9 +5,12 @@
 #include <cstdint>
 #include <vector>
 
-#include "toon.h"
+#include "../zilloscope_fx/toon.h"
 
 namespace megazillo {
+
+namespace toon = zilloscope::fx::toon;
+
 namespace ducks {
 
 // The plumages, then the inks of the screen prints.
