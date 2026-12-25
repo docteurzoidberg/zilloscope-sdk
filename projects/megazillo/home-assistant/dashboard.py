@@ -101,6 +101,8 @@ EFFECT_ICONS = {
     "ducks_popart": "mdi:palette",
     "llamas_wool": "mdi:sheep",
     "llamas_weaving": "mdi:rug",
+    "beach_sky": "mdi:umbrella-beach",
+    "beach_waterline": "mdi:waves",
 }
 
 
