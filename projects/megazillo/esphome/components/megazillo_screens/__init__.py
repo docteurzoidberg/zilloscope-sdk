@@ -11,7 +11,6 @@ _SIZE = registry.exactly(192, 64)
 
 for _slot in ("ota", "stream_waiting", "stream_remote", "offline"):
     registry.register_screen(f"megazillo_{_slot}", _REGISTER, sizes=_SIZE, slots=(_slot,))
-registry.register_notification("megazillo_notification", _REGISTER, sizes=_SIZE)
 registry.register_view("clock", "megazillo_clock", _REGISTER, sizes=_SIZE)
 registry.register_view("weather", "megazillo_weather", _REGISTER, sizes=_SIZE)
 # The tiles mode's view (tiles_view.h): its sources compiled only when the YAML has a tiles mode (tiles_mode.h then

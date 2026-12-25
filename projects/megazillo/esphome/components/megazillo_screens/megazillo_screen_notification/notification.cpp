@@ -1,11 +1,12 @@
 #include "notification.h"
 
 #include "../zilloscope_fonts/fonts.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kLegacy;
 
 bool NotificationScreen::render(Canvas &canvas, const Notification &notification, const ScreenContext &ctx) {
   const uint64_t elapsed_ms = ctx.elapsed_ms;
@@ -50,8 +51,12 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &notification
     canvas.text(canvas.width() - position % travel, text_y, fonts::PRESS_START_8, text, Rgb::hex(0xffffff), kScale);
     running = notification.timeout_ms ? elapsed_ms < notification.timeout_ms : position < travel;
   }
-  draw_color_line(canvas, canvas.height() - 3, 3, elapsed_ms);
+  fx::color_line(canvas, canvas.height() - 3, 3, elapsed_ms, 8);
   return running;
+}
+
+void register_notification_screen(Registry &registry) {
+  registry.notifications().add<NotificationScreen>("megazillo_notification");
 }
 
 }  // namespace megazillo
