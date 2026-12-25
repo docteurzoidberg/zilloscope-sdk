@@ -14,19 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# muncher: a hungry hero who eats every crumb of a maze, hunted by four pursuers; four large crumbs turn the hunt round
-# for a while. It plays by itself, a level every 55 s. style: modern (default: hedges, coral, stone, tubes of light) or
-# retro (thin lines on black, flat colours; the same levels). world: tour (default: garden, reef, manor, factory in
-# turn) or one of them to stay in. hud: the lives and the gauge of the crumbs, true by default. speed: pace of the whole
-# scene, 1 = as designed.
-_effect("muncher", cv.Schema({
-    cv.Optional("style"): cv.one_of("modern", "retro", lower=True),
-    cv.Optional("world"): registry.tour("garden", "reef", "manor", "factory"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["muncher_level.cpp", "muncher_level.h", "muncher_scenery.cpp", "muncher_scenery.h", "muncher_art.h",
-             "muncher_draws.h"])
-
 # artillery: two teams of three moles who shoot at each other by themselves on an island that the blasts dig, a battle
 # every 55 s. close_up: twice as large, the picture goes with the mole and its shot (off by default: the whole island).
 # place: tour (default: meadow, canyon, snow, moon in turn) or one of them to stay in; the moon pulls less.

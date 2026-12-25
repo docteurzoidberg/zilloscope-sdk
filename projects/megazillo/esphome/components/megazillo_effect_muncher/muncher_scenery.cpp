@@ -2,7 +2,6 @@
 #include "muncher_scenery.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
@@ -140,7 +139,7 @@ void Scenery::paint_tubes_(int y, uint8_t *out) {
   const int down = y - kTop + kCell;  // a cell more: never under 0
   measure_(y);
   for (int x = 0; x < kWidth; x++, out += 3) {
-    const float distance = std::sqrt(float(squares_[x])) * 0.5f;
+    const float distance = fx::sqrt(float(squares_[x])) * 0.5f;
     if (distance < kTube) {
       Pen::write(out, colors.wall[distance < kTube * 0.5f ? 2 : 1]);
       continue;
@@ -172,7 +171,7 @@ void Scenery::raise_(int y) {
     if (squares_[x] > kReach)
       continue;
     const float bump = world_ == MANOR ? 0.0f : (drawn(x, y, 4) - 0.5f) * kBump;
-    walls[x] = std::sqrt(float(squares_[x])) * 0.5f < kStone + bump;
+    walls[x] = fx::sqrt(float(squares_[x])) * 0.5f < kStone + bump;
   }
 }
 
@@ -190,7 +189,7 @@ void Scenery::paint_stones_(int y, uint8_t *out) {
     if (world_ == GARDEN)
       return pen::mixed(colors.floor[0], colors.floor[1], noise.at(x) * 1.4f - 0.2f);
     if (world_ == REEF)
-      return pen::mixed(colors.floor[0], colors.floor[1], std::clamp(noise.at(x) * 1.5f - 0.3f, 0.0f, 1.0f));
+      return pen::mixed(colors.floor[0], colors.floor[1], fx::clamp01(noise.at(x) * 1.5f - 0.3f));
     constexpr int kFlag = kCell / 2;  // flagstones; two of them more: never under 0
     const int flags = (x - kLeft + kCell) / kFlag + (y - kTop + kCell) / kFlag;
     return pen::scaled(colors.floor[flags & 1], 0.9f + drawn(x, y, 0) * 0.2f);

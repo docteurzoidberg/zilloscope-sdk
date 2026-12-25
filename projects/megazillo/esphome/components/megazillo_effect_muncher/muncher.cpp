@@ -300,7 +300,7 @@ void MuncherEffect::draw_last_turns_(Pen &pen, Place at) const {
   const float size = 1 - fx::smoothstep(0.35f, 1.0f, gone), angle = gone * gone * (30 * fx::kUnits);
   if (size > 0.05f) {
     const float reach = float(body.w) * 0.8f * size, zoom = 1 / size;
-    const float along = fx::wave(angle + 64) * zoom, across = fx::wave(angle) * zoom;
+    const float along = fx::cowave(angle) * zoom, across = fx::wave(angle) * zoom;
     const float middle_x = float(body.w) * 0.5f, middle_y = float(body.h) * 0.5f;
     for (int y = pen::ceil(at.y - reach); y <= pen::floor(at.y + reach); y++)
       for (int x = pen::ceil(at.x - reach); x <= pen::floor(at.x + reach); x++) {
@@ -327,7 +327,7 @@ void MuncherEffect::draw_lamplight_(Pen &pen) const {
   const int cx = pen::round(at.x), cy = pen::round(at.y);
   for (int y = 0; y < kHeight; y++) {
     const int dy = y - cy, square = kSquare - dy * dy;
-    const int half = square > 0 ? int(std::sqrt(float(square))) : -1;
+    const int half = square > 0 ? int(fx::sqrt(float(square))) : -1;
     const int left = std::clamp(cx - half, 0, kWidth), right = std::clamp(cx + half + 1, left, kWidth);
     uint8_t *q = pen.row(y);
     const auto dark = [&](int count) {

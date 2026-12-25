@@ -4,7 +4,7 @@
 //
 // AFTER A CHANGE OF THE RULES (muncher_level.h, muncher_level.cpp), CHOOSE THEM AGAIN: the same draws then give other
 // levels. tools/run_tests.py says so when it is to be done (muncher_level: "choose the levels again"); then
-//     build/native/zs_muncher_level_test choose
+//     build/native/zs_megazillo_effect_muncher_muncher_level_test choose
 // writes the lines to put in kDraws and in kLostDraws.
 #include <cstdint>
 

@@ -1,10 +1,10 @@
-// The levels of Megazillo's muncher (megazillo_effects/muncher_level.h), from their draws: every maze is whole (each
+// The levels of Megazillo's muncher (../muncher_level.h), from their draws: every maze is whole (each
 // cell but the pen can be reached, no dead end, the same on both sides); nobody goes through a wall nor jumps, except
 // from one side to the other in the tunnel and when a life is lost; who is caught comes home and out again; the same
 // level comes out of the same draw. Those that are shown (muncher_draws.h) are won in time with a life left, or for one in
 // eight lost with little left to eat; all four pursuers are caught in them now and then, in one hunt too. Then the effect (muncher.h): a frame drawn alone is the
 // one of who has seen everything.
-//     zs_muncher_level_test choose
+//     zs_megazillo_effect_muncher_muncher_level_test choose
 // chooses the levels again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cstdint>
@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/muncher.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/muncher_draws.h"
+#include "../muncher.h"
+#include "../muncher_draws.h"
 
 using megazillo::MuncherEffect;
 using megazillo::MuncherLevel;
@@ -184,7 +184,7 @@ int choose() {
                 won.empty() ? "won" : "lost");
     return 1;
   }
-  std::printf("In projects/megazillo/esphome/components/megazillo_effects/muncher_draws.h, the lines of kDraws:\n%s"
+  std::printf("In projects/megazillo/esphome/components/megazillo_effect_muncher/muncher_draws.h, the lines of kDraws:\n%s"
               "those of kLostDraws:\n%s",
               won.c_str(), lost.c_str());
   return 0;
@@ -210,9 +210,9 @@ void check_shown() {
     failures++;
     std::printf("FAIL muncher_level: choose the levels again. The rules or the list have changed: %d level(s) of\n"
                 "kDraws or kLostDraws are not fit to be shown, %d are there twice. Run\n"
-                "    build/native/zs_muncher_level_test choose\n"
+                "    build/native/zs_megazillo_effect_muncher_muncher_level_test choose\n"
                 "and put the lines that it writes in these lists, in "
-                "projects/megazillo/esphome/components/megazillo_effects/muncher_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_muncher/muncher_draws.h.\n",
                 wrong, twice);
   }
   for (const int levels : caught)
