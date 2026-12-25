@@ -1,4 +1,4 @@
-// The runs of Megazillo's speedster (megazillo_effects/speedster_run.h) over many seeds, in both sizes of the hare: it
+// The runs of Megazillo's speedster (../speedster_run.h) over many seeds, in both sizes of the hare: it
 // always reaches the gate in time, never goes under the ground nor stops on its way, never jumps from a place to
 // another, and the camera never loses it; a run is the same however it was worked out, step by step or at once. In the
 // pipe (speedster_pipe.h), it takes every ring and never comes near a bomb. Then the effect itself: a frame is the same
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/speedster.h"
+#include "../speedster.h"
 
 using megazillo::SpeedsterEffect;
 using megazillo::speedster::Build;

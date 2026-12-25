@@ -40,7 +40,7 @@ Pipe::Pipe() {
   for (int i = 0; i < kNear; i++) {
     const float z = std::min(kFarZ, 1024 / (float(i) + 0.5f));
     distance_[i] = uint16_t(z * 1024);
-    const float deep = std::clamp((z - 5) / 20, 0.0f, 1.0f) * 16;
+    const float deep = fx::clamp01((z - 5) / 20) * 16;
     const int j = std::min(15, int(deep));
     mist_[i] = uint8_t((kPower[j] + (kPower[j + 1] - kPower[j]) * (deep - float(j))) * 0.9f * 256);
   }
@@ -95,7 +95,7 @@ Pipe::Spot Pipe::spot_(float z, float angle, float up) const {
   const float bend_y = sway_y_(z_ + z) - sway_y_(z_) - z * slope_y_;
   const float turn = angle * kDegree, size = kFocal / z;
   return {kEyeX + (fx::wave(turn) * (1 - up) * kWide + bend_x) * size,
-          kEyeY + (fx::wave(turn + 64) * (1 - up) + kEye + bend_y) * size, size};
+          kEyeY + (fx::cowave(turn) * (1 - up) + kEye + bend_y) * size, size};
 }
 
 // ======================= the walls =======================
@@ -156,7 +156,7 @@ void Pipe::solve_(int y, int cell, Row &row) const {
   const int rounds = y < kFine ? 2 : 1;
   // How near the wall is where the eye looks along (a, b), a of the width of the pipe
   const auto meet = [](float a, float b) {
-    return std::max(1 / kFarZ * 0.9f, (std::sqrt(b * b + kShort * a * a) - b * kEye) * (1 / kShort));
+    return std::max(1 / kFarZ * 0.9f, (fx::sqrt(b * b + kShort * a * a) - b * kEye) * (1 / kShort));
   };
   for (int i = 0, x = 0; x <= kWidth; i++, x += cell) {
     const float across = (float(x) - kEyeX) * kAcross;
@@ -293,7 +293,7 @@ void Pipe::things_(Pen &pen) const {
       Pen::rows_of_disc(spot.x, spot.y, r, [&](int y, int left, int right) {
         for (int x = left; x <= right; x++) {
           const float shade = (float(x) - spot.x + float(y) - spot.y) / r * 0.5f + 0.5f;
-          pen.put(x, y, pen::mixed(Rgb(90, 90, 120), Rgb(24, 22, 40), std::clamp(shade, 0.0f, 1.0f)));
+          pen.put(x, y, pen::mixed(Rgb(90, 90, 120), Rgb(24, 22, 40), fx::clamp01(shade)));
         }
       });
       if (r <= 2)
@@ -316,7 +316,7 @@ void Pipe::hare_(Pen &pen) const {
     if (uint8_t *q = pen.at(x + i, y))
       Pen::blend(q, Rgb(), 90);
   const float turn = angle * kDegree * -0.62f + std::clamp(ahead * 2, -14.0f, 14.0f);
-  const float s = fx::wave(turn), c = fx::wave(turn + 64);
+  const float s = fx::wave(turn), c = fx::cowave(turn);
   for (int i = 0; i < 12; i++) {  // its scarf
     const float along = float(i);
     const float u = -1 + fx::wave(float(at_ * 24 + i * 20)) * along * 0.3f - ahead * along * 0.12f;

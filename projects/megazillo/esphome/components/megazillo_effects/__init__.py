@@ -14,18 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# speedster: a hare who runs very fast, another run every 45 s, in four zones in turn: hills, loops, springs, machines
-# to bounce on, rings to take, then the gate. style: run (a large hare, the camera goes round the loops with it, the
-# default), course (a small one, whole loops on the display) or pipe (seen from behind in a pipe, rings to take and
-# bombs to avoid). zone: tour (the four in turn, the default) or the one to stay in. hud (the rings and the time), on by
-# default: false removes them, the title cards stay. speed: pace of the whole scene, 1 = as designed.
-_effect("speedster", cv.Schema({
-    cv.Optional("style"): cv.one_of("run", "course", "pipe", lower=True),
-    cv.Optional("zone"): registry.tour("meadow", "canyon", "neon", "glacier"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["speedster_run.cpp", "speedster_run.h", "speedster_pipe.cpp", "speedster_pipe.h", "speedster_art.h"])
-
 # blocks: two animals who play falling blocks against each other by themselves, a game every 44 s: the lines that one
 # clears go to the other as grey lines from below. blocks: the look of the blocks, random (another one each game, the
 # default), gems, neon, candy or wood. scene: the scenery, random (another one each game, the default) or one of the same

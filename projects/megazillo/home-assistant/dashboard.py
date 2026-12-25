@@ -83,7 +83,6 @@ EFFECT_ICONS = {
     "gold_runner_retro": "mdi:controller-classic",
     "lightbikes_arena": "mdi:stadium-variant",
     "lightbikes_behind": "mdi:road-variant",
-    "speedster": "mdi:rabbit",
     "speedster_course": "mdi:rabbit-variant",
     "speedster_pipe": "mdi:pipe",
     "blocks": "mdi:toy-brick",

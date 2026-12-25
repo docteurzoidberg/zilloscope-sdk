@@ -39,12 +39,6 @@ constexpr Inks towards(Inks inks, Rgb to, int part) {
 }
 constexpr Inks kTrailInks = towards(kColors, kTrail, 192), kBallTrailInks = towards(kColors, kBallTrail, 128);
 
-// v modulo n, from 0 to n - 1, below 0 too.
-int modulo(int v, int n) {
-  const int left = v % n;
-  return left < 0 ? left + n : left;
-}
-
 // A drawing at whole pixels, its top left corner at (x, y).
 void draw_at(Pen &pen, const Drawing &what, int x, int y, const Inks &inks = kColors) { pen.draw(what, x, y, inks); }
 
@@ -95,7 +89,7 @@ void hills_of(int zone, int layer, int first, float *heights) {
 void draw_ring(Pen &pen, float x, float y, int r, int at) {
   const float wide = std::fabs(fx::wave(float(at * 9))), half = wide * float(r);
   for (int j = -r; j <= r; j++) {
-    const float edge = std::sqrt(float(r * r - j * j)) * wide;
+    const float edge = fx::sqrt(float(r * r - j * j)) * wide;
     const int row = pen::round(y + float(j));
     const Rgb rim = kGold[float(j) < float(r) * -0.3f ? 0 : float(j) > float(r) * 0.4f ? 2 : 1];
     for (const int side : {-1, 1}) {
@@ -110,7 +104,7 @@ void draw_ring(Pen &pen, float x, float y, int r, int at) {
 
 void draw_turned(Pen &pen, const Drawing &what, float x, float y, float foot_x, float foot_y, float turn,
                  const Inks &inks, int part) {
-  const float c = fx::wave(turn + 64), s = fx::wave(turn);
+  const float c = fx::cowave(turn), s = fx::wave(turn);
   const int left = pen::round(x), top = pen::round(y);
   const float w = float(what.w), h = float(what.h);
   // Where the pixel (i, j) from the foot is in the drawing: (u0 + i c + j s, v0 - i s + j c)
@@ -240,12 +234,12 @@ void SpeedsterEffect::cut_loop_() {
     loop_from_[y] = 1;  // nothing in this row
     loop_to_[y] = 0;
     for (int x = 0; x < side && y < side; x++) {
-      const float away = std::sqrt(float(x * x + y * y)) - float(inner);
+      const float away = fx::sqrt(float(x * x + y * y)) - float(inner);
       if (away < 0 || away > float(wide))
         continue;
       int block = away > float(wide) * 0.5f + 1;
       for (int i = 1; i < 6; i++)  // the blocks of 15 degrees between the axis and this pixel
-        block += float(y) * fx::wave(float(i) * 256 / 24 + 64) >= float(x) * fx::wave(float(i) * 256 / 24);
+        block += float(y) * fx::cowave(float(i) * 256 / 24) >= float(x) * fx::wave(float(i) * 256 / 24);
       loop_[size_t(y) * (kLoopReach + 1) + size_t(x)] =
           uint8_t(away < 1 ? 0 : away < 3 ? 1 : away > float(wide) - 1.2f ? 2 : 4 + (block & 1));
       if (loop_from_[y] > loop_to_[y])
@@ -279,7 +273,7 @@ void SpeedsterEffect::paint_(int zone) {
     const int bend = pen::round(3 * fx::wave(float(x * 2)));  // of the canyon's layers
     for (int y = 0; y < period_; y++) {
       const bool second = zone == MEADOW   ? ((x + y) >> 3 ^ (x - y) >> 3) & 1
-                          : zone == CANYON ? modulo(y + bend, 9) < 4
+                          : zone == CANYON ? fx::wrapi(y + bend, 9) < 4
                           : zone == NEON   ? x % 16 == 0 || y == 0
                                            : ((x + (y >> 1)) >> 3 ^ y >> 3) & 1;
       strata_[x] |= uint32_t(second) << y;
@@ -497,7 +491,7 @@ void SpeedsterEffect::ground_(const View &view) const {
       continue;
     }
     const uint32_t strata = strata_[place & (kStrata - 1)];
-    int row = modulo(y + view.top, period_);
+    int row = fx::wrapi(y + view.top, period_);
     for (; y < kHeight; y++, depth++, q += kStride) {
       Pen::write(q, soil_[strata >> row & 1][std::min(depth, kDeepest)]);
       if (++row == period_)
@@ -516,7 +510,7 @@ void SpeedsterEffect::devices_(const View &view) const {
     if (!view.sees(float(from)))
       continue;
     for (int j = 0; j < 20; j++) {
-      const Rgb c = kStrip[modulo(j - view.at * 2, 8) < 4 ? 0 : 1];
+      const Rgb c = kStrip[fx::wrapi(j - view.at * 2, 8) < 4 ? 0 : 1];
       const int y = run.ground(from + j) - view.top;
       for (int row = -1; row <= 1; row++)
         view.pen.put(from + j - view.left, y + row, c);
@@ -553,7 +547,7 @@ void SpeedsterEffect::gate_(const View &view) const {
     if (age < 0 || age > 40)
       continue;
     const float t = float(age), angle = float(h % 256), speed = 0.7f + float((h >> 8) % 100) / 80;
-    pen.put(pen::floor(float(x) + fx::wave(angle + 64) * speed * t),
+    pen.put(pen::floor(float(x) + fx::cowave(angle) * speed * t),
             pen::floor(float(y - 34) + fx::wave(angle) * speed * t * 0.7f + t * t * 0.018f),
             hsv(uint8_t((h >> 14) % 60 * 256 / 60), 178, 255));
   }
@@ -572,7 +566,7 @@ void SpeedsterEffect::rings_(const View &view) const {
     }
     for (int spark = 0; spark < 5; spark++) {  // taken
       const float angle = float(spark * 51 + ring.at * 17), away = float(since) * 0.9f;
-      view.pen.add(pen::floor(x + fx::wave(angle + 64) * away), pen::floor(y + fx::wave(angle) * away), kGold[0],
+      view.pen.add(pen::floor(x + fx::cowave(angle) * away), pen::floor(y + fx::wave(angle) * away), kGold[0],
                    256 - since * 256 / 9);
     }
   }
@@ -600,7 +594,7 @@ void SpeedsterEffect::machines_(const View &view) const {
       pen.glow(x, y - 7, 12, Rgb(255, 190, 90), 0.9f * light);
       for (int piece = 0; piece < 7; piece++) {
         const float angle = float(piece * 37);
-        pen.rect(pen::ceil(x + fx::wave(angle + 64) * t * 1.6f),
+        pen.rect(pen::ceil(x + fx::cowave(angle) * t * 1.6f),
                  pen::ceil(y - 7 + fx::wave(angle) * t * 1.2f + t * t * 0.05f), 2, 2,
                  kColors.of[uint8_t("msl"[piece % 3])]);
       }
@@ -675,7 +669,7 @@ void SpeedsterEffect::hare_(const View &view) const {
   const float turn = float(now.turn) / 64;
   for (int ago = 0; ago < kPast; ago++) {
     const Run::Step &step = view.run.step(std::max(0, view.at - ago));
-    const float angle = float(step.turn) / 64, c = fx::wave(angle + 64), s = fx::wave(angle);
+    const float angle = float(step.turn) / 64, c = fx::cowave(angle), s = fx::wave(angle);
     neck_x[ago] = float(step.camera_x - view.left) + float(step.x) / 64 + size * (1.5f * c + 15.6f * s);
     neck_y[ago] = float(step.camera_y - view.top) + float(step.y) / 64 + size * (1.5f * s - 15.6f * c);
   }
@@ -693,7 +687,7 @@ void SpeedsterEffect::hare_(const View &view) const {
   }
   draw(view.at, kColors, 256);
   if (large_) {
-    const float c = fx::wave(turn + 64), s = fx::wave(turn);
+    const float c = fx::cowave(turn), s = fx::wave(turn);
     for (int i = -2; i <= 2; i++)
       view.pen.put(pen::round(x + float(i) * c), pen::round(y + float(i) * s) + 1, kScarfKnot);
   }

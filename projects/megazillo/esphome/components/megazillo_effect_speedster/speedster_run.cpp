@@ -23,9 +23,6 @@ constexpr int kLongest = 600;                 // columns, more than the longest 
 constexpr int kLowest = 110;  // the course goes no lower, nor as much higher, but for the holes
 constexpr int kMostSpeed = 11;  // columns in a step, never reached: 1.65 times the large hare's pace
 
-// Smooth functions of the ground
-float smooth(float t) { return fx::smoothstep(t); }
-
 // The slope of the ground, `rise` over 10 columns, as an angle in steps of the sine table; exact to a sixth of a step
 // up to 45 degrees, no steeper beyond.
 float angle_of(float rise) {
@@ -47,7 +44,7 @@ void Run::flat_(int columns) {
 }
 void Run::slope_(int columns, int down) {
   for (int i = 0; i < columns; i++)
-    lay_(float(level_) + float(down) * smooth(float(i) / float(columns)));
+    lay_(float(level_) + float(down) * fx::smoothstep(float(i) / float(columns)));
   level_ += down;
 }
 void Run::hole_(int columns) {
@@ -74,7 +71,7 @@ void Run::piece_(Piece piece) {
     case Piece::HILLS:
       expect_(x + 40, What::RINGS, 8);
       for (int i = 0; i < 300; i++)
-        lay_(float(level_) - 15 * (0.5f - 0.5f * fx::wave(float(i) * 512 / 300 + 64)));
+        lay_(float(level_) - 15 * (0.5f - 0.5f * fx::cowave(float(i) * 512 / 300)));
       break;
     case Piece::LOOP:
     case Piece::TWO_LOOPS:
@@ -202,7 +199,7 @@ void Run::on_ground_(float want, bool stopping) {
     speed_ = 0;
     done_ = true;
   }
-  x_ += speed_ * fx::wave(turn_ + 64);
+  x_ += speed_ * fx::cowave(turn_);
   y_ = height(fx::round_js(x_));
   if (dash_ > 0)
     dash_--;
@@ -221,7 +218,7 @@ void Run::on_ground_(float want, bool stopping) {
 
 void Run::in_loop_() {
   const float radius = float(build_.loop);
-  around_ += speed_ / radius * fx::kUnits * (0.82f + 0.18f * fx::wave(around_ + 64));  // slower at the top
+  around_ += speed_ / radius * fx::kUnits * (0.82f + 0.18f * fx::cowave(around_));  // slower at the top
   if (around_ >= 256) {
     mode_ = Mode::GROUND;
     x_ = float(loop_x_) + (around_ - 256) / fx::kUnits * radius;
@@ -229,7 +226,7 @@ void Run::in_loop_() {
     turn_ = 0;
   } else {
     x_ = float(loop_x_) + radius * fx::wave(around_);
-    y_ = height(loop_x_) - radius + radius * fx::wave(around_ + 64);
+    y_ = height(loop_x_) - radius + radius * fx::cowave(around_);
     turn_ = -around_;
   }
   pose_ = Pose::DASH;
@@ -321,7 +318,7 @@ void Run::advance_() {
     gate_at_ = at_;
   if (ring_ && ring_count_ < kRings) {
     const float high = float(build_.tall) * 0.45f;  // in the middle of its body
-    rings_[ring_count_++] = {x_ + fx::wave(turn_) * high, y_ - fx::wave(turn_ + 64) * high, at_};
+    rings_[ring_count_++] = {x_ + fx::wave(turn_) * high, y_ - fx::cowave(turn_) * high, at_};
   }
   film_(before);
   at_++;
