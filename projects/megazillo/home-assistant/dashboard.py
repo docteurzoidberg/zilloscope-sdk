@@ -81,7 +81,6 @@ EFFECT_ICONS = {
     "racer_formula": "mdi:flag-checkered",
     "gold_runner_close_up": "mdi:run-fast",
     "gold_runner_retro": "mdi:controller-classic",
-    "lightbikes": "mdi:motorbike-electric",
     "lightbikes_arena": "mdi:stadium-variant",
     "lightbikes_behind": "mdi:road-variant",
     "speedster": "mdi:rabbit",

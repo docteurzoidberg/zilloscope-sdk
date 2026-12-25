@@ -14,15 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# lightbikes: four riders on machines of light who play by themselves, a round every 25 s; each leaves a wall, and the
-# last one to ride wins. style: above (the whole arena from above, the default), arena (in perspective, from the stands)
-# or behind (the camera rides behind one of the four, takes another when they lose, and goes round the winner). speed:
-# pace of the whole scene, 1 = as designed.
-_effect("lightbikes", cv.Schema({
-    cv.Optional("style"): cv.one_of("above", "arena", "behind", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["lightbikes_round.cpp", "lightbikes_round.h", "lightbikes_art.h", "lightbikes_draws.h"])
-
 # speedster: a hare who runs very fast, another run every 45 s, in four zones in turn: hills, loops, springs, machines
 # to bounce on, rings to take, then the gate. style: run (a large hare, the camera goes round the loops with it, the
 # default), course (a small one, whole loops on the display) or pipe (seen from behind in a pipe, rings to take and

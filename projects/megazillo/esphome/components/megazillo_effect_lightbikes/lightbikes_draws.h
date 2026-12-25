@@ -4,7 +4,7 @@
 //
 // AFTER A CHANGE OF THE RULES (lightbikes_round.h, lightbikes_round.cpp), CHOOSE THEM AGAIN: the same draws then give
 // other rounds. tools/run_tests.py says so when it is to be done (lightbikes_round: "choose the rounds again"); then
-//     build/native/zs_lightbikes_round_test choose
+//     build/native/zs_megazillo_effect_lightbikes_lightbikes_round_test choose
 // writes the lines to put in kDraws.
 #include <cstdint>
 

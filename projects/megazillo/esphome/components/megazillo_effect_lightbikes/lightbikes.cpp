@@ -65,7 +65,6 @@ float around(float t) {
   return left > 1.0f / 3 ? 1.2f * t : 1 - 1.8f * left * left;
 }
 
-float unit_part(float t) { return t < 0 ? 0.0f : t > 1 ? 1.0f : t; }
 constexpr float kOne = 65536;  // fixed point
 
 struct Span {  // columns, `to` excluded
@@ -243,11 +242,11 @@ void LightbikesEffect::start(Canvas &, Rng &rng) {
   weave_();
   const float reach = style_ == Style::ARENA ? kArenaWallReach : kBehindWallReach;
   for (int i = 0; i < kFogs; i++)
-    fogs_[i] = uint16_t(unit_part(1.12f - kInverse / (float(i * 4 + 2) * reach)) * 256);
+    fogs_[i] = uint16_t(fx::clamp01(1.12f - kInverse / (float(i * 4 + 2) * reach)) * 256);
   for (int y = 0; y < kSky; y++) {
     const float t = float(y) / float(kSky);
     sky_[y] = style_ == Style::ARENA ? pen::mixed(Rgb(10, 6, 30), Rgb(30, 14, 62), float(y) / 18)
-                                     : pen::mixed(Rgb(3, 2, 16), Rgb(70, 20, 110), t * std::sqrt(t * std::sqrt(t)));
+                                     : pen::mixed(Rgb(3, 2, 16), Rgb(70, 20, 110), t * fx::sqrt(t * fx::sqrt(t)));
   }
 }
 
@@ -418,7 +417,7 @@ void LightbikesEffect::walls_from_above_(Pen &pen) const {
 // ======================= the camera of the two views in depth =======================
 
 void LightbikesEffect::aim_(float x, float y, float z, float angle, float focal, float horizon) {
-  camera_ = {x, y, z, fx::wave(angle + 64), fx::wave(angle), focal, horizon};
+  camera_ = {x, y, z, fx::cowave(angle), fx::wave(angle), focal, horizon};
   thick_ = int(26 / focal * kInverse);
 }
 
@@ -435,12 +434,12 @@ void LightbikesEffect::weave_() {
     for (int i = 0; i < kWeave; i++) {
       const float place = (float(i) + 0.5f) / 64;  // of four cells
       const int line = pen::round(place);
-      const float light = unit_part(1.5f - std::fabs(place - float(line)) / half) * (line & 3 ? 0.32f : 1.0f);
+      const float light = fx::clamp01(1.5f - std::fabs(place - float(line)) / half) * (line & 3 ? 0.32f : 1.0f);
       single[i] = uint8_t(pen::round(light * kLevels));
       if (!twice)
         continue;
       const float off = std::fabs(place - float(pen::round(place / 2) * 2));
-      twice[i] = uint8_t(pen::round(unit_part(1 + (kLine - off) / half) * kLevels));
+      twice[i] = uint8_t(pen::round(fx::clamp01(1 + (kLine - off) / half) * kLevels));
     }
   }
 }
@@ -543,7 +542,7 @@ void LightbikesEffect::draw_floor_(Pen &pen, int top, float reach) const {
       const float off = lights[i].depth - depth, square = kLit - off * off;
       if (square <= 0)
         continue;
-      const float middle = kMiddle + lights[i].side / cell, half = std::sqrt(square) / cell;
+      const float middle = kMiddle + lights[i].side / cell, half = fx::sqrt(square) / cell;
       const int from = std::max(0, pen::ceil(middle - half)), to = std::min(kWidth - 1, pen::floor(middle + half));
       if (from > to)
         continue;
@@ -687,7 +686,7 @@ void LightbikesEffect::add_sheet_(Round::Point a, Round::Point b, float from, fl
   for (int x = sheet.first, end_column = std::min(kWidth - 1, last); x <= end_column; x++, at += near.step) {
     slice.inverse = uint16_t(std::clamp(at, near.least, near.most) >> kInverseBits);
     if (lit) {
-      const float part = unit_part((float(x) - left) * sheet.per_column);
+      const float part = fx::clamp01((float(x) - left) * sheet.per_column);
       const float cell = (sheet.place + sheet.place_gain * part) / (inverse + sheet.inverse_gain * part);
       slice.mark = uint8_t(pulse(round_, round_.rider(sheet.rider), cell) * 255);
     }
@@ -722,7 +721,7 @@ LightbikesEffect::Rows LightbikesEffect::top_of_(int x, const Sheet &sheet) cons
   if (!sheet.grows)
     return rows_of_(sheet.top, x - sheet.first);
   // The wall of the rider followed has no straight top.
-  const float part = unit_part((float(x) - sheet.left) * sheet.per_column);
+  const float part = fx::clamp01((float(x) - sheet.left) * sheet.per_column);
   const float inverse = sheet.inverse + sheet.inverse_gain * part;
   const float cell = (sheet.place + sheet.place_gain * part) / inverse;
   const float high = rising(float(round_.rider(sheet.rider).length - 1) - cell + behind_leader_);
@@ -755,7 +754,7 @@ int LightbikesEffect::fog_(int x, int inverse) const {
   if (inverse <= opens_)
     return fog;
   const float depth = kInverse / float(inverse), aside = std::fabs(float(x) - kMiddle);
-  float seen = unit_part((depth - kNear) / 0.5f);
+  float seen = fx::clamp01((depth - kNear) / 0.5f);
   if (aside < 21)
     seen *= 1 - 0.8f * (1 - fx::smoothstep(open_ - 0.4f, open_ + 0.4f, depth)) * (1 - fx::smoothstep(12, 21, aside));
   return int(float(fog) * seen);

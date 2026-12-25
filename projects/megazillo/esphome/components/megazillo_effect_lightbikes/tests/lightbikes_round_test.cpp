@@ -1,9 +1,9 @@
-// The rounds of Megazillo's lightbikes (megazillo_effects/lightbikes_round.h), played from their draws: each ends with
+// The rounds of Megazillo's lightbikes (../lightbikes_round.h), played from their draws: each ends with
 // one winner, who has not lost, before its time is up; nobody goes through a wall nor out of the arena, and who runs
 // into one loses; the four colours win about as often; the same round comes out of the same draw. Those that are shown
 // (lightbikes_draws.h) are what they were chosen for. Then the effect (lightbikes.h): in each style, a mirror that
 // joins late draws the same frames.
-//     zs_lightbikes_round_test choose
+//     zs_megazillo_effect_lightbikes_lightbikes_round_test choose
 // chooses the rounds again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cstdint>
@@ -14,8 +14,8 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/lightbikes.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/lightbikes_draws.h"
+#include "../lightbikes.h"
+#include "../lightbikes_draws.h"
 
 using megazillo::BikeRound;
 using megazillo::LightbikesEffect;
@@ -131,7 +131,7 @@ int choose() {
   }
   const auto key = [](uint32_t draw) { return zilloscope::fx::hash32(draw, 3); };
   std::sort(chosen.begin(), chosen.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
-  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effects/lightbikes_draws.h:\n");
+  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effect_lightbikes/lightbikes_draws.h:\n");
   for (size_t i = 0; i < chosen.size(); i++)
     std::printf("%s%u,%s", i % 16 ? " " : "    ", unsigned(chosen[i]), i % 16 == 15 ? "\n" : "");
   return 0;
@@ -159,9 +159,9 @@ Shown check_shown() {
     std::printf("FAIL lightbikes_round: choose the rounds again. The rules or the list have changed: %d round(s) of\n"
                 "kDraws are not fit to be shown, %d are there twice, and the wins are %d %d %d %d instead of %d each.\n"
                 "Run\n"
-                "    build/native/zs_lightbikes_round_test choose\n"
+                "    build/native/zs_megazillo_effect_lightbikes_lightbikes_round_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/lightbikes_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_lightbikes/lightbikes_draws.h.\n",
                 wrong, twice, shown.wins[0], shown.wins[1], shown.wins[2], shown.wins[3],
                 kDrawCount / BikeRound::kRiders);
   }
