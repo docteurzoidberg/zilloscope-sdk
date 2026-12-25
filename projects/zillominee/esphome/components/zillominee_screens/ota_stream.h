@@ -11,11 +11,6 @@
 
 namespace zillominee {
 
-class StreamWaitingScreen : public zilloscope::Screen {
- public:
-  void render(zilloscope::Canvas &canvas, const zilloscope::ScreenContext &ctx) override;
-};
-
 class StreamRemoteScreen : public zilloscope::Screen {
  public:
   void render(zilloscope::Canvas &canvas, const zilloscope::ScreenContext &ctx) override;

@@ -9,7 +9,7 @@ DEPENDENCIES = ["zilloscope"]
 _REGISTER = "zillominee::zillominee_screens_register"
 _SIZE = registry.exactly(35, 25)
 
-for _slot in ("stream_waiting", "stream_remote"):
+for _slot in ("stream_remote",):
     registry.register_screen(f"zillominee_{_slot}", _REGISTER, sizes=_SIZE, slots=(_slot,))
 # Notifications (notification.h): banner (Megazillo's), icon or big; the colour line.
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
