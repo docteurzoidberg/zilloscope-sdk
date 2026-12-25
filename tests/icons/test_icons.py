@@ -106,7 +106,7 @@ def tiles_views(project):
     package = types.ModuleType("esphome.components.zilloscope")
     package.registry = recorder
     with mock.patch.dict(sys.modules, {"esphome.components.zilloscope": package}):
-        for init in sorted((ROOT / "projects" / project / "esphome" / "components").glob("*/__init__.py")):
+        for init in sorted((ROOT / "projects" / project / "esphome" / "components").rglob("__init__.py")):
             spec = importlib.util.spec_from_file_location(f"zs_icons_test.{project}.{init.parent.name}", init)
             try:
                 spec.loader.exec_module(importlib.util.module_from_spec(spec))

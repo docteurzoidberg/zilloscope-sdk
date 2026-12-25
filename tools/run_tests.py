@@ -119,9 +119,11 @@ def unittest_suite(suite: str, python, folder) -> None:
 
 
 def component_suites() -> list:
-    """The tests/ folders of the components (an effect in its own) that hold Python tests, of their options; their C++
-    ones are in CMakeLists.txt's add_test, with the others."""
-    places = ("projects/*/esphome/components", "projects/*/esphome/components/*_effects", "tests/esphome/components")
+    """The tests/ folders of the components (a screen, a view or an effect in its own) that hold Python tests, of their
+    options; their C++ ones are in CMakeLists.txt's add_test, with the others."""
+    projects = "projects/*/esphome/components"
+    places = (projects, f"{projects}/*_screens", f"{projects}/*_views", f"{projects}/*_effects",
+              "tests/esphome/components")
     return sorted({path.parent for place in places for path in ROOT.glob(f"{place}/*/tests/test_*.py")})
 
 

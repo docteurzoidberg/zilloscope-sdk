@@ -42,11 +42,13 @@ add_library(zs_logic STATIC ${ZS_LOGIC_SOURCES})
 target_compile_options(zs_logic PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -fno-exceptions -fno-rtti
                                          -ffp-contract=off)
 
-# Components of the projects (projects/*/esphome/components/, the effects in its folder <project>_effects/) and of the
-# test project (tests/esphome/components/), built against the core. ESPHome puts every component
-# side by side, so they include the core as "../zilloscope/..."; the include directory below resolves the same paths
-# in the repository.
+# Components of the projects (projects/*/esphome/components/, in its folders <project>_screens/, <project>_views/ and
+# <project>_effects/) and of the test project (tests/esphome/components/), built against the core. ESPHome puts every
+# component side by side, so they include the core as "../zilloscope/..."; the include directory below resolves the same
+# paths in the repository.
 file(GLOB ZS_PROJECT_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*/*.cpp
+     ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_screens/*/*.cpp
+     ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_views/*/*.cpp
      ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_effects/*/*.cpp
      ${CMAKE_CURRENT_SOURCE_DIR}/tests/esphome/components/*/*.cpp)
 list(FILTER ZS_PROJECT_SOURCES EXCLUDE REGEX ".*_esphome\\.cpp$")
@@ -106,6 +108,8 @@ if(NOT EMSCRIPTEN)
   # listed; zs_<component>_<name>_test, without arguments.
   file(GLOB ZS_COMPONENT_TESTS CONFIGURE_DEPENDS
        ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*/tests/*_test.cpp
+       ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_screens/*/tests/*_test.cpp
+       ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_views/*/tests/*_test.cpp
        ${CMAKE_CURRENT_SOURCE_DIR}/projects/*/esphome/components/*_effects/*/tests/*_test.cpp
        ${CMAKE_CURRENT_SOURCE_DIR}/tests/esphome/components/*/tests/*_test.cpp)
   foreach(source ${ZS_COMPONENT_TESTS})
