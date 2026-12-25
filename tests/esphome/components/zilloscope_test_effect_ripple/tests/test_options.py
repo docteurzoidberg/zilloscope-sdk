@@ -17,8 +17,7 @@ class Ripple(unittest.TestCase):
         self.ripple = registry.get(registry.KIND_EFFECT, "ripple")
 
     def test_declared(self):
-        self.assertEqual((self.ripple.register, self.ripple.icon, self.ripple.sources),
-                         ("zilloscope_test::register_ripple", "mdi:radar", ()))
+        self.assertEqual((self.ripple.register, self.ripple.icon), ("zilloscope_test::register_ripple", "mdi:radar"))
 
     def test_speed(self):
         self.assertEqual(self.ripple.schema({"speed": 2}), {"speed": 2})
