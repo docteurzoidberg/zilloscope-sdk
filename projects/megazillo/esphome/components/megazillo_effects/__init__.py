@@ -14,26 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-
-# vu_meter: what the microphone hears, on the front of an old machine; the microphone is required. style: dials (two
-# needles, the level and its peak, and a red lamp when it is loud, the default) or cassette (a deck: two bars of light,
-# the last seconds, a counter, a tape drawn at the start, which stops when the room is quiet). finish, of the dials
-# only: random (drawn at the start, the default), cream, blue, green or night. speed: pace of the whole scene, 1 = as
-# designed.
-def _finish_of_the_dials(options):
-    if options.get("style") == "cassette" and "finish" in options:
-        raise cv.Invalid("vu_meter: finish is that of the dials, the cassette deck has none (its tape is drawn at the "
-                         "start): remove finish, or style: cassette")
-    return options
-
-
-_effect("vu_meter", cv.Schema({
-    cv.Optional("style"): cv.one_of("dials", "cassette", lower=True),
-    cv.Optional("finish"): cv.one_of("random", "cream", "blue", "green", "night", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}).add_extra(_finish_of_the_dials), extensions={"mic": registry.REQUIRED},
-        sources=["vu_meter_dials.cpp", "vu_meter_dials.h", "vu_meter_deck.cpp", "vu_meter_deck.h", "vu_meter_art.h"])
-
 # demo: what computers showed off with, a chapter of 10 s each. style: home (the home computer, the default: copper
 # bars and their logo, words that wave, a texture that turns and zooms, solids, a ball that bounces, beads, a twister,
 # circles) or pc (a tunnel, a flight over a land, a knot of metal, a plate under two lamps, a cloud of dots). chapter:

@@ -1,4 +1,4 @@
-// Megazillo's vu_meter (megazillo_effects/vu_meter.h): what it makes of the sound, against the figures of its mock-up.
+// Megazillo's vu_meter (../vu_meter.h): what it makes of the sound, against the figures of its mock-up.
 // A sudden sound moves the needle past its mark, by no more than it should and never off the scale; the peak holds,
 // then falls; silence brings the needles to rest, the lamps down and the tape to a stop, each in its time, and the
 // sound brings them back at once. A level that is missing, not a number or out of range breaks nothing. A mirror that
@@ -14,10 +14,10 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope/hash.h"
-#include "../components/zilloscope/types.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/vu_meter.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/vu_meter_art.h"
+#include "../zilloscope/hash.h"
+#include "../zilloscope/types.h"
+#include "../vu_meter.h"
+#include "../vu_meter_art.h"
 
 using megazillo::VuEar;
 using megazillo::VuMeterEffect;

@@ -46,7 +46,7 @@ struct Point {
 Point point_of(int left, float place, float radius) {
   const float angle = (place - 0.5f) * kOpening;
   return {pen::round(float(left + kMiddle) + radius * fx::wave(angle)),
-          pen::round(float(kPivot) - radius * fx::wave(angle + 64))};
+          pen::round(float(kPivot) - radius * fx::cowave(angle))};
 }
 
 void mix(Pen &pen, Point at, Rgb c, int k) { pen.mix(at.x, at.y, c, k); }
@@ -137,7 +137,7 @@ void VuDials::paint_windows_(Pen &pen, float lit) const {
     const float dy = float(y - kHigh + 6) / 40;
     const float shade = (0.35f + 0.65f * lit) * (y < 3 ? 0.72f + 0.09f * float(y) : 1.0f);  // the frame's shadow
     for (int away = 0; away <= kMiddle; away++) {  // both faces, and both sides of each, are the same
-      const float dx = float(away) / 46, near = std::clamp(1.12f - std::sqrt(dx * dx + dy * dy) * 0.62f, 0.0f, 1.0f);
+      const float dx = float(away) / 46, near = fx::clamp01(1.12f - fx::length(dx, dy) * 0.62f);
       const Rgb c = pen::scaled(pen::mixed(f.low, f.high, fx::smoothstep(near)), shade);
       for (const int left : kLefts) {
         uint8_t *q = pen.row(kTop + y) + (left + kMiddle) * 3;
@@ -183,7 +183,7 @@ void VuDials::paint_scale_(Pen &pen, int left, const char *word, int scale, int 
     const int wide = Pen::text_width(mark.figure);
     const float angle = (mark.place - 0.5f) * kOpening;
     const float x = float(left + kMiddle) + float(kArc + 9) * fx::wave(angle) - float(wide) / 2;
-    const float y = float(kPivot) - float(kArc + 9) * fx::wave(angle + 64) - 2;
+    const float y = float(kPivot) - float(kArc + 9) * fx::cowave(angle) - 2;
     pen.text(mark.figure, std::clamp(pen::round(x), left + 2, left + kWide - 2 - wide), pen::round(y), c);
   }
   for (int i = 0; i <= 10; i++)  // the dots under it
@@ -244,7 +244,7 @@ void VuDials::copy_(Pen &pen, int lit) const {
 // A line from under the window to `length` pixels from the pivot, shared by two pixels on each row. aside: pixels down
 // and to the right (a shadow). strength: 256 for the whole colour.
 void VuDials::draw_needle_(Pen &pen, int left, float place, int aside, Rgb color, int strength, int length) const {
-  const float angle = (place - 0.5f) * kOpening, cosine = fx::wave(angle + 64), slope = fx::wave(angle) / cosine;
+  const float angle = (place - 0.5f) * kOpening, cosine = fx::cowave(angle), slope = fx::wave(angle) / cosine;
   const int first = std::max(kTop + 2, pen::ceil(float(kPivot + aside) - float(length) * cosine));
   const Rgb under_glass = sheened(color);
   // From the left of the window, in 4096ths of a pixel
@@ -264,7 +264,7 @@ void VuDials::draw_needle_(Pen &pen, int left, float place, int aside, Rgb color
 
 void VuDials::draw(Pen &pen, const VuEar &ear, float part) {
   const vu::Finish &f = vu::kFinishes[finish_];
-  const float light = std::clamp((ear.awake - 0.25f) / 0.75f, 0.0f, 1.0f) * (0.93f + 0.07f * ear.glow);
+  const float light = fx::clamp01((ear.awake - 0.25f) / 0.75f) * (0.93f + 0.07f * ear.glow);
   copy_(pen, std::clamp(pen::round(light * 256), 0, 256));
   const float levels[2] = {ear.needle_before + (ear.needle - ear.needle_before) * part,
                            ear.peak_before + (ear.peak - ear.peak_before) * part};

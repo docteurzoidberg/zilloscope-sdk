@@ -129,7 +129,7 @@ void VuDeck::paint_cassette_(Pen &pen) {
     for (int x = kInsideX; x < kInsideX + kInsideWide; x++, spot++) {
       const float shine = 0.75f + 0.25f * std::max(0.0f, 1 - float(std::abs(x - y - 20)) / 8);
       const auto wound = [&](int square) {
-        const float light = shine + 0.2f * fx::wave(std::sqrt(float(square)) * 90);
+        const float light = shine + 0.2f * fx::wave(fx::sqrt(float(square)) * 90);
         return behind_door(x, y, pen::scaled(vu::kRibbon, light));
       };
       spot->left_square = uint16_t(sq(x - kReels[0]) + sq(y - kReelY));
@@ -182,7 +182,7 @@ void VuDeck::step(const VuEar &ear, uint64_t index) {
 
 void VuDeck::draw_tape_(Pen &pen) const {
   const auto reach = [](float part) {  // the square of the radius of a reel that holds this part of the tape
-    const float radius = 13 + 9 * std::sqrt(std::max(0.0f, part));
+    const float radius = 13 + 9 * fx::sqrt(std::max(0.0f, part));
     return pen::ceil(radius * radius);
   };
   const int left = reach(1 - wound_), right = reach(wound_);
@@ -202,7 +202,7 @@ void VuDeck::draw_tape_(Pen &pen) const {
 
 void VuDeck::draw_reel_(Pen &pen, int middle, float angle) const {
   const auto put = [&](float radius, float at, Rgb c) {
-    const int x = pen::round(float(middle) + radius * fx::wave(at + 64));
+    const int x = pen::round(float(middle) + radius * fx::cowave(at));
     const int y = pen::round(kReelY + radius * fx::wave(at));
     pen.put(x, y, behind_door(x, y, c));
   };

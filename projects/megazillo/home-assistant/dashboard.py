@@ -87,7 +87,6 @@ EFFECT_ICONS = {
     "speedster_pipe": "mdi:pipe",
     "muncher_retro": "mdi:cookie-outline",
     "artillery_close_up": "mdi:bullseye",
-    "vu_meter": "mdi:gauge",
     "vu_meter_cassette": "mdi:cassette",
     "demo": "mdi:desktop-classic",
     "demo_pc": "mdi:desktop-tower-monitor",
