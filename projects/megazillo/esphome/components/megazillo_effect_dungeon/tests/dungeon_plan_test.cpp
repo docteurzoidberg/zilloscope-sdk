@@ -1,4 +1,4 @@
-// Megazillo's dungeon (megazillo_effects/dungeon.h). Its levels are whole, over many draws and in every place
+// Megazillo's dungeon (../dungeon.h). Its levels are whole, over many draws and in every place
 // (dungeon_plan.h): a way to the stairs, a door, a chest, gold, a potion and two monsters on it, all in the time of a
 // level; nobody walks through a wall, a shut door or a monster, and nobody dies. Then the stones of each place, and
 // the effect: its places in turn or a single one, a level made ahead or at once, the frames of a mirror that joins
@@ -13,9 +13,9 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_gfx/canvas.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/dungeon.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/dungeon_art.h"
+#include "../zilloscope_gfx/canvas.h"
+#include "../dungeon.h"
+#include "../dungeon_art.h"
 
 using megazillo::DungeonEffect;
 using namespace megazillo::dungeon;

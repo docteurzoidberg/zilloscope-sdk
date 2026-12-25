@@ -326,7 +326,7 @@ Plan::Pose Plan::pose(int at) const {
   while (i + 1 < move_count_ && moves_[i + 1].at <= now)
     i++;
   const Move &move = moves_[i];
-  const float u = std::clamp((now - move.at) / move.steps, 0.0f, 1.0f);
+  const float u = fx::clamp01((now - move.at) / move.steps);
   Pose pose{float(move.x) + 0.5f, float(move.y) + 0.5f, float(move.way * 64), 0, 0};
   if (move.turn)
     pose.angle += float(move.turn * 64) * fx::smoothstep(u);
@@ -369,7 +369,7 @@ int Plan::life(int member, int at) const {
   return life;
 }
 
-float Plan::door_up(int at) const { return std::clamp((float(at) - door_.from) / kDoorRises, 0.0f, 1.0f); }
+float Plan::door_up(int at) const { return fx::clamp01((float(at) - door_.from) / kDoorRises); }
 
 // The last thing that happened, for a while.
 Plan::Saying Plan::saying(int at) const {

@@ -2,7 +2,6 @@
 #include "dungeon.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 
 #include "../zilloscope/types.h"

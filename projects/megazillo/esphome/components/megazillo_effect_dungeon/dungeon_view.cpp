@@ -102,7 +102,7 @@ void View::look_(const Plan &plan, int at) {
   plan_ = &plan;
   at_ = at;
   const Plan::Pose pose = plan.pose(at);
-  cos_ = fx::wave(pose.angle + 64);
+  cos_ = fx::cowave(pose.angle);
   sin_ = fx::wave(pose.angle);
   x_ = pose.x - cos_ * kBack;
   y_ = pose.y - sin_ * kBack;
@@ -454,7 +454,7 @@ void View::draw_thing_(Pen &pen, int index, float far, float side) {
         white = 0.75f - since * 0.14f;
     body = &kBodies[thing.kind][strikes];
     far -= close;
-    fallen = std::clamp((now - fight.dead) / kFalls, 0.0f, 1.0f);
+    fallen = fx::clamp01((now - fight.dead) / kFalls);
     over = thing.kind == WATCHER || thing.kind == WRAITH ? 3 + 1.6f * fx::isin(at_ * 6) : 0;
     zoom = 1 + 0.012f * fx::isin(at_ * 7);
   } else {
