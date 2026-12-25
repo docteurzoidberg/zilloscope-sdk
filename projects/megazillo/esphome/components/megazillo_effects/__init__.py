@@ -14,8 +14,4 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# sweep: a bar of light sweeping across the display and back.
-# speed: pace of the sweep, 1 = one way and back in 4 s.
-_effect("sweep", cv.Schema({cv.Optional("speed"): registry.SPEED}))
-
 CONFIG_SCHEMA = cv.Schema({})
