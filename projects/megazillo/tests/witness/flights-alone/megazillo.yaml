@@ -5,6 +5,7 @@ external_components:
   - source: { type: local, path: ../../../../../components }  # the core
   - source: { type: local, path: ../../../esphome/components }                    # megazillo_screens
   - source: { type: local, path: ../../../esphome/components/megazillo_screens }  # the screens, megazillo_screen_<name>
+  - source: { type: local, path: ../../../esphome/components/megazillo_views }    # the views of the modes, megazillo_view_<name>
   - source: { type: local, path: ../../../esphome/components/megazillo_effects }  # the effects, megazillo_effect_<type>
 
 zilloscope:

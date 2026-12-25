@@ -3,14 +3,17 @@
 #include <cstdio>
 
 #include "../zilloscope_fonts/fonts.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 constexpr const char *kDays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 constexpr const char *kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                                    "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
@@ -41,7 +44,9 @@ void ClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext
   std::snprintf(date, sizeof(date), "%s %d %s %d", kDays[clock.weekday % 7], clock.day,
                 kMonths[(clock.month + 11) % 12], clock.year);
   canvas.text(canvas.width() / 2, 44, fonts::PIXELMIX_8, date, kKhaki, 1, Align::CENTER);
-  draw_color_line(canvas, canvas.height() - 3, 3, now_ms);
+  fx::color_line(canvas, canvas.height() - 3, 3, now_ms, 8);
 }
+
+void register_clock_view(Registry &registry) { registry.views<zilloscope::ClockView>().add<ClockView>("megazillo_clock"); }
 
 }  // namespace megazillo
