@@ -7,12 +7,16 @@
 
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 #include "weather_icons.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
+
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 
 void WeatherView::render(Canvas &canvas, const WeatherData &weather, const ViewContext &ctx) {
   const uint64_t now_ms = ctx.now_ms;
@@ -39,7 +43,11 @@ void WeatherView::render(Canvas &canvas, const WeatherData &weather, const ViewC
                   int(std::lround(high)));
     canvas.text(128, 48, fonts::PIXELMIX_8, text, kDimKhaki, 1, Align::CENTER);
   }
-  draw_color_line(canvas, canvas.height() - 2, 2, now_ms);
+  fx::color_line(canvas, canvas.height() - 2, 2, now_ms, 8);
+}
+
+void register_weather_view(Registry &registry) {
+  registry.views<zilloscope::WeatherView>().add<WeatherView>("megazillo_weather");
 }
 
 }  // namespace megazillo
