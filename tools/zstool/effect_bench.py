@@ -116,7 +116,8 @@ def effects_of(shared: Path, names) -> tuple:
 
 
 def stage(tree: Path, project: str, src: Path, width: int, height: int, effects: list, steps: int) -> None:
-    """src/: the core's headers, the drawing kits' and the project's effects' sources, the bench and effects.inc"""
+    """src/: the core's headers, the drawing kits' sources, those of the components that bring the `effects`, the bench and
+    effects.inc"""
     if src.exists():
         shutil.rmtree(src)
     src.mkdir(parents=True)
@@ -134,7 +135,10 @@ def stage(tree: Path, project: str, src: Path, width: int, height: int, effects:
         if folder.is_dir():
             copy(folder, folder.name in CORE_SOURCES)
     registers = []
-    for folder in effect_components(tree / "projects" / project / "esphome" / "components"):
+    wanted = {effect_type for _, effect_type, _ in effects}
+    for folder, types in effect_components(tree / "projects" / project / "esphome" / "components").items():
+        if not wanted.intersection(types):
+            continue
         copy(folder, True)
         for header in sorted(folder.glob("*.h")):
             text = header.read_text(encoding="utf-8")

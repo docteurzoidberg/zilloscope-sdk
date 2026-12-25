@@ -69,6 +69,14 @@ class EffectBenchTest(unittest.TestCase):
             self.assertTrue((src / "zilloscope_fx" / "fx.cpp").is_file())
             self.assertFalse((src / "zilloscope" / "controller.cpp").exists())
 
+    def test_stage_takes_only_the_components_of_its_effects(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "src"
+            width, height, effects = effect_bench.effects_of(effect_bench.project_yaml("megazillo"), ["snow"])
+            effect_bench.stage(ROOT, "megazillo", src, width, height, effects, 10)
+            self.assertEqual([path.name for path in src.glob("megazillo_*")], ["megazillo_effect_snow"])
+            self.assertEqual(re.findall(r"megazillo::register_(\w+)\(registry\)", (src / "effects.inc").read_text()), ["snow"])
+
     def test_reading_results(self):
         text = "noise\nBENCH aurora 1f0fa037 900 7590.5 8291\nBENCH ghost unknown\nfeu 0a0b0c0d 3000 40.9 100\n"
         self.assertEqual(effect_bench.parse(text), {"aurora": ("1f0fa037", 900, 7590.5, 8291),
