@@ -8,10 +8,13 @@
 // writes the lines to put in kDraws.
 #include <cstdint>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "lightbikes_round.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace lightbikes {
 
 // What is asked of a round, in steps: nobody out in the first 5 s of the race, some time from one who is out to the

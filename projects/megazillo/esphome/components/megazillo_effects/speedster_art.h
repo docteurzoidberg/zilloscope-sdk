@@ -6,9 +6,14 @@
 // display.
 #include <cstddef>
 
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace speedster {
 
 using zilloscope::Rgb;

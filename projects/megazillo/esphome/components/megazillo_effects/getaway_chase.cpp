@@ -6,11 +6,16 @@
 #include <cstdlib>
 #include <iterator>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+using zilloscope::fx::rng_of;
+namespace pen = zilloscope::fx::pen;
+
 namespace getaway {
 
 namespace fx = zilloscope::fx;

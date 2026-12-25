@@ -241,7 +241,7 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
    `std::memcpy`: it stays a function call in ESP-IDF's builds, invisible on the PC. The Game of Life's colonies on
    Megazillo, in its loop: 15.3 -> 8.9 ms, a generation of 12 288 cells 4.5 -> 1.1 ms, by that change alone.
 8. **Stateless and hashed**: a particle's position as a function of the time and of a hash of its cycle
-   (Megazillo's `cycles.h`, the Zillominee's `kit::hashf`) costs nothing to replay, and keeps the mirrors' short
+   (`cycles.h`, the Zillominee's `kit::hashf`) costs nothing to replay, and keeps the mirrors' short
    memory; a simulation stepped frame by frame costs its catch-up when it starts (the fire's first frame).
 9. **Last, a coarser grid** for a smooth field (cells of 2 x 2 pixels, interpolated): it changes the picture, and
    the steps above usually give as much. The lava lamp: 14.6 ms -> 5.9 ms on a 2 x 2 grid, 5.8 ms at full

@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope_fx/pen.h"
 #include "llamas_model.h"
-#include "pen.h"
 
 namespace megazillo {
 namespace llamas {

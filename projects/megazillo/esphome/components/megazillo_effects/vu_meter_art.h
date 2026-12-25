@@ -5,9 +5,12 @@
 // added here also takes its name in the option `finish` (__init__.py).
 #include <cstdint>
 
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+namespace pen = zilloscope::fx::pen;
+
 namespace vu {
 
 using zilloscope::Rgb;

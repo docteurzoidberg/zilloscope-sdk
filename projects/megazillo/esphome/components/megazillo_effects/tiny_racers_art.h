@@ -5,9 +5,12 @@
 // length). A road is a list of points, a colour a line of the tables. The build stops, and names the drawing or the
 // road, when something does not fit. The things that lie on the tables are drawn by the code, tiny_racers_places.cpp.
 // AFTER A CHANGE OF A ROAD, CHOOSE THE RACES AGAIN: see tiny_racers_draws.h. The other changes ask for nothing.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace tiny_racers {
 
 using zilloscope::Rgb;

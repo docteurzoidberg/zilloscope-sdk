@@ -6,10 +6,11 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace fireworks {
 

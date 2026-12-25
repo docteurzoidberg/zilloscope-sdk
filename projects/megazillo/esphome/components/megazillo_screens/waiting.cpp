@@ -5,14 +5,16 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../megazillo_effects/palette.h"
-#include "../megazillo_effects/pen.h"
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/palette.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kLegacy;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 
@@ -191,8 +193,8 @@ void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   const float pos = p * 19;
   for (int i = 0; i < 20; i++) {
     const float d = std::fabs(i - pos), k = d < 3.5f ? 1 - d / 3.5f : 0.0f;
-    const uint8_t *c = kLegacy[i % 7];
-    const float r = 26 + (c[0] - 26) * k, g = 24 + (c[1] - 24) * k, b = 16 + (c[2] - 16) * k;
+    const Rgb c = kLegacy[i % 7];
+    const float r = 26 + (c.r - 26) * k, g = 24 + (c.g - 24) * k, b = 16 + (c.b - 16) * k;
     pen.fill_rect(69 + i * 6, 41, 5, 5, int(r), int(g), int(b));
   }
   // Patrolling alien.
@@ -210,9 +212,9 @@ void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   // Legacy multicolour line.
   const int off = int(fx::tmul(now_ms, 3, 100));
   for (int x = 0; x < W; x++) {
-    const uint8_t *c = kLegacy[((x + off) / 6) % 7];
-    pen.set(x, 62, c[0], c[1], c[2]);
-    pen.set(x, 63, c[0] >> 1, c[1] >> 1, c[2] >> 1);
+    const Rgb c = kLegacy[((x + off) / 6) % 7];
+    pen.set(x, 62, c.r, c.g, c.b);
+    pen.set(x, 63, c.r >> 1, c.g >> 1, c.b >> 1);
   }
 }
 

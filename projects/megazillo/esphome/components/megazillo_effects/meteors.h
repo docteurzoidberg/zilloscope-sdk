@@ -6,10 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_fx/rock_game.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // A ship in a field of rocks, that plays by itself: it aims ahead of what it shoots, gets out of the way, drifts,
 // jumps to hyperspace when cornered and sometimes loses; two saucers cross each wave, and a ring of light ends it,

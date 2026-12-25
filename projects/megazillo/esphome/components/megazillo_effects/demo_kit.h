@@ -7,10 +7,14 @@
 #include <utility>
 
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "demo_art.h"
-#include "pen.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace demo {
 
 using zilloscope::fx::wave;

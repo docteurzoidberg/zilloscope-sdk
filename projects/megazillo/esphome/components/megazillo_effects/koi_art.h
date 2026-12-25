@@ -2,9 +2,14 @@
 // What the pond of the koi effect is made of (koi.cpp): the coats of the carps, the seasons, the hours of the day, the
 // small drawings. No code here: change a number, a colour or a letter, and build. The build stops, and says why, when
 // something does not fit. Times are in steps of 33 ms (30 steps: a second), sizes in pixels.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace koi {
 
 using zilloscope::Rgb;

@@ -4,12 +4,16 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "fretboard_art.h"
 #include "fretboard_song.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
+
+using zilloscope::fx::kTour;
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace fretboard {
 
 // A time of a song.

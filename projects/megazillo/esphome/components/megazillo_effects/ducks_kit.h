@@ -4,12 +4,16 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "ducks_figure.h"
-#include "pen.h"
 
 namespace megazillo {
+
+namespace pen = zilloscope::fx::pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace ducks {
 
 using zilloscope::Rgb;

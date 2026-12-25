@@ -4,13 +4,17 @@
 #include <cstdio>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "war_room_art.h"
 
 namespace megazillo {
 namespace war_room {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::rng_of;
+using fx::unit;
+namespace pen = fx::pen;
 
 namespace {
 

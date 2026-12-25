@@ -9,8 +9,6 @@
 
 namespace megazillo {
 
-class Pen;
-
 // The machine of the marble run, in units of a pixel of the display seen whole. A marble leaves the lift every kPeriod
 // steps and takes one of three ways, in an order that never changes. Each way is followed once, in build(): gravity on
 // the slopes, arcs in the air. It gives a table, a place per step: where a marble is depends on its number and on the

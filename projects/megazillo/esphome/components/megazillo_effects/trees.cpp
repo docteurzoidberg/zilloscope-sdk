@@ -1,7 +1,7 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "trees.h"
-#include "palette.h"
-#include "pen.h"
+#include "../zilloscope_fx/palette.h"
+#include "../zilloscope_fx/pen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +11,8 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kLegacy;
 
 namespace {
 
@@ -140,12 +142,12 @@ void TreesEffect::start(Canvas &canvas, Rng &rng) {
       {74, 52, 9, 7, 0, 4}, {84, 54, 7, 5, 2, 1}, {101, 53, 8, 6, 1, 4}, {110, 55, 6, 4, 3, 0}, {64, 55, 6, 4, 4, 1}};
   for (const auto &gift : kGifts) {
     const int x = gift[0], y = gift[1], w = gift[2], h = gift[3];
-    const uint8_t *a = kLegacy[gift[4]], *b = kLegacy[gift[5]];
-    bg.fill_rect(x, y, w, h, int(a[0] * 0.8f), int(a[1] * 0.8f), int(a[2] * 0.8f));
-    bg.fill_rect(x + (w >> 1), y, 1, h, b[0], b[1], b[2]);
-    bg.fill_rect(x, y + (h >> 1), w, 1, b[0], b[1], b[2]);
-    bg.set(x + (w >> 1) - 1, y - 1, b[0], b[1], b[2]);
-    bg.set(x + (w >> 1) + 1, y - 1, b[0], b[1], b[2]);
+    const Rgb a = kLegacy[gift[4]], b = kLegacy[gift[5]];
+    bg.fill_rect(x, y, w, h, int(a.r * 0.8f), int(a.g * 0.8f), int(a.b * 0.8f));
+    bg.fill_rect(x + (w >> 1), y, 1, h, b.r, b.g, b.b);
+    bg.fill_rect(x, y + (h >> 1), w, 1, b.r, b.g, b.b);
+    bg.set(x + (w >> 1) - 1, y - 1, b.r, b.g, b.b);
+    bg.set(x + (w >> 1) + 1, y - 1, b.r, b.g, b.b);
   }
   for (int i = 0; i < kFlakes; i++) {
     fx_[i] = float(fx::below(rng, W));
@@ -180,12 +182,12 @@ void TreesEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
       ci = int((uint32_t(ci) + shift) % 7);
       b = 0.75f + 0.25f * fx::isin(lp_[i] + (tw >> 2));
     }
-    const uint8_t *c = kLegacy[ci];
+    const Rgb c = kLegacy[ci];
     const int x = lx_[i], y = ly_[i];
-    pen.set(x, y, int(c[0] * b), int(c[1] * b), int(c[2] * b));
+    pen.set(x, y, int(c.r * b), int(c.g * b), int(c.b * b));
     if (b > 0.6f) {
       const float g = (b - 0.6f) * 0.55f;
-      const int r = int(c[0] * g), gg = int(c[1] * g), bb = int(c[2] * g);
+      const int r = int(c.r * g), gg = int(c.g * g), bb = int(c.b * g);
       pen.add(x - 1, y, r, gg, bb);
       pen.add(x + 1, y, r, gg, bb);
       pen.add(x, y - 1, r, gg, bb);

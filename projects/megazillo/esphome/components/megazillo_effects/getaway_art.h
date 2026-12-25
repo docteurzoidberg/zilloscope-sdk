@@ -7,9 +7,14 @@
 // getaway_city.cpp, with the colours of the districts.
 #include <iterator>
 
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace getaway {
 
 using zilloscope::Rgb;

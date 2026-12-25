@@ -18,11 +18,11 @@
 
 #include "../projects/megazillo/esphome/components/megazillo_effects/artillery.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/artillery_draws.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/tour.h"
+#include "../components/zilloscope_fx/tour.h"
 
 using Game = megazillo::ArtilleryBattle;
 using megazillo::ArtilleryEffect;
-using megazillo::hash32;
+using zilloscope::fx::hash32;
 using zilloscope::Rng;
 using namespace megazillo::artillery;
 
@@ -315,8 +315,8 @@ void check_order() {
     for (const uint32_t from : {0u, 1000u + seed}) {
       std::set<int> seen[Game::kPlaces], alone;
       for (uint32_t i = 0; i < uint32_t(Game::kPlaces * kEach); i++) {
-        const Pick pick = battle_of(seed * 7919, from + i, megazillo::kTour);
-        turns &= battle_of(seed * 7919, from + i + 1, megazillo::kTour).place == (pick.place + 1) % Game::kPlaces;
+        const Pick pick = battle_of(seed * 7919, from + i, zilloscope::fx::kTour);
+        turns &= battle_of(seed * 7919, from + i + 1, zilloscope::fx::kTour).place == (pick.place + 1) % Game::kPlaces;
         seen[pick.place].insert(pick.battle);
       }
       const int stay = int(seed % uint32_t(Game::kPlaces));

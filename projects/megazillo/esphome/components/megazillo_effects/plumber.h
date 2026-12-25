@@ -6,9 +6,11 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "tour.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
+
+using zilloscope::fx::kTour;
 
 // A level of the platform game: the hero's whole run, planned when the level starts, from the seed and the level's
 // number alone. The planner walks the level from left to right: it moves the hero (he runs, jumps, falls, waits) and

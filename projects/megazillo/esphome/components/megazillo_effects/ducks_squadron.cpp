@@ -7,6 +7,8 @@ namespace megazillo {
 namespace ducks {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::hash_xy;
 using fx::wave;
 
 namespace {

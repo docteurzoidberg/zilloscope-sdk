@@ -5,9 +5,19 @@
 // build stops, and names the drawing, when something does not fit. All drawn for this display, all names made up.
 #include <iterator>
 
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::change_inks;
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+using zilloscope::Inks;
+using zilloscope::make_inks;
+using zilloscope::rows_even;
+using zilloscope::rows_inked;
+
 namespace fretboard {
 
 using zilloscope::Rgb;

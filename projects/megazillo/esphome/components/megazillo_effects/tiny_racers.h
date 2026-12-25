@@ -6,14 +6,15 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
+#include "../zilloscope_gfx/drawing.h"
 #include "tiny_racers_places.h"
 #include "tiny_racers_race.h"
-#include "tour.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Four tiny racers at home and around it, seen from above, who play by themselves, a race every 45 s: cars on the
 // breakfast table, boats in the bath, planes over the garden... The picture follows the first one; whoever is left

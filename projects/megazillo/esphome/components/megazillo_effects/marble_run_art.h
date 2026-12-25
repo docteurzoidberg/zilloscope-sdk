@@ -3,9 +3,12 @@
 // change a colour, change its three numbers (red, green, blue, 0 to 255). To change a drawing, change its letters, one
 // letter per pixel, '.' transparent; every row of a drawing has the same length. The build stops, and names the
 // drawing, when something does not fit. In the close up everything is twice as large: a letter is then 2 x 2 pixels.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace marble_run {
 
 using zilloscope::Rgb;

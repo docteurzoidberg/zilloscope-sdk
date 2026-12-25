@@ -1,6 +1,6 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "snow.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +9,8 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::rng_of;
 
 namespace {
 

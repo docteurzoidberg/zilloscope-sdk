@@ -2,8 +2,8 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 
 namespace megazillo {
 

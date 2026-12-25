@@ -8,6 +8,7 @@ namespace megazillo {
 namespace llamas {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 
 // wool, face, legs, muzzle, kind, spotted, fronted, extra, puff
 const Coat kCoatList[kCoats] = {

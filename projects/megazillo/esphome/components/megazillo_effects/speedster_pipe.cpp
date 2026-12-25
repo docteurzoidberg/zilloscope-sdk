@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <utility>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "speedster.h"
 #include "speedster_art.h"
 
@@ -15,6 +15,8 @@ namespace megazillo {
 namespace speedster {
 
 using namespace zilloscope;
+using fx::rng_of;
+namespace pen = fx::pen;
 
 namespace {
 

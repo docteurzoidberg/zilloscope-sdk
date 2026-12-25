@@ -4,12 +4,13 @@
 #include <cstdint>
 
 #include "../zilloscope_fx/noise.h"
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_gfx/color.h"
 #include "../zilloscope_gfx/rng.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace storm {
 

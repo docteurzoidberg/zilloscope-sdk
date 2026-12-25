@@ -2,17 +2,20 @@
 #include "storm.h"
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "storm_art.h"
 #include "storm_sea.h"
 #include "storm_street.h"
 #include "storm_window.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kTour;
+using fx::place_of;
 using storm::kRound;
 using storm::Place;
 

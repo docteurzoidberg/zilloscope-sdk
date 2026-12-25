@@ -4,10 +4,12 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "../zilloscope_fx/cycles.h"
 #include "crossing_art.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::rng_of;
 
 using namespace crossing;
 using Round = CrossingRound;

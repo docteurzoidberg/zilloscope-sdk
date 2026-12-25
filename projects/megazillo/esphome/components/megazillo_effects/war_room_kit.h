@@ -5,9 +5,12 @@
 #include <cstdint>
 
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace war_room {
 
 using zilloscope::fx::decay;  // e^-x for x >= 0, the same float everywhere

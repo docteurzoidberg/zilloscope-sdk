@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "tour.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // A round of the bombers, played step by step from the seed and its number alone: four players in a maze of walls and
 // crates, who play by themselves. They break crates, pick up what these hide, trap each other and run from the flames.

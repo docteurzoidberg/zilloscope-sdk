@@ -7,14 +7,17 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 #include "demons_art.h"
 #include "demons_draws.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace demons;
 
 namespace {

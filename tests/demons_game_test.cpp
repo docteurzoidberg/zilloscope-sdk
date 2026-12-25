@@ -19,7 +19,7 @@
 #include "../projects/megazillo/esphome/components/megazillo_effects/demons.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/demons_art.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/demons_draws.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/pen.h"
+#include "../components/zilloscope_fx/pen.h"
 
 using megazillo::DemonsEffect;
 using namespace megazillo::demons;
@@ -286,7 +286,7 @@ int choose() {
   rough.resize(std::min(rough.size(), size_t(kRough)));
   chosen.insert(chosen.end(), rough.begin(), rough.end());
   std::sort(chosen.begin(), chosen.end(), [](const Candidate &a, const Candidate &b) {
-    return megazillo::hash32(a.draw, 1) < megazillo::hash32(b.draw, 1);
+    return zilloscope::fx::hash32(a.draw, 1) < zilloscope::fx::hash32(b.draw, 1);
   });
   std::printf("inline constexpr uint32_t kDraws[kDrawCount] = {");
   for (size_t i = 0; i < chosen.size(); i++)

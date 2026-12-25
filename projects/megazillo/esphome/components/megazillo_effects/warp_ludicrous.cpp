@@ -5,13 +5,16 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kTour;
+namespace pen = fx::pen;
 using ludicrous::kTartanCount;
 using ludicrous::kTartans;
 using ludicrous::kThreads;

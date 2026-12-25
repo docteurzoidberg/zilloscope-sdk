@@ -17,13 +17,13 @@ void OtaScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   canvas.clear();
   const bool done = std::strcmp(ctx.status, "DONE") == 0, failed = std::strcmp(ctx.status, "ERROR") == 0;
   const char *title = done ? "UPDATED" : failed ? "FAILED" : "UPDATING";
-  const Rgb color = done ? kPalette[3] : failed ? kPalette[5] : kAmber;
+  const Rgb color = done ? kLegacy[3] : failed ? kLegacy[5] : kAmber;
   canvas.text(canvas.width() / 2, 14, fonts::PRESS_START_8, title, color, 2, Align::CENTER);
   constexpr int kBarX = 16, kBarY = 40, kBarHeight = 4;
   const int bar = canvas.width() - 2 * kBarX;
   canvas.fill_rect(kBarX, kBarY, bar, kBarHeight, kDimKhaki);
   if (ctx.progress > 0 || done || failed) {
-    canvas.fill_rect(kBarX, kBarY, int(float(bar) * ctx.progress), kBarHeight, failed ? kPalette[5] : kKhaki);
+    canvas.fill_rect(kBarX, kBarY, int(float(bar) * ctx.progress), kBarHeight, failed ? kLegacy[5] : kKhaki);
     char percent[8];
     std::snprintf(percent, sizeof(percent), "%d %%", int(ctx.progress * 100));
     canvas.text(canvas.width() / 2, 50, fonts::PIXELMIX_8, percent, kKhaki, 1, Align::CENTER);

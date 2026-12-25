@@ -7,13 +7,17 @@
 #include <cstdlib>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "speedster_art.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kTour;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace speedster;
 
 namespace {

@@ -5,13 +5,14 @@
 #include <cmath>
 #include <iterator>
 
-#include "pen.h"
-#include "tour.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
 namespace orrery {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 
 namespace {
 

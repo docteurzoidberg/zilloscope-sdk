@@ -14,7 +14,7 @@
 #include "../components/zilloscope/hash.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/warp.h"
 
-using megazillo::kTour;
+using zilloscope::fx::kTour;
 using megazillo::LudicrousJump;
 using megazillo::WarpEffect;
 using megazillo::ludicrous::kTartanCount;

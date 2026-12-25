@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+using zilloscope::fx::rng_of;
 
 using Cave = RescueCave;
 

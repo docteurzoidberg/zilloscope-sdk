@@ -8,6 +8,11 @@ namespace megazillo {
 namespace ducks {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::hash_xy;
+using fx::rng_of;
 using fx::wave;
 
 namespace {

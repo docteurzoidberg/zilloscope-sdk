@@ -3,9 +3,14 @@
 // code of the saver here: rows of letters, one letter per cell. To change a picture, change its letters (or add and remove
 // whole rows and columns, 16 rows at most: a picture is stretched to its frame, whatever its size); to add one, write it
 // and name it in kPictures. The build stops, and names the drawing, when something does not fit.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace maze {
 
 using zilloscope::Rgb;

@@ -2,6 +2,7 @@
 // What the party of the dungeon effect sees: the walls with their torches, the floor and the ceiling in their light,
 // the door, the monsters and what there is to find.
 #include <cstdint>
+#include "../zilloscope_fx/pen.h"
 #include <memory>
 
 #include "dungeon_plan.h"
@@ -9,7 +10,7 @@
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace dungeon {
 

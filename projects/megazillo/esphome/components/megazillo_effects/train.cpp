@@ -7,16 +7,24 @@
 #include <iterator>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
-#include "pen.h"
-#include "tour.h"
 #include "train_art.h"
 #include "train_scenery_art.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::hash_xy;
+using fx::kTour;
+using fx::place_of;
+using fx::rng_of;
+namespace pen = fx::pen;
 using namespace train;
 
 namespace {

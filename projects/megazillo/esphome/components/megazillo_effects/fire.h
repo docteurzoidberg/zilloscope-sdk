@@ -2,11 +2,13 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
-#include "cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Integer heat propagation ("spread fire") on 1x, 2x or 4x blocks, with wind and sparks. Ported from the animation lab
 // (FireAnim), which names no source; not the original Zillominee's fire (value noise, credited to Liemmerle, in

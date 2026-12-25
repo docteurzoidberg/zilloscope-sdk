@@ -7,6 +7,7 @@ namespace megazillo {
 namespace demo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 
 namespace {
 

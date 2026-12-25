@@ -9,11 +9,14 @@
 // writes the lines to put in kDraws.
 #include <cstdint>
 
+#include "../zilloscope_fx/cycles.h"
 #include "crossing_art.h"
 #include "crossing_round.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace crossing {
 
 // What is asked of a round: all home between these steps, which leaves 3 to 7 s to say so, some roads and some water to cross, nobody who stands on the

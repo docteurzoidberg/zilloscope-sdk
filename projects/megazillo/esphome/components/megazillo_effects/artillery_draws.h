@@ -9,10 +9,13 @@
 // writes the lines to put in kBattles. The mind that aims is in the test (tests/artillery_battle_test.cpp).
 #include <cstdint>
 
+#include "../zilloscope_fx/cycles.h"
 #include "artillery_battle.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace artillery {
 
 // What is asked of a battle: an end that leaves the winner 3 to 7 s on the display, at least three kinds of weapons,

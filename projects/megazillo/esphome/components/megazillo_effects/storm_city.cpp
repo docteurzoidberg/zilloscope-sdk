@@ -4,13 +4,18 @@
 #include <algorithm>
 #include <cstring>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 namespace storm {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::rng_of;
+namespace pen = fx::pen;
 
 namespace {
 

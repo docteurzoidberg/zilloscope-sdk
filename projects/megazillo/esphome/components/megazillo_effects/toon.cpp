@@ -6,12 +6,13 @@
 #include <cstring>
 
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 namespace toon {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 
 namespace {
 

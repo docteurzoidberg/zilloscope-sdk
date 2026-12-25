@@ -2,11 +2,13 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
-#include "cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Moonlit winter village, twinkling stars, three depths of snowflakes pushed by a slow wind, and Santa's sleigh
 // crossing the sky about every 26 s with a trail of sparkles. Ported from the animation lab (SnowAnim). The static

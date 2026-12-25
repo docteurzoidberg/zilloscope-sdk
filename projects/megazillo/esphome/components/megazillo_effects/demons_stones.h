@@ -1,9 +1,12 @@
 #pragma once
 // The stones of a place of the demons effect: the eight patterns of its walls, floors and ceilings (stones.h). Their
 // colours are in demons_art.h, their patterns in demons_stones.cpp. About 9 KB.
-#include "stones.h"
+#include "../zilloscope_fx/stones.h"
 
 namespace megazillo {
+
+using zilloscope::fx::StonePatterns;
+
 namespace demons {
 
 class Stones : public StonePatterns<8> {

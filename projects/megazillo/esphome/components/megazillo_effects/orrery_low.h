@@ -14,7 +14,6 @@
 
 namespace megazillo {
 
-class Pen;
 
 namespace orrery {
 

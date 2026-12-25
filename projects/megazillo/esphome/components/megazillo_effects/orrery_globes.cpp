@@ -6,13 +6,15 @@
 #include <cstring>
 #include <iterator>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 namespace orrery {
 
 using namespace zilloscope;
+using fx::rng_of;
+namespace pen = fx::pen;
 
 namespace {
 

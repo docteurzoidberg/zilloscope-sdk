@@ -234,7 +234,7 @@ int choose() {
                   int(chosen.size()), kNames[place]);
       return 1;
     }
-    const auto key = [](uint32_t a) { return megazillo::hash32(a, 3); };
+    const auto key = [](uint32_t a) { return zilloscope::fx::hash32(a, 3); };
     std::sort(chosen.begin(), chosen.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
     std::printf("    {");
     for (size_t i = 0; i < chosen.size(); i++)

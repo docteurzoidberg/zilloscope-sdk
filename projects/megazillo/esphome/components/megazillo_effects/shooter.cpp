@@ -8,14 +8,18 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "shooter_art.h"
 #include "shooter_bosses.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::place_of;
+using fx::rng_of;
+namespace pen = fx::pen;
 using namespace shooter;
 using Raid = ShooterRaid;
 using Kind = Raid::Kind;

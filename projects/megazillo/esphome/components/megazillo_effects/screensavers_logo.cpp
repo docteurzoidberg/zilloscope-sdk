@@ -5,13 +5,15 @@
 #include <cmath>
 #include <cstring>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 #include "screensavers_logo_art.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 using namespace logo;
 
 namespace {

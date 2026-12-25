@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "plumber_art.h"
 // A hero of this machine's own, out of git, takes the place of the repository's.
 #if __has_include("plumber_hero.local.h")
@@ -17,6 +17,11 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::place_of;
+using fx::rng_of;
 using Level = PlumberLevel;
 using Move = Level::Move;
 

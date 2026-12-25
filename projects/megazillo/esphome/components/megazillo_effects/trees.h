@@ -2,11 +2,13 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
-#include "cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Five Christmas trees on fresh snow under a night sky: snowy branch tips, gold tinsel swags, bulbs in the seven
 // legacy colours cycling every 8 s through twinkle, chase and colour-wave modes, a pulsing star with a halo on the

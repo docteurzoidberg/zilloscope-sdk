@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "artillery_battle.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Two teams of moles on a land that every shell digs, who play by themselves: they walk a little, aim against the wind,
 // and fire rockets, grenades and clusters, or call a bomber. A battle every 55 s. The rules are in artillery_battle.h,

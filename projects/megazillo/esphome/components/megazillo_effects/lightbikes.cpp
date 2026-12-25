@@ -7,14 +7,15 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "lightbikes_art.h"
 #include "lightbikes_draws.h"
-#include "pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using namespace lightbikes;
 using Round = BikeRound;
 

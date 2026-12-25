@@ -5,9 +5,14 @@
 // a colour, change it in kInks. The build stops, and names the drawing, when something does not fit.
 // Every train looks to the right. The colours are those of noon: the code gives them the light of the hour. A window
 // (m) lights up at night.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace train {
 
 using zilloscope::Rgb;

@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "lightbikes_round.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Four riders on machines of light who play by themselves, a round every 25 s: each leaves a wall, and the last one to
 // ride wins. The rules are in lightbikes_round.h, the rounds that are shown in lightbikes_draws.h, the drawings in

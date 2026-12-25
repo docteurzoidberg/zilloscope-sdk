@@ -5,10 +5,10 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "demons_game.h"
 #include "demons_view.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
 

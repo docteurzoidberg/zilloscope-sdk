@@ -7,12 +7,19 @@
 #include <string>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
-#include "tour.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::kTour;
+using fx::place_of;
+using fx::rng_of;
+namespace pen = fx::pen;
 using namespace koi;
 static_assert(kSeasonCount == 4, "a season for each name of the option");
 

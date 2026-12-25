@@ -1,5 +1,5 @@
 #pragma once
-// The stones of a place that is seen from inside (demons_stones.h, dungeon_stones.h): its walls, floors and ceilings,
+// The stones of a place that is seen from inside (Megazillo's demons and dungeon): its walls, floors and ceilings,
 // 32 x 32 pixels to a cell. A byte per pixel, the number of one of 256 colours, those of a pattern next to each other.
 // They are painted a few rows at a time, so that those of the next place are ready when a level ends. A kilobyte each:
 // small enough for the internal memory of the chip, where a view reads them for each pixel.
@@ -9,7 +9,8 @@
 
 #include "../zilloscope_gfx/color.h"
 
-namespace megazillo {
+namespace zilloscope {
+namespace fx {
 
 template<int kCount> class StonePatterns {
  public:
@@ -37,7 +38,7 @@ template<int kCount> class StonePatterns {
         brightest_[pattern] = 0;
       }
       for (int x = 0; x < kSide; x++) {
-        const zilloscope::Rgb color = stone(place_, pattern, x, y);
+        const Rgb color = stone(place_, pattern, x, y);
         texels_[pattern][y * kSide + x] = tone_of_(color);
         brightest_[pattern] = std::max({brightest_[pattern], color.r, color.g, color.b});
       }
@@ -47,7 +48,7 @@ template<int kCount> class StonePatterns {
  private:
   // The number of a colour of the pattern that is painted: one that is the same or nearly, else a new one, else the
   // nearest.
-  uint8_t tone_of_(zilloscope::Rgb color) {
+  uint8_t tone_of_(Rgb color) {
     constexpr int kNearly = 5;  // the three differences, together
     int best = first_, least = 1 << 20;
     for (int i = first_; i < tones_ && least > 0; i++) {
@@ -73,4 +74,5 @@ template<int kCount> class StonePatterns {
   int tones_{0}, first_{0};  // of the pattern that is painted
 };
 
-}  // namespace megazillo
+}  // namespace fx
+}  // namespace zilloscope

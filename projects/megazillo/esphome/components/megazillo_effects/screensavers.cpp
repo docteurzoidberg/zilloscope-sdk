@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "screensavers_flying.h"
 #include "screensavers_lines.h"
 #include "screensavers_logo.h"
@@ -18,6 +18,11 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kTour;
+using fx::place_of;
+using fx::rng_of;
+namespace pen = fx::pen;
 
 namespace {
 

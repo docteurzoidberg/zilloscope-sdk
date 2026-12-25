@@ -5,9 +5,14 @@
 // kInks, or in a world's own colours below it. The build stops, and names the drawing, when something does not fit.
 // All drawn for this display; everything that comes from the right looks to the left.
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace shooter {
 
 using zilloscope::Rgb;

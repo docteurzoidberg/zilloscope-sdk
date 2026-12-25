@@ -8,6 +8,7 @@ namespace megazillo {
 namespace ducks {
 
 using namespace zilloscope;
+using fx::hash32;
 using fx::wave;
 
 void PopArt::start(uint32_t seed) {

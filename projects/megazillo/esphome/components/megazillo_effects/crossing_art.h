@@ -7,9 +7,17 @@
 // The LENGTH of a vehicle or of what floats counts in the game, and so do the lists of a place (what drives and what
 // floats there): after a change of those, the rounds are to be chosen again (crossing_draws.h says how, and
 // tools/run_tests.py says when). Colours, letters and animals change nothing there.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::change_inks;
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+using zilloscope::Inks;
+using zilloscope::make_inks;
+
 namespace crossing {
 
 using zilloscope::Rgb;

@@ -1,7 +1,7 @@
 // Native tests of the drawing kit: the text's UTF-8 decoding (Latin-1 letters, French typography, other or truncated
 // sequences), its alignments and its clipping at the edges, a font without '?', the generator's reference sequence and
 // bounds, the colour helpers, the interpolated sine, the shapes' clipping, the gradient with fewer than two stops, the
-// drawings in letters, and the pen of pixel art at a size of its own.
+// drawings in letters, the pen of pixel art at a size of its own, the option of a tour, the stones painted row by row.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -15,7 +15,10 @@
 #include "../components/zilloscope_fx/cycles.h"
 #include "../components/zilloscope_fx/fx.h"
 #include "../components/zilloscope_fx/noise.h"
+#include "../components/zilloscope_fx/palette.h"
 #include "../components/zilloscope_fx/pen.h"
+#include "../components/zilloscope_fx/stones.h"
+#include "../components/zilloscope_fx/tour.h"
 #include "../components/zilloscope_gfx/angle.h"
 #include "../components/zilloscope_gfx/canvas.h"
 #include "../components/zilloscope_gfx/drawing.h"
@@ -708,6 +711,48 @@ void test_fx_shared() {
 
 // The smooth noise of the kit (fx/noise.h): a row at once and the cursor give the same floats, the noise stays between
 // its draws and passes through them, and the lattice of bytes comes back after 64 points.
+// An effect with several places (tour.h): the option names one of them, or leaves them all in turn.
+void test_tour() {
+  const auto place = [](const Params &params) { return fx::place_of(params, "world", {"cave", "forest", "castle"}); };
+  check(place({}) == fx::kTour && place({{"world", "tour"}}) == fx::kTour, "tour: every place in turn by default");
+  check(place({{"world", "cave"}}) == 0 && place({{"world", "castle"}}) == 2, "tour: the place that the option names");
+  check(place({{"world", "moon"}}) == fx::kTour && place({{"arena", "cave"}}) == fx::kTour, "tour: an unknown place");
+  check(fx::kLegacy[0] == Rgb::hex(0xa271ff) && fx::kLegacy[fx::kLegacySize - 1] == Rgb::hex(0xa23000),
+        "palette: the ends of the legacy line");
+}
+
+// The textures of a place (stones.h), painted a few rows at a time.
+struct TwoStones : fx::StonePatterns<2> {
+  // The first pattern has two greys that are nearly the same, and white; the second one a colour per column.
+  void paint(int rows) {
+    paint_rows_(rows, [](int place, int pattern, int x, int y) {
+      if (pattern == 1)
+        return Rgb(uint8_t(x * 7), uint8_t(place), 0);
+      return x == 0 && y == 0 ? Rgb(255, 255, 255) : x % 2 ? Rgb(40, 40, 40) : Rgb(41, 41, 41);
+    });
+  }
+};
+
+void test_stones() {
+  TwoStones once, slowly;
+  check(once.place() == -1, "stones: no place yet");
+  once.begin(3);
+  once.paint(TwoStones::kRows);
+  slowly.begin(3);
+  int steps = 0;
+  for (; !slowly.ready(); steps++)
+    slowly.paint(5);
+  check(once.ready() && steps == (TwoStones::kRows + 4) / 5 && once.place() == 3, "stones: ready after the last row");
+  bool same_texels = once.tones() == slowly.tones();
+  for (int pattern = 0; pattern < TwoStones::kPatterns; pattern++)
+    same_texels = same_texels && std::memcmp(once.texels(pattern), slowly.texels(pattern), 32 * 32) == 0;
+  check(same_texels, "stones: the same ones whatever the rows of a step");
+  check(once.tones() == 2 + 32, "stones: colours nearly the same share a tone, a pattern has its own");
+  check(once.colors()[once.texels(0)[0]] == 0xffffff && once.colors()[once.texels(1)[31]] == (217u | 3u << 8),
+        "stones: a pixel's colour, by its tone");
+  check(once.brightest(0) == 255 && once.brightest(1) == 217, "stones: the brightest channel of a pattern");
+}
+
 void test_noise() {
   const auto draw = [](int column, int row) { return fx::unit(7, uint32_t(column), uint32_t(row)); };
   bool same = true, bounded = true, gentle = true;
@@ -752,6 +797,8 @@ void test_noise() {
 
 int main() {
   test_noise();
+  test_tour();
+  test_stones();
   test_fx_shared();
   test_pen();
   test_drawing();

@@ -109,7 +109,7 @@ class Rng {
   range(lo, hi) { return lo + this.below(hi - lo + 1); }             // Rng::range, both included
   rangef(lo, hi) { return lo + this.next() / 4294967296 * (hi - lo); }  // fx::rangef
 }
-/* The Zillominee's kit.h (hash, hashf, turn, wrapf, mix, hsvf) and Megazillo's cycles.h (hash32, rng_of, cycle_at). */
+/* The Zillominee's kit.h (hash, hashf, turn, wrapf, mix, hsvf) and the core's cycles.h (hash32, rng_of, cycle_at). */
 const kit = {
   hash(x, y) {
     let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
@@ -274,7 +274,7 @@ function plasma(rng) {
   };
 }
 
-/* Example 2, a seed per cycle: sparks, each coming back on a period of its own (Megazillo's cycles.h). */
+/* Example 2, a seed per cycle: sparks, each coming back on a period of its own (the core's cycles.h). */
 function sparks(rng) {
   const seed = rng.next(), f = new Frame(), N = 24;
   return {

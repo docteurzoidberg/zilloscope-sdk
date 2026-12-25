@@ -5,15 +5,18 @@
 #include <cmath>
 #include <cstring>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/noise.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "tiny_racers_art.h"
 
 namespace megazillo {
 namespace tiny_racers {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 

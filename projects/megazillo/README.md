@@ -52,7 +52,7 @@ No more calls to `std::sin`, `std::cos` or `std::exp`: the ESP32 and the WebAsse
 follow it: it must draw the same pixels. A late mirror replays only the last minute of an effect
 (`kMaxCatchUpSteps`), so an effect may not keep a state from further back: a random draw at each step, a position
 summed since the start, the next event drawn when the last one ended. Megazillo's effects draw what moves from the
-time since their start and from a seed taken at their start (`megazillo_effects/cycles.h`):
+time since their start and from a seed taken at their start (`zilloscope_fx/cycles.h`):
 
 - `fire`: each step of the heat draws from a generator of its own, numbered from the time; the heat is the sum of the
   last rows' steps only, which a late mirror runs too. The sparks rise each once per 3.2 s.

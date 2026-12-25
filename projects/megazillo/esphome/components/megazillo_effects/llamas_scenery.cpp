@@ -9,6 +9,9 @@ namespace megazillo {
 namespace llamas {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::unit;
+namespace pen = fx::pen;
 
 namespace {
 

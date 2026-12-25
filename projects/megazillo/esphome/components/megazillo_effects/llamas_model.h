@@ -6,11 +6,14 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace llamas {
 
 using zilloscope::Rgb;

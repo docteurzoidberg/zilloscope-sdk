@@ -6,9 +6,13 @@
 // each with his own colours. The build stops, and names the drawing, when something does not fit. The bricks, the
 // ladders, the bars and the walls behind are drawn by the code, in the colours of kWorlds. The levels:
 // gold_runner_levels.h. All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+using zilloscope::row_length;
+
 namespace gold_runner {
 
 using zilloscope::Rgb;

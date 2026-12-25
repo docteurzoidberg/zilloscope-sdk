@@ -4,10 +4,13 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope_fx/pen.h"
 #include "muncher_level.h"
-#include "pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace muncher {
 
 // On the display, in pixels: a cell of the maze, the corner of the first one.

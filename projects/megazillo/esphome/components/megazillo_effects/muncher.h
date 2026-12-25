@@ -5,13 +5,14 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 #include "muncher_level.h"
 #include "muncher_scenery.h"
 
 namespace megazillo {
 
-class Pen;
+using zilloscope::Inks;
+
 
 // A hungry hero in a maze: he eats every crumb, four pursuers hunt him, each in its own way, and four large crumbs turn
 // the hunt round for a while; everybody plays by itself. A level every 55.4 s, that ends with the hunt in large. The

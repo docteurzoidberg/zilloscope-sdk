@@ -7,15 +7,17 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "artillery_art.h"
 #include "artillery_draws.h"
-#include "cycles.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace artillery;
 using Game = ArtilleryBattle;
 using Weapon = Game::Weapon;

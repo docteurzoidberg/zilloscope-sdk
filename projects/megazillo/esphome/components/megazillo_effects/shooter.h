@@ -6,11 +6,13 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "tour.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
 
-class Pen;
+using zilloscope::fx::kTour;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // A raid of the shooter, played step by step from the seed and its number alone: what comes and when is written when it
 // begins, a pilot flies the ship, and everything else follows. A raid lasts kSlot steps whatever happens in it: waves of

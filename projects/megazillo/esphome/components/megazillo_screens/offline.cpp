@@ -42,7 +42,7 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     }
   }
   if (cycle >= 1200 && (cycle / 300) % 2 == 0) {
-    const Rgb red = kPalette[5];
+    const Rgb red = kLegacy[5];
     for (int d = -5; d <= 5; d++) {
       canvas.set(kMast + 14 + d, kTop + 2 + d, red);
       canvas.set(kMast + 15 + d, kTop + 2 + d, red);
@@ -62,7 +62,7 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   for (int x = 0; x < canvas.width(); x++) {
     const int distance = std::abs(x - sweep);
     const uint8_t level = uint8_t(distance < 24 ? 40 + (24 - distance) * 6 : 40);
-    canvas.vline(x, canvas.height() - 3, 3, scale(kPalette[(x / kPixelsPerColor) % kPaletteSize], level));
+    canvas.vline(x, canvas.height() - 3, 3, scale(kLegacy[(x / kPixelsPerColor) % kLegacySize], level));
   }
 }
 

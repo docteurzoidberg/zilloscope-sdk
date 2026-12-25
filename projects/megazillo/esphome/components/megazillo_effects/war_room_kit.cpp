@@ -3,12 +3,13 @@
 
 #include <cstdlib>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 
 namespace megazillo {
 namespace war_room {
 
 using namespace zilloscope;
+using fx::unit;
 
 void Cloud::draw(Pen &pen, float s, int ground, uint32_t seed, const Rgb *colors) {
   constexpr float kX = 96;

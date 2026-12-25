@@ -18,7 +18,7 @@
 #include "../projects/megazillo/esphome/components/megazillo_effects/crossing.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/crossing_art.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/crossing_draws.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/tour.h"
+#include "../components/zilloscope_fx/tour.h"
 
 using megazillo::CrossingEffect;
 using megazillo::CrossingRound;
@@ -233,7 +233,7 @@ int choose() {
                     kPlaces[place].name, animals, int(chosen.size()));
         return 1;
       }
-      const auto key = [](uint32_t draw) { return megazillo::hash32(draw, 3); };
+      const auto key = [](uint32_t draw) { return zilloscope::fx::hash32(draw, 3); };
       std::sort(chosen.begin(), chosen.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
       lines += "        {";
       for (size_t i = 0; i < chosen.size(); i++)
@@ -284,7 +284,7 @@ void check_shown() {
 
 // What the rounds of a display are, one after the other.
 void check_bills() {
-  constexpr int kTour = megazillo::kTour;
+  constexpr int kTour = zilloscope::fx::kTour;
   int seen[Round::kMost + 1] = {}, count = 0;
   bool change = true, in_turn = true, stay = true, whole = true;
   for (uint32_t seed = 0; seed < 300; seed++)

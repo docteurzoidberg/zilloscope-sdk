@@ -9,10 +9,13 @@
 // writes the lines to put in kDraws, in a few minutes.
 #include <cstdint>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "demons_game.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace demons {
 
 // What is asked of a game: the gate reached between these steps, which leaves the score on the display for 2.6 to 8 s;

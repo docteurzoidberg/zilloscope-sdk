@@ -12,6 +12,9 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace dungeon;
 
 namespace {

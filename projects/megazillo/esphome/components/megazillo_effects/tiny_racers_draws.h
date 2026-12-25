@@ -9,10 +9,13 @@
 // writes the lines to put in kDraws.
 #include <cstdint>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "tiny_racers_race.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace tiny_racers {
 
 // What is asked of a race, in steps: the third point of the winner is scored between these two, which leaves them on

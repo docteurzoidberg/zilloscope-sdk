@@ -5,11 +5,16 @@
 #include <cmath>
 #include <string>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::unit;
+namespace pen = fx::pen;
 using namespace llamas;
 
 namespace {

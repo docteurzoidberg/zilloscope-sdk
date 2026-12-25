@@ -5,12 +5,13 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::rng_of;
 
 void BikeRound::begin(uint32_t draw) {
   constexpr struct {

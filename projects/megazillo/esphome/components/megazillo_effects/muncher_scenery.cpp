@@ -4,14 +4,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 #include "muncher_art.h"
 
 namespace megazillo {
 namespace muncher {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 using Maze = MuncherMaze;
 
 namespace {

@@ -6,9 +6,9 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "llamas_model.h"
 #include "llamas_scenery.h"
-#include "pen.h"
 
 namespace megazillo {
 

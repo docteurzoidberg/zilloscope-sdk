@@ -7,14 +7,16 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
+#include "../zilloscope_fx/tour.h"
+#include "../zilloscope_gfx/drawing.h"
 #include "speedster_pipe.h"
 #include "speedster_run.h"
-#include "tour.h"
 
 namespace megazillo {
 
-class Pen;
+using zilloscope::Drawing;
+using zilloscope::Inks;
+
 
 namespace speedster {
 

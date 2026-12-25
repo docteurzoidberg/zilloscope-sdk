@@ -5,13 +5,17 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 namespace storm {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+namespace pen = fx::pen;
 
 namespace {
 

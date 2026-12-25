@@ -4,13 +4,15 @@
 #include <cstdint>
 #include <memory>
 
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_gfx/drawing.h"
 #include "demons_game.h"
 #include "demons_stones.h"
-#include "drawing.h"
 
 namespace megazillo {
 
-class Pen;
+using zilloscope::Drawing;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace demons {
 

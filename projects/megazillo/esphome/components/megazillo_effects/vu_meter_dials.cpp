@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstring>
 
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "vu_meter_art.h"
 
 namespace megazillo {

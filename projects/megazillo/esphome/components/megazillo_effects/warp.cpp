@@ -5,12 +5,13 @@
 #include <cmath>
 #include <cstdio>
 
-#include "tour.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::place_of;
 
 namespace {
 

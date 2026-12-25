@@ -5,12 +5,14 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::rng_of;
 using fx::BrickGame;
 
 namespace {

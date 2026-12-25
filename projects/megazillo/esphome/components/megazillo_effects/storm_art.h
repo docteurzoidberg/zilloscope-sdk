@@ -3,9 +3,12 @@
 // umbrella, a boat, the neon signs, the moods. No code of the effect here. To change a drawing, change its letters: one
 // letter per pixel, '.' transparent, every row of a drawing of the same length. To change a colour, change it in the
 // tables. The build stops, and names the drawing, when something does not fit. All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace storm {
 
 using zilloscope::Rgb;

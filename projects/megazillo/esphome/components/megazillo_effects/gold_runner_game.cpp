@@ -4,13 +4,14 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 #include "gold_runner_levels.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::rng_of;
 using Game = GoldRunnerGame;
 using Way = Game::Way;
 

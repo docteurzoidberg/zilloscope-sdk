@@ -6,11 +6,13 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace train {
 struct Car;
 struct Kind;

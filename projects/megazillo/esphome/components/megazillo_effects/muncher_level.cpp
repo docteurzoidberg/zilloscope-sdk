@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <utility>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 
 namespace megazillo {
 

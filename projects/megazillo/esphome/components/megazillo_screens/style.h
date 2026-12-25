@@ -2,16 +2,14 @@
 // Megazillo's look, shared by its screens and views: its colours and the scrolling colour line (the Zillominee palette).
 #include <cstdint>
 
+#include "../zilloscope_fx/palette.h"
 #include "../zilloscope_gfx/canvas.h"
-#include "../megazillo_effects/palette.h"
 
 namespace megazillo {
 
-// kLegacy (palette.h, the effects' one) as the canvas's colours.
-constexpr zilloscope::Rgb legacy_rgb(int i) { return zilloscope::Rgb(kLegacy[i][0], kLegacy[i][1], kLegacy[i][2]); }
-constexpr zilloscope::Rgb kPalette[] = {legacy_rgb(0), legacy_rgb(1), legacy_rgb(2), legacy_rgb(3),
-                                        legacy_rgb(4), legacy_rgb(5), legacy_rgb(6)};
-constexpr int kPaletteSize = sizeof(kPalette) / sizeof(kPalette[0]);
+using zilloscope::fx::kLegacy;  // the scrolling line, and the colours of the bars and of the messages
+using zilloscope::fx::kLegacySize;
+
 // The colours its views share (a view's own stay in it).
 constexpr zilloscope::Rgb kAmber = zilloscope::Rgb::hex(0xffb000);
 constexpr zilloscope::Rgb kKhaki = zilloscope::Rgb::hex(0x9fbf6f);

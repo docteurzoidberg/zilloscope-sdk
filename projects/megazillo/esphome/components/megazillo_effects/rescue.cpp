@@ -7,16 +7,18 @@
 #include <cstdlib>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "../zilloscope_gfx/angle.h"
-#include "cycles.h"
-#include "pen.h"
 #include "rescue_art.h"
 #include "rescue_draws.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace rescue;
 using Task = RescueCave::Task;
 using Kind = RescueCave::Kind;

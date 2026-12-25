@@ -7,13 +7,18 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "bombers_art.h"
-#include "cycles.h"
-#include "pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::kTour;
+using fx::place_of;
+using fx::rng_of;
+namespace pen = fx::pen;
 using namespace bombers;
 using Round = BomberRound;
 using Block = Round::Block;

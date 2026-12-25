@@ -16,7 +16,7 @@
 #include "../projects/megazillo/esphome/components/megazillo_effects/orrery.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/orrery_journey.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/orrery_low.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/pen.h"
+#include "../components/zilloscope_fx/pen.h"
 
 using megazillo::OrreryEffect;
 using megazillo::Pen;
@@ -93,7 +93,7 @@ void art() {
     const auto written = [&](const char *line) {
       check(*line, key + ": an empty line");
       for (const char *c = line; *c; c++)
-        check(*c == ' ' || megazillo::pen::letter(*c), key + ": the pen has no " + *c + " for \"" + line + "\"");
+        check(*c == ' ' || zilloscope::fx::pen::letter(*c), key + ": the pen has no " + *c + " for \"" + line + "\"");
     };
     written(body.name);
     if (i < Journey::kStops)
@@ -120,7 +120,7 @@ Params staying(bool orbit, Body body) {
 // Whether the display has this line there: all the pixels of its letters in this colour, and none around them.
 bool shows(const std::vector<uint8_t> &frame, const char *line, int x, int y, int scale, Rgb color) {
   for (; *line; line++, x += 4 * scale) {
-    const int cells = megazillo::pen::letter(*line);
+    const int cells = zilloscope::fx::pen::letter(*line);
     for (int j = 0; j < 5 * scale; j++)
       for (int i = 0; i < 4 * scale; i++) {
         const uint8_t *q = frame.data() + ((y + j) * kWidth + x + i) * 3;
@@ -148,7 +148,7 @@ void figures() {
   for (const Body body : bodies(true)) {
     const char *name = kBodies[body].name;
     const std::vector<uint8_t> frame = alone(staying(true, body), 130 * kStep);
-    const Rgb color = megazillo::pen::mixed(kBodies[body].tint, Rgb(255, 255, 255), 0.5f);
+    const Rgb color = zilloscope::fx::pen::mixed(kBodies[body].tint, Rgb(255, 255, 255), 0.5f);
     check(shows(frame, name, kWidth - Pen::text_width(name, 2) - 8, 48, 2, color),
           std::string(name) + ": another name in orbit");
   }
@@ -213,7 +213,7 @@ void zooms() {
 void names() {
   for (const Body body : bodies(false)) {
     const BodyArt &art = kBodies[body];
-    const Rgb color = megazillo::pen::mixed(art.tint, Rgb(255, 255, 255), 0.4f);
+    const Rgb color = zilloscope::fx::pen::mixed(art.tint, Rgb(255, 255, 255), 0.4f);
     Player player(staying(false, body));
     for (const int stop : {0, 1, 2, 7}) {
       int last_x = -1, last_y = -1;

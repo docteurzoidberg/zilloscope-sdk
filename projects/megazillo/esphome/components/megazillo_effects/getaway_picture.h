@@ -5,13 +5,16 @@
 #include <cstdint>
 #include <memory>
 
+#include "../zilloscope_fx/pen.h"
 #include "getaway_chase.h"
 #include "getaway_garage.h"
 #include "getaway_scenery.h"
 #include "getaway_view.h"
-#include "pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace getaway {
 
 class Picture {

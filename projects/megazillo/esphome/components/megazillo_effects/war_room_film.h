@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "war_room_kit.h"
 
 namespace megazillo {

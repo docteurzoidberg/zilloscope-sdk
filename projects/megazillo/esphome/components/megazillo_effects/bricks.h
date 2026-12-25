@@ -6,9 +6,11 @@
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/brick_game.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // A brick breaker that plays by itself: a wall falls into place, the paddle and its balls take it down, capsules give
 // more balls, a wide paddle or a fire ball, lasers finish the last bricks, then a ring of light and fireworks until

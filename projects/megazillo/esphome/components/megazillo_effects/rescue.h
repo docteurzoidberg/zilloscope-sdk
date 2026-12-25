@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "rescue_cave.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Twenty gnomes who go home through a cave on three floors, by themselves: they walk straight on and turn back at
 // walls. The first who gets where the way is cut is given a job: a bridge, a tunnel, a shaft, a ramp, a bomb; another

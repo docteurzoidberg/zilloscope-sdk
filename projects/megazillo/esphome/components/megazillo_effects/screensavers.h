@@ -6,8 +6,8 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/tour.h"
 #include "screensaver.h"
-#include "tour.h"
 
 namespace megazillo {
 

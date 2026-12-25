@@ -7,7 +7,7 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "war_room_film.h"
 #include "war_room_kit.h"
 

@@ -7,6 +7,9 @@
 #include "../zilloscope_fx/fx.h"
 
 namespace megazillo {
+
+using zilloscope::row_length;
+
 namespace getaway {
 
 namespace fx = zilloscope::fx;

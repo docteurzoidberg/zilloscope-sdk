@@ -5,12 +5,13 @@
 #include <cmath>
 #include <cstring>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/life_patterns.h"
-#include "cycles.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::rng_of;
 using fx::Life;
 using fx::load4;
 using namespace fx::life_patterns;

@@ -8,10 +8,13 @@
 // writes the lines to put in kDraws.
 #include <cstdint>
 
+#include "../zilloscope_fx/cycles.h"
 #include "blocks_game.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace blocks {
 
 // What is asked of a game: it ends by itself, neither too soon nor by force, and leaves the winner some time on the

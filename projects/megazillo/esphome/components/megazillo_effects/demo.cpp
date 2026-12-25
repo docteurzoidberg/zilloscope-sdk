@@ -2,13 +2,16 @@
 #include "demo.h"
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/tour.h"
 #include "demo_home.h"
 #include "demo_pc.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
+using fx::place_of;
+namespace pen = fx::pen;
 using demo::HomeStyle;
 using demo::kSteps;
 using demo::Moment;

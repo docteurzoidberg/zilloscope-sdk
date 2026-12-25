@@ -70,7 +70,7 @@ void progress(Canvas &canvas, const MediaItem &item, int x0, int x1, int y, uint
     const uint32_t beat = uint32_t(now_ms / 132);
     for (int i = 0; i < 7; i++) {
       const int h = item.state == MediaState::PLAYING ? 1 + int(lowbias32(beat * 8 + uint32_t(i)) % 7) : 1;
-      canvas.fill_rect(ex + i * 3, y + 8 - h, 2, h, kPalette[i % kPaletteSize]);
+      canvas.fill_rect(ex + i * 3, y + 8 - h, 2, h, kLegacy[i % kLegacySize]);
     }
   }
 }

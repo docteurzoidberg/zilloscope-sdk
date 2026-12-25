@@ -3,9 +3,12 @@
 // of letters, one letter per pixel: 'c' the colour of the moment, 'x' the dark ink, '.' transparent. To change a drawing,
 // change its letters (or add and remove whole rows and columns: every row of a drawing has the same length). The build
 // stops, and names the drawing, when something does not fit. The logo is an invented one: no real brand here.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace logo {
 
 inline constexpr Ink kInks[] = {

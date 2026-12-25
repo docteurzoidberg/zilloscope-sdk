@@ -12,11 +12,6 @@ _SIZE = registry.exactly(192, 64)
 _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
-def _tour(*places):
-    """An effect that takes several places in turn: "tour" (the default: all of them), or the one to stay in (tour.h)."""
-    return cv.one_of("tour", *places, lower=True)
-
-
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 # fire: Liemmerle's fire effect algorithm (fire.h).
@@ -56,7 +51,7 @@ _effect("warp", cv.Schema({
     cv.Optional("hud"): cv.boolean,
     cv.Optional("tunnel"): cv.boolean,
     cv.Optional("colors"): cv.boolean,
-    cv.Optional("ludicrous"): _tour("red", "green", "blue", "gold"),
+    cv.Optional("ludicrous"): registry.tour("red", "green", "blue", "gold"),
     cv.Optional("speed"): registry.SPEED,
 }).add_extra(_ludicrous_alone), sources=["warp_stars.h", "warp_ludicrous.cpp", "warp_ludicrous.h",
                                          "warp_ludicrous_art.h"])
@@ -110,7 +105,7 @@ _effect("life", cv.Schema({
 # castle). world: tour (the four in turn, the default) or the one to stay in. hud (the coins and the time, on by
 # default). speed: pace of the whole scene, 1 = as designed.
 _effect("plumber", cv.Schema({
-    cv.Optional("world"): _tour("day", "cave", "forest", "castle"),
+    cv.Optional("world"): registry.tour("day", "cave", "forest", "castle"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }))
@@ -133,7 +128,7 @@ _effect("meteors", cv.Schema({
 # designed.
 _effect("shooter", cv.Schema({
     cv.Optional("style"): cv.one_of("console", "shadows", lower=True),
-    cv.Optional("world"): _tour("belt", "hive", "clouds", "foundry"),
+    cv.Optional("world"): registry.tour("belt", "hive", "clouds", "foundry"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }))
@@ -144,7 +139,7 @@ _effect("shooter", cv.Schema({
 # default), morning, day, evening or night; the city's is always the night's. weather (petals, snow, rain and storms, on
 # by default). speed: pace of the whole scene, 1 = as designed.
 _effect("train", cv.Schema({
-    cv.Optional("style"): _tour("steam", "bullet", "freight", "night", "frontier", "metro"),
+    cv.Optional("style"): registry.tour("steam", "bullet", "freight", "night", "frontier", "metro"),
     cv.Optional("landscape"): cv.one_of("own", "country", "bay", "plains", "north", "desert", "city", lower=True),
     cv.Optional("light"): cv.one_of("cycle", "morning", "day", "evening", "night", lower=True),
     cv.Optional("weather"): cv.boolean,
@@ -157,7 +152,7 @@ _effect("train", cv.Schema({
 # pace of the whole scene, 1 = as designed.
 _effect("bombers", cv.Schema({
     cv.Optional("style"): cv.one_of("classic", "dark", lower=True),
-    cv.Optional("arena"): _tour("garden", "ice", "factory", "beach"),
+    cv.Optional("arena"): registry.tour("garden", "ice", "factory", "beach"),
     cv.Optional("speed"): registry.SPEED,
 }))
 
@@ -176,7 +171,7 @@ def _a_saver_left(options):
 
 
 _effect("screensavers", cv.Schema({
-    cv.Optional("style"): _tour(*_SAVERS),
+    cv.Optional("style"): registry.tour(*_SAVERS),
     **{cv.Optional(saver): cv.boolean for saver in _SAVERS},
     cv.Optional("shuffle"): cv.boolean,
     cv.Optional("duration"): cv.int_range(20, 55),
@@ -212,7 +207,7 @@ _effect("fireworks", cv.Schema({
 # the speed, the name of the stage, on by default). speed: pace of the whole scene, 1 = as designed.
 _effect("racer", cv.Schema({
     cv.Optional("vehicle"): cv.one_of("car", "motorbike", "formula", lower=True),
-    cv.Optional("style"): _tour("coast", "desert", "city", "alps"),
+    cv.Optional("style"): registry.tour("coast", "desert", "city", "alps"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }))
@@ -226,7 +221,7 @@ _effect("racer", cv.Schema({
 _effect("gold_runner", cv.Schema({
     cv.Optional("style"): cv.one_of("modern", "retro", lower=True),
     cv.Optional("close_up"): cv.boolean,
-    cv.Optional("world"): _tour("mine", "temple", "ice", "castle"),
+    cv.Optional("world"): registry.tour("mine", "temple", "ice", "castle"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["gold_runner_game.cpp", "gold_runner_game.h", "gold_runner_art.h", "gold_runner_levels.h"])
@@ -247,7 +242,7 @@ _effect("lightbikes", cv.Schema({
 # default: false removes them, the title cards stay. speed: pace of the whole scene, 1 = as designed.
 _effect("speedster", cv.Schema({
     cv.Optional("style"): cv.one_of("run", "course", "pipe", lower=True),
-    cv.Optional("zone"): _tour("meadow", "canyon", "neon", "glacier"),
+    cv.Optional("zone"): registry.tour("meadow", "canyon", "neon", "glacier"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["speedster_run.cpp", "speedster_run.h", "speedster_pipe.cpp", "speedster_pipe.h", "speedster_art.h"])
@@ -270,7 +265,7 @@ _effect("blocks", cv.Schema({
 # face, armour, demons killed), on by default: false gives the whole height to the view, with the weapon alone; the name
 # of the place and the score at the end stay. speed: pace of the whole scene, 1 = as designed.
 _effect("demons", cv.Schema({
-    cv.Optional("place"): _tour("base", "citadel", "foundry", "inferno"),
+    cv.Optional("place"): registry.tour("base", "citadel", "foundry", "inferno"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["demons_level.cpp", "demons_level.h", "demons_game.cpp", "demons_game.h", "demons_stones.cpp",
@@ -281,7 +276,7 @@ _effect("demons", cv.Schema({
 # of them in turn, the default), breakfast, desk, workbench, billiards, bath, pond, bedroom or garden. hud (the points
 # of the four, on by default). speed: pace of the whole scene, 1 = as designed.
 _effect("tiny_racers", cv.Schema({
-    cv.Optional("place"): _tour("breakfast", "desk", "workbench", "billiards", "bath", "pond", "bedroom", "garden"),
+    cv.Optional("place"): registry.tour("breakfast", "desk", "workbench", "billiards", "bath", "pond", "bedroom", "garden"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["tiny_racers_race.cpp", "tiny_racers_race.h", "tiny_racers_places.cpp", "tiny_racers_places.h",
@@ -294,7 +289,7 @@ _effect("tiny_racers", cv.Schema({
 # scene, 1 = as designed.
 _effect("muncher", cv.Schema({
     cv.Optional("style"): cv.one_of("modern", "retro", lower=True),
-    cv.Optional("world"): _tour("garden", "reef", "manor", "factory"),
+    cv.Optional("world"): registry.tour("garden", "reef", "manor", "factory"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["muncher_level.cpp", "muncher_level.h", "muncher_scenery.cpp", "muncher_scenery.h", "muncher_art.h",
@@ -306,7 +301,7 @@ _effect("muncher", cv.Schema({
 # hud: the points and the wind, true by default. speed: pace of the whole scene, 1 = as designed.
 _effect("artillery", cv.Schema({
     cv.Optional("close_up"): cv.boolean,
-    cv.Optional("place"): _tour("meadow", "canyon", "snow", "moon"),
+    cv.Optional("place"): registry.tour("meadow", "canyon", "snow", "moon"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["artillery_battle.cpp", "artillery_battle.h", "artillery_draws.h", "artillery_art.h"])
@@ -328,7 +323,7 @@ def _animals(value):
 # speed: pace of the whole scene, 1 = as designed.
 _effect("crossing", cv.Schema({
     cv.Optional("animals"): _animals,
-    cv.Optional("place"): _tour("country", "city", "jungle", "winter"),
+    cv.Optional("place"): registry.tour("country", "city", "jungle", "winter"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["crossing_round.cpp", "crossing_round.h", "crossing_draws.h", "crossing_art.h"])
@@ -339,7 +334,7 @@ _effect("crossing", cv.Schema({
 # life, the map that fills in, the line of text), on by default: false leaves the view, with the name of the place and
 # what flies in a fight. speed: pace of the whole scene, 1 = as designed.
 _effect("dungeon", cv.Schema({
-    cv.Optional("place"): _tour("crypt", "sewers", "temple", "forge"),
+    cv.Optional("place"): registry.tour("crypt", "sewers", "temple", "forge"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["dungeon_plan.cpp", "dungeon_plan.h", "dungeon_stones.cpp", "dungeon_stones.h", "dungeon_view.cpp",
@@ -350,7 +345,7 @@ _effect("dungeon", cv.Schema({
 # street (signs, umbrellas and cars, all of it again on the wet road) or sea (a lighthouse, a boat in the waves). cat:
 # the cat of the window and its mug, on by default. speed: pace of the whole scene, 1 = as designed.
 _effect("storm", cv.Schema({
-    cv.Optional("place"): _tour("window", "street", "sea"),
+    cv.Optional("place"): registry.tour("window", "street", "sea"),
     cv.Optional("cat"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["storm_place.h", "storm_weather.cpp", "storm_weather.h", "storm_city.cpp", "storm_city.h",
@@ -410,7 +405,7 @@ def _chapter_of_its_style(options):
 
 _effect("demo", cv.Schema({
     cv.Optional("style"): cv.one_of(*_DEMO_CHAPTERS, lower=True),
-    cv.Optional("chapter"): _tour(*_DEMO_CHAPTERS["home"], *_DEMO_CHAPTERS["pc"]),
+    cv.Optional("chapter"): registry.tour(*_DEMO_CHAPTERS["home"], *_DEMO_CHAPTERS["pc"]),
     cv.Optional("text"): _demo_words,
     cv.Optional("speed"): registry.SPEED,
 }).add_extra(_chapter_of_its_style), sources=["demo_kit.cpp", "demo_kit.h", "demo_home.cpp", "demo_home.h",
@@ -423,7 +418,7 @@ _effect("demo", cv.Schema({
 # hud: how many are home, and brackets around who works or is ahead, true by default.
 # speed: pace of the whole scene, 1 = as designed.
 _effect("rescue", cv.Schema({
-    cv.Optional("place"): _tour("mine", "garden", "ice", "works"),
+    cv.Optional("place"): registry.tour("mine", "garden", "ice", "works"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["rescue_cave.cpp", "rescue_cave.h", "rescue_draws.h", "rescue_art.h"])
@@ -435,7 +430,7 @@ _effect("rescue", cv.Schema({
 # whole scene, 1 = as designed.
 _effect("koi", cv.Schema({
     cv.Optional("style"): cv.one_of("cycling", "day", "night", lower=True),
-    cv.Optional("season"): _tour("spring", "summer", "autumn", "winter"),
+    cv.Optional("season"): registry.tour("spring", "summer", "autumn", "winter"),
     cv.Optional("rain"): cv.boolean,
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
@@ -461,7 +456,7 @@ def _orrery_body(options):
 
 _effect("orrery", cv.Schema({
     cv.Optional("style"): cv.one_of("journey", "orbit", lower=True),
-    cv.Optional("planet"): _tour("sun", *_ORRERY_PLANETS, "moon"),
+    cv.Optional("planet"): registry.tour("sun", *_ORRERY_PLANETS, "moon"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }).add_extra(_orrery_body), sources=["orrery_globes.cpp", "orrery_globes.h", "orrery_journey.cpp", "orrery_journey.h",
@@ -493,7 +488,7 @@ def _zoom_level(value):
 _effect("getaway", cv.Schema({
     cv.Optional("time"): cv.one_of("day", "night", "cycling", lower=True),
     cv.Optional("zoom_level"): _zoom_level,
-    cv.Optional("district"): _tour("downtown", "suburbs", "harbour"),
+    cv.Optional("district"): registry.tour("downtown", "suburbs", "harbour"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["getaway_chase.cpp", "getaway_chase.h", "getaway_city.cpp", "getaway_city.h", "getaway_garage.cpp",
@@ -508,7 +503,7 @@ _effect("getaway", cv.Schema({
 # scene, 1 = as designed.
 _effect("fretboard", cv.Schema({
     cv.Optional("orientation"): cv.one_of("vertical", "horizontal", lower=True),
-    cv.Optional("stage"): _tour("club", "arena", "festival"),
+    cv.Optional("stage"): registry.tour("club", "arena", "festival"),
     cv.Optional("hud"): cv.boolean,
     cv.Optional("speed"): registry.SPEED,
 }), sources=["fretboard_song.cpp", "fretboard_song.h", "fretboard_stage.cpp", "fretboard_stage.h",

@@ -6,12 +6,13 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "gold_runner_game.h"
-#include "tour.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // The gold runner, who plays by himself: ladders, bars, bricks to dig, guards who fall in the holes, and a ladder that
 // leads out once all the gold is taken. The rules are in gold_runner_game.h, the drawings and the colours in

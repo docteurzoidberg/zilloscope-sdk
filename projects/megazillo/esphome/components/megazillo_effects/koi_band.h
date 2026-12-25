@@ -2,9 +2,14 @@
 // The pen of the koi effect (koi.cpp): it draws on some rows of the display only. The pond is drawn band after band,
 // from the bed to the mist: what a band reads and writes stays in the cache of the chip, when the whole display does
 // not (../zilloscope_fx/PERFORMANCE.md).
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using zilloscope::Drawing;
+using zilloscope::Rgb;
+using Pen = zilloscope::fx::Pen<192, 64>;
+
 namespace koi {
 
 constexpr int kWidth = Pen::kWidth, kHeight = Pen::kHeight;

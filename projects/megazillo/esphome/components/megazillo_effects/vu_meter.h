@@ -6,10 +6,11 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // What every machine shows of the sound: a level that has the weight of a needle, a peak that holds, lamps that go down
 // when the room is quiet. A step is 33 ms, a level goes from 0 (the quiet of the room) to 1 (a loud noise).

@@ -10,13 +10,13 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/pen.h"
+#include "../components/zilloscope_fx/pen.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/storm.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/storm_street.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/storm_window.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/tour.h"
+#include "../components/zilloscope_fx/tour.h"
 
-using megazillo::kTour;
+using zilloscope::fx::kTour;
 using megazillo::StormEffect;
 using megazillo::storm::Flash;
 using megazillo::storm::kRound;

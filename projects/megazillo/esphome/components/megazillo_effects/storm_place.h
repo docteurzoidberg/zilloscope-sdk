@@ -8,7 +8,6 @@
 
 namespace megazillo {
 
-class Pen;
 
 namespace storm {
 

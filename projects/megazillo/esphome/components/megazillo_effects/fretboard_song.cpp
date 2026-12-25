@@ -3,10 +3,14 @@
 
 #include <algorithm>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+using zilloscope::fx::rng_of;
+
 namespace fretboard {
 
 using zilloscope::Rng;

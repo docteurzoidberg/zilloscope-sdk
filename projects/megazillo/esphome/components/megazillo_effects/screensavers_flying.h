@@ -1,10 +1,12 @@
 #pragma once
 #include <cstdint>
 
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 #include "screensaver.h"
 
 namespace megazillo {
+
+using zilloscope::Inks;
 
 // Flying sets: winged television sets, doughnuts and slices of toast that cross the night, each on a slanted lane of its
 // own; the far ones are drawn first, darker and slower. No memory: everything comes from the time. The drawings are in

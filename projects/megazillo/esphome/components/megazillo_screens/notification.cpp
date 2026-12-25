@@ -11,10 +11,10 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &notification
   const uint64_t elapsed_ms = ctx.elapsed_ms;
   canvas.clear();
   const char *label = nullptr;
-  Rgb color = kPalette[2];
+  Rgb color = kLegacy[2];
   switch (notification.type) {
-    case 1: label = "WARNING"; color = kPalette[4]; break;
-    case 2: label = "ALERT"; color = kPalette[5]; break;
+    case 1: label = "WARNING"; color = kLegacy[4]; break;
+    case 2: label = "ALERT"; color = kLegacy[5]; break;
     case 4: break;
     default: label = "INFO"; break;
   }

@@ -4,13 +4,14 @@
 #include <algorithm>
 #include <string>
 
+#include "../zilloscope_fx/tour.h"
 #include "getaway_chase.h"
 #include "getaway_picture.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
 using namespace getaway;
 
 namespace {

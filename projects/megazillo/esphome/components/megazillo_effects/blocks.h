@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "blocks_game.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Two animals who play falling blocks against each other, by themselves: the lines that one clears go to the other as
 // grey lines from below. A game every 43.6 s. The rules are in blocks_game.h, the games shown one after the other in

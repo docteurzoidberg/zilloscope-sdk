@@ -8,10 +8,13 @@
 // writes the lines to put in kDraws and in kLostDraws.
 #include <cstdint>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "muncher_level.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace muncher {
 
 // What is asked of a level: over between these two steps, which leaves the time to read the score, and some pursuers

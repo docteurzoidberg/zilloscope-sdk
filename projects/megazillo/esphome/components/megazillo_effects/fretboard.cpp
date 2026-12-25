@@ -7,16 +7,19 @@
 #include <iterator>
 #include <string>
 
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 #include "fretboard_art.h"
 #include "fretboard_neck.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace fretboard;
 
 namespace {

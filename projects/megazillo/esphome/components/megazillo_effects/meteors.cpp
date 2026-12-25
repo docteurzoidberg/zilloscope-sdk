@@ -6,14 +6,16 @@
 #include <cstdlib>
 #include <utility>
 
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 #include "meteors_art.h"
-#include "pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 using namespace meteors;
 using fx::RockGame;
 using Kind = RockGame::Kind;

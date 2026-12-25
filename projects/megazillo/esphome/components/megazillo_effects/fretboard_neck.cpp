@@ -4,12 +4,14 @@
 #include <algorithm>
 #include <cmath>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 
 namespace megazillo {
 namespace fretboard {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 
 namespace {
 

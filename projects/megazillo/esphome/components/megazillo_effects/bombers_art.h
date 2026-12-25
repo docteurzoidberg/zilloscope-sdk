@@ -4,9 +4,15 @@
 // players' suits or in an arena's own colours below them. A player, a bomb or a heart may take another size (every row
 // of a drawing has the same length); the tiles stay 8 x 8, the size of a cell of the maze. The build stops, and names
 // the drawing, when something does not fit. All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+using zilloscope::row_length;
+
 namespace bombers {
 
 using zilloscope::Rgb;

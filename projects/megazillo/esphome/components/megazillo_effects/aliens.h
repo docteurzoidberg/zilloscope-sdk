@@ -2,11 +2,13 @@
 #include "../zilloscope/effect.h"
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "cycles.h"
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Inks;
 
 // Original creatures on a purple planet under a ringed giant: hopping Blorbs (squash and stretch, blink, one gold),
 // walking Kriks, drifting Zibs, pulsing spore plants, and about every 26 s a saucer with chasing lights sweeping the

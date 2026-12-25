@@ -6,14 +6,17 @@
 #include <initializer_list>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 #include "marble_run_art.h"
-#include "pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
+using Pen = fx::Pen<192, 64>;
 using namespace marble_run;
 using Machine = MarbleMachine;
 using Point = Machine::Point;

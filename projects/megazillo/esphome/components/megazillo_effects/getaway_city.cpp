@@ -3,10 +3,14 @@
 
 #include <algorithm>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+namespace pen = zilloscope::fx::pen;
+
 namespace getaway {
 
 static_assert(kDistrictCount == 3, "a district for each name of the option");

@@ -6,12 +6,15 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
-#include "drawing.h"
-#include "tour.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
 
-class Pen;
+using zilloscope::fx::kTour;
+using zilloscope::Drawing;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // A stage of the racer, 45 s of road laid out from its seed and its number alone: the bends, the hills, what stands
 // beside them, the other vehicles and the lanes that we take. Where everything is follows from the time: nothing is

@@ -1,7 +1,7 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "aliens.h"
-#include "palette.h"
-#include "pen.h"
+#include "../zilloscope_fx/palette.h"
+#include "../zilloscope_fx/pen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +11,12 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::kLegacy;
+using fx::rng_of;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 
@@ -313,10 +319,8 @@ void AliensEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
   if (ufo_in >= ufo_start && ux <= W + 30 && ux >= -30) {
     const float uy = 5 + fx::isin(int(fx::tmul(now_ms, 12, 100))) * 1.5f;
     const uint32_t li = now_ms / 90;
-    for (int k = 0; k < 7; k++) {
-      const uint8_t *c = kLegacy[(k + li) % 7];
-      saucer_inks_.of['1' + k] = Rgb(c[0], c[1], c[2]);
-    }
+    for (int k = 0; k < 7; k++)
+      saucer_inks_.of['1' + k] = kLegacy[(k + li) % 7];
     if (ux > 50 && ux < 120) {
       const float flick = 0.75f + 0.25f * fx::isin(int(now_ms / 2));
       const int top = int(uy + 8);

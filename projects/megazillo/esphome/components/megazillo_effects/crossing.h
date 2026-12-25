@@ -6,11 +6,12 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "crossing_round.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 // Animals who cross roads, rails and rivers by themselves, from left to right: a frog, a rabbit, a hen, a hedgehog and
 // a duck. Nobody is hurt: whoever is bumped flies off and starts again. A round every 30 s. The lanes and the animals

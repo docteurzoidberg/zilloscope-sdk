@@ -8,12 +8,15 @@
 #include <cmath>
 #include <cstdint>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 
 namespace megazillo {
+
+using zilloscope::fx::rng_of;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 class WarpStars {
  public:

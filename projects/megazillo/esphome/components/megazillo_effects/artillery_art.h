@@ -6,9 +6,12 @@
 // change a colour, change it in the tables. The build stops, and names the drawing, when something does not fit. The
 // weapons in their paws, the shells, the blasts, the land and the sky are drawn by the code, in the colours below. All
 // drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace artillery {
 
 using zilloscope::Rgb;

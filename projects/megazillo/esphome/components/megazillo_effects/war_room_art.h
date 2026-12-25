@@ -4,9 +4,13 @@
 // letters, one per pixel, '.' where nothing is drawn; the build stops when a row does not have the length of the others.
 // The map, from the top of the display: 'o' a coast, '#' the land inside it, '.' the sea. Drawn for this display, from
 // rough outlines.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+using zilloscope::row_length;
+
 namespace war_room {
 
 using zilloscope::Rgb;

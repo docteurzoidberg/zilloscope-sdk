@@ -13,10 +13,10 @@
 
 #include "../projects/megazillo/esphome/components/megazillo_effects/fretboard.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/fretboard_neck.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/pen.h"
+#include "../components/zilloscope_fx/pen.h"
 
 using megazillo::FretboardEffect;
-using megazillo::kTour;
+using zilloscope::fx::kTour;
 using megazillo::Pen;
 using megazillo::fretboard::Cover;
 using megazillo::fretboard::kPlaces;
@@ -175,7 +175,7 @@ void buttons() {
 void words() {
   const auto fits = [](const std::string &line, int scale) {
     for (const char c : line)
-      check(c == ' ' || megazillo::pen::letter(c), "the pen has no " + std::string(1, c) + " for " + line);
+      check(c == ' ' || zilloscope::fx::pen::letter(c), "the pen has no " + std::string(1, c) + " for " + line);
     check(Pen::text_width(line.c_str(), scale) <= kWidth - 2, line + ": no room for it");
   };
   for (const auto &title : kTitles) {

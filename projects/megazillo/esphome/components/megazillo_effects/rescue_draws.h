@@ -8,10 +8,13 @@
 // writes the lines to put in kDraws.
 #include <cstdint>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "rescue_cave.h"
 
 namespace megazillo {
+
+using zilloscope::fx::hash32;
+
 namespace rescue {
 
 // What is asked of a level: the last one home between these steps, which leaves 4 to 11 s to the words of the end, and

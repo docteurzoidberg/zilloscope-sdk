@@ -17,7 +17,7 @@
 #include "../projects/megazillo/esphome/components/megazillo_effects/getaway.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/getaway_art.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/getaway_chase.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/pen.h"
+#include "../components/zilloscope_fx/pen.h"
 
 using megazillo::GetawayEffect;
 using zilloscope::Canvas;
@@ -77,7 +77,7 @@ void art() {
   const auto written = [](const char *line, size_t most) {
     check(*line && std::strlen(line) <= most, std::string("the length of \"") + line + "\"");
     for (const char *c = line; *c; c++)
-      check(*c == ' ' || megazillo::pen::letter(*c), std::string("the pen has no ") + *c + " for \"" + line + "\"");
+      check(*c == ' ' || zilloscope::fx::pen::letter(*c), std::string("the pen has no ") + *c + " for \"" + line + "\"");
   };
   for (const char *words : kJobs)
     written(words, 46);  // before the pager goes

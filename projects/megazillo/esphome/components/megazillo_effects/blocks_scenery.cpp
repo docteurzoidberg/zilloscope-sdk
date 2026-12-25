@@ -4,15 +4,18 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 #include "blocks_art.h"
-#include "cycles.h"
-#include "pen.h"
 
 namespace megazillo {
 namespace blocks {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 

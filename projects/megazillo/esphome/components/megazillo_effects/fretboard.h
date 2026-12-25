@@ -11,7 +11,6 @@
 
 namespace megazillo {
 
-class Pen;
 
 namespace fretboard {
 class SteepNeck;

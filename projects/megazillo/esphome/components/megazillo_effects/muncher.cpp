@@ -8,15 +8,18 @@
 #include <cstring>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "muncher_art.h"
 #include "muncher_draws.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
+using fx::place_of;
+namespace pen = fx::pen;
 using namespace muncher;
 using Level = MuncherLevel;
 using Maze = MuncherMaze;

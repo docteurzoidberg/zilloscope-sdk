@@ -6,9 +6,14 @@
 // at the foot of the drawing. Each time in two pictures, shown in turn. It looks to the right, the code turns it. The
 // build stops, and names the drawing, when something does not fit. The walls, the floors and the crumbs are drawn by
 // the code, in the colours of kWorlds. All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+
 namespace muncher {
 
 using zilloscope::Rgb;

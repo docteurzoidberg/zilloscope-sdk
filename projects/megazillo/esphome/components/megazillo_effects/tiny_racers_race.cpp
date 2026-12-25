@@ -3,13 +3,14 @@
 
 #include <algorithm>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
 #include "tiny_racers_art.h"
 
 namespace megazillo {
 namespace tiny_racers {
 
 using namespace zilloscope;
+using fx::rng_of;
 
 namespace {
 

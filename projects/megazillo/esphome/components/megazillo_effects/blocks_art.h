@@ -5,9 +5,16 @@
 // two wells. To change a colour, change it in the tables. The build stops, and names the drawing, when something does
 // not fit. The eyes, the shapes of the blocks and the sceneries are drawn by the code (blocks.cpp,
 // blocks_scenery.cpp). All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Drawing;
+using zilloscope::Ink;
+using zilloscope::Inks;
+using zilloscope::make_inks;
+
 namespace blocks {
 
 using zilloscope::Rgb;

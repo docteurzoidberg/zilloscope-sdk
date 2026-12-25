@@ -3,14 +3,16 @@
 
 #include <cmath>
 
-#include "cycles.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "dungeon_art.h"
-#include "pen.h"
 
 namespace megazillo {
 namespace dungeon {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 
 namespace {
 

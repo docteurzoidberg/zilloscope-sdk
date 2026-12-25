@@ -5,13 +5,15 @@
 #include <cmath>
 #include <cstring>
 
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 namespace orrery {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 
 namespace {
 

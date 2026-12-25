@@ -5,14 +5,15 @@
 #include <iterator>
 #include <string>
 
+#include "../zilloscope_fx/pen.h"
+#include "../zilloscope_fx/tour.h"
 #include "orrery_journey.h"
 #include "orrery_low.h"
-#include "pen.h"
-#include "tour.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kTour;
 using namespace orrery;
 
 namespace {

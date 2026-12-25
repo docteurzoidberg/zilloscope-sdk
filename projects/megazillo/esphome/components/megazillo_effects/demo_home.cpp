@@ -6,13 +6,15 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_gfx/raster.h"
-#include "cycles.h"
 
 namespace megazillo {
 namespace demo {
 
 using namespace zilloscope;
+using fx::hash32;
+namespace pen = fx::pen;
 
 namespace {
 

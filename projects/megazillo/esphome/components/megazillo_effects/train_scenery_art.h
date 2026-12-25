@@ -5,9 +5,15 @@
 // a bridge keeps its size). The build stops, and names the drawing, when something does not fit.
 // The colours are those of noon: the code gives them the light of the hour, and the haze of what is far. The trees, the
 // houses and all that is seen at several distances are drawn by the code, to the size of their distance.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::drawing;
+using zilloscope::Ink;
+using zilloscope::Inks;
+using zilloscope::make_inks;
+
 namespace train {
 
 using zilloscope::Rgb;

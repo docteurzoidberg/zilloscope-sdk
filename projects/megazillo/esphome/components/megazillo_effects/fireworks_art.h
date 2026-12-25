@@ -2,9 +2,12 @@
 // What the fireworks effect sends up (fireworks.cpp): the colours, the kinds of shells, and the letters made of sparks.
 // No code here: change a number, a colour or a letter, and build. The build stops when something does not fit.
 // Times are in steps of 33 ms (30 steps: a second), sizes in pixels.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::row_length;
+
 namespace fireworks {
 
 using zilloscope::Rgb;

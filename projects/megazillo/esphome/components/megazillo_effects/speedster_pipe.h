@@ -3,11 +3,12 @@
 // to avoid. A step of it follows from the seed, the number of the run and the time: nothing is played.
 #include <cstdint>
 
+#include "../zilloscope_fx/pen.h"
 #include "../zilloscope_gfx/color.h"
 
 namespace megazillo {
 
-class Pen;
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace speedster {
 

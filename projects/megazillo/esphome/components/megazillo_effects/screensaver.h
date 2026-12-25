@@ -3,9 +3,11 @@
 // in kSavers (screensavers.cpp), its name in the options and its files in the sources of the effect (__init__.py).
 #include <cstdint>
 
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
+
+using Pen = zilloscope::fx::Pen<192, 64>;
 
 class ScreenSaver {
  public:

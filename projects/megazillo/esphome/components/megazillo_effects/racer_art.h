@@ -5,9 +5,12 @@
 // road. The build stops, and names the drawing, when something does not fit.
 // Everything is seen from behind and drawn at every size as it comes closer. How high it stands, in metres, and how
 // often it comes are in racer.cpp: a drawing keeps its size on the road when it gets more rows.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace racer {
 
 using zilloscope::Rgb;

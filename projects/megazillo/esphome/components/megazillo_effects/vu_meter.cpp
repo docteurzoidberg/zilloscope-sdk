@@ -6,8 +6,8 @@
 #include <string>
 
 #include "../zilloscope/types.h"
-#include "cycles.h"
-#include "pen.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/pen.h"
 #include "vu_meter_art.h"
 #include "vu_meter_deck.h"
 #include "vu_meter_dials.h"
@@ -15,6 +15,7 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
 
 // ======================= the ear =======================
 

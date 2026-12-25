@@ -18,7 +18,7 @@
 #include "../projects/megazillo/esphome/components/megazillo_effects/rescue.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/rescue_art.h"
 #include "../projects/megazillo/esphome/components/megazillo_effects/rescue_draws.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/tour.h"
+#include "../components/zilloscope_fx/tour.h"
 
 using megazillo::RescueCave;
 using megazillo::RescueEffect;
@@ -249,7 +249,7 @@ int choose() {
       std::printf("Not enough levels are fit to be shown: change the rules, or what is asked of a level.\n");
       return 1;
     }
-    const auto key = [](uint32_t one) { return megazillo::hash32(one, 3); };
+    const auto key = [](uint32_t one) { return zilloscope::fx::hash32(one, 3); };
     std::sort(taken.begin(), taken.end(), [&](uint32_t a, uint32_t b) { return key(a) < key(b); });
     lines += "    {";
     for (size_t i = 0; i < taken.size(); i++)
@@ -301,8 +301,8 @@ void check_order() {
     for (const uint32_t from : {0u, 1000u + seed}) {
       std::set<uint32_t> seen[kPlacesDrawn], alone;
       for (uint32_t i = 0; i < uint32_t(kPlacesDrawn * kEach); i++) {
-        const Pick pick = level_of(seed * 7919, from + i, megazillo::kTour);
-        const Pick next = level_of(seed * 7919, from + i + 1, megazillo::kTour);
+        const Pick pick = level_of(seed * 7919, from + i, zilloscope::fx::kTour);
+        const Pick next = level_of(seed * 7919, from + i + 1, zilloscope::fx::kTour);
         turns &= next.place == (pick.place + 1) % kPlacesDrawn;
         another &= next.draw != pick.draw;
         seen[pick.place].insert(pick.draw);

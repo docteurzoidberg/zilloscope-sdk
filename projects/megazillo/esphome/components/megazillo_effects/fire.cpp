@@ -1,7 +1,7 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 // The fire effect algorithm is Liemmerle's; see fire.h.
 #include "fire.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 #include <cmath>
 
@@ -10,6 +10,10 @@
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::cycle_at;
+using fx::CycleAt;
+using fx::hash32;
+using fx::rng_of;
 
 void FireEffect::start(Canvas &canvas, Rng &rng) {
   const int w = canvas.width(), h = canvas.height();

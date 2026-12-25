@@ -1,12 +1,15 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "bubbles.h"
-#include "pen.h"
+#include "../zilloscope_fx/pen.h"
 
 #include <cmath>
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::hash32;
+using fx::rng_of;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 constexpr int kVents[3] = {30, 101, 163};

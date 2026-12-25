@@ -4,14 +4,16 @@
 #include <cmath>
 #include <cstring>
 
-#include "../megazillo_effects/palette.h"
-#include "../megazillo_effects/pen.h"
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/palette.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kLegacy;
+using Pen = fx::Pen<192, 64>;
 
 namespace {
 
@@ -226,8 +228,8 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     const float k = std::min(1.0f, (now - 3700) / 500);
     const int w = fx::round_js(12 * k);
     for (int i = 0; i < 7; i++) {
-      const uint8_t *c = kLegacy[i];
-      pen.fill_rect(54 + i * 12 + ((12 - w) >> 1), 58, w, 2, c[0], c[1], c[2]);
+      const Rgb c = kLegacy[i];
+      pen.fill_rect(54 + i * 12 + ((12 - w) >> 1), 58, w, 2, c.r, c.g, c.b);
     }
   }
   // Ordered-dither dissolve.

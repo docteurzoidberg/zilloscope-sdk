@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope_fx/pen.h"
 #include "fretboard_song.h"
 #include "fretboard_stage.h"
-#include "pen.h"
 
 namespace megazillo {
 namespace fretboard {

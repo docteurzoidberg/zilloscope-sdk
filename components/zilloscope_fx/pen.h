@@ -2,8 +2,8 @@
 // The pen of pixel art, for a display of any size: plain shapes, light added to what is there, the drawings in letters
 // (../zilloscope_gfx/drawing.h) and 3 x 5 letters, straight on the bytes of a canvas of W x H pixels. Everything may go
 // past the edges, nothing is drawn there. Colours are whole, light is in 256ths: integers in the inner loops, a square
-// root per row of a round shape (PERFORMANCE.md). The size is the template's: a project names its pen once
-// (Megazillo: megazillo_effects/pen.h), and the width and the height stay constants in every loop.
+// root per row of a round shape (PERFORMANCE.md). The size is the template's: an effect names its pen once, at the size
+// of its display (using Pen = fx::Pen<192, 64>;), and the width and the height stay constants in every loop.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>

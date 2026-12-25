@@ -6,9 +6,12 @@
 // the last row, its middle is the middle of the drawing. It may take another size, all the poses the same one. Nothing
 // here changes how a level goes. The rock, the water, the trapdoor and the blasts are drawn by the code, in the colours
 // below. All drawn for this display.
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+
 namespace rescue {
 
 using zilloscope::Rgb;

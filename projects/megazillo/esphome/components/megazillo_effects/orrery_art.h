@@ -6,9 +6,13 @@
 // when something does not fit.
 #include <iterator>
 
-#include "drawing.h"
+#include "../zilloscope_gfx/drawing.h"
 
 namespace megazillo {
+
+using zilloscope::Ink;
+using zilloscope::row_length;
+
 namespace orrery {
 
 using zilloscope::Rgb;

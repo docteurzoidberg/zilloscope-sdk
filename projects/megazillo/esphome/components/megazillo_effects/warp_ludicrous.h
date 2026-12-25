@@ -15,14 +15,13 @@
 #include <cstdint>
 
 #include "../zilloscope/types.h"
+#include "../zilloscope_fx/tour.h"
 #include "../zilloscope_gfx/canvas.h"
-#include "tour.h"
 #include "warp_ludicrous_art.h"
 #include "warp_stars.h"
 
 namespace megazillo {
 
-class Pen;
 
 class LudicrousJump {
  public:
