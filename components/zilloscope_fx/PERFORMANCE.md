@@ -335,7 +335,7 @@ Thirteen blobs of wax, a metaball field (each blob adds `r^2 / (d^2 + 0.5)`), th
 | per pixel, every blob: floats, a division, `canvas.set` | 14.6 ms |
 | each blob only within 16 units, per row the span of its circle; d^2 from per-column and per-row integer squares; the inverse from a table; weight x inverse in fixed point; the colour from a 1024-level table; `canvas.data()` | 5.8 ms |
 
-`projects/megazillo/esphome/components/megazillo_effect_plasma/plasma.cpp`, `lava_`.
+`projects/megazillo/esphome/components/megazillo_effects/megazillo_effect_plasma/plasma.cpp`, `lava_`.
 
 ## The sine table
 

@@ -121,8 +121,8 @@ def unittest_suite(suite: str, python, folder) -> None:
 def component_suites() -> list:
     """The tests/ folders of the components (an effect in its own) that hold Python tests, of their options; their C++
     ones are in CMakeLists.txt's add_test, with the others."""
-    return sorted({path.parent for components in ("projects/*/esphome/components", "tests/esphome/components")
-                   for path in ROOT.glob(f"{components}/*/tests/test_*.py")})
+    places = ("projects/*/esphome/components", "projects/*/esphome/components/*_effects", "tests/esphome/components")
+    return sorted({path.parent for place in places for path in ROOT.glob(f"{place}/*/tests/test_*.py")})
 
 
 # The pixel witnesses (tests/witness_test.cpp): name, configuration (a YAML of the project), scenario, witness.

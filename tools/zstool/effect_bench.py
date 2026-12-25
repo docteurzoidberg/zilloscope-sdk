@@ -82,9 +82,10 @@ def effect_types(shared: Path) -> list:
 
 
 def effect_components(components: Path) -> dict:
-    """{folder: the effect types it registers} of the components that bring effects, one or several each"""
+    """{folder: the effect types it registers} of the components that bring effects, one or several each, at the root of
+    `components` or in a folder of it (<project>_effects/)"""
     found = {}
-    for folder in sorted(path for path in components.iterdir() if path.is_dir()):
+    for folder in sorted(init.parent for init in components.rglob("__init__.py")):
         types = [name for source in sorted(folder.glob("*.cpp"))
                  for name in ADD_EFFECT.findall(source.read_text(encoding="utf-8"))]
         if types:

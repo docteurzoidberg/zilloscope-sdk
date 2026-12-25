@@ -47,14 +47,16 @@ class EffectBenchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for name, sources in (("x_effects", {"fire.cpp": 'registry.effects().add<Fire>("fire");',
                                                  "sea.cpp": 'registry.effects().add("sea", [](const Params &p) {});'}),
-                                  ("x_snow", {"snow.cpp": 'registry.effects().add<Snow>("snow");', "flake.cpp": ""}),
+                                  ("y_effects/y_effect_snow", {"snow.cpp": 'registry.effects().add<Snow>("snow");',
+                                                               "flake.cpp": ""}),
                                   ("x_screens", {"x_screens.cpp": 'registry.screens().add<Splash>("splash");'})):
                 (Path(folder) / name / "tests").mkdir(parents=True)
+                (Path(folder) / name / "__init__.py").touch()
                 for source, text in sources.items():
                     (Path(folder) / name / source).write_text(text, encoding="utf-8")
             found = effect_bench.effect_components(Path(folder))
             self.assertEqual({path.name: types for path, types in found.items()},
-                             {"x_effects": ["fire", "sea"], "x_snow": ["snow"]})
+                             {"x_effects": ["fire", "sea"], "y_effect_snow": ["snow"]})
 
     def test_stage_registers_every_effect_type(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -3,7 +3,8 @@
 # zillominee-esp32.yaml, which includes this file.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
-  - source: { type: local, path: ../components }           # zillominee_screens, the effects (zillominee_effect_<type>)
+  - source: { type: local, path: ../components }                     # zillominee_screens
+  - source: { type: local, path: ../components/zillominee_effects }  # the effects, zillominee_effect_<type>
 
 zilloscope:
   project: zillominee

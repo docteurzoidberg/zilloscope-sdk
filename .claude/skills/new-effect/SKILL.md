@@ -6,7 +6,7 @@ description: Write, port, mock up or speed up an effect of a zilloscope display 
 # A new effect
 
 An effect is a type of the `effects` mode, drawn by a display project for its size. **Each effect is a component of its
-own**, `projects/<p>/esphome/components/<p>_effect_<type>/`, which holds everything about it: its code, its
+own**, `projects/<p>/esphome/components/<p>_effects/<p>_effect_<type>/`, which holds everything about it: its code, its
 description, its options, its icon, its tests (section 4). The project's YAML has a line per variant. It runs on the device, in the simulator and in the card's WebAssembly
 mirror, which must draw **the same pixels at the same step**. The core's rules are in `CLAUDE.md` at the root; to
 create a whole display, the `new-display` skill.
@@ -25,10 +25,10 @@ For an optimisation of an existing effect, go to section 5: the pixels must not 
 
 ## 1. Ask
 
-Which project (its size and chip), what the effect shows, and whether it ports something (an effect of another
-project, Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects: they are the
-models, a component each (`projects/<p>/esphome/components/<p>_effect_<type>/`; Megazillo's `megazillo_effect_snow` for
-a small one, `megazillo_effect_llamas` for one in several files).
+Which project (its size and chip), what the effect shows, and whether it ports something (an effect of another project,
+Megazillo's animation lab, an original firmware). Read the project's `CLAUDE.md` and its effects: they are the models, a
+component each (`projects/<p>/esphome/components/<p>_effects/<p>_effect_<type>/`; Megazillo's `megazillo_effect_snow`
+for a small one, `megazillo_effect_llamas` for one in several files).
 
 ## 2. Mock-ups before code
 
@@ -155,8 +155,8 @@ Then:
 
 ## 4. Its component, the YAML
 
-**The folder**, `projects/<p>/esphome/components/<p>_effect_<type>/`, the only place that knows the effect: to take it
-to another project, or to remove it, is to move or remove this folder and its lines of the YAML.
+**The folder**, `projects/<p>/esphome/components/<p>_effects/<p>_effect_<type>/`, the only place that knows the effect:
+to take it to another project, or to remove it, is to move or remove this folder and its lines of the YAML.
 
 | File | What it has |
 |---|---|

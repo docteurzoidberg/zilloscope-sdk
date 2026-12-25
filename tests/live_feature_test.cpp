@@ -12,7 +12,7 @@
 
 #include "../components/zilloscope/live_state.h"
 #include "../components/zilloscope_web/live_feature.h"
-#include "../projects/megazillo/esphome/components/megazillo_effect_marbles/marbles.h"
+#include "../projects/megazillo/esphome/components/megazillo_effects/megazillo_effect_marbles/marbles.h"
 #include "test_project.h"
 #include "web_vectors.h"
 

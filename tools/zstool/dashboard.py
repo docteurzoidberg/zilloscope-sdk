@@ -207,7 +207,7 @@ def type_icons(components: Path) -> dict:
     """{type: icon} of the effects that declare theirs: register_effect("<type>", ..., icon="mdi:...") in the __init__.py
     of the display's components, read without running them (they need ESPHome)."""
     icons = {}
-    for init in sorted(components.glob("*/__init__.py")):
+    for init in sorted(components.rglob("__init__.py")):
         for node in ast.walk(ast.parse(init.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "register_effect":
                 icon = next((ast.literal_eval(word.value) for word in node.keywords if word.arg == "icon"), None)

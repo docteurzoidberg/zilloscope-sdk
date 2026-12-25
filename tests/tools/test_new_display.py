@@ -67,7 +67,7 @@ class Skeleton(unittest.TestCase):
                 (stage / folder.name).symlink_to(folder, target_is_directory=True)
         components = self.root / "projects" / "skel" / "esphome" / "components"
         sources = []
-        for folder in components.iterdir():
+        for folder in sorted(init.parent for init in components.rglob("__init__.py")):
             shutil.copytree(folder, stage / folder.name)
             sources += [p for p in (stage / folder.name).glob("*.cpp") if "_esphome." not in p.name]
             sources += (stage / folder.name).glob("tests/*.cpp")

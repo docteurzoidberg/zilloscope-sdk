@@ -8,9 +8,9 @@ Created (nothing is overwritten; the command stops if projects/<name>/ exists):
 - esphome/components/<name>_screens/: a placeholder screen type for every slot (<name>_screen: its label, a colour,
   the status line, a dot drawn by the step's generator), a notification screen and a clock view, all for this size
   only; to be replaced by the project's own drawings;
-- esphome/components/<name>_effect_gradient/: one example effect, in a component of its own as every effect: its code,
-  its options and its icon, its test; the device compiles only the effects its YAML names;
-- esphome/devices/<name>.yaml: the shared YAML (screens, modes clock and effects, the entities of the dashboard);
+- esphome/components/<name>_effects/<name>_effect_gradient/: one example effect, in a component of its own as every
+  effect: its code, its options and its icon, its test; the device compiles only the effects its YAML names;
+- esphome/devices/<name>.yaml: the shared YAML (screens, modes clock, effects and paint, the entities of the dashboard);
 - esphome/devices/<name>.simulator.json: free ports for the simulator (page, ESPHome API, E1.31) and its own MAC (Home
   Assistant tells its ESPHome devices apart by it), mDNS off;
 - CLAUDE.md and README.md of the project.
@@ -257,7 +257,8 @@ SHARED_YAML = '''# @TITLE@ on the zilloscope core: what the device and its simul
 # includes this one through packages. The screens are placeholders (components/@NAME@_screens).
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
-  - source: { type: local, path: ../components }           # @NAME@_screens, the effects (@NAME@_effect_<type>)
+  - source: { type: local, path: ../components }           # @NAME@_screens
+  - source: { type: local, path: ../components/@NAME@_effects }  # the effects, @NAME@_effect_<type>
 
 zilloscope:
   project: @NAME@
@@ -327,7 +328,8 @@ Display project, @W@ × @H@, on the zilloscope core (`CLAUDE.md` at the root of 
 Skeleton made by `tools/new_display.py` (skill `new-display`).
 
 - Screens, views and effects of this size: `esphome/components/@NAME@_screens/` and one component per effect,
-  `@NAME@_effect_<type>/` (namespace `@NS@`): its code, its options and its icon (`__init__.py`), its tests (`tests/`).
+  `esphome/components/@NAME@_effects/@NAME@_effect_<type>/` (namespace `@NS@`): its code, its options and its icon
+  (`__init__.py`), its tests (`tests/`).
 - YAML shared by the device and the simulator: `esphome/devices/@NAME@.yaml`; the hardware in a separate file.
 - Simulator: skill `simulator` (`tools/simulator.py @NAME@ build`, `run`, `test`); ports in
   `esphome/devices/@NAME@.simulator.json`.
@@ -344,7 +346,7 @@ A @W@ × @H@ display on the zilloscope core. Skeleton made by `tools/new_display
 | Folder | Content |
 |---|---|
 | `esphome/components/@NAME@_screens/` | screens (one per slot), notification, views of the modes |
-| `esphome/components/@NAME@_effect_<type>/` | an effect, in a component of its own: its code, its options and its icon (`__init__.py`), its tests (`tests/`) |
+| `esphome/components/@NAME@_effects/@NAME@_effect_<type>/` | an effect, in a component of its own: its code, its options and its icon (`__init__.py`), its tests (`tests/`) |
 | `esphome/devices/@NAME@.yaml` | shared YAML: screens, modes, effects, entities seen by Home Assistant |
 | `esphome/devices/@NAME@.simulator.json` | ports of the simulator, mDNS, look of the LEDs |
 
@@ -429,14 +431,15 @@ def main():
         return template
 
     components = project / "esphome" / "components"
+    gradient = components / f"{name}_effects" / f"{name}_effect_gradient"
     files = {
         components / f"{name}_screens" / "__init__.py": SCREENS_INIT,
         components / f"{name}_screens" / "screens.h": SCREENS_H,
         components / f"{name}_screens" / "screens.cpp": SCREENS_CPP,
-        components / f"{name}_effect_gradient" / "__init__.py": GRADIENT_INIT,
-        components / f"{name}_effect_gradient" / "gradient.h": GRADIENT_H,
-        components / f"{name}_effect_gradient" / "gradient.cpp": GRADIENT_CPP,
-        components / f"{name}_effect_gradient" / "tests" / "gradient_test.cpp": GRADIENT_TEST,
+        gradient / "__init__.py": GRADIENT_INIT,
+        gradient / "gradient.h": GRADIENT_H,
+        gradient / "gradient.cpp": GRADIENT_CPP,
+        gradient / "tests" / "gradient_test.cpp": GRADIENT_TEST,
         project / "esphome" / "devices" / f"{name}.yaml": SHARED_YAML,
         project / "esphome" / "devices" / f"{name}.simulator.json": json.dumps(simulator, indent=2) + "\n",
         project / "CLAUDE.md": CLAUDE_MD,

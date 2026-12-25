@@ -34,12 +34,12 @@ tells its ESPHome devices apart by it; without `mac`, a simulator takes `02:5A:5
 differences, page.
 
 What it creates: `esphome/components/<name>_screens/` (type `<name>_screen` for every slot, with `label`, `color`,
-`duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effect_gradient/` (the example
-effect, in a component of its own: code, options, icon, test), `esphome/devices/<name>.yaml`, `<name>.simulator.json`,
-`CLAUDE.md`, `README.md`. The shared YAML has the core's entities (the `zilloscope:` block's options), the modes
-clock, effects and paint, and the paint extension's block `zilloscope_paint:` (the Paint tab of the display's page, a
-clear button, the images' count, the services `paint_show` and `paint_clear`): to leave paint out, remove the mode and
-the block together (one without the other is refused).
+`duration_ms`; `<name>_notification`; view `<name>_clock`), `esphome/components/<name>_effects/<name>_effect_gradient/`
+(the example effect, in a component of its own: code, options, icon, test), `esphome/devices/<name>.yaml`,
+`<name>.simulator.json`, `CLAUDE.md`, `README.md`. The shared YAML has the core's entities (the `zilloscope:` block's
+options), the modes clock, effects and paint, and the paint extension's block `zilloscope_paint:` (the Paint tab of the
+display's page, a clear button, the images' count, the services `paint_show` and `paint_clear`): to leave paint out,
+remove the mode and the block together (one without the other is refused).
 
 ## 2. Screens, views, effects
 
@@ -58,12 +58,12 @@ Required slots: `splash` (with `duration_ms() > 0`), `waiting`, `notification`, 
 `ctx.status`), `stream_waiting`, `stream_remote`, `offline` (mirrors only). Without one of them, the configuration is
 refused.
 
-**Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the
-render budget, the measurements; and read the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`,
-before designing one (what costs on the ESP32, how to make it cheaper). Here, only what the skeleton gives. Each
-effect is a component of its own, `esphome/components/<name>_effect_<type>/`: `<type>.cpp` / `<type>.h` and their
-function `register_<type>`, `registry.register_effect(...)` with its options and its icon in `__init__.py`, its tests
-in `tests/`. The device compiles only the effects its YAML names, the simulator all of them (test bench). The tools of
+**Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the render
+budget, the measurements; and read the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`, before
+designing one (what costs on the ESP32, how to make it cheaper). Here, only what the skeleton gives. Each effect is a
+component of its own, `esphome/components/<name>_effects/<name>_effect_<type>/`: `<type>.cpp` / `<type>.h` and their
+function `register_<type>`, `registry.register_effect(...)` with its options and its icon in `__init__.py`, its tests in
+`tests/`. The device compiles only the effects its YAML names, the simulator all of them (test bench). The tools of
 drawing are the core's (`zilloscope_fx`), never a kit of the project. An effect that uses a capability names it:
 `registry.register_effect(..., extensions={"motion": registry.REQUIRED})` (skill `new-effect`).
 
