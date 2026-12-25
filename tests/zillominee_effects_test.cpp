@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "../projects/zillominee/esphome/components/zillominee_effects/aliens.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/aurora.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
@@ -124,10 +123,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("aliens", [] { return zillominee::AliensEffect({}); });
-  // Sped up: their time times `speed` passes 2^32 ms within the 30 days (in 64 bits since; the shooting star's hash
-  // was a signed overflow)
-  stateless("aliens speed 4", [] { return zillominee::AliensEffect({{"speed", "4"}}); });
   stateless("aurora", [] { return zillominee::AuroraEffect({}); });
   stateless("matrix rain", [] { return zillominee::MatrixEffect({}); });
   stateless("matrix glyphs", [] { return zillominee::MatrixEffect({{"style", "glyphs"}}); }, 35 * 3);

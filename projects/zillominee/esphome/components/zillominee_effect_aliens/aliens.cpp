@@ -8,6 +8,7 @@
 #include "../zilloscope_fx/frame.h"
 #include "../zilloscope_fx/fx.h"
 #include "../zilloscope_fx/palette.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace zillominee {
 
@@ -32,7 +33,6 @@ constexpr int kColors = 6;  // the first six of the legacy colours, as the origi
 constexpr int kWorld = 160;  // world width; everything loops over it
 constexpr int kCamY = 3;     // rows of world above the screen: the ground's surface, around row 24, shows at row 21
 
-inline float ease(float f) { return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f); }
 // The shortest way round the world from a to b, and a point that far along it.
 inline float wrap_delta(float d) { return wrapf(d + kWorld / 2, float(kWorld)) - kWorld / 2; }
 inline float lerp_wrap(float a, float b, float f) { return a + wrap_delta(b - a) * f; }
@@ -155,7 +155,7 @@ SaucerAt saucer_at(uint64_t now_ms) {
   else
     x = xc + dir * 60 * ((f - 9) / 4) * ((f - 9) / 4);
   const float beam = f < 5 || f > 8.6f ? 0 : std::min({1.0f, (f - 5) / 0.3f, (8.6f - f) / 0.3f});
-  const float pull = f < 2 ? 0 : f < 4 ? ease((f - 2) / 2) : f < 9.5f ? 1 : f < 11.5f ? 1 - ease((f - 9.5f) / 2) : 0;
+  const float pull = f < 2 ? 0 : f < 4 ? fx::ease((f - 2) / 2) : f < 9.5f ? 1 : f < 11.5f ? 1 - fx::ease((f - 9.5f) / 2) : 0;
   return {wrapf(x, float(kWorld)), 5 + isin(turn(now_ms, 2618)) * 0.7f, f, beam, pull, f < 13};
 }
 
@@ -166,7 +166,7 @@ float camera(uint64_t now_ms, const SaucerAt &u, int w) {
   const float f = seconds_in(now_ms, 6000);
   const float from = float(uint64_t(n) * 17 % kWorld) + unit_xy(n, 3) * 50;
   const float step = 17 + 50 * (unit_xy(n + 1, 3) - unit_xy(n, 3));
-  const float stroll = from + step * ease((f - 2.5f) / 3.5f);
+  const float stroll = from + step * fx::ease((f - 2.5f) / 3.5f);
   return lerp_wrap(stroll, u.x + 5.5f - float(w) / 2, u.pull);
 }
 
@@ -330,7 +330,7 @@ void AliensEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
       const int stripe = int(uint64_t(now) * 3 / 250 % 3);
       for (int y = top; y <= g; y++) {
         const float half = 1 + float(y - top) * 0.3f, k = flick * ((y + stripe) % 3 == 0 ? 1.8f : 1.0f);
-        for (int x = int(std::ceil(cx - half)); float(x) <= cx + half; x++)
+        for (int x = fx::pen::ceil(cx - half); float(x) <= cx + half; x++)
           f.add(float(x), float(y), Colorf{10, 44, 40}, k);
       }
       const int dust_turn = turn(now, 2094);
