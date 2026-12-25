@@ -13,34 +13,6 @@ _SIZE = registry.exactly(35, 25)
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
 
 
-@registry.option_kind("text", hint="below:#rrggbb;...;:#rrggbb (ascending, the last one without below)")
-def _temp_colors(value):
-    """The temperature's colours by steps: a list of {below: °C, color}, ascending, the last one without `below`
-    (the warmest). Given to the C++ view as "below:#rrggbb;...;:#rrggbb"."""
-    steps = cv.ensure_list(cv.Schema({cv.Optional("below"): cv.float_, cv.Required("color"): registry.color}))(value)
-    if len(steps) < 2:
-        raise cv.Invalid("temp_colors needs at least two steps")
-    for i, step in enumerate(steps):
-        last = i == len(steps) - 1
-        if last == ("below" in step):
-            raise cv.Invalid("every step of temp_colors but the last needs 'below:'; the last one has none")
-        if 0 < i < len(steps) - 1 and step["below"] <= steps[i - 1]["below"]:
-            raise cv.Invalid("the 'below:' thresholds of temp_colors must rise")
-    return ";".join(f"{registry._option_text(s['below']) if 'below' in s else ''}:{s['color']}" for s in steps)
-
-
-# Weather (screens.cpp): the icons' pace (1 = Megazillo's, default 2) and the temperature's colours by steps.
-registry.register_view(
-    "weather",
-    "zillominee_meteo",
-    _REGISTER,
-    sizes=_SIZE,
-    schema=cv.Schema({
-        cv.Optional("speed"): registry.SPEED,
-        cv.Optional("temp_colors"): _temp_colors,
-    }),
-)
-
 # The tiles mode's view (tiles_view.h): its sources compiled only when the YAML has a tiles mode (tiles_mode.h then
 # compiled); what it draws (components/zilloscope_mode_tiles/tiles_config.py). One value at a time: an item of two
 # rows shows them in turn.
