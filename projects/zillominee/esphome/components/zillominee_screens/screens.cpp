@@ -13,7 +13,6 @@
 #include "notification.h"
 #include "offline.h"
 #include "ota_stream.h"
-#include "splash.h"
 #include "waiting.h"
 #include "weather_icons.h"
 #include "../zilloscope_fx/fx.h"
@@ -107,7 +106,6 @@ class WeatherView : public zilloscope::WeatherView {
 
 void zillominee_screens_register(Registry &registry) {
   auto &screens = registry.screens();
-  screens.add<SplashScreen>("zillominee_splash");
   screens.add<WaitingScreen>("zillominee_waiting");
   screens.add<OtaScreen>("zillominee_ota");
   screens.add<StreamWaitingScreen>("zillominee_stream_waiting");

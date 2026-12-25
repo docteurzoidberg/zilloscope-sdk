@@ -235,4 +235,6 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   f.out(canvas);
 }
 
+void register_splash_screen(Registry &registry) { registry.screens().add<SplashScreen>("zillominee_splash"); }
+
 }  // namespace zillominee

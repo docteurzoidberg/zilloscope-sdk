@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope/registry.h"
 #include "../zilloscope/screen.h"
 
 namespace zillominee {
@@ -23,5 +24,9 @@ class SplashScreen : public zilloscope::Screen {
   std::vector<float> light_;   // the frame being drawn, RGB as floats (rounded once)
   std::vector<uint8_t> mask_;  // title letter index + 1 per pixel
 };
+
+// Adds the "zillominee_splash" screen type to the registry (called by the generated configuration when the YAML uses
+// it).
+void register_splash_screen(zilloscope::Registry &registry);
 
 }  // namespace zillominee
