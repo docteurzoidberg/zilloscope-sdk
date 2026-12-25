@@ -93,7 +93,7 @@ void take_band_levels(bool fine, uint8_t (&level)[257]) {
 }  // namespace
 
 Light light_from(float x, float y, float z) {
-  const float length = std::sqrt(x * x + y * y + z * z);
+  const float length = fx::sqrt(x * x + y * y + z * z);
   return {x / length, y / length, z / length};
 }
 
@@ -101,7 +101,7 @@ Span solid_row(float cx, float cy, float r, int y) {
   const float dy = float(y) - cy, solid = r - 0.5f, inside = solid * solid - dy * dy;
   if (!(solid > 0 && inside > 0))
     return {kWidth, -1};
-  const float half = std::sqrt(inside);
+  const float half = fx::sqrt(inside);
   return {int16_t(std::clamp(pen::ceil(cx - half), 0, kWidth)),
           int16_t(std::clamp(pen::floor(cx + half), -1, kWidth - 1))};
 }
@@ -115,9 +115,9 @@ Sphere::Sphere() {
     while (i < 63 && fx::isin(i + 1) < s)
       i++;
     turn[k] = uint16_t((float(i) + (s - fx::isin(i)) / (fx::isin(i + 1) - fx::isin(i))) * 256 + 0.5f);
-    const float flat = std::sqrt(1 - s * s);
+    const float flat = fx::sqrt(1 - s * s);
     widen[k] = uint16_t(std::min(1024 / std::max(flat, 0.001f), 65535.0f));
-    height[k] = uint16_t(std::sqrt(1 - s) * 4096 + 0.5f);
+    height[k] = uint16_t(fx::sqrt(1 - s) * 4096 + 0.5f);
   }
 }
 
@@ -312,7 +312,7 @@ void Painter::begin(Body body, bool fine) {
     pit.y = int16_t(14 + fx::below(rng, kHigh - 28));
     const float draw = float(fx::below(rng, 100)) / 100;
     pit.size = 2 + draw * draw * draw * 13;
-    pit.wide = 1 / std::max(0.3f, sine(float(pit.y) / 2));  // wider near a pole, for a map that is as wide there
+    pit.wide = 1 / std::max(0.3f, fx::wave(float(pit.y) / 2));  // wider near a pole, for a map that is as wide there
   }
   pits_used_ = pits;
 }
@@ -329,7 +329,7 @@ void Painter::dig_(float y) {
     const float dy = (y - float(pit.y)) / pit.size;
     if (dy >= kOut || dy <= -kOut)
       continue;
-    const float scale = 1 / (pit.size * pit.wide), half = std::sqrt(kOut * kOut - dy * dy) / scale;
+    const float scale = 1 / (pit.size * pit.wide), half = fx::sqrt(kOut * kOut - dy * dy) / scale;
     const int from = pen::ceil((float(pit.x) - half - first) / apart);
     const int to = pen::floor((float(pit.x) + half - first) / apart);
     for (int k = from; k <= to; k++) {
@@ -450,19 +450,19 @@ void Painter::sample_jupiter_(uint32_t v) {
     if (dy > -2 && dy < 2) {
       const float dx = (float(u_[x]) / 65536 - 0.3f) * (2 / 0.085f), q = dx * dx + dy * dy;
       if (q < 4) {
-        const float e = std::sqrt(q);
+        const float e = fx::sqrt(q);
         if (e < 1) {
-          set_(x, int((0.5f + 0.5f * sine(e * 400)) * 65535), 0, SPOT);
+          set_(x, int((0.5f + 0.5f * fx::wave(e * 400)) * 65535), 0, SPOT);
           continue;
         }
         at += dy < 0 ? -0.02f * (2 - e) : 0.02f * (2 - e);
         if (e < 1.25f) {
-          set_(x, int(std::clamp((at - kEdgeFrom) / (kEdgeTo - kEdgeFrom), 0.0f, 1.0f) * 65535), 0, EDGE);
+          set_(x, int(fx::clamp01((at - kEdgeFrom) / (kEdgeTo - kEdgeFrom)) * 65535), 0, EDGE);
           continue;
         }
       }
     }
-    set_(x, int(std::clamp(at, 0.0f, 1.0f) * 65535), part_of(m[x], 0.55f, 5) * 16);
+    set_(x, int(fx::clamp01(at) * 65535), part_of(m[x], 0.55f, 5) * 16);
   }
 }
 
@@ -490,8 +490,8 @@ void Painter::sample_mars_(uint32_t v) {
     const float pit = float(shade_[x]) / 256 - 1;
     shade += pit < 0 ? pit * 1.8f : pit * 2.5f;
     if (east > 0.2f && east < 0.4f && south > 0.49f && south < 0.58f) {  // the great canyon
-      const float middle = 0.535f + 0.012f * sine(east * 900) + 0.006f * sine(east * 2700);
-      const float wide = 0.012f * sine((east - 0.2f) * 640), off = std::fabs(south - middle);
+      const float middle = 0.535f + 0.012f * fx::wave(east * 900) + 0.006f * fx::wave(east * 2700);
+      const float wide = 0.012f * fx::wave((east - 0.2f) * 640), off = std::fabs(south - middle);
       if (off < wide)
         shade = -1.28f;
       else if (off < wide + 0.006f)
@@ -501,7 +501,7 @@ void Painter::sample_mars_(uint32_t v) {
       for (const auto &volcano : kVolcanoes) {
         const float dx = (east - volcano[0]) * 2, dy = south - volcano[1], far = dx * dx + dy * dy;
         if (far < volcano[2] * volcano[2]) {
-          const float d = std::sqrt(far) / volcano[2];
+          const float d = fx::sqrt(far) / volcano[2];
           shade = d < 0.25f ? -0.7f : 1 - d + shade * d;
         }
       }
@@ -590,7 +590,7 @@ void Painter::sample_earth_(uint32_t v) {
 
   // The clouds, stretched by the winds
   const float south = float(v) / 65536;
-  const int wind = int((0.03f * sine(south * 1100) + std::fabs(south - 0.5f) * 0.35f) * 65536);
+  const int wind = int((0.03f * fx::wave(south * 1100) + std::fabs(south - 0.5f) * 0.35f) * 65536);
   noise_(weaves_[3], v, u_, m);
   for (int x = 0; x < count_; x++)
     shifted_[x] = uint16_t(u_[x] + wind + (m[x] * 1966 >> 12));  // 0.03 of a turn
@@ -701,8 +701,8 @@ void Painter::light_cities(uint8_t *clouds, int first, int rows) {
       const float angle = float(fx::below(rng, 256));
       const int one = fx::below(rng, 10), other = fx::below(rng, 10);
       const float far = float(one * other) / 12;
-      const int x = pen::round(cx + far * cosine(angle)) & (kWide - 1);
-      const int y = std::clamp(pen::round(cy + far * sine(angle)), 0, kHigh - 1) - first;
+      const int x = pen::round(cx + far * fx::cowave(angle)) & (kWide - 1);
+      const int y = std::clamp(pen::round(cy + far * fx::wave(angle)), 0, kHigh - 1) - first;
       if (y < 0 || y >= rows)
         continue;
       uint8_t &point = clouds[y * kWide + x];
@@ -997,7 +997,7 @@ void draw_disc(Pen &pen, uint32_t *colors, const Span *hidden, float cx, float c
       int x = from;
       const auto edge = [&](int end) {
         for (; x < end; x++, o += 3, c++) {
-          const float off = float(x) - cx, cover = r + 0.5f - std::sqrt(off * off + dy * dy);
+          const float off = float(x) - cx, cover = r + 0.5f - fx::length(off, dy);
           if (cover > 0)
             Pen::blend(o, color_of(*c), int(std::min(cover, 1.0f) * 256));
         }
@@ -1061,12 +1061,12 @@ void Globes::start() {
   missing_ = kPlanets * Painter::kSmallHigh + Painter::kSunHigh;
 
   for (int i = 0; i <= 512; i++) {
-    const float light = std::clamp(float(i - 256) / 256 * 1.35f + 0.1f, 0.0f, 1.0f);
+    const float light = fx::clamp01(float(i - 256) / 256 * 1.35f + 0.1f);
     look_->bright[i] = uint16_t((0.05f + 1.02f * light) * 256 + 0.5f);
     look_->lit[i] = fx::channel(light * 255);
   }
   for (int i = 0; i <= Sphere::kParts; i++) {
-    const float q = float(i) / Sphere::kParts, e = std::sqrt(q);
+    const float q = float(i) / Sphere::kParts, e = fx::sqrt(q);
     look_->rim[i] = uint8_t(std::clamp((e - 0.72f) * 1.5f, 0.0f, 0.45f) * 256);
     look_->ember[i] = uint8_t(q * q * e * 0.75f * 255);
   }
@@ -1078,11 +1078,11 @@ void Globes::start() {
   }
   const Ring &ring = kBodies[SATURN].ring;
   for (int i = 0; i < 256; i++) {
-    const float far = std::sqrt((float(i) + 0.5f) / 256) * (ring.outer + 0.04f);
+    const float far = fx::sqrt((float(i) + 0.5f) / 256) * (ring.outer + 0.04f);
     const float f = (far - ring.inner) / (ring.outer - ring.inner);
     const bool gap = f > 0.6f && f < 0.68f;  // a dark division
-    const float tone = std::clamp(f * 1.4f, 0.0f, 1.0f) * (f < 0.6f ? 1 : 0.72f);
-    const float stripe = 0.84f + 0.14f * sine(f * 700);
+    const float tone = fx::clamp01(f * 1.4f) * (f < 0.6f ? 1 : 0.72f);
+    const float stripe = 0.84f + 0.14f * fx::wave(f * 700);
     look_->rings[i] = word(pen::scaled(mixed(kSaturnRings, tone), stripe));
     look_->dense[i] = uint8_t((gap ? 0.1f : f < 0.16f ? 0.35f : f > 0.95f ? 0.4f : 0.92f) * 255);
   }
@@ -1152,7 +1152,7 @@ void Globes::draw(Pen &pen, float cx, float cy, float r, Body body, float spin, 
   const Sphere &sphere = *sphere_;
   const Look &look = *look_;
   uint32_t *colors = row_->colors, *places = row_->places;
-  const float sl = sine(art.lean), cl = cosine(art.lean);
+  const float sl = fx::wave(art.lean), cl = fx::cowave(art.lean);
   const int sl12 = int(sl * 4096), cl12 = int(cl * 4096);
   const Lamp lamp = {int(light.x * 4096), int(light.y * 4096), int(light.z * 4096), sphere.height, look.bright};
   const bool air = has_air(art);
@@ -1164,7 +1164,7 @@ void Globes::draw(Pen &pen, float cx, float cy, float r, Body body, float spin, 
     const float within = (r + 0.5f) * (r + 0.5f) * 0.99999f;
     Pen::rows_of_disc(cx, cy, r + kAir, [&](int y, int left, int right) {
       const float dy = float(y) - cy, inside = solid * solid - dy * dy;
-      const float half = inside > 0 ? std::sqrt(inside) : 0;
+      const float half = inside > 0 ? fx::sqrt(inside) : 0;
       const int from = inside > 0 ? pen::ceil(cx - half) : right + 1, to = inside > 0 ? pen::floor(cx + half) : right;
       for (int x = left; x <= right; x++) {
         if (x == from)
@@ -1173,7 +1173,7 @@ void Globes::draw(Pen &pen, float cx, float cy, float r, Body body, float spin, 
         const float dx = float(x) - cx, square = dx * dx + dy * dy, side = dx * light.x + dy * light.y;
         if (square < within || (side < 0 && side * side > 0.1296f * square))
           continue;
-        const float far = std::sqrt(square);
+        const float far = fx::sqrt(square);
         const float k = 1 - (far - r) / kAir, day = side / far + 0.35f;
         if (far > r + 0.5f && k > 0 && day > 0 && x <= right)
           Pen::light(pen.row(y) + x * 3, art.air, int(k * day * strength));
@@ -1199,7 +1199,7 @@ void Globes::draw(Pen &pen, float cx, float cy, float r, Body body, float spin, 
     while (last > first && veil(last))
       last--;
   };
-  const uint32_t detail = uint32_t(std::clamp((r - kDetailFrom) / (kDetailTo - kDetailFrom), 0.0f, 1.0f) * 256);
+  const uint32_t detail = uint32_t(fx::clamp01((r - kDetailFrom) / (kDetailTo - kDetailFrom)) * 256);
   if (!detail) {
     draw_disc(pen, colors, hidden, cx, cy, r, [&](const Strip &strip) {
       std::fill(colors, colors + strip.count, tint);
@@ -1234,10 +1234,10 @@ void Globes::draw(Pen &pen, float cx, float cy, float r, Body body, float spin, 
 void Globes::draw_ring(Pen &pen, float cx, float cy, float r, Body body, const Light &light, int side) const {
   const BodyArt &art = kBodies[body];
   const Ring &ring = art.ring;
-  const float sl = sine(art.lean), cl = cosine(art.lean), inv = 1 / r;
+  const float sl = fx::wave(art.lean), cl = fx::cowave(art.lean), inv = 1 / r;
   const float outer = ring.outer + 0.04f, inner = ring.inner - 0.04f, most = outer * outer, least = inner * inner;
   const float across_x = cl, across_y = sl, along_x = -sl / ring.open, along_y = cl / ring.open;
-  const float level = std::sqrt(light.x * light.x + light.z * light.z), lx = light.x / level, lz = light.z / level;
+  const float level = fx::length(light.x, light.z), lx = light.x / level, lz = light.z / level;
   const float a = across_x * across_x + along_x * along_x;
   const int bottom = std::min(kHeight - 1, pen::floor(cy + r * outer));
   for (int y = std::max(0, pen::ceil(cy - r * outer)); y <= bottom; y++) {
@@ -1246,7 +1246,7 @@ void Globes::draw_ring(Pen &pen, float cx, float cy, float r, Body body, const L
     const float c = dy * dy * (across_y * across_y + along_y * along_y) - most, square = b * b - a * c;
     if (!(square > 0))
       continue;
-    const float root = std::sqrt(square);
+    const float root = fx::sqrt(square);
     const int left = std::max(0, pen::ceil(cx + r * (-b - root) / a));
     const int right = std::min(kWidth - 1, pen::floor(cx + r * (-b + root) / a));
     uint8_t *o = pen.row(y) + left * 3;
@@ -1262,7 +1262,7 @@ void Globes::draw_ring(Pen &pen, float cx, float cy, float r, Body body, const L
       float lit = 1;
       if (across * lx + along * lz < 0) {
         const float off = std::fabs(across * lz - along * lx);
-        lit = 0.16f + 0.84f * std::clamp((off - 0.9f) * 6, 0.0f, 1.0f);
+        lit = 0.16f + 0.84f * fx::clamp01((off - 0.9f) * 6);
       }
       const uint32_t dark = uint32_t(lit * 256);
       if (art.ring.outer <= 2) {  // a thin one
@@ -1310,7 +1310,7 @@ void Globes::draw_glow_(Pen &pen, float cx, float cy, float r, const Span *hidde
       seen(left, right);
       return;
     }
-    const float half = std::sqrt(square);
+    const float half = fx::sqrt(square);
     seen(left, std::min(right, pen::floor(cx - half)));
     seen(std::max(left, pen::ceil(cx + half)), right);
   });
@@ -1325,21 +1325,21 @@ void Globes::draw_arches_(Pen &pen, float cx, float cy, float r, uint64_t now_ms
   float along[kMostParts + 1], rise[kMostParts + 1];  // the same for all of them, worked out for the first one seen
   bool ready = false;
   for (int i = 0; i < 5; i++) {
-    const float middle = float(i * 51 + 20) + 6 * sine(swing * 0.3f + float(i * 40));
-    const float height = r * (0.2f + 0.13f * sine(swing * 0.9f + float(i * 77))), wide = float(12 + i * 2);
+    const float middle = float(i * 51 + 20) + 6 * fx::wave(swing * 0.3f + float(i * 40));
+    const float height = r * (0.2f + 0.13f * fx::wave(swing * 0.9f + float(i * 77))), wide = float(12 + i * 2);
     // All of it is this near the middle of its foot
     const float top = height * 1.1f, reach = top + (r + top) * wide * 0.0123f + 4;
-    const float foot_x = cx + r * cosine(middle), foot_y = cy + r * sine(middle);
+    const float foot_x = cx + r * fx::cowave(middle), foot_y = cy + r * fx::wave(middle);
     if (foot_x + reach < 0 || foot_x - reach > kWidth || foot_y + reach < 0 || foot_y - reach > kHeight)
       continue;
     for (int k = 0; k <= parts && !ready; k++) {
       along[k] = float(k) / float(parts);
-      rise[k] = sine(along[k] * 128);
+      rise[k] = fx::wave(along[k] * 128);
     }
     ready = true;
     for (int k = 0; k <= parts; k++) {
       const float angle = middle + (along[k] - 0.5f) * wide;
-      const float x = cosine(angle), y = sine(angle), far = r - 1 + height * rise[k] * 1.1f;
+      const float x = fx::cowave(angle), y = fx::wave(angle), far = r - 1 + height * rise[k] * 1.1f;
       spark(pen, cx + far * x, cy + far * y, Rgb(255, 110, 50), 0.7f * strength);
       spark(pen, cx + (far - 1) * x, cy + (far - 1) * y, Rgb(255, 190, 110), 0.35f * strength);
     }
@@ -1380,14 +1380,14 @@ void Globes::draw_sun(Pen &pen, float cx, float cy, float r, uint64_t now_ms, co
   const float sway = steps_in(now_ms, 128) * 2, swell = steps_in(now_ms, 2560) * 1.7f;
   int16_t *up = row_->up;
   for (int i = 0; i < kSunSeen; i++)
-    up[i] = int16_t(131 * sine(swell + float((first + uint32_t(i)) & (kWide - 1)) * 5));  // 256ths of a row
-  const uint32_t fires = uint32_t(std::clamp((r - kFireFrom) / (kFireTo - kFireFrom), 0.0f, 1.0f) * 256);
+    up[i] = int16_t(131 * fx::wave(swell + float((first + uint32_t(i)) & (kWide - 1)) * 5));  // 256ths of a row
+  const uint32_t fires = uint32_t(fx::clamp01((r - kFireFrom) / (kFireTo - kFireFrom)) * 256);
 
   draw_disc(pen, colors, hidden, cx, cy, r, [&](const Strip &strip) {
     const int high = std::min(std::abs(strip.y) >> 2, Sphere::kParts), lat = sphere.turn[high] * 2;
     const int v = strip.y < 0 ? 32768 - lat : 32768 + lat, at = std::clamp((v >> 1) - 128, 0, kMostSun);
     const uint32_t still = spin - 128 - (first << 8);
-    const int one = int((uint32_t(int(262 * sine(sway + float(v) * (900.0f / 65536)))) + still) & 0xFFFF);
+    const int one = int((uint32_t(int(262 * fx::wave(sway + float(v) * (900.0f / 65536)))) + still) & 0xFFFF);
     const int other = int(still & 0xFFFF);
     find_lons(strip, sphere.turn, sphere.widen[high], lons);
 

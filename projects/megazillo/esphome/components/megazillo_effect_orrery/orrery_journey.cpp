@@ -37,7 +37,7 @@ float clock_at(float at) {
 float power(float base, float k) {
   float result = 1;
   for (int i = 0; i < 20 && k > 0; i++) {
-    base = std::sqrt(base);
+    base = fx::sqrt(base);
     k *= 2;
     if (k >= 1) {
       result *= base;
@@ -91,10 +91,10 @@ Journey::Spot Journey::spot_(Body body, uint64_t stop, float clock) const {
     return {0, 0, 0};
   const float turned = float(uint32_t(stop * kClock % uint32_t(art.year))) + clock;
   const float angle = float(angles_[body]) + turned * 256 / float(art.year);
-  Spot spot = {art.far * cosine(angle), art.far * sine(angle) * kFlat, angle};
+  Spot spot = {art.far * fx::cowave(angle), art.far * fx::wave(angle) * kFlat, angle};
   if (body == PLUTO) {  // an orbit of its own, askew
     spot.x -= 4;
-    spot.y += 5 * sine(angle + 30);
+    spot.y += 5 * fx::wave(angle + 30);
   }
   return spot;
 }
@@ -177,7 +177,7 @@ void Journey::draw_orbits_(Pen &pen, const Moment &now, const View &view, const 
   static_assert(kFlat == 0.3f, "1 and kFlat, over the root of 1 + kFlat squared");
   const uint16_t *turns = globes_.sphere().turn;
   // The one of the body that is looked at is brighter
-  const float chosen = 0.36f + 0.39f * std::clamp(std::min(now.at, float(kStop) - now.at) / 14, 0.0f, 1.0f);
+  const float chosen = 0.36f + 0.39f * fx::clamp01(std::min(now.at, float(kStop) - now.at) / 14);
   for (int i = MERCURY; i < kStops; i++) {
     const BodyArt &art = kBodies[i];
     const float cx = view.to_x(i == PLUTO ? -4 : 0), cy = view.y, wide = art.far * view.zoom, high = wide * kFlat;
@@ -204,7 +204,7 @@ void Journey::draw_orbits_(Pen &pen, const Moment &now, const View &view, const 
         const float s = (float(x) - cx) * across, rest = 1 - s * s;
         if (!above.has(rest * highest) && !below.has(rest * highest))
           continue;
-        const float off = std::sqrt(rest) * high;
+        const float off = fx::sqrt(rest) * high;
         const int turn = 16384 - turn_of(s);
         const auto dot = [&](float y, int k) {
           if (y <= -1 || y >= kHeight)
@@ -227,7 +227,7 @@ void Journey::draw_orbits_(Pen &pen, const Moment &now, const View &view, const 
         const float s = (float(y) - cy) * down, rest = 1 - s * s;
         if (!after.has(rest * widest) && !before.has(rest * widest))
           continue;
-        const float off = std::sqrt(rest) * wide;
+        const float off = fx::sqrt(rest) * wide;
         const int turn = turn_of(s), strength = s < 0 ? far : near;
         const auto dot = [&](float x, int k) {
           if (x <= -1 || x >= kWidth)
@@ -245,11 +245,11 @@ void Journey::draw_orbits_(Pen &pen, const Moment &now, const View &view, const 
 // The rocks between Mars and Jupiter.
 void Journey::draw_belt_(Pen &pen, const Moment &now, const View &view) const {
   const float turned = (float(uint32_t(now.stop * kClock * 3 % 6400)) / 3 + now.clock) * 0.12f;
-  const int near = int(std::clamp(view.zoom - 4, 0.0f, 1.0f) * 128);  // larger from near
+  const int near = int(fx::clamp01(view.zoom - 4) * 128);  // larger from near
   for (const Rock &rock : rocks_) {
     const float angle = rock.angle + turned;
-    const int x = pen::round(view.to_x(rock.far * cosine(angle)));
-    const int y = pen::round(view.to_y(rock.far * sine(angle) * kFlat));
+    const int x = pen::round(view.to_x(rock.far * fx::cowave(angle)));
+    const int y = pen::round(view.to_y(rock.far * fx::wave(angle) * kFlat));
     pen.add(x, y, Rgb(170, 150, 126), int(rock.light * 159));
     if (near)
       pen.add(x + 1, y, Rgb(120, 106, 90), int(rock.light * float(near)));
@@ -261,7 +261,7 @@ void Journey::draw_moon_(Pen &pen, float cx, float cy, float r, Rgb color, const
     const float dy = float(y) - cy;
     uint8_t *o = pen.row(y) + left * 3;
     for (int x = left; x <= right; x++, o += 3) {
-      const float dx = float(x) - cx, cover = std::min(r + 0.5f - std::sqrt(dx * dx + dy * dy), 1.0f);
+      const float dx = float(x) - cx, cover = std::min(r + 0.5f - fx::length(dx, dy), 1.0f);
       if (cover <= 0)
         continue;
       const float day = (dx * light.x + dy * light.y) / r + light.z * 0.6f;
@@ -277,10 +277,10 @@ void Journey::draw_planet_(Pen &pen, const Moment &now, const View &view, Body b
   const bool chosen = body == now.body;
   // The others stay small: the distances are squeezed, they would hide everything
   const float r = chosen ? art.size * now.zoom : std::min(art.size * now.zoom, art.size * 3);
-  const Light light = light_from(-spot.x / art.far, -0.22f, 0.42f - 0.35f * sine(spot.angle));
+  const Light light = light_from(-spot.x / art.far, -0.22f, 0.42f - 0.35f * fx::wave(spot.angle));
   const float turns = steps_in(now.now_ms, 40000) * float(art.day) / 10000;  // whole after 40000 steps, a quarter too
 
-  const float shown = chosen ? std::clamp((now.way - 0.3f) * 2, 0.0f, 1.0f) : 0;
+  const float shown = chosen ? fx::clamp01((now.way - 0.3f) * 2) : 0;
   const auto draw_moons = [&](bool before) {
     int i = 0;
     for (const Moonlet &moon : art.moons) {
@@ -288,9 +288,9 @@ void Journey::draw_planet_(Pen &pen, const Moment &now, const View &view, Body b
         return;
       const uint32_t year = uint32_t(std::abs(int(moon.turn)));
       const float turned = steps_in(now.now_ms, year) * 256 / float(moon.turn), angle = turned + float(90 * i++);
-      if ((sine(angle) >= 0) != before)
+      if ((fx::wave(angle) >= 0) != before)
         continue;
-      draw_moon_(pen, x + r * moon.far * cosine(angle), y + r * moon.far * sine(angle) * 0.24f,
+      draw_moon_(pen, x + r * moon.far * fx::cowave(angle), y + r * moon.far * fx::wave(angle) * 0.24f,
                  std::max(0.8f, r * moon.size), moon.color, light, shown);
     }
   };
@@ -312,7 +312,7 @@ void Journey::draw_marks_(Pen &pen, const Moment &now, float x, float y) const {
     return;
   const BodyArt &art = kBodies[now.body];
   const float r = art.size * now.zoom + 3 + 14 * (1 - ease((now.at - kMarksFrom) / 18));
-  const float shown = std::clamp((kMarksTo - now.at) / 20, 0.0f, 1.0f);
+  const float shown = fx::clamp01((kMarksTo - now.at) / 20);
   const int k = int(shown * 256);
   const Rgb color = pen::scaled(pen::mixed(art.tint, Rgb(255, 255, 255), 0.4f), shown);
   const auto mark = [&](int px, int py) {
@@ -339,7 +339,7 @@ void Journey::draw_marks_(Pen &pen, const Moment &now, float x, float y) const {
 // The name in large letters, then three figures, that come letter by letter and fade out together.
 void Journey::draw_figures_(Pen &pen, const Moment &now) const {
   const float since = now.at - kTitleFrom;
-  const int k = int(std::clamp((kFiguresOut - now.at) / kOutFor, 0.0f, 1.0f) * 256);
+  const int k = int(fx::clamp01((kFiguresOut - now.at) / kOutFor) * 256);
   if (since <= 0 || k <= 0)
     return;
   const BodyArt &art = kBodies[now.body];

@@ -1,4 +1,4 @@
-// Megazillo's orrery (megazillo_effects/orrery.h), in its two styles. The bodies of its art are whole and can be
+// Megazillo's orrery (../orrery.h), in its two styles. The bodies of its art are whole and can be
 // written; the names and the figures on the display are theirs; each style shows all of its bodies in turn, or stays
 // with the one it is told; nothing jumps from a step to the next, the zoom, the text nor the picture, from a body to
 // the next too; no map is painted late while it plays; a frame is the same alone as after all the others, after years
@@ -13,10 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/orrery.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/orrery_journey.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/orrery_low.h"
-#include "../components/zilloscope_fx/pen.h"
+#include "../orrery.h"
+#include "../orrery_journey.h"
+#include "../orrery_low.h"
+#include "../zilloscope_fx/pen.h"
 
 using megazillo::OrreryEffect;
 using megazillo::Pen;

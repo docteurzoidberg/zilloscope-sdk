@@ -55,7 +55,7 @@ void Sky::start() {
     wave_[i] = uint8_t((grain(i % kWaves, 1, 120) * (256 - kBetween) + grain(i % kWaves, 2, 120) * kBetween) >> 8);
   for (int i = 0; i <= kReach; i++) {
     const float t = 1 - float(i) / kReach;
-    fall_[i] = fx::channel(t * std::sqrt(t) * 255);
+    fall_[i] = fx::channel(t * fx::sqrt(t) * 255);
   }
   for (int i = 0; i < 256; i++) {
     gleam_[i] = fx::channel((float(i) / 255 - 0.3f) * 1.7f * 255);
@@ -139,7 +139,7 @@ void Sky::draw(Pen &pen, uint64_t now_ms, float x, float y, bool drifts, const S
     uint8_t *q = pen.at(sx, sy);
     if (!q || (hidden && sx >= hidden[sy].left && sx <= hidden[sy].right))
       continue;
-    const float light = 0.75f + 0.25f * sine(turn * float(star.rate) + float(star.phase));
+    const float light = 0.75f + 0.25f * fx::wave(turn * float(star.rate) + float(star.phase));
     q[0] = uint8_t(std::min(255, q[0] + int(star.red * light)));
     q[1] = uint8_t(std::min(255, q[1] + int(star.green * light)));
     q[2] = uint8_t(std::min(255, q[2] + int(star.blue * light)));

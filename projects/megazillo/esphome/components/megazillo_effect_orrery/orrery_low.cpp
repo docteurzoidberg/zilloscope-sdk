@@ -89,7 +89,7 @@ void LowOrbit::start(Rng &rng) {
   lit_ = -1;
   for (int i = 0; i < 256; i++) {
     const float e = float(i) / 16 - kInside;  // pixels out of the edge
-    const float in = std::clamp(1 + e / kInside, 0.0f, 1.0f), out = 1 - std::max(e, 0.0f) / kOutside;
+    const float in = fx::clamp01(1 + e / kInside), out = 1 - std::max(e, 0.0f) / kOutside;
     rim_[i] = uint8_t(in * in * 0.7f * 255);
     halo_[i] = uint8_t(e > -1 && out > 0 ? out * out * 0.85f * 255 : 0);
   }
@@ -121,14 +121,14 @@ void LowOrbit::light_(const BodyArt &art) {
   const Rgb evening = pen::mixed(art.air, Rgb(255, 110, 50), 0.7f);
   for (int i = 0; i < 512; i++) {
     Shine &shine = shine_[i];
-    const float q = float(i - 256) / 256, k = std::clamp(q * 1.5f + 0.12f, 0.0f, 1.0f);
+    const float q = float(i - 256) / 256, k = fx::clamp01(q * 1.5f + 0.12f);
     const float red = air ? 0.35f * std::max(1 - std::fabs(q - 0.05f) / 0.17f, 0.0f) : 0;
     shine.bright = uint16_t((0.025f + 1.05f * k) * (1 - red) * 1024);
     const Rgb glow = pen::scaled(evening, (k + 0.12f) * red);
     shine.glow[0] = glow.r, shine.glow[1] = glow.g, shine.glow[2] = glow.b;
     shine.night = uint8_t(std::max(1 - k / 0.35f, 0.0f) * 255);
-    shine.rim = word(pen::scaled(art.air, std::clamp(q + 0.3f, 0.0f, 1.0f)));
-    shine.halo = word(pen::scaled(art.air, std::clamp(q + 0.5f, 0.0f, 1.0f)));
+    shine.rim = word(pen::scaled(art.air, fx::clamp01(q + 0.3f)));
+    shine.halo = word(pen::scaled(art.air, fx::clamp01(q + 0.5f)));
   }
 }
 
@@ -140,7 +140,7 @@ void LowOrbit::look_(Body body, Globe &globe) const {
     const float dy = float(y - kHorizon - kRadius), square = r * r - dy * dy;
     if (square < 0)
       return Span{kWidth, -1};
-    const float half = std::sqrt(square);
+    const float half = fx::sqrt(square);
     return Span{int16_t(std::max(pen::ceil(kMiddle - half), 0)),
                 int16_t(std::min(pen::floor(kMiddle + half), kWidth - 1))};
   };
@@ -158,15 +158,15 @@ void LowOrbit::look_(Body body, Globe &globe) const {
     const int dy = j + kTop - kHorizon - kRadius;
     for (int x = globe.seen[j].left; x <= globe.seen[j].right; x++, sight++) {
       const int dx = x - kMiddle;
-      const float far = std::sqrt(float(dx * dx + dy * dy)), out = far - kRadius;
+      const float far = fx::sqrt(float(dx * dx + dy * dy)), out = far - kRadius;
       sight->edge = uint8_t(std::clamp((out + kInside) * 16, 0.0f, 255.0f));
       if (out >= 0.5f)
         continue;
       const float scale = 1 / std::max(far, kRadius + 0.05f), px = float(dx) * scale, py = float(dy) * scale;
-      const float pz = std::sqrt(std::max(1 - px * px - py * py, 0.0f));
+      const float pz = fx::sqrt(std::max(1 - px * px - py * py, 0.0f));
       // Turned towards the south, then around its axis
       const float ty = py * ca + pz * sa, tz = pz * ca - py * sa, across = px * cl + ty * sl, along = ty * cl - px * sl;
-      const float lon = sphere_->arcsine(across / std::sqrt(across * across + tz * tz));
+      const float lon = sphere_->arcsine(across / fx::length(across, tz));
       const float row = (sphere_->arcsine(along) * 2 + 0.5f) * Painter::kHigh - 0.5f - float(first_of(body));
       globe.covered = globe.covered && tz > 0 && row >= 0 && row < kRows - 1;
       sight->lon = uint16_t(int(lon * 65536));
@@ -202,8 +202,8 @@ void LowOrbit::draw(Pen &pen, uint64_t now_ms) {
 
   now.side = turn & 1 ? 1 : -1;
   const float side = float(now.side), height = (now.at * 0.68f - 26) * 0.42f;
-  now.light = light_from(side * (0.55f - now.at * 0.0009f), -cosine(height) * 0.8f, sine(height));
-  now.up = std::clamp((now.at + 6) / 40, 0.0f, 1.0f);
+  now.light = light_from(side * (0.55f - now.at * 0.0009f), -fx::cowave(height) * 0.8f, fx::wave(height));
+  now.up = fx::clamp01((now.at + 6) / 40);
   const uint32_t draw = hash32(seed_, uint32_t(turn)) % 100;
   const float spin = (body == EARTH ? 0.5f - side * 0.1f + float(draw) / 1000 : float(draw) / 100) +
                      side * now.at * 0.00062f;
@@ -219,7 +219,7 @@ void LowOrbit::draw(Pen &pen, uint64_t now_ms) {
   else
     draw_globe_<false>(pen, now);
   draw_probe_(pen, pen::round(kMiddle - side * 130 + side * now.at * 0.62f),
-              pen::round(15 + 3 * sine(now.at * 0.5f)), now.side, steps_in(now_ms, 40) < 4);
+              pen::round(15 + 3 * fx::wave(now.at * 0.5f)), now.side, steps_in(now_ms, 40) < 4);
   if (hud_)
     draw_name_(pen, now, art);
   if (dark > 0)
@@ -228,7 +228,7 @@ void LowOrbit::draw(Pen &pen, uint64_t now_ms) {
 
 void LowOrbit::draw_sun_(Pen &pen, const Moment &now) const {
   const float x = kMiddle + float(now.side) * (62 - now.at * 0.12f), y = 34 - now.at * 0.2f;
-  const float light = now.up * std::clamp((330 - now.at) / 50, 0.0f, 1.0f);  // out of sight, it fades
+  const float light = now.up * fx::clamp01((330 - now.at) / 50);  // out of sight, it fades
   if (light <= 0)
     return;
   pen.glow(x, y, 46, Rgb(255, 170, 90), 0.4f * light);
@@ -251,7 +251,7 @@ void LowOrbit::draw_rings_(Pen &pen, const Moment &now) const {
   uint8_t dense[kWide];
   for (int i = 0; i < kWide; i++) {
     const float f = float(i) / kWide;
-    color[i] = word(pen::scaled(Rgb(240, 216, 172), (0.72f + 0.26f * sine(f * 640 + 30)) * (0.3f + 0.7f * now.up)));
+    color[i] = word(pen::scaled(Rgb(240, 216, 172), (0.72f + 0.26f * fx::wave(f * 640 + 30)) * (0.3f + 0.7f * now.up)));
     dense[i] = uint8_t((f > 0.42f && f < 0.5f ? 0.08f : 0.85f * std::min(1.0f, (1 - f) * 5)) * 255);
   }
   int below[kWidth];
