@@ -49,7 +49,6 @@ EFFECT_ICONS = {
     "plasma_arc_en_ciel": "mdi:looks",
     "plasma_lave": "mdi:lava-lamp",
     "plasma_neon": "mdi:lightbulb-fluorescent-tube-outline",
-    "warp": "mdi:rocket-launch",
     "hyperespace": "mdi:star-shooting",
     "warp_tunnel": "mdi:tunnel",
     "warp_arc_en_ciel": "mdi:looks",

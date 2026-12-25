@@ -14,18 +14,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 
-# hud: Megazillo's HUD (on by default); tunnel: rings during the jump; colors: rainbow streaks during the jump. They
-# combine freely.
-_effect(
-    "warp",
-    cv.Schema({
-        cv.Optional("hud"): cv.boolean,
-        cv.Optional("tunnel"): cv.boolean,
-        cv.Optional("colors"): cv.boolean,
-        cv.Optional("speed"): registry.SPEED,
-    }),
-)
-
 # cycle: the sun sets and rises over 90 s; background: mountains or city; foreground: grid or sea. They combine freely.
 _effect(
     "sunset",

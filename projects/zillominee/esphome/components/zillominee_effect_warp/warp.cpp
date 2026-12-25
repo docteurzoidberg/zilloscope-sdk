@@ -7,6 +7,7 @@
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/frame.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace zillominee {
 
@@ -29,18 +30,17 @@ constexpr uint64_t kMicro = 1000000;               // depth in millionths
 constexpr uint64_t kPerCycle = 10196000;           // depth travelled in one cycle: 10.196
 constexpr uint64_t kDepth = 950000;                // a star's depth goes from 1 down to 0.05
 
-float smooth(float u) { return u * u * (3 - 2 * u); }
 float smooth_area(float u) { return u * u * u - u * u * u * u / 2; }  // integral of smooth from 0 to u
 
 float speed_at(uint32_t c) {
   if (c < 7000)
     return kCruise;
   if (c < 8800)
-    return kCruise + (kJump - kCruise) * smooth(float(c - 7000) / 1800);
+    return kCruise + (kJump - kCruise) * fx::smoothstep(float(c - 7000) / 1800);
   if (c < 10800)
     return kJump;
   if (c < 12600)
-    return kJump - (kJump - kCruise) * smooth(float(c - 10800) / 1800);
+    return kJump - (kJump - kCruise) * fx::smoothstep(float(c - 10800) / 1800);
   return kCruise;
 }
 
@@ -75,7 +75,7 @@ void soft_add(Frame &f, float x, float y, const Colorf &c, float a) {
 // A soft line: a sample every third of a LED.
 void soft_line(Frame &f, float x0, float y0, float x1, float y1, const Colorf &c) {
   const float dx = x1 - x0, dy = y1 - y0;
-  const int n = std::max(1, int(std::ceil(std::sqrt(dx * dx + dy * dy) * 3)));
+  const int n = std::max(1, fx::pen::ceil(fx::length(dx, dy) * 3));
   for (int s = 0; s <= n; s++)
     soft_add(f, x0 + dx * float(s) / float(n), y0 + dy * float(s) / float(n), c, 1.0f / 3);
 }
@@ -128,7 +128,7 @@ void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
     }
     for (int y = 0; y < h; y++)
       for (int x = 0; x < w; x++) {
-        const float dx = float(x) + 0.5f - cx, dy = (float(y) + 0.5f - cy) * 1.2f, d = std::sqrt(dx * dx + dy * dy);
+        const float dx = float(x) + 0.5f - cx, dy = (float(y) + 0.5f - cy) * 1.2f, d = fx::length(dx, dy);
         for (int k = 0; k < 8; k++) {
           const float a = std::max(0.0f, 1 - std::fabs(d - radius[k]) * 1.2f) * strength[k];
           if (a > 0)

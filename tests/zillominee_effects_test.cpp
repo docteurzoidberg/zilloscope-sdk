@@ -11,7 +11,6 @@
 #include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sunset.h"
-#include "../projects/zillominee/esphome/components/zillominee_effects/warp.h"
 
 namespace {
 
@@ -62,10 +61,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("warp", [] { return zillominee::WarpEffect({}); }, 35);
-  stateless("warp tunnel colors", [] {
-    return zillominee::WarpEffect({{"hud", "false"}, {"tunnel", "true"}, {"colors", "true"}});
-  }, 35);
   stateless("sunset", [] { return zillominee::SunsetEffect({}); });
   stateless("sunset cycle city sea", [] {
     return zillominee::SunsetEffect({{"cycle", "true"}, {"background", "city"}, {"foreground", "sea"}});
