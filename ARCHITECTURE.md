@@ -76,7 +76,7 @@ Docs: `dev/custom/component-extension` (and `component-effect`, `component-mode`
 | A new… | Goes in | Load first |
 |---|---|---|
 | effect | a component of its own in its project, `projects/<name>/esphome/components/<name>_effects/<name>_effect_<type>/`: its code, its options, its icon, its tests | skill `new-effect`, `components/zilloscope_fx/PERFORMANCE.md` |
-| screen, view drawn for one size | its project's component of screens, `projects/<name>/esphome/components/<name>_screens/` | `dev/custom/component-screen`, `components/zilloscope_fx/PERFORMANCE.md` |
+| screen, view of a mode | a component of its own in its project, `projects/<name>/esphome/components/<name>_screens/<name>_screen_<slot>/` or `<name>_views/<name>_view_<name of the view>/`: its code, its options, its tests | `dev/custom/component-screen`, `components/zilloscope_fx/PERFORMANCE.md` |
 | mode platform | a component of the core, `zilloscope_mode_<name>`, its view drawn by each project | `dev/custom/component-mode` |
 | entity, service, setting, tab | an extension (above) | `dev/custom/component-extension` |
 | optional hardware function | a capability: its extension and its binding (`zilloscope_<name>`) | `dev/custom/component-extension` |

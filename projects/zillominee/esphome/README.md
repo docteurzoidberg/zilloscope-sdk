@@ -7,7 +7,8 @@ drawing kit; this folder brings what is specific to this display, **all** its sc
 | Folder | Content |
 |---|---|
 | `devices/` | `zillominee.yaml`: configuration shared by the device and the simulator (core, modes `time`, `meteo`, `effects` and `paint`, screens, effects, the paint extension, names seen by Home Assistant); `zillominee-esp32.yaml`: the hardware (board, serpentine WS2815 strip, rotation, power relay, light), which includes the first one |
-| `components/zillominee_screens/` | the screens drawn for 35 × 25, all required, without pictures: splash (`splash`), waiting for the connection (`waiting`), notification, OTA and stream (`ota_stream`), offline, views of the time (`clock_view`) and of the weather (`weather_icons`); registration in `screens.cpp` |
+| `components/zillominee_screens/zillominee_screen_<name>/` | a screen for 35 × 25, in a component of its own, all required, without pictures: `splash`, `waiting` (for the connection), `notification`, `ota`, `stream_waiting`, `stream_remote` (a stream whose frames a mirror cannot get), `offline` |
+| `components/zillominee_views/zillominee_view_<name>/` | the view of a mode, in a component of its own: `clock`, `meteo`, `tiles`, `media`, `flights`; its options and what it declares in `__init__.py`, the tests of its options in `tests/` |
 | `components/zillominee_effects/zillominee_effect_<type>/` | an effect type for 35 × 25, in a component of its own: its code, its options and its icon (`__init__.py`), its tests (`tests/`). `fire` is the original fire; several have more than one line in `zillominee.yaml`, one per style. Their maths and their drawing tools are the core's (`zilloscope_fx`, `frame.h` above all); no effect comes from the core |
 
 Tests (`tools/run_tests.py`): those of each effect in its component (`fire` and the `origin` style of `matrix` against

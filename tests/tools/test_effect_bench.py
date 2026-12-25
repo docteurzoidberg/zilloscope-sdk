@@ -49,7 +49,7 @@ class EffectBenchTest(unittest.TestCase):
                                                  "sea.cpp": 'registry.effects().add("sea", [](const Params &p) {});'}),
                                   ("y_effects/y_effect_snow", {"snow.cpp": 'registry.effects().add<Snow>("snow");',
                                                                "flake.cpp": ""}),
-                                  ("x_screens", {"x_screens.cpp": 'registry.screens().add<Splash>("splash");'})):
+                                  ("x_screens/x_screen_splash", {"splash.cpp": 'registry.screens().add<Splash>("splash");'})):
                 (Path(folder) / name / "tests").mkdir(parents=True)
                 (Path(folder) / name / "__init__.py").touch()
                 for source, text in sources.items():

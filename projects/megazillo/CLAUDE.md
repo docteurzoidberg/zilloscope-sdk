@@ -6,10 +6,10 @@ repository (its local path, if any: the root's `CLAUDE.local.md`) and rewritten 
 that original repository keeps the hardware, the studies and the history. Never compile nor flash without an
 explicit request.
 
-- Screens, views and effects of this size: `esphome/components/megazillo_screens/` (one core class per screen) and
-  one component per effect, `esphome/components/megazillo_effects/megazillo_effect_<type>/` (namespace `megazillo`):
-  its code, its options and its icon (`__init__.py`), its tests (`tests/`); the colours shared with the Zillominee are the core's
-  (`zilloscope_fx/palette.h`).
+- Screens, views and effects of this size, one component each (namespace `megazillo`), in `esphome/components/`:
+  `megazillo_screens/megazillo_screen_<name>/`, `megazillo_views/megazillo_view_<name>/`,
+  `megazillo_effects/megazillo_effect_<type>/`: its code, its options (`__init__.py`, with an effect's icon), its tests
+  (`tests/`); the look and the colours shared with the Zillominee are the core's (`zilloscope_fx/look.h`, `palette.h`).
 - YAML shared by the device and the simulator: `esphome/devices/megazillo.yaml`; hardware: `megazillo-waveshare.yaml`
   (secrets `wifi_ssid`, `wifi_password`, `megazillo_api_key`, never read).
 - Measurement firmware: `megazillo-timing.yaml`, which holds every effect; one that leaves `megazillo.yaml` goes there

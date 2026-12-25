@@ -77,12 +77,13 @@ can have its own `CLAUDE.md` (Megazillo has one).
 - `zilloscope-review` (`.claude/skills/zilloscope-review/`, in git, not produced by `/setup`): a read-only review
   of the repository by domain, one file per domain and an overview in `plans/`, the previous ones archived. Its
   section "Keeping the overview up to date while fixing" says how to mark a finding corrected.
-- **An effect is a component of its own**, `projects/<name>/esphome/components/<name>_effects/<name>_effect_<type>/`:
-  its code, its options and its icon (`__init__.py`), its tests (`tests/`). `<name>_effects/` is a plain folder, not a
-  component: the second `external_components` path of the project's YAML. An effect uses the core and its own files,
-  never another effect: what two effects want, and any generic function of maths or of drawing even for a single one,
-  goes in the core. Use what the core has first; a new function only for a need that nothing covers, and say why
-  (decision of 2026-12-25).
+- **An effect, a screen, a mode's view is a component of its own**, in `projects/<name>/esphome/components/`:
+  `<name>_effects/<name>_effect_<type>/`, `<name>_screens/<name>_screen_<name of the screen>/`,
+  `<name>_views/<name>_view_<name of the view>/`: its code, its options (`__init__.py`, with an effect's icon), its tests
+  (`tests/`). The three folders are plain ones, not components: each has its `external_components` line in the project's
+  YAML. A component uses the core and its own files, never another one: what two of them want, and any generic function
+  of maths or of drawing even for a single one, goes in the core. Use what the core has first; a new function only for a
+  need that nothing covers, and say why (decision of 2026-12-25).
 - `new-effect` (`.claude/skills/new-effect/`, in git, not produced by `/setup`): load it before writing, porting,
   mocking up or speeding up an effect: mock-ups first, the drawing kits, the rules, the ESP32's render budget.
 - `new-icon` (`.claude/skills/new-icon/`, in git, not produced by `/setup`): load it before drawing, changing or

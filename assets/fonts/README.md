@@ -26,4 +26,4 @@ license (CC BY-NC-ND 3.0 US), according to the file's name table. Notice: `LICEN
   name are changed.
 - **Non-commercial use only.** For a commercial use (for example a display sold with this firmware), you need the
   author's commercial license, or another font: `fonts::PIXELMIX_8` is only used by Megazillo's screens
-  (`projects/megazillo/esphome/components/megazillo_screens/`: clock, notification, weather, OTA, offline).
+  (notification, OTA, offline) and views (clock, weather).

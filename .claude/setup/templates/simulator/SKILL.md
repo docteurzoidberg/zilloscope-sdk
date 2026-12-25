@@ -128,9 +128,7 @@ Shared by every project, from the core:
 - the bench offers **every** type of the project's components, even those the YAML does not use
   (`registry.load_available_components`): the simulator compiles them and registers them apart
   (`register_lab_types`, outside the configuration and the fingerprint). The device compiles only the types its YAML
-  declares: an effect is a component of its own, loaded when the YAML names it; a view declared with `sources=` and
-  `component=__name__`, in a component that sets `FILTER_SOURCE_FILES = registry.source_filter(__name__)`, sends its
-  files to the compiler only if it is used.
+  names: a screen, a view or an effect is a component of its own, loaded when the YAML names it.
 - a component that brings types is not declared in the YAML: an unknown type makes the local external components
   import (`registry.discover`), and `zilloscope`, `zilloscope_mode` and `zilloscope_effects` load those of the chosen
   types (`AUTO_LOAD = registry.auto_load(...)`).
