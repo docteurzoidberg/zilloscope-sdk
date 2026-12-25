@@ -1,4 +1,4 @@
-// Megazillo's war room (megazillo_effects/war_room.h). In each style, a frame drawn alone is the one played, in each act, at
+// Megazillo's war room (../war_room.h). In each style, a frame drawn alone is the one played, in each act, at
 // any speed and after years of uptime (a mirror that joins late has only the time and the seed), and two rounds are not the
 // same. On the phosphor screen, every missile leaves from a land and falls on another one, before the end of its act, its
 // way on the display. In the film, the blast is white, and the acts of the cinema begin and end in the dark.
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/war_room.h"
+#include "../war_room.h"
 
 using megazillo::WarRoomEffect;
 using megazillo::war_room::Film;

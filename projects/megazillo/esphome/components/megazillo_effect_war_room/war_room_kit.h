@@ -1,7 +1,6 @@
 #pragma once
 // What the styles of the war room share (war_room.cpp, war_room_film.cpp): how things slow down and cool, the text, the
 // mushroom cloud.
-#include <algorithm>
 #include <cstdint>
 
 #include "../zilloscope_fx/fx.h"
@@ -16,8 +15,6 @@ namespace war_room {
 using zilloscope::fx::decay;  // e^-x for x >= 0, the same float everywhere
 // From 0 to 1, at first quickly.
 inline float ease(float t, float tau) { return 1 - decay(t / tau); }
-
-inline float unit01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
 inline void write(Pen &pen, int x, int y, const char *text, zilloscope::Rgb c, int scale = 1) {
   pen.text(float(x), float(y), text, c.r, c.g, c.b, scale, scale);

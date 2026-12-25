@@ -93,7 +93,6 @@ EFFECT_ICONS = {
     "getaway_night": "mdi:police-badge",
     "getaway_dynamic": "mdi:helicopter",
     "fretboard_horizontal": "mdi:guitar-pick",
-    "war_room": "mdi:nuke",
     "war_room_cinema": "mdi:rocket-launch",
     "war_room_archive": "mdi:filmstrip",
     "ducks": "mdi:feather",

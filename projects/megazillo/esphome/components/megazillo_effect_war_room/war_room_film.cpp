@@ -35,7 +35,8 @@ Rgb heat_of(float v) {
   int i = 1;
   while (i < kStops - 1 && v > kHeat[i].at)
     i++;
-  return pen::mixed(kHeat[i - 1].color, kHeat[i].color, unit01((v - kHeat[i - 1].at) / (kHeat[i].at - kHeat[i - 1].at)));
+  return pen::mixed(kHeat[i - 1].color, kHeat[i].color,
+                    fx::clamp01((v - kHeat[i - 1].at) / (kHeat[i].at - kHeat[i - 1].at)));
 }
 
 int centered(const char *text, int scale) { return (kWidth - fx::text_width(text, scale)) / 2; }
@@ -157,7 +158,7 @@ void Film::leader_(Pen &pen, uint32_t t) const {
   constexpr uint32_t kEach = kLeader / 5;
   constexpr int kRow = kHeight / 2;
   const float turn = float(t % kEach) * 256 / kEach;  // clockwise from the top
-  const float hand_x = fx::wave(turn), hand_y = -fx::wave(turn + 64);
+  const float hand_x = fx::wave(turn), hand_y = -fx::cowave(turn);
   const bool late = turn >= 128;  // the right half is swept
   for (int y = 0; y < kHeight; y++) {
     uint8_t *q = pen.row(y);
@@ -181,7 +182,7 @@ void Film::leader_(Pen &pen, uint32_t t) const {
         pen.span(left, right, y, kLeaderLine);
         return;
       }
-      const int half = pen::floor(std::sqrt(hole));
+      const int half = pen::floor(fx::sqrt(hole));
       pen.span(left, kMiddle - half - 1, y, kLeaderLine);
       pen.span(kMiddle + half + 1, right, y, kLeaderLine);
     });
@@ -202,7 +203,7 @@ void Film::launch_(Pen &pen, uint32_t t, uint32_t seed) const {
   const float s = float(t) / 1000, up = std::max(0.0f, s - kLift), high = 7 * up * up;
   const float view = std::max(0.0f, high - 12) * fx::smoothstep(kLift, 3.6f, s);
   const int soil = pen::round(54 + view);
-  const float space = unit01(view / 260);
+  const float space = fx::clamp01(view / 260);
   for (int y = 0; y < std::min(kHeight, soil); y++)
     pen.span(0, kWidth - 1, y, pen::mixed(pen::mixed(kNight, kNightLow, float(y) / kHeight), kSpace, space));
   stars(pen, seed, view * 0.35f);
@@ -238,7 +239,7 @@ void Film::launch_(Pen &pen, uint32_t t, uint32_t seed) const {
     const float y = 54 + view + std::min(below, -1.0f) - (low ? r * 0.4f : 0);
     if (y - r >= kHeight)
       continue;
-    const float hot = unit01(1 - age * 0.9f), grey = 105 + 90 * unit(seed, kSmokeGrey, i);
+    const float hot = fx::clamp01(1 - age * 0.9f), grey = 105 + 90 * unit(seed, kSmokeGrey, i);
     const Rgb lit(fx::channel(grey), fx::channel(grey * 0.92f), fx::channel(grey * 0.9f));
     puff(pen, x, y, r, pen::mixed(lit, kSmokeLit, hot), pen::mixed(kSmoke, kSmokeHot, hot), side * -0.6f, hot - 0.8f);
   }
@@ -308,7 +309,7 @@ void Film::buildings_(Pen &pen, float s, float lit, uint32_t t, uint32_t seed) c
         const int part = int(256 * 0.55f * (1 - hit / 2.5f));
         Pen::rows_of_disc(cx, cy, r, [&](int row, int first, int last) {
           pen.veil(first, row, last - first + 1, 1,
-                   pen::mixed(kDust, kDustLit, unit01(0.5f - (float(row) - cy) * 0.625f / r)), part);
+                   pen::mixed(kDust, kDustLit, fx::clamp01(0.5f - (float(row) - cy) * 0.625f / r)), part);
         });
       }
     }
@@ -350,7 +351,8 @@ void Film::city_(Pen &pen, uint32_t t, uint32_t seed) {
       int before_x = -1, before_y = -1;
       for (int i = 0; i <= 384; i++) {
         const float turn = 128 + float(i) / 3;
-        const int x = pen::round(kMiddle + wave * fx::wave(turn + 64)), y = pen::round(kGround + wave * 0.62f * fx::wave(turn));
+        const int x = pen::round(kMiddle + wave * fx::cowave(turn)),
+                  y = pen::round(kGround + wave * 0.62f * fx::wave(turn));
         if (y < kGround && (x != before_x || y != before_y))
           pen.add(x, y, kShock, light);
         before_x = x, before_y = y;

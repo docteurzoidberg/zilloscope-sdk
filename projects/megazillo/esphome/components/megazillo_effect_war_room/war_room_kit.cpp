@@ -32,9 +32,9 @@ void Cloud::draw(Pen &pen, float s, int ground, uint32_t seed, const Rgb *colors
       const uint32_t id = uint32_t(a * kAcross + b);
       const float around = (float(a) + 0.5f * float(b & 1)) * 16 + unit(seed, 5, id) * 6;
       const float across = float(b) * 42.7f - s * 26 + unit(seed, 6, id) * 14;
-      const float out = fx::wave(across), down = fx::wave(across + 64);
+      const float out = fx::wave(across), down = fx::cowave(across);
       const float away = ring + roll * 0.8f * out, depth = away * fx::wave(around);
-      puffs_[count++] = {depth, kX + away * fx::wave(around + 64), cap + roll * 0.75f * down + depth * 0.13f,
+      puffs_[count++] = {depth, kX + away * fx::cowave(around), cap + roll * 0.75f * down + depth * 0.13f,
                          roll * (0.62f + 0.25f * unit(seed, 7, id)), heat * (0.78f + 0.3f * down - 0.2f * out)};
     }
   for (int i = 0; i < kTop; i++) {
@@ -53,8 +53,8 @@ void Cloud::draw(Pen &pen, float s, int ground, uint32_t seed, const Rgb *colors
     const Puff &p = puffs_[i];
     const float slope = 0.5625f / p.r;
     Pen::rows_of_disc(p.x, p.y, p.r, [&](int y, int left, int right) {
-      const float below = unit01(0.5f + (float(y) - p.y) * slope);
-      pen.span(left, right, y, colors[int(255 * unit01(p.heat - 0.16f + 0.36f * below))]);
+      const float below = fx::clamp01(0.5f + (float(y) - p.y) * slope);
+      pen.span(left, right, y, colors[int(255 * fx::clamp01(p.heat - 0.16f + 0.36f * below))]);
     });
   }
 }

@@ -32,7 +32,7 @@ Rgb phosphor(float heat) {
   int i = 1;
   while (i < 5 && heat > kStops[i].at)
     i++;
-  const float part = unit01((heat - kStops[i - 1].at) / (kStops[i].at - kStops[i - 1].at));
+  const float part = fx::clamp01((heat - kStops[i - 1].at) / (kStops[i].at - kStops[i - 1].at));
   const float v = kStops[i - 1].light + (kStops[i].light - kStops[i - 1].light) * part;
   return Rgb(fx::channel(v * 0.16f + std::max(0.0f, v - 190) * 2), fx::channel(v * 1.05f),
              fx::channel(v * 0.5f + std::max(0.0f, v - 200)));
@@ -59,7 +59,7 @@ WarRoomEffect::Missile WarRoomEffect::missile_of(uint32_t seed, int index) {
   };
   Missile missile{};
   // One alone, then the answer: more and more of them.
-  missile.leaves = index == 0 ? 600 : 2200 + uint32_t(9200 * std::sqrt(float(index) / kMissiles));
+  missile.leaves = index == 0 ? 600 : 2200 + uint32_t(9200 * fx::sqrt(float(index) / kMissiles));
   spot(missile.from_x, missile.from_y);
   int far = -1;
   for (int i = 0; i < 3; i++) {  // the farthest of three targets
@@ -70,7 +70,7 @@ WarRoomEffect::Missile WarRoomEffect::missile_of(uint32_t seed, int index) {
       far = away, missile.to_x = x, missile.to_y = y;
   }
   // The highest way whose summit is on the row 3: the two ends are lower (row 6 at least).
-  const float root = std::sqrt(float(missile.from_y - 3)) + std::sqrt(float(missile.to_y - 3));
+  const float root = fx::sqrt(float(missile.from_y - 3)) + fx::sqrt(float(missile.to_y - 3));
   missile.top = std::min(8 + float(std::abs(missile.to_x - missile.from_x)) * 0.22f, root * root / 4);
   return missile;
 }
@@ -95,7 +95,7 @@ void WarRoomEffect::start(Canvas &, Rng &rng) {
       if (square > kRadar * kRadar)
         continue;
       angles_[at] = uint8_t(fx::round_js(fx::angle_of(float(x), float(y))) & 255);
-      const float away = std::sqrt(float(square));
+      const float away = fx::sqrt(float(square));
       const bool line = x == 0 || y == 0 || std::fabs(away - 27.5f) < 0.6f || std::fabs(away - 14) < 0.5f;
       kinds_[at] = line ? 2 : 1;
     }
@@ -128,8 +128,8 @@ void WarRoomEffect::alert_(Pen &pen, uint32_t t, uint32_t seed) const {
       break;
     const float turn = unit(seed, 2, uint32_t(i)) * 256, away = 24 - float(t - seen + 1500) * 0.0009f;
     const float behind = fx::wrapf(float(beam) - turn, 256) / 256;
-    pen.glow(kMiddle + away * fx::wave(turn + 64), kMiddle + away * fx::wave(turn), 3.5f, kAlarm,
-             unit01(1.2f - behind));
+    pen.glow(kMiddle + away * fx::cowave(turn), kMiddle + away * fx::wave(turn), 3.5f, kAlarm,
+             fx::clamp01(1.2f - behind));
   }
 
   const int level = std::max(1, 5 - int(t / kEach));
@@ -194,7 +194,7 @@ void WarRoomEffect::launches_(Pen &pen, uint32_t t, uint32_t seed) const {
         continue;
       before_x = x, before_y = y;
       if (uint8_t *q = pen.at(x, y))
-        Pen::blend(q, kTrail, int(256 * shown * (0.25f + 0.75f * unit01(1 - (head - k) * 3))));
+        Pen::blend(q, kTrail, int(256 * shown * (0.25f + 0.75f * fx::clamp01(1 - (head - k) * 3))));
     }
     if (along < 1)
       pen.glow(float(m.from_x) + dx * head, y_at(head), 3, Rgb(255, 255, 200), 1);

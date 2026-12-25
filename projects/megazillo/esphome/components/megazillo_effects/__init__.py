@@ -14,15 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# war_room: the end of the world. style: phosphor (a green phosphor screen, the default: DEFCON 5 to 1, missiles over the map
-# of the world, a mushroom cloud, GAME OVER; a round every 42 s), cinema (a red alert and its countdown, the launch of a
-# missile, its fall on a city; 43.5 s) or archive (the same launch and city on an old brown reel, after its leader; 34.5 s).
-# speed: pace of the whole scene, 1 = as designed.
-_effect("war_room", cv.Schema({
-    cv.Optional("style"): cv.one_of("phosphor", "cinema", "archive", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["war_room_kit.cpp", "war_room_kit.h", "war_room_film.cpp", "war_room_film.h", "war_room_art.h"])
-
 # ducks: cartoon ducks, by themselves. style: pond (a mother and her ducklings, the default), bath (rubber ducks on the
 # waves of a bathtub), dance (a troupe under a mirror ball), squadron (in formation over the fields) or popart (large
 # portraits that talk in turn). ducks: how many of them, 2 to 9, 6 by default (the ducklings of the pond; at most 7 in the
