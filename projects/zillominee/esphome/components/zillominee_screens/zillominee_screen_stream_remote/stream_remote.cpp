@@ -1,17 +1,19 @@
-#include "ota_stream.h"
+#include "stream_remote.h"
 
-#include "../zilloscope_fx/fx.h"
-#include "style.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/look.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using fx::kKhaki;
+using fx::kWhite;
 
 namespace {
 
-using style::kAmber, style::kKhaki, style::kDimKhaki, style::kWhite;
-constexpr Rgb kError = Rgb::hex(0xff321e);
+constexpr Rgb kAmber = Rgb::hex(0xffb030);
+constexpr Rgb kLive = Rgb::hex(0xff321e);
 
 }  // namespace
 
@@ -41,8 +43,12 @@ void StreamRemoteScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   }
   canvas.text(19, 15, fonts::HUD_5, "LIVE", kWhite, 1, Align::CENTER);
   if ((t / 500) % 2 == 0)
-    canvas.fill_rect(1, 17, 2, 2, kError);
-  style::color_line(canvas, canvas.height() - 1, t, 40);  // the legacy colour line
+    canvas.fill_rect(1, 17, 2, 2, kLive);
+  fx::color_line(canvas, canvas.height() - 1, 1, t, 5);  // the legacy colour line
+}
+
+void register_stream_remote_screen(Registry &registry) {
+  registry.screens().add<StreamRemoteScreen>("zillominee_stream_remote");
 }
 
 }  // namespace zillominee
