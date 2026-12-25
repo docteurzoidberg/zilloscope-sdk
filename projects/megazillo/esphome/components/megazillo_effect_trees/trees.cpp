@@ -11,6 +11,7 @@
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using fx::hash32;
 using fx::kLegacy;
 
@@ -36,7 +37,7 @@ struct TreesAssets {
   TreesAssets() {
     for (int y = 0; y < 13; y++)
       for (int x = 0; x < 13; x++) {
-        const float d = std::sqrt(float((x - 6) * (x - 6) + (y - 6) * (y - 6)));
+        const float d = fx::sqrt(float((x - 6) * (x - 6) + (y - 6) * (y - 6)));
         const float k = 1 - d / 6.5f;
         halo[y * 13 + x] = uint8_t(d < 6.5f ? fx::round_js(255 * k * k) : 0);
       }
@@ -54,13 +55,13 @@ int TreesEffect::tree_(Pen &bg, int cx, int h, int hw, int tiers, int trunk_h, f
   const int top_y = 58 - trunk_h - h;
   const float tier_len = float(h) / float(tiers);
   auto width_at = [&](int ry) {
-    const float t = std::floor(ry / tier_len), f = (ry - t * tier_len) / tier_len;
+    const float t = fx::floor(ry / tier_len), f = (ry - t * tier_len) / tier_len;
     return hw * (float(ry + 1) / float(h)) * (0.45f + 0.55f * f) + 0.3f;
   };
   bg.fill_rect(cx - 2, top_y + h, 4, trunk_h, int(70 * shade), int(40 * shade), int(22 * shade));
   for (int ry = 0; ry < h; ry++) {
-    const float w = width_at(ry), t = std::floor(ry / tier_len), f = (ry - t * tier_len) / tier_len;
-    const int y = top_y + ry, span = int(std::ceil(w));
+    const float w = width_at(ry), t = fx::floor(ry / tier_len), f = (ry - t * tier_len) / tier_len;
+    const int y = top_y + ry, span = pen::ceil(w);
     for (int dx = -span; dx <= span; dx++) {
       const int a = std::abs(dx);
       if (a > w)
@@ -76,7 +77,7 @@ int TreesEffect::tree_(Pen &bg, int cx, int h, int hw, int tiers, int trunk_h, f
   }
   // Swags: tinsel and bulbs.
   for (int t = 0; t < tiers; t++) {
-    const int row0 = int(std::floor((t + 0.4f) * tier_len)), sag = tier_len > 10 ? 3 : 2;
+    const int row0 = pen::floor((t + 0.4f) * tier_len), sag = tier_len > 10 ? 3 : 2;
     const float w0 = width_at(std::min(h - 1, row0 + 2));
     const int n_lights = std::max(2, fx::round_js(w0 / 3.5f));
     for (int j = 0; j < 45; j++) {  // the lab's u = -0.9; u <= 0.9; u += 0.04 (45 steps)
