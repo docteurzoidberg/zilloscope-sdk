@@ -2,7 +2,6 @@
 #include "screensavers_pipes.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "../zilloscope_fx/cycles.h"
@@ -93,7 +92,7 @@ void PipesSaver::ball_(float x, float y, float z, float size, Rgb c) {
       const float u = (float(a) - cx) * inverse, q = 1 - u * u - v * v;
       if (q < 0)
         continue;
-      const float n = std::sqrt(q);
+      const float n = fx::sqrt(q);
       const size_t i = size_t(b) * Pen::kWidth + size_t(a);
       const int deep = int((z - n * size + 1) * 8192);
       if (deep >= depth_[i])

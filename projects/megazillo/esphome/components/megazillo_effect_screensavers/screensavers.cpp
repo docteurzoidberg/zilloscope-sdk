@@ -2,7 +2,6 @@
 #include "screensavers.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <utility>
 

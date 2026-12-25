@@ -1,4 +1,4 @@
-// Megazillo's screen savers (megazillo_effects/screensavers.h): each of them drawn alone at any step, on a canvas that holds
+// Megazillo's screen savers (../screensavers.h): each of them drawn alone at any step, on a canvas that holds
 // anything, equals the one that has played all its chapter, at several speeds and durations (a mirror that joins); the
 // tour takes every saver left in it once a round and never the same twice in a row; the tube is shut between two chapters;
 // the logo hits a corner once a chapter, no more; the way out of the maze is reached in every chapter, in time.
@@ -10,9 +10,9 @@
 #include <set>
 #include <string>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/screensavers.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/screensavers_logo.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/screensavers_maze.h"
+#include "../screensavers.h"
+#include "../screensavers_logo.h"
+#include "../screensavers_maze.h"
 
 using megazillo::LogoSaver;
 using megazillo::MazeSaver;

@@ -153,7 +153,7 @@ MazeSaver::Eye MazeSaver::eye(int at) const {
     if (left < kStride || i == way_length_ - 1) {  // the last stride goes on to the door
       const float gone = left * 2 / kStride;
       return {float(x) + 0.5f + float(kDirections[way][0]) * gone, float(y) + 0.5f + float(kDirections[way][1]) * gone,
-              fx::wave(angle + 64), fx::wave(angle)};
+              fx::cowave(angle), fx::wave(angle)};
     }
     left -= kStride;
     x += kDirections[way][0] * 2;

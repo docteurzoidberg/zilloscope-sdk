@@ -2,7 +2,6 @@
 #include "screensavers_logo.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "../zilloscope_fx/cycles.h"
