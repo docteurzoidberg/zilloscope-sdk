@@ -1,4 +1,4 @@
-// The raids of Megazillo's shooter (megazillo_effects/shooter.h), played from a seed and a number: over thousands of
+// The raids of Megazillo's shooter (../shooter.h), played from a seed and a number: over thousands of
 // them, in the four worlds, the pilot knows how to fly (it loses few ships, and has one for the last shot, in line with
 // the boss's eye), the boss always ends at the same step, everything stays where it is drawn and within what the raid
 // can hold, both capsules come, the ship leaves by the right, and the same raid comes out of the same seed.
@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <string>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/shooter.h"
+#include "../shooter.h"
 
 using megazillo::ShooterRaid;
 

@@ -162,7 +162,7 @@ Raid::Point Raid::drone_(int i, int flown) const {
 }
 
 Raid::Point Raid::aim(float x, float y) const {
-  const float dx = ship_.x - x, dy = ship_.y - y, d = std::sqrt(dx * dx + dy * dy);
+  const float dx = ship_.x - x, dy = ship_.y - y, d = fx::length(dx, dy);
   return d > 0 ? Point{dx / d, dy / d} : Point{0, 0};
 }
 
@@ -181,7 +181,7 @@ void Raid::shoot_(float x, float y, float vx, float vy, Bolt kind, float hurt) {
 
 void Raid::ball_(float x, float y, float angle, float speed, bool heavy) {
   if (ball_count_ < kBalls)
-    balls_[ball_count_++] = {x, y, fx::wave(angle + 64) * speed, fx::wave(angle) * speed, heavy, false};
+    balls_[ball_count_++] = {x, y, fx::cowave(angle) * speed, fx::wave(angle) * speed, heavy, false};
 }
 
 void Raid::aimed_ball_(float x, float y, float speed) {
@@ -499,7 +499,7 @@ void Raid::move_boss_() {
   const int beat = at_ < kReady ? 0 : (at_ - kReady) % 118;
   b.open = at_ < kReady  ? 0.0f
            : at_ > kLast ? 1.0f
-                         : std::clamp(float(beat < 70 ? beat : 78 - beat) / 8, 0.0f, 1.0f);
+                         : fx::clamp01(float(beat < 70 ? beat : 78 - beat) / 8);
   if (b.dead) {
     if (at_ == kKill) {
       shake_ = 7;
@@ -818,14 +818,14 @@ void ShooterEffect::paint_planet_() {
       const int q = dx * dx + dy * dy;
       if (q > kR2)
         continue;
-      const float round = std::sqrt(1 - float(q) / float(kR2));
+      const float round = fx::sqrt(1 - float(q) / float(kR2));
       const float light = -float(dx + dy) * 0.6f / float(kPlanetRadius) + 0.4f * round + ((dx + dy) & 1 ? 0.06f : -0.06f);
       const bool band = fx::isin(int(float((kPlanetY + dy) * 17) + 10 * fx::isin((kPlanetX + dx) * 4))) > 0.3f;
       planet_[size_t((kY + dy) * kPlanetWidth + kX + dx)] =
           light > 0.35f ? (band ? 1 : 2) : light > 0 ? (band ? 3 : 4) : light > -0.4f ? 5 : 6;
     }
   for (int a = 0; a < 512; a++) {
-    const float c = fx::wave(float(a) / 2 + 64), v = fx::wave(float(a) / 2);
+    const float c = fx::cowave(float(a) / 2), v = fx::wave(float(a) / 2);
     for (const int r : {25, 26, 28, 29}) {
       const float dx = c * float(r), dy = v * float(r) * 0.24f - c * 5;
       if (v > 0 || dx * dx + dy * dy > float(kR2))  // in front of the planet, or beside it
@@ -847,7 +847,7 @@ void ShooterEffect::cut_gear_() {
       int angle = 0;
       for (int bit = 128; bit; bit >>= 1) {
         const float a = float(angle + bit) / 4;
-        if (float(std::abs(dy)) * fx::wave(a + 64) >= float(std::abs(dx)) * fx::wave(a))
+        if (float(std::abs(dy)) * fx::cowave(a) >= float(std::abs(dx)) * fx::wave(a))
           angle += bit;
       }
       if (dx < 0)
@@ -1289,7 +1289,7 @@ void ShooterEffect::shot_(Pen &pen, const Raid::Shot &shot) const {
     case Bolt::BIG:
       for (int i = -14; i < 13; i++) {  // a drop of light, its nose to the right
         const float t = std::min(1.0f, float(i + 14) / 27 * 1.3f), nose = i > 8 ? 1 - float(i - 8) / 7 : 1.0f;
-        const int h = pen::round(4.6f * std::sqrt(t) * nose + fx::isin(at * 40 + i * 30) * 0.5f);
+        const int h = pen::round(4.6f * fx::sqrt(t) * nose + fx::isin(at * 40 + i * 30) * 0.5f);
         for (int j = -h; j <= h; j++) {
           const int e = std::abs(j) * 5;
           pen.put(x + i, y + j, e < 2 * h || !h ? kWhite : e < 4 * h ? Rgb(130, 220, 255) : Rgb(40, 110, 240));
