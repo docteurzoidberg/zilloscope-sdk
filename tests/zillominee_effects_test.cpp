@@ -8,7 +8,6 @@
 #include <string>
 #include <vector>
 
-#include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
 
 namespace {
@@ -65,12 +64,6 @@ int main() {
   stateless("life mandala", [] { return zillominee::LifeEffect({{"style", "mandala"}}); }, 35);
   stateless("life machines", [] { return zillominee::LifeEffect({{"style", "machines"}}); }, 35);
   stateless("life speed 4", [] { return zillominee::LifeEffect({{"speed", "4"}}); }, 35);
-  stateless("bricks", [] { return zillominee::BricksEffect({}); }, 35);
-  stateless("bricks duel", [] { return zillominee::BricksEffect({{"style", "duel"}}); }, 35);
-  stateless("bricks pictures", [] { return zillominee::BricksEffect({{"style", "pictures"}}); }, 35);
-  stateless("bricks pictures speed 4", [] {
-    return zillominee::BricksEffect({{"style", "pictures"}, {"speed", "4"}});
-  }, 35);
 
   std::printf("zillominee effects: %d failure(s)\n", failures);
   return failures ? 1 : 0;

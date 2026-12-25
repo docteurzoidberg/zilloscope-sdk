@@ -250,7 +250,7 @@ void BricksEffect::draw_players_(Frame &f) const {
   for (int n = 0; n < rules.pads; n++) {
     const BrickGame::Pad &pad = game_.pad(n);
     const float from = pad.pos - pad.len / 2, to = pad.pos + pad.len / 2;
-    const float hot = 80 * std::clamp(1 - float(step - pad.flash_step) / 6, 0.0f, 1.0f);
+    const float hot = 80 * fx::clamp01(1 - float(step - pad.flash_step) / 6);
     const Colorf tip = step >= BrickGame::kLasers ? kLaser : colors[n];
     const float across = float(pad.out > 0 ? pad.line : pad.line - 1);
     for (int i = int(fx::floor(from)); float(i) < to; i++) {
@@ -302,7 +302,7 @@ void BricksEffect::draw_fireworks_(Frame &f) const {
         const float dx = float(x) - cx, dy = float(y) - cy, square = dx * dx + dy * dy;
         if (square <= inner * inner || square >= outer * outer)
           continue;
-        const float k = 1 - std::fabs(std::sqrt(square) - radius) / 2.5f;
+        const float k = 1 - std::fabs(fx::sqrt(square) - radius) / 2.5f;
         f.add(float(x), float(y), hsvf(float(x + y + over) / 40, 0.8f, 1), k * light);
       }
   }

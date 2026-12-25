@@ -14,16 +14,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 
-# bricks: a brick breaker that plays by itself, a new wall every 45 s. style: classic (a paddle at the bottom, the
-# default), duel (two paddles at the sides, the wall between them) or pictures (the wall is a picture).
-_effect(
-    "bricks",
-    cv.Schema({
-        cv.Optional("style"): cv.one_of("classic", "duel", "pictures", lower=True),
-        cv.Optional("speed"): registry.SPEED,
-    }),
-)
-
 # life: Conway's Game of Life, a new board every 15 s. style: colonies (three colours that take land from each other, the
 # default), mandala (a rosette) or machines (the famous patterns, four scenes in turn).
 _effect(
