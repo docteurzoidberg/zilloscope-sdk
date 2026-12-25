@@ -308,8 +308,9 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
    Figures that sway all the time have no pose twice. Megazillo's `beach` holds each pose for 4 steps instead, the figures
    in turn, and stamps the picture at its place of the moment, so that what moves across the display stays smooth
    (`pose_of()`, `Figure::due()` in `beach_kit.h`). The time of a pose is a function of the step alone, so a mirror that
-   joins late bakes the same one. With Nessie on the display, her three scenes take 112, 155 and 122 us on average on the
-   PC, against 146 for the ducks' squadron in the same run; not measured on the device.
+   joins late bakes the same one. On the device, over 185 s each (three visits of Nessie, a whole day of the cove), the
+   scenes take 7.0 ms on average (the cove), 9.1 (from the sky) and 7.3 (half in the water), 13.7, 18.1 and 15.0 at
+   worst, and no step is late in 14 891 (2026-12-26).
 
 ### Heavy shapes: redrawn one step in two, in turn
 
