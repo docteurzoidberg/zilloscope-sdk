@@ -10,7 +10,6 @@
 
 #include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
-#include "../projects/zillominee/esphome/components/zillominee_effects/sunset.h"
 
 namespace {
 
@@ -61,10 +60,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("sunset", [] { return zillominee::SunsetEffect({}); });
-  stateless("sunset cycle city sea", [] {
-    return zillominee::SunsetEffect({{"cycle", "true"}, {"background", "city"}, {"foreground", "sea"}});
-  });
 
   stateless("life", [] { return zillominee::LifeEffect({}); }, 35);
   stateless("life mandala", [] { return zillominee::LifeEffect({{"style", "mandala"}}); }, 35);

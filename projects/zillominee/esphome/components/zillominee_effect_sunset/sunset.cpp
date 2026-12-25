@@ -18,6 +18,7 @@ using fx::gradient_at;
 using fx::isin;
 using fx::Stop;
 using fx::unit_xy;
+using fx::cowave;
 using fx::wave;
 using fx::wrapf;
 
@@ -109,7 +110,7 @@ Colorf sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
     const float q = dx * dx + row.dy2;
     if (q >= (kRadius + 4) * (kRadius + 4))  // 10.5 squared, exact: the sun and its glow are within
       return c;
-    const float d = std::sqrt(q);
+    const float d = fx::sqrt(q);
     if (d <= kRadius && !row.gap) {
       c = row.body;
     } else if (d > kRadius && d < kRadius + 4) {
@@ -122,7 +123,7 @@ Colorf sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
     Colorf c = row.base;
     const float from = std::fabs(dx - row.swing);
     if (!(row.plain || from >= row.half)) {
-      const Colorf streak = mix(row.streak, row.base, std::clamp(from / row.half, 0.0f, 1.0f) * 0.7f + row.depth);
+      const Colorf streak = mix(row.streak, row.base, fx::clamp01(from / row.half) * 0.7f + row.depth);
       c = mix(row.base, streak, 1 - dusk);
     }
     return {c.r * dim, c.g * dim, c.b * dim};
@@ -146,7 +147,7 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
   Frame f(light_, w, h);
 
   // cycle: 0 with the sun up, 1 when it is down, over 90 s.
-  const float dusk = cycle_ ? 0.5f - 0.5f * wave(float(now % 90000) * 256 / 90000 + 64) : 0;
+  const float dusk = cycle_ ? 0.5f - 0.5f * cowave(float(now % 90000) * 256 / 90000) : 0;
   const float sun_y = 10 + dusk * 12, drift = float(now * 8 / 10 % 2500) / 1000;  // stripes drift down 0.8 row/s
   const float roll = float(now * 6 % 3000) / 1000;                                  // the grid: 6 units per second
   const float shimmer = float(now * 60 % 256000) / 1000, sway = float(now * 45 % 256000) / 1000;

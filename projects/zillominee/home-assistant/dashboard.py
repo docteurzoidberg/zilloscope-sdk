@@ -52,7 +52,6 @@ EFFECT_ICONS = {
     "hyperespace": "mdi:star-shooting",
     "warp_tunnel": "mdi:tunnel",
     "warp_arc_en_ciel": "mdi:looks",
-    "sunset": "mdi:weather-sunset",
     "sunset_coucher": "mdi:weather-sunset-down",
     "sunset_ville": "mdi:city",
     "sunset_mer": "mdi:waves",

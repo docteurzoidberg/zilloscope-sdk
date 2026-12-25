@@ -14,17 +14,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 
-# cycle: the sun sets and rises over 90 s; background: mountains or city; foreground: grid or sea. They combine freely.
-_effect(
-    "sunset",
-    cv.Schema({
-        cv.Optional("cycle"): cv.boolean,
-        cv.Optional("background"): cv.one_of("mountains", "city", lower=True),
-        cv.Optional("foreground"): cv.one_of("grid", "sea", lower=True),
-        cv.Optional("speed"): registry.SPEED,
-    }),
-)
-
 # bricks: a brick breaker that plays by itself, a new wall every 45 s. style: classic (a paddle at the bottom, the
 # default), duel (two paddles at the sides, the wall between them) or pictures (the wall is a picture).
 _effect(
