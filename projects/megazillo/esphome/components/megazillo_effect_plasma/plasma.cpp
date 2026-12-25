@@ -65,7 +65,7 @@ void PlasmaEffect::start(Canvas &canvas, Rng &rng) {
     // The wax by field value: dark red, orange, then yellow at the heart of a blob; its edge blends into the glass
     wax_.resize(kWaxLevels);
     for (int i = 0; i < kWaxLevels; i++) {
-      const float v = (float(i) + 0.5f) / kWaxSteps, heat = std::clamp((v - 1) / 3, 0.0f, 1.0f);
+      const float v = (float(i) + 0.5f) / kWaxSteps, heat = fx::clamp01((v - 1) / 3);
       const float k = heat < 0.5f ? heat / 0.5f : (heat - 0.5f) / 0.5f;
       const float r = heat < 0.5f ? 200 + 55 * k : 255.0f, g = heat < 0.5f ? 40 + 70 * k : 110 + 100 * k,
                   b = heat < 0.5f ? 0.0f : 60 * k;
@@ -118,7 +118,7 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
   std::fill(field_.begin(), field_.end(), 0);
   for (const Blob &blob : blobs_) {
     const float u = float((now * 256000 / blob.period + uint64_t(blob.start * 256000)) % 256000) / 1000.0f;
-    const float by = 12 + 9 * fx::wave(u + 64);
+    const float by = 12 + 9 * fx::cowave(u);
     const float bx = blob.column + blob.amplitude * fx::wave(fx::table_phase(now, blob.sway) + blob.start * 7 * 64);
     const int x0 = std::max(0, int((bx - kReach) / kUnit)), x1 = std::min(width - 1, int((bx + kReach) / kUnit) + 1);
     for (int x = x0; x <= x1; x++) {
@@ -129,7 +129,7 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
       const float dy = ((float(y) + 0.5f) * kUnit - by) * 0.8f, dy2 = dy * dy;
       if (dy2 >= kReach * kReach)
         continue;
-      const float half = std::sqrt(kReach * kReach - dy2);  // the row's columns within reach
+      const float half = fx::sqrt(kReach * kReach - dy2);  // the row's columns within reach
       const int from = std::max(x0, int(fx::floor((bx - half) / kUnit - 0.5f)) + 1);
       const int to = std::min(x1, int(fx::floor((bx + half) / kUnit - 0.5f)));
       const uint32_t row_square = uint32_t(dy2 * kInverseSteps), weight = blob.square_radius;
@@ -162,7 +162,7 @@ void PlasmaEffect::neon_(Canvas &canvas, uint64_t now) {
   const float p1 = fx::table_phase(t, 24446), p2 = fx::table_phase(t, 18335), p3 = fx::table_phase(t, 20372), p4 = fx::table_phase(t, 36669);
   // In pixels and never rounded: a centre that steps from pixel to pixel makes every line jerk
   const float cx = (kUnitsWide / 2 + (kUnitsWide / 2 - 6) * fx::wave(fx::table_phase(t, 9371))) / kUnit;
-  const float cy = (12 + 8 * fx::wave(fx::table_phase(t, 12631) + 64)) / kUnit;
+  const float cy = (12 + 8 * fx::cowave(fx::table_phase(t, 12631))) / kUnit;
   for (int x = 0; x < width; x++)
     columns_[x] = fx::wave((float(x) + 0.5f) * kUnit * 8.5562f + p1);
   for (int y = 0; y < height; y++)
@@ -191,7 +191,7 @@ void PlasmaEffect::neon_(Canvas &canvas, uint64_t now) {
     const float row_square = dy * dy + kRingTip * kRingTip * kRingScale * kRingScale;
     const Rgb *hue_row = &hues_[size_t(y / 4) * blocks];
     for (int x = 0; x < width; x++, o += 3) {
-      const float ring = ring_[int(std::sqrt(squares_[x] + row_square) + ring_phase) & (kRingSteps - 1)];
+      const float ring = ring_[int(fx::sqrt(squares_[x] + row_square) + ring_phase) & (kRingSteps - 1)];
       const float v = (columns_[x] + rows_[y] + diagonals_[x + y] + ring) * 0.55f + drift;
       const float line = 1 - std::fabs(v - fx::floor(v) - 0.5f) * 3.2f;
       if (line <= 0) {

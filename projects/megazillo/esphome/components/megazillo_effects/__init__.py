@@ -13,12 +13,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
-# plasma: style megazillo (Megazillo's own, the default), lava (a lava lamp in a wide tank) or neon (the contour lines
-# of a plasma field). speed: pace of the whole scene, 1 = as designed.
-_effect("plasma", cv.Schema({
-    cv.Optional("style"): cv.one_of("megazillo", "lava", "neon", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}))
 
 # marbles: glass marbles that roll with the display's tilt and jump at a tap on the frame (the motion capability,
 # required: without it, the unavailable screen). count: how many, 34 by default.

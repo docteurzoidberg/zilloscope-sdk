@@ -54,7 +54,6 @@ EFFECT_ICONS = {
     "sunset_city": "mdi:city",
     "sunset_sea": "mdi:waves",
     "sunset_all": "mdi:weather-night",
-    "plasma": "mdi:blur",
     "plasma_lava": "mdi:lava-lamp",
     "plasma_neon": "mdi:sine-wave",
     "fire_fine": "mdi:fire-circle",
