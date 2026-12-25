@@ -17,11 +17,11 @@ using Pen = zilloscope::fx::Pen<192, 64>;
 
 namespace demo {
 
+using zilloscope::fx::cowave;
 using zilloscope::fx::wave;
 
 constexpr int kSteps = 300;  // of a chapter, 33 ms each
 constexpr int kWidth = Pen::kWidth, kHeight = Pen::kHeight;
-constexpr float kQuarter = 64;  // of a turn, on the sine table
 
 // What a chapter draws: a frame depends on this alone.
 struct Moment {
@@ -67,7 +67,6 @@ Rgb hue(float h, float s, float v = 1);
 // The hue of a look: `step` hundredths of a turn further each time, exact whatever the look.
 inline float drift(int look, int step) { return float(look * step % 100) / 100; }
 
-inline float cosine(float a) { return wave(a + kQuarter); }
 using zilloscope::fx::ease;  // the smooth step from 0 to 1, 0 before and 1 after
 
 // Rows `top` to `bottom` (not included) in a shade, from one side of the display to the other.

@@ -88,7 +88,6 @@ EFFECT_ICONS = {
     "muncher_retro": "mdi:cookie-outline",
     "artillery_close_up": "mdi:bullseye",
     "vu_meter_cassette": "mdi:cassette",
-    "demo": "mdi:desktop-classic",
     "demo_pc": "mdi:desktop-tower-monitor",
     "rescue": "mdi:pickaxe",
     "koi": "mdi:spa",

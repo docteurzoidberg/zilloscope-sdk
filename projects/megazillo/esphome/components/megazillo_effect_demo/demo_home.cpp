@@ -151,7 +151,7 @@ void draw_solid(Pen &pen, const Solid &solid, float x, float y, float radius, co
       const float ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
       const Point n{uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
       // Outwards: away from the middle of the solid
-      const float length = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+      const float length = fx::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
       const float out = n.x * a.x + n.y * a.y + n.z * a.z < 0 ? -1 / length : 1 / length;
       if ((n.z * out < 0) != back)
         continue;
@@ -190,17 +190,17 @@ Point bead_at(int shape, int i, float t) {
   switch (shape & 3) {
     case 0: {
       const float a = float(i * 8 + (i & 1) * 128);
-      return {(float(i) / kBeads - 0.5f) * 168, 19 * wave(a), 19 * cosine(a)};
+      return {(float(i) / kBeads - 0.5f) * 168, 19 * wave(a), 19 * cowave(a)};
     }
     case 1:
       return {(float(i % 16) - 7.5f) * 10.5f, 10 * wave(float(i % 16 * 16) + t * 5) + 3, (float(i >> 4) - 1.5f) * 13};
     case 2: {
       const float a = float(i % 32 * 8);
-      return i < 32 ? Point{30 * cosine(a) - 15, 22 * wave(a), 0} : Point{30 * cosine(a) + 15, 0, 22 * wave(a)};
+      return i < 32 ? Point{30 * cowave(a) - 15, 22 * wave(a), 0} : Point{30 * cowave(a) + 15, 0, 22 * wave(a)};
     }
     default: {
-      const float z = 1 - 2 * (float(i) + 0.5f) / kBeads, r = std::sqrt(1 - z * z), a = float(i) * 98.9f;
-      return {42 * r * cosine(a), 25 * z, 25 * r * wave(a)};
+      const float z = 1 - 2 * (float(i) + 0.5f) / kBeads, r = fx::sqrt(1 - z * z), a = float(i) * 98.9f;
+      return {42 * r * cowave(a), 25 * z, 25 * r * wave(a)};
     }
   }
 }
@@ -290,13 +290,13 @@ void HomeStyle::make_tiles_(int row) {
 void HomeStyle::make_ball_(int row) {
   Ball &ball = near_.ball;
   // The axis leans by 12 of the 256 parts of a turn; the bands of squares are 16 high.
-  const float lean_x = cosine(12), lean_y = wave(12), b = float(row - kRadius) / kRadius;
+  const float lean_x = cowave(12), lean_y = wave(12), b = float(row - kRadius) / kRadius;
   int half = 0;
   while (half < kRadius && (half + 1) * (half + 1) + (row - kRadius) * (row - kRadius) <= kRadius * kRadius)
     half++;
   ball.half[row] = uint8_t(half);
   for (int i = 0; i < kBallSide; i++) {
-    const float a = float(i - kRadius) / kRadius, z = std::sqrt(std::max(0.0f, 1 - a * a - b * b));
+    const float a = float(i - kRadius) / kRadius, z = fx::sqrt(std::max(0.0f, 1 - a * a - b * b));
     const float x = a * lean_x + b * lean_y, y = b * lean_x - a * lean_y;
     int band = 0;
     while (band < 7 && y >= fx::isin(-48 + band * 16))
@@ -312,7 +312,7 @@ constexpr float kRing = 256.0f / 7;  // a ring of `circles` is 7 pixels wide
 void HomeStyle::make_distances_(int row) {
   uint16_t *q = &distances_[size_t(row * kFarColumns)];
   for (int x = 0; x < kFarColumns; x++)
-    q[x] = uint16_t(std::sqrt(float(x * x + row * row)) * kRing);
+    q[x] = uint16_t(fx::sqrt(float(x * x + row * row)) * kRing);
 }
 
 // ======================= the chapters =======================
@@ -347,7 +347,7 @@ void HomeStyle::copper_(Pen &pen, const Moment &now) const {
   for (int i = 0; i < kBars; i++) {
     const float a = t * 2.1f + float(i * 13);
     top[i] = pen::round(27 + 25 * wave(a));
-    front[i] = i % 3 == 0 && cosine(a) >= 0;
+    front[i] = i % 3 == 0 && cowave(a) >= 0;
     color[i] = hue(float(i) / kBars + drift(now.look, 13), 0.8f);
     for (int j = 0; j < kBar && !front[i]; j++) {
       rows[top[i] + j] = copper_row(pen::scaled(color[i], 0.72f), j, kBar);
@@ -394,7 +394,7 @@ void HomeStyle::scroller_(Pen &pen, const Moment &now) const {
 void HomeStyle::rotozoom_(Pen &pen, const Moment &now) {
   const float t = float(now.step);
   const float turn = 90 * wave(t * 0.55f) + t * 0.5f, zoom = 1.05f + 0.75f * wave(t * 1.3f + 20);
-  const int dx = pen::round(cosine(turn) * zoom * 65536), dy = pen::round(wave(turn) * zoom * 65536);
+  const int dx = pen::round(cowave(turn) * zoom * 65536), dy = pen::round(wave(turn) * zoom * 65536);
   const int x0 = pen::round((t * 0.8f + 40 * wave(t * 0.8f)) * 65536);
   const int y0 = pen::round(40 * wave(t * 0.6f + 50) * 65536);
 
@@ -493,7 +493,7 @@ void HomeStyle::ball_(Pen &pen, const Moment &now) {
   for (int i = 0; i < 128; i++) {
     const float light = float(i) / 127 * kLightRange + kDarkest;
     const float shade = std::clamp(0.25f + 0.85f * light, 0.2f, 1.1f);
-    const float glint = std::clamp((light - 0.9f) * 9, 0.0f, 1.0f);
+    const float glint = fx::clamp01((light - 0.9f) * 9);
     for (int ink = 0; ink < 2; ink++)
       tones[ink][i] = word(pen::mixed(pen::scaled(inks[ink], shade), kWhite, glint));
   }
@@ -610,7 +610,7 @@ void HomeStyle::circles_(Pen &pen, const Moment &now) const {
   const float left = 96 + 70 * wave(t * 1.3f), top = 32 + 26 * wave(t * 1.9f + 40);
   const float right = 96 + 70 * wave(t * 1.1f + 128), bottom = 32 + 26 * wave(t * 1.6f + 10);
   const int ax = pen::round(left), ay = pen::round(top), bx = pen::round(right), by = pen::round(bottom);
-  const auto apart = [](float x, float y) { return std::sqrt(x * x + y * y) * kRing; };
+  const auto apart = [](float x, float y) { return fx::length(x, y) * kRing; };
   const float missing = apart(right - left, bottom - top) - apart(float(bx - ax), float(by - ay));
   uint32_t tones[2][16];  // where the rings of one set meet those of the other, and elsewhere
   for (int i = 0; i < 16; i++) {

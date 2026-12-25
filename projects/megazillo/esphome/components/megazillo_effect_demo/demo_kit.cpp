@@ -1,7 +1,6 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "demo_kit.h"
 
-#include <cmath>
 
 namespace megazillo {
 namespace demo {
@@ -69,10 +68,7 @@ void Style::prepare(int chapter, int before) {
 
 // ======================= colours =======================
 
-Rgb hue(float h, float s, float v) {
-  const fx::Colorf c = fx::hsvf(h, s, v);
-  return {fx::channel(c.r), fx::channel(c.g), fx::channel(c.b)};
-}
+Rgb hue(float h, float s, float v) { return fx::rounded(fx::hsvf(h, s, v)); }
 
 void fill_shade(Pen &pen, const Shade &shade, int top, int bottom) {
   for (int y = top; y < bottom; y++)
@@ -82,8 +78,8 @@ void fill_shade(Pen &pen, const Shade &shade, int top, int bottom) {
 // ======================= space =======================
 
 Turn::Turn(float upright, float across, float sight) {
-  const float su = wave(upright), cu = cosine(upright), sa = wave(across), ca = cosine(across);
-  const float ss = wave(sight), cs = cosine(sight);
+  const float su = wave(upright), cu = cowave(upright), sa = wave(across), ca = cowave(across);
+  const float ss = wave(sight), cs = cowave(sight);
   // Where each of the three turns takes the three axes, one after the other.
   const Point after[2] = {{cu, 0, su}, {su * sa, ca, -cu * sa}};
   row_[0] = {after[0].x * cs - after[1].x * ss, -after[1].y * ss, after[0].z * cs - after[1].z * ss};

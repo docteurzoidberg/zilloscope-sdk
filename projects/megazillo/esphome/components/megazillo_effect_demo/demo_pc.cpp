@@ -2,7 +2,6 @@
 #include "demo_pc.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 
 #include "../zilloscope_fx/cycles.h"
@@ -86,7 +85,7 @@ constexpr Sights make_sights() {
   float z = 22;
   for (Sight &sight : sights.at) {
     const float haze = (z - 90) / 130;
-    sight = {int32_t(z * 256), int32_t(62 / z / 2 * 16384), int32_t((haze < 0 ? 0 : haze > 1 ? 1 : haze) * 256)};
+    sight = {int32_t(z * 256), int32_t(62 / z / 2 * 16384), int32_t(fx::clamp01(haze) * 256)};
     z *= 1.03f;
   }
   return sights;
@@ -104,13 +103,13 @@ Point cross(const Point &a, const Point &b) {
   return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 Point one_long(const Point &a) {
-  const float length = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+  const float length = fx::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
   return {a.x / length, a.y / length, a.z / length};
 }
 // The line that the knot goes round, a turn in 256 parts.
 Point knot_line(float a) {
-  const float r = 1 + 0.42f * cosine(a * 3);
-  return {r * cosine(a * 2), r * wave(a * 2), 0.55f * wave(a * 3)};
+  const float r = 1 + 0.42f * cowave(a * 3);
+  return {r * cowave(a * 2), r * wave(a * 2), 0.55f * wave(a * 3)};
 }
 
 // ======================= whole numbers =======================
@@ -169,7 +168,7 @@ void PcStyle::make_hole_(int row) {
   uint32_t *q = tables_->second.hole.pixels[row];
   const float y = (float(row) + 0.5f) * 1.25f;
   for (int i = 0; i < kHoleColumns; i++) {
-    const float x = float(i) + 0.5f, depth = 2100 / std::max(3.0f, std::sqrt(x * x + y * y));
+    const float x = float(i) + 0.5f, depth = 2100 / std::max(3.0f, fx::length(x, y));
     const int level = std::clamp(pen::round(depth * kDepthUnit) - kNearest, 0, kDepths - 1);
     q[i] = uint32_t(pen::round(fx::angle_of(x, y) * 256)) << 16 | uint32_t(level);
   }
@@ -230,7 +229,7 @@ void PcStyle::make_knot_(int ring) {
   const Point middle = line(ring), along = one_long(minus(line(ring + 1), line(ring + kRings - 1)));
   const Point u = one_long(cross(along, middle)), v = cross(along, u);
   for (int j = 0; j < kAround; j++) {
-    const float a = float(j * 256) / kAround, s = wave(a), c = cosine(a);
+    const float a = float(j * 256) / kAround, s = wave(a), c = cowave(a);
     const Point n{u.x * c + v.x * s, u.y * c + v.y * s, u.z * c + v.z * s};
     int16_t *corner = knot.corners[ring * kAround + j], *normal = knot.normals[ring * kAround + j];
     corner[0] = int16_t(pen::round((middle.x + 0.27f * n.x) * kKnotUnit));
@@ -246,7 +245,7 @@ void PcStyle::make_halo_(int row) {
   uint16_t *q = tables_->second.knot.halo[row];
   const float y = float(row);
   for (int i = 0; i < kHaloColumns; i++) {
-    const float x = float(i), far = std::sqrt(x * x * 0.36f + y * y);
+    const float x = float(i), far = fx::sqrt(x * x * 0.36f + y * y);
     const float light = std::clamp(1.7f - far / 42, 0.15f, 1.7f);
     q[i] = uint16_t((pen::round(fx::angle_of(x, y) * 8) & 255) << 8 | pen::round(light * (255 / 1.7f)));
   }
@@ -287,7 +286,7 @@ void PcStyle::make_plate_(int row) {
         for (int x = cx - 2; x <= cx + 2; x++) {
           const int d = 9 - (x - cx) * (x - cx) - (row - cy) * (row - cy);
           if (d > 0)
-            heights[x] += std::sqrt(float(d)) * 0.6f;
+            heights[x] += fx::sqrt(float(d)) * 0.6f;
         }
   }
   if (row == 0)
@@ -342,7 +341,7 @@ void PcStyle::tunnel_(Pen &pen, const Moment &now) {
     for (int i = first; i < std::min(first + 8, kDepths); i++) {
       const int place = (i + kNearest + gone) >> 3;
       const bool ring = (place & 127) < 16;
-      const float light = std::clamp(1.25f - float(i + kNearest) * (1 / (1.4f * 95 * kDepthUnit)), 0.0f, 1.0f);
+      const float light = fx::clamp01(1.25f - float(i + kNearest) * (1 / (1.4f * 95 * kDepthUnit)));
       const int lit = i == kDepths - 1 ? 0 : int(light * (ring ? 1.3f * kDepthLight : kDepthLight));
       work.levels[i] = uint32_t(from + ((to - from) * (i - first) >> 3)) << 16 | uint32_t(ring) << 14 |
                        uint32_t(lit) << 6 | uint32_t(place & 63);
@@ -397,7 +396,7 @@ void PcStyle::land_(Pen &pen, const Moment &now) {
   const uint32_t x0 = uint32_t(pen::round((40 * wave(t * 0.5f)) * 65536)) + (uint32_t(now.look * 77) << 16);
   const uint32_t y0 = uint32_t(pen::round(t * 0.9f * 65536)) + (uint32_t(now.look * 31) << 16);
   const float heading = 18 * wave(t * 0.6f + 40), roll = 9 * wave(t * 0.8f + 20);
-  const float ahead_x = wave(heading), ahead_y = cosine(heading);
+  const float ahead_x = wave(heading), ahead_y = cowave(heading);
   const int eye = pen::round((92 + 8 * wave(t * 0.7f) - kWater) * 2 * 256);  // as the heights, in 256ths
   constexpr int kTallest = 240 * 256;
   const uint32_t ripple = uint32_t(now.step * 6);
@@ -597,7 +596,7 @@ void PcStyle::dots_(Pen &pen, const Moment &now) {
       work.sine[i] = int16_t(pen::round(wave(float(i) / 4) * 16384));
     for (int i = 0; i < kDots / 2; i++) {
       const float z = 1 - float(2 * i + 1) / kDots;
-      work.width[i] = int16_t(pen::round(std::sqrt(1 - z * z) * (28 * 128)));
+      work.width[i] = int16_t(pen::round(fx::sqrt(1 - z * z) * (28 * 128)));
     }
     for (int i = 0; i < 256; i++)
       work.hues[i] = hue(0.5f + drift(now.look, 20) + float(i) / 256, 0.6f);

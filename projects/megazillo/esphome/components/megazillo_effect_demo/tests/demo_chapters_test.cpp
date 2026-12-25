@@ -1,4 +1,4 @@
-// Megazillo's demo (megazillo_effects/demo.h), its two styles. A frame drawn alone, over anything, is the same as the
+// Megazillo's demo (../demo.h), its two styles. A frame drawn alone, over anything, is the same as the
 // one played after all the others, in every chapter, at several speeds, after years: so the tables made ahead never
 // show how far they are. The tour shows every chapter of its style, whichever comes first, and the same pictures as a
 // chapter kept alone, which comes back in other colours after a flash. The words of the scrollers: none, one,
@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope/hash.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/demo.h"
+#include "../zilloscope/hash.h"
+#include "../demo.h"
 
 using megazillo::DemoEffect;
 using megazillo::demo::kSteps;
