@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/marbles.h"
+#include "../projects/megazillo/esphome/components/megazillo_effect_marbles/marbles.h"
 
 namespace {
 

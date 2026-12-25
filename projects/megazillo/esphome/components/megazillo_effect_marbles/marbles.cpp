@@ -131,7 +131,7 @@ void MarblesEffect::knock() {
       const float dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
       if (d2 >= touch || d2 == 0)
         continue;
-      const float d = std::sqrt(d2), nx = dx / d, ny = dy / d, push = (2 * kRadius - d) * 0.5f;
+      const float d = fx::sqrt(d2), nx = dx / d, ny = dy / d, push = (2 * kRadius - d) * 0.5f;
       a.x -= nx * push;
       a.y -= ny * push;
       b.x += nx * push;
