@@ -2,7 +2,6 @@
 #include "aurora.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/frame.h"
@@ -138,7 +137,7 @@ void AuroraEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
     for (int s = 0; s < kSamples; s++) {
       const float xm = kX0 + (float(x) + kSub[s]) * scale;
       const float r1 = 0.62f + 0.5f * wave(xm * 9 + tC) * wave(xm * 4 - tD) + 0.3f * wave(xm * 23 - tC17);
-      cols[size_t(x) * kSamples + s] = {28 + 5 * wave(xm + tA) + 3 * wave(xm * 3 - tB), std::clamp(r1, 0.0f, 1.0f) * glow,
+      cols[size_t(x) * kSamples + s] = {28 + 5 * wave(xm + tA) + 3 * wave(xm * 3 - tB), fx::clamp01(r1) * glow,
                                         17 + 4 * wave(xm * 2 - tA13 + 80) + 2 * wave(xm * 5 + tB),
                                         (0.4f + 0.4f * wave(xm * 7 - tC08 + 40)) * glow};
     }

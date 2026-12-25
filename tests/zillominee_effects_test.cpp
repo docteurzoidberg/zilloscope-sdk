@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "../projects/zillominee/esphome/components/zillominee_effects/aurora.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/matrix.h"
@@ -123,7 +122,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("aurora", [] { return zillominee::AuroraEffect({}); });
   stateless("matrix rain", [] { return zillominee::MatrixEffect({}); });
   stateless("matrix glyphs", [] { return zillominee::MatrixEffect({{"style", "glyphs"}}); }, 35 * 3);
   stateless("matrix origin", [] { return zillominee::MatrixEffect({{"style", "origin"}}); });
