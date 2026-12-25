@@ -1,4 +1,4 @@
-// The shows of Megazillo's fireworks (megazillo_effects/fireworks.h): every frame of a show, drawn alone, is the one
+// The shows of Megazillo's fireworks (../fireworks.h): every frame of a show, drawn alone, is the one
 // drawn after all the others, at any speed and after years of uptime (a mirror that joins late has only the time and
 // the seed); every shell and every spark stays where it can be drawn (a value that is not a number would not); the
 // sparks and the points of light of the worst step stay within what the display has the time to draw; no kind of shell
@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/fireworks.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/fireworks_art.h"
+#include "../fireworks.h"
+#include "../fireworks_art.h"
 
 using megazillo::FireworksEffect;
 using zilloscope::Canvas;

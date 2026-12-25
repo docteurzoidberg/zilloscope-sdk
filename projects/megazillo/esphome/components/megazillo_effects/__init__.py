@@ -14,16 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# fireworks: fireworks over a town and the river that mirrors them, another show every 45 s: shells one by one, in pairs,
-# over fountains, a volley, golden willows. new_year (a countdown and wishes made of sparks open each show, the clock of
-# the tower reaches midnight; off by default), close_up (no town, shells almost twice as large; off by default); they
-# combine freely. speed: pace of the whole scene, 1 = as designed.
-_effect("fireworks", cv.Schema({
-    cv.Optional("new_year"): cv.boolean,
-    cv.Optional("close_up"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # racer: a road race seen from behind, that plays by itself, a new stage every 45 s: bends, hills, traffic to overtake.
 # vehicle: car (an open car, the default), motorbike (it leans in the bends) or formula (the grand prix: the lights,
 # seven cars to overtake, the finish). style: tour (the four places in turn, with a tunnel between two of them, the

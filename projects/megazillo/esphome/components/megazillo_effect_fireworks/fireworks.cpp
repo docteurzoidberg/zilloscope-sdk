@@ -32,7 +32,6 @@ constexpr int kPairsFrom = 345, kFountainsFrom = 670, kFountainsStop = 880, kVol
 constexpr int kCountdownFrom = 40, kDigit = 30, kMidnight = kCountdownFrom + 5 * kDigit, kWishesFrom = 200;
 
 constexpr float kQuarter = 64;  // of a turn, on the sine table
-float cosine(float a) { return fx::wave(a + kQuarter); }
 
 // ======================= the flight of a spark =======================
 
@@ -216,22 +215,22 @@ Aim aim(int kind, uint32_t seed, int spark) {
   const uint32_t hash = hash32(seed, uint32_t(spark), 4);
   // Sparks spread evenly over a ball seen from the side, `count` of them.
   const auto ball = [&](int count, float radius) {
-    const float z = 1 - 2 * (i + 0.5f) / float(count), around = std::sqrt(1 - z * z);
+    const float z = 1 - 2 * (i + 0.5f) / float(count), around = fx::sqrt(1 - z * z);
     const float a = i * 97.79f;  // the golden angle
     const float r = radius * (0.93f + float(hash32(seed, uint32_t(spark), 3) % 100) / 700);
-    return Aim{around * cosine(a) * r, z * r};
+    return Aim{around * fx::cowave(a) * r, z * r};
   };
   // On a circle, flattened then leaned by up to an eighth of a turn.
   const auto ring = [&](float turn, float radius, float flat) {
     const int lean = int(hash32(seed, 2) % 64) - 32;
-    const float c = fx::icos(lean), s = fx::isin(lean), x = cosine(turn) * radius, y = fx::wave(turn) * flat;
+    const float c = fx::icos(lean), s = fx::isin(lean), x = fx::cowave(turn) * radius, y = fx::wave(turn) * flat;
     return Aim{x * c - y * s, x * s + y * c};
   };
   switch (kind) {
     case RING:
       if (rest >= 0) {
         const float a = float(rest) * 256 / float(k.sparks - part);
-        return {cosine(a) * 0.36f, fx::wave(a) * 0.36f};
+        return {fx::cowave(a) * 0.36f, fx::wave(a) * 0.36f};
       }
       return ring(i * 256 / float(part), 1, 0.25f + float(hash32(seed, 1) % 50) / 100);
     case SATURN:
@@ -241,12 +240,13 @@ Aim aim(int kind, uint32_t seed, int spark) {
     case HEART: {
       const float a = i * 256 / n, s = fx::wave(a);
       return {s * s * s,
-              0.3125f * cosine(2 * a) + 0.125f * cosine(3 * a) + 0.0625f * cosine(4 * a) - 0.8125f * cosine(a)};
+              0.3125f * fx::cowave(2 * a) + 0.125f * fx::cowave(3 * a) + 0.0625f * fx::cowave(4 * a) -
+                  0.8125f * fx::cowave(a)};
     }
     case STAR: {
       const auto corner = [](int j) {  // ten of them, far and near
         const float a = float(j) * 25.6f, r = j & 1 ? 0.42f : 1.0f;
-        return Aim{fx::wave(a) * r, -cosine(a) * r};
+        return Aim{fx::wave(a) * r, -fx::cowave(a) * r};
       };
       const int side = spark * 10 / k.sparks;
       const float along = i * 10 / n - float(side);
@@ -255,19 +255,19 @@ Aim aim(int kind, uint32_t seed, int spark) {
     }
     case SMILE: {
       if (rest < 0)
-        return {cosine(i * 256 / float(part)), fx::wave(i * 256 / float(part))};
+        return {fx::cowave(i * 256 / float(part)), fx::wave(i * 256 / float(part))};
       if (rest < 8)  // the eyes, two columns of two sparks each
         return {(rest < 4 ? -0.36f : 0.36f) + (rest & 1 ? 0.05f : -0.05f), -0.28f + (rest & 2 ? 0.12f : -0.12f)};
       const float a = 14 + float(rest - 8) * 100 / float(k.sparks - part - 9);
-      return {cosine(a) * 0.6f, fx::wave(a) * 0.56f};
+      return {fx::cowave(a) * 0.6f, fx::wave(a) * 0.56f};
     }
     case PALM: {  // upwards
       const float a = 128 + 128 * (i + 0.5f) / n + float(hash % 9) - 4;
-      return {cosine(a) * (0.9f + float(hash % 30) / 100), fx::wave(a) * (0.75f + float(hash % 25) / 100)};
+      return {fx::cowave(a) * (0.9f + float(hash % 30) / 100), fx::wave(a) * (0.75f + float(hash % 25) / 100)};
     }
     case SPIRAL: {
       const float r = 0.18f + 0.82f * float(spark >> 2) / (n / 4), a = float(spark & 3) * 64 + r * 120;
-      return {cosine(a) * r, fx::wave(a) * r};
+      return {fx::cowave(a) * r, fx::wave(a) * r};
     }
     case WILLOW: {
       const Aim round = ball(k.sparks, 1);
@@ -450,7 +450,7 @@ void FireworksEffect::sky_(Pen &pen, const Moment &now, float (&light)[3]) const
       const int reach = int(glow.r * glow.r * 256), square = reach - dy * dy;
       if (square <= 0)
         continue;
-      const int half = int(std::sqrt(float(square)));
+      const int half = int(fx::sqrt(float(square)));
       const int left = std::max(0, (x16 - half + 31) >> 5), right = std::min(kWidth / 2 - 1, (x16 + half) >> 5);
       if (left > right)
         continue;
@@ -735,12 +735,12 @@ void FireworksEffect::town_(Pen &pen, const Moment &now, const float (&light)[3]
   line(kHubX, kHubY, 167, kWater, Rgb(40, 38, 70));
   for (int i = 0; i < 6; i++) {
     const float a = turn + float(i) * 256 / 6;
-    line(kHubX, kHubY, kHubX + cosine(a) * 11, kHubY + fx::wave(a) * 11, Rgb(34, 32, 66));
+    line(kHubX, kHubY, kHubX + fx::cowave(a) * 11, kHubY + fx::wave(a) * 11, Rgb(34, 32, 66));
   }
   const int chase = int(now.step >> 4 & 3);
   for (int i = 0; i < 24; i++) {
     const float a = turn + float(i) * 256 / 24;
-    point_(pen, kHubX + cosine(a) * 11.5f, kHubY + fx::wave(a) * 11.5f, kCabins[(i + chase) & 3], 0.75f);
+    point_(pen, kHubX + fx::cowave(a) * 11.5f, kHubY + fx::wave(a) * 11.5f, kCabins[(i + chase) & 3], 0.75f);
   }
 
   const Rgb wall = lit(Rgb(9, 9, 24), 0.07f), roof = lit(Rgb(22, 20, 44), 0.3f);
@@ -757,9 +757,9 @@ void FireworksEffect::town_(Pen &pen, const Moment &now, const float (&light)[3]
       pen.put(window.x, window.y, window.cold ? Rgb(140, 190, 230) : Rgb(220, 160, 80));
 
   pen.disc(61, 33, 3.2f, Rgb(214, 190, 130));
-  const float before = new_year_ ? std::clamp((kMidnight - now.t) / (5 * kDigit), 0.0f, 1.0f) : 0.4f;
+  const float before = new_year_ ? fx::clamp01((kMidnight - now.t) / (5 * kDigit)) : 0.4f;
   const float hand = -kQuarter - before * 40;
-  line(61, 33, 61 + float(pen::round(cosine(hand) * 2)), 33 + float(pen::round(fx::wave(hand) * 2)), Rgb(30, 24, 40));
+  line(61, 33, 61 + float(pen::round(fx::cowave(hand) * 2)), 33 + float(pen::round(fx::wave(hand) * 2)), Rgb(30, 24, 40));
   line(61, 33, 61, 31, Rgb(30, 24, 40));
 
   pen.span(0, kWidth - 1, kWater - 1, lit(Rgb(30, 26, 40), 0.12f));

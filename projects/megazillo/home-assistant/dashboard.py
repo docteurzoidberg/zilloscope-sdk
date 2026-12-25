@@ -75,7 +75,6 @@ EFFECT_ICONS = {
     "bombers_dark": "mdi:flashlight",
     "marble_run_neon": "mdi:led-strip-variant",
     "marble_run_close_up": "mdi:magnify-plus-outline",
-    "fireworks": "mdi:firework",
     "fireworks_new_year": "mdi:party-popper",
     "fireworks_close_up": "mdi:creation",
     "racer": "mdi:car-convertible",
