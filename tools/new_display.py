@@ -227,7 +227,7 @@ using namespace zilloscope;
 
 void ClockView::render(Canvas &canvas, const WallClock &clock, const ViewContext &ctx) {
   canvas.clear();
-  char text[8];
+  char text[12];
   std::snprintf(text, sizeof(text), "%02d:%02d", int(clock.hour), int(clock.minute));
   canvas.text(canvas.width() / 2, canvas.height() / 2 - 4, fonts::HUD_5, clock.valid ? text : "--:--",
               Rgb::hex(0xffffff), 1, Align::CENTER);
