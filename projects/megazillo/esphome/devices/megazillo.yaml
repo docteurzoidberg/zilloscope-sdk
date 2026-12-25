@@ -5,7 +5,6 @@
 # checks the pixels.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
-  - source: { type: local, path: ../components }                    # megazillo_screens
   - source: { type: local, path: ../components/megazillo_screens }  # the screens, megazillo_screen_<name>
   - source: { type: local, path: ../components/megazillo_views }    # the views of the modes, megazillo_view_<name>
   - source: { type: local, path: ../components/megazillo_effects }  # the effects, megazillo_effect_<type>

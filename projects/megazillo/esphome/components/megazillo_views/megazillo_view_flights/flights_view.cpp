@@ -6,16 +6,21 @@
 
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
-#include "../zilloscope_mode_flights/radar.h"
+#include "../zilloscope_fx/look.h"
 #include "../zilloscope_gfx/transition.h"
-#include "style.h"
+#include "../zilloscope_mode_flights/radar.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
+using fx::kRed;
+using fx::kWhite;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 constexpr Rgb kGold = Rgb::hex(0xffcc33);
 constexpr Rgb kOrange = Rgb::hex(0xff8c1a);
 constexpr Rgb kGrey = Rgb::hex(0x8a8a8a);
@@ -47,7 +52,6 @@ Rgb plane_color(const flights::Aircraft &a) {
       kRed, kGrey, kKhaki, Rgb::hex(0x40e060), Rgb::hex(0xc8e040), Rgb::hex(0xffb020), Rgb::hex(0xff5040)};
   return kByBand[size_t(flights::altitude_band(a))];
 }
-
 
 // The operator's short name, else what the category says (a glider, a light aircraft), else nothing.
 std::string airline_of(const flights::Aircraft &a) {
@@ -107,7 +111,6 @@ std::string overhead_text(const FlightsPlane &plane) {
   return text;
 }
 
-
 // The altitude in amber and its trend (an arrow when climbing or descending over 300 ft/min); its width.
 int altitude(Canvas &canvas, int x, int y, const flights::Aircraft &a) {
   const std::string text = altitude_text(a);
@@ -120,7 +123,6 @@ int altitude(Canvas &canvas, int x, int y, const flights::Aircraft &a) {
     draw_rows(canvas, kArrowDown, x + w + 3, y + 2, kDescend);
   return w + 9;
 }
-
 
 // The message of a state without aircraft (nothing when aircraft are shown).
 struct Message {
@@ -357,12 +359,12 @@ void FlightsView::render_both_(Canvas &canvas, const FlightsSky &sky, uint64_t n
            [&](Canvas &target, int x, int y, const FlightsPlane &plane, uint64_t since_ms) {
              small_card(target, scrolled_, x, y, plane, since_ms, now_ms);
            });
-    draw_page_dots(canvas, 68, 56, int(sky.cards.size()), sky.card, Align::LEFT);
+    fx::page_dots(canvas, 68, 56, int(sky.cards.size()), sky.card, Align::LEFT);
     Rgb color;
     if (const char *word = trouble(sky, color))
       canvas.text(190, 54, fonts::HUD_5, word, color, 1, Align::RIGHT);
   }
-  draw_color_line(canvas, 66, canvas.height() - 2, canvas.width() - 66, 2, now_ms);
+  fx::color_line(canvas, 66, canvas.height() - 2, canvas.width() - 66, 2, now_ms, 8);
 }
 
 void FlightsView::render_radar_(Canvas &canvas, const FlightsSky &sky, uint64_t now_ms) {
@@ -392,19 +394,19 @@ void FlightsView::render_radar_(Canvas &canvas, const FlightsSky &sky, uint64_t 
 void FlightsView::render_board_(Canvas &canvas, const FlightsSky &sky, uint64_t now_ms) {
   const int w = canvas.width(), h = canvas.height();
   if (message_box(canvas, sky, w / 2, 22)) {
-    draw_color_line(canvas, h - 2, 2, now_ms);
+    fx::color_line(canvas, h - 2, 2, now_ms, 8);
     return;
   }
   cards_(canvas, sky, now_ms, 0, 0, w, 58, [&](Canvas &target, int x, int y, const FlightsPlane &plane,
                                                 uint64_t since_ms) {
     board_card(target, scrolled_, x, y, plane, since_ms, now_ms);
   });
-  draw_page_dots(canvas, 3, 59, int(sky.cards.size()), sky.card, Align::LEFT);
+  fx::page_dots(canvas, 3, 59, int(sky.cards.size()), sky.card, Align::LEFT);
   Rgb color;
   if (const char *word = trouble(sky, color))
     canvas.text(w - 3, 57, fonts::HUD_5, word, color, 1, Align::RIGHT);
   if (sky.cards.size() < 2)
-    draw_color_line(canvas, h - 2, 2, now_ms);
+    fx::color_line(canvas, h - 2, 2, now_ms, 8);
 }
 
 void register_flights_view(Registry &registry) {

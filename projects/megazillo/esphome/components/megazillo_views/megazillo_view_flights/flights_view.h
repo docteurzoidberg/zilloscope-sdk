@@ -20,6 +20,7 @@
 #include <memory>
 
 #include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope_gfx/scroll.h"
 #include "../zilloscope_mode_flights/flights_mode.h"
 
@@ -51,7 +52,7 @@ class FlightsView : public zilloscope::FlightsView {
   zilloscope::ScrolledText scrolled_;  // the cards' long texts
 };
 
-// Its own registration (its sources compiled only when the device's YAML has a flights mode: screens' __init__.py).
+// Adds the "megazillo_flights" view type to the registry (called by the generated configuration when the YAML uses it).
 void register_flights_view(zilloscope::Registry &registry);
 
 }  // namespace megazillo
