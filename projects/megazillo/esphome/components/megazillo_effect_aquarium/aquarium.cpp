@@ -6,10 +6,12 @@
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/pen.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using fx::hash32;
 using fx::unit;
 
@@ -35,17 +37,16 @@ struct Px {
   uint8_t *p;
   int w, h;
   uint8_t *at(int x, int y) const { return x < 0 || y < 0 || x >= w || y >= h ? nullptr : p + (y * w + x) * 3; }
-  static uint8_t clip(int v) { return uint8_t(v < 0 ? 0 : v > 255 ? 255 : v); }
   void set(int x, int y, Col c) {
     if (uint8_t *q = at(x, y))
-      q[0] = clip(c.r), q[1] = clip(c.g), q[2] = clip(c.b);
+      q[0] = pen::byte(c.r), q[1] = pen::byte(c.g), q[2] = pen::byte(c.b);
   }
   void mix(int x, int y, Col c, float alpha) { mix256(x, y, c, int(alpha * 256 + 0.5f)); }
   void mix256(int x, int y, Col c, int a) {
     uint8_t *q = at(x, y);
     if (!q || a <= 0)
       return;
-    const int r = clip(c.r), g = clip(c.g), b = clip(c.b);
+    const int r = pen::byte(c.r), g = pen::byte(c.g), b = pen::byte(c.b);
     q[0] = uint8_t((q[0] * 256 + (r - q[0]) * a + 128) >> 8);
     q[1] = uint8_t((q[1] * 256 + (g - q[1]) * a + 128) >> 8);
     q[2] = uint8_t((q[2] * 256 + (b - q[2]) * a + 128) >> 8);
@@ -54,9 +55,9 @@ struct Px {
     uint8_t *q = at(x, y);
     if (!q || alpha <= 0)
       return;
-    q[0] = clip(q[0] + int(float(c.r) * alpha + 0.5f));
-    q[1] = clip(q[1] + int(float(c.g) * alpha + 0.5f));
-    q[2] = clip(q[2] + int(float(c.b) * alpha + 0.5f));
+    q[0] = pen::byte(q[0] + int(float(c.r) * alpha + 0.5f));
+    q[1] = pen::byte(q[1] + int(float(c.g) * alpha + 0.5f));
+    q[2] = pen::byte(q[2] + int(float(c.b) * alpha + 0.5f));
   }
 };
 
@@ -67,7 +68,7 @@ void noise_tile(uint8_t *out, uint32_t seed, int w, int h, int cw, int ch) {
     for (int x = 0; x < w; x++) {
       const int x0 = x / cw, y0 = y / ch;
       const float fx_ = float(x % cw) / float(cw), fy = float(y % ch) / float(ch);
-      const float u = fx_ * fx_ * (3 - 2 * fx_), v = fy * fy * (3 - 2 * fy);
+      const float u = fx::smoothstep(fx_), v = fx::smoothstep(fy);
       const float a = unit(seed, uint32_t(x0 % gw), uint32_t(y0 % gh)),
                   b = unit(seed, uint32_t((x0 + 1) % gw), uint32_t(y0 % gh)),
                   c = unit(seed, uint32_t(x0 % gw), uint32_t((y0 + 1) % gh)),
@@ -154,7 +155,7 @@ void fish(Px &px, int x, int y, int len, int ht, Kind kind, bool left, float wig
       half = fx::round_js((1 - float(i) / float(tl)) * float(ht) * 0.45f + 0.4f);
     } else {
       const float q = (float(i - tl) - float(bl) * 0.45f) / (float(bl) * 0.55f);
-      half = fx::round_js(float(ht) / 2 * std::sqrt(std::max(0.0f, 1 - q * q)));
+      half = fx::round_js(float(ht) / 2 * fx::sqrt(std::max(0.0f, 1 - q * q)));
     }
     const int sx = left ? x + len - 1 - i : x + i;
     const int bend = i < tl + 2 ? fx::round_js(wig * float(tl + 2 - i) / float(tl + 2) * 1.6f) : 0;
@@ -367,7 +368,7 @@ void AquariumEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &
     if (visible(sx - kWorld))
       draw(sx - kWorld);
   };
-  auto depth_at = [&](int wx) { return float(columns_[((wx % kWorld) + kWorld) % kWorld].depth) / 255; };
+  auto depth_at = [&](int wx) { return float(columns_[fx::wrapi(wx, kWorld)].depth) / 255; };
   auto wiggle = [&](int phase, uint32_t ms) { return depth_ ? fx::isin(turn(now, ms) + phase) : 0.0f; };
 
   // ---- rocks and kelp ----
@@ -379,7 +380,7 @@ void AquariumEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &
       const int x = fx::round_js(fx_);
       for (int k = 0; k < rw; k++) {
         const float q = (float(k) - float(rw) / 2 + 0.5f) / (float(rw) / 2);
-        const int top = fx::round_js(float(kFloor + 1) - float(rh) * std::sqrt(std::max(0.0f, 1 - q * q)));
+        const int top = fx::round_js(float(kFloor + 1) - float(rh) * fx::sqrt(std::max(0.0f, 1 - q * q)));
         for (int y = top; y <= kFloor + 1; y++) {
           const float t = (unit(9, uint32_t((wx + k) >> 1), uint32_t(y >> 1)) * 0.6f + (float(k) < float(rw) / 2 ? 0.4f : 0)) * shade;
           px.set(x + k, y, mixed({50, 45, 70}, {110, 95, 130}, t));
@@ -747,7 +748,7 @@ void AquariumEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &
         } else {
           for (int dx = -n.size; dx <= n.size; dx++) {
             const float q = float(dx) / float(n.size);
-            const int h = fx::round_js(float(n.size) * 0.7f * std::sqrt(1 - q * q));
+            const int h = fx::round_js(float(n.size) * 0.7f * fx::sqrt(1 - q * q));
             for (int j = 0; j <= h; j++)
               px.mix(fx::round_js(sx + float(dx)), H + 1 - j, {3, 8, 14}, 0.95f);
           }

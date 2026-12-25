@@ -59,16 +59,6 @@ _effect("plasma", cv.Schema({
     cv.Optional("speed"): registry.SPEED,
 }))
 
-# aquarium: the Zillominee's panorama of a reef and an abyss, scrolling. depth (a near plane in parallax, soft light
-# shafts, tails beating), inhabitants (a wreck, an anglerfish, garden eels, sponges, urchins), life (a second
-# clownfish, a silver shoal, a sea turtle); they combine freely. speed: pace of the whole scene, 1 = as designed.
-_effect("aquarium", cv.Schema({
-    cv.Optional("depth"): cv.boolean,
-    cv.Optional("inhabitants"): cv.boolean,
-    cv.Optional("life"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # marbles: glass marbles that roll with the display's tilt and jump at a tap on the frame (the motion capability,
 # required: without it, the unavailable screen). count: how many, 34 by default.
 _effect("marbles", cv.Schema({cv.Optional("count"): cv.int_range(4, 80)}), extensions={"motion": registry.REQUIRED})
