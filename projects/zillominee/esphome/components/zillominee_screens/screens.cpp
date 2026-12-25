@@ -104,7 +104,6 @@ class WeatherView : public zilloscope::WeatherView {
 
 void zillominee_screens_register(Registry &registry) {
   auto &screens = registry.screens();
-  screens.add<OtaScreen>("zillominee_ota");
   screens.add<StreamWaitingScreen>("zillominee_stream_waiting");
   screens.add<StreamRemoteScreen>("zillominee_stream_remote");
   screens.add<OfflineScreen>("zillominee_offline");
