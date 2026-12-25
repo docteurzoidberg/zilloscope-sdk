@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope/registry.h"
 #include "../zilloscope/screen.h"
 
 namespace megazillo {
@@ -30,5 +31,9 @@ class SplashScreen : public zilloscope::Screen {
   float life_[kParticles]{}, max_life_[kParticles]{};
   uint8_t kind_[kParticles]{};  // 0 = dust, 1 = spark
 };
+
+// Adds the "megazillo_splash" screen type to the registry (called by the generated configuration when the YAML
+// uses it).
+void register_splash_screen(zilloscope::Registry &registry);
 
 }  // namespace megazillo

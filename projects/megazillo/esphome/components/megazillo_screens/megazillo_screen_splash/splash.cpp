@@ -245,4 +245,6 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   return;
 }
 
+void register_splash_screen(Registry &registry) { registry.screens().add<SplashScreen>("megazillo_splash"); }
+
 }  // namespace megazillo
