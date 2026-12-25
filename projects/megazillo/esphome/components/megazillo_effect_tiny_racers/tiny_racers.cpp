@@ -70,7 +70,7 @@ const Vehicle &vehicle_on(const Table &table) { return kVehicles[table.place()];
 static_assert(sizeof(kVehicles) / sizeof(kVehicles[0]) == kPlaceCount, "a vehicle for every place");
 static_assert(sizeof(kPlaceColors) / sizeof(kPlaceColors[0]) == kPlaceCount, "the colours of every place");
 
-int part(float k) { return int(std::clamp(k, 0.0f, 1.0f) * 256); }
+int part(float k) { return fx::part256(fx::clamp01(k)); }
 
 // A drawing turned at any angle, `size` pixels for its whole width, its middle at (x, y): kGrain x kGrain points a
 // pixel. Calls draw(x, y, colour, part of the pixel in 256ths), rows and columns within `bounds`.
@@ -81,7 +81,7 @@ void turned(const Drawing &body, const Paint &paint, float x, float y, float ang
   constexpr int kPoints = kGrain * kGrain;
   if (!(size > 1))
     return;
-  const float per_pixel = float(body.w) / size, c = fx::wave(angle + 64), s = fx::wave(angle);
+  const float per_pixel = float(body.w) / size, c = fx::cowave(angle), s = fx::wave(angle);
   const float wide = size / 2 + 0.8f, high = size * float(body.h) / float(body.w) / 2 + 0.8f;  // half of it, and more
   const float down = std::fabs(s) * wide + std::fabs(c) * high;
   const int step_u = int(c * per_pixel / kGrain * kOne), step_v = int(-s * per_pixel / kGrain * kOne);
@@ -391,7 +391,7 @@ void TinyRacersEffect::draw_wakes_(Pen &pen) const {
     for (int i = 1; i < kLong; i++) {
       const Point place = road.at(car.s - float(i) * 0.9f, car.d), p = seen_(place.x, place.y);
       const float angle = road.turn(car.s - float(i)), away = 1.5f + float(i) * 0.7f;
-      const float across = fx::wave(angle) * away, down = fx::wave(angle + 64) * away;
+      const float across = fx::wave(angle) * away, down = fx::cowave(angle) * away;
       for (const float side : {-1.0f, 1.0f})
         blend(pen, p.x - across * side, p.y + down * side, Rgb(240, 252, 255), part(0.75f * (1 - float(i) / kLong)));
     }
@@ -485,7 +485,7 @@ void TinyRacersEffect::draw_vehicle_(Pen &pen, const Race::Car &car, int driver,
       Pen::blend(q, c, k);
   });
 
-  const float size = kSize * (1 + car.high * 0.34f), c = fx::wave(car.angle + 64), s = fx::wave(car.angle);
+  const float size = kSize * (1 + car.high * 0.34f), c = fx::cowave(car.angle), s = fx::wave(car.angle);
   if (vehicle.ride == Ride::PROPELLER) {  // a bright blade that turns, in a pale disc seen from the side
     const float half = size * 0.3f, blade = half * std::fabs(fx::isin(at * 53 + driver * 60));
     const float nose_x = x + c * size * 0.5f, nose_y = y + s * size * 0.5f;

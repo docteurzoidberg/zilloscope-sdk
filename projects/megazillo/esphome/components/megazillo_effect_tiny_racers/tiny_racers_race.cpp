@@ -24,11 +24,6 @@ constexpr Road kRoads[] = {road(kBreakfastRoad), road(kDeskRoad), road(kWorkbenc
 static_assert(sizeof(kRoads) / sizeof(kRoads[0]) == kPlaceCount, "a road for every place");
 static_assert(sizeof(kDrivers) / sizeof(kDrivers[0]) == Race::kDrivers, "the drivers of a race");
 
-float hypotenuse(float x, float y) { return std::sqrt(x * x + y * y); }
-
-// What is left of v once whole turns of n are taken away, 0 to n.
-float around(float v, float n) { return v - n * fx::floor(v / n); }
-
 }  // namespace
 
 // ======================= the road =======================
@@ -128,7 +123,7 @@ void Circuit::draw_road_(Place place) {
         return 0.5f * (2 * q + (r - p) * t + (2 * p - 5 * q + 4 * r - s) * t2 + (3 * q - p - 3 * r + s) * t3);
       };
       const Point to{along(a.x, b.x, c.x, d.x), along(a.y, b.y, c.y, d.y)};
-      float length = hypotenuse(to.x - from.x, to.y - from.y);
+      float length = fx::length(to.x - from.x, to.y - from.y);
       while (length >= left) {
         const float part = left / length;
         from = {from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part};
@@ -140,12 +135,12 @@ void Circuit::draw_road_(Place place) {
       from = to;
     }
   }
-  if (hypotenuse(x_[count_ - 1] - x_[0], y_[count_ - 1] - y_[0]) < 2.5f)
+  if (fx::length(x_[count_ - 1] - x_[0], y_[count_ - 1] - y_[0]) < 2.5f)
     count_--;
   for (int i = 0; i < count_; i++) {
     const int next = wrap(i + 1), before = wrap(i - 1);
     angle_[i] = angle_of(x_[next] - x_[before], y_[next] - y_[before]);
-    ahead_x_[i] = fx::wave(angle_[i] + 64);
+    ahead_x_[i] = fx::cowave(angle_[i]);
     ahead_y_[i] = fx::wave(angle_[i]);
   }
   for (int i = 0; i < count_; i++)
@@ -198,7 +193,7 @@ Circuit::Off Circuit::off_from_(int i, float x, float y) const {
     }
   const float a = x - x_[i], b = y - y_[i], along = a * ahead_x_[i] + b * ahead_y_[i];
   if (std::fabs(along) > kApart)  // beyond a bend: the mark itself is the nearest
-    return {std::sqrt(best), float(i) * kApart};
+    return {fx::sqrt(best), float(i) * kApart};
   return {std::fabs(b * ahead_x_[i] - a * ahead_y_[i]), float(i) * kApart + along};
 }
 
@@ -298,7 +293,7 @@ void Race::think_(Car &car, float bend) {
   const float n = float(circuit_->count());
   for (int i = 0; i < circuit_->spill_count(); i++) {
     const Circuit::Spill &spill = circuit_->spill(i);
-    if (around(float(spill.s) - car.s, n) >= 16 || std::fabs(spill.d - car.lane) >= spill.radius + 4)
+    if (fx::wrapf(float(spill.s) - car.s, n) >= 16 || std::fabs(spill.d - car.lane) >= spill.radius + 4)
       continue;
     if (rng_.below(100) < 72)  // they do not always see it
       car.lane = spill.d > 0 ? spill.d - spill.radius - 8 : spill.d + spill.radius + 8;
@@ -332,18 +327,18 @@ void Race::drive_(Car &car, const Car &lead, const Car &last) {
   car.steer = (car.d - was) / std::max(0.6f, car.v);
   car.s += car.v / Circuit::kApart / (1 - std::clamp(bend * car.d, -0.5f, 0.5f));
 
-  const float n = float(road.count()), from_jump = around(car.s - float(road.jump()), n);
+  const float n = float(road.count()), from_jump = fx::wrapf(car.s - float(road.jump()), n);
   car.high = from_jump < 10 && car.v > 1.6f ? 4 * (from_jump / 10) * (1 - from_jump / 10) : 0;
   if (!(car.high > 0) && !car.spin && car.v > 1.2f)
     for (int i = 0; i < road.spill_count(); i++) {
       const Circuit::Spill &spill = road.spill(i);
-      const float past = around(car.s - float(spill.s) + n / 2, n) - n / 2;
+      const float past = fx::wrapf(car.s - float(spill.s) + n / 2, n) - n / 2;
       if (std::fabs(past) < spill.radius / 5 && std::fabs(car.d - spill.d) < spill.radius - 1)
         car.spin = 35;
     }
   place_(car);
 
-  const float ahead_x = fx::wave(car.angle + 64), ahead_y = fx::wave(car.angle);
+  const float ahead_x = fx::cowave(car.angle), ahead_y = fx::wave(car.angle);
   if (!(car.high > 0) && car.v > 1.4f && (std::fabs(car.slide) > 0.26f || car.spin) && at_ % 2 == 0) {
     if (mark_count_ == kMostMarks) {  // the oldest one goes
       first_mark_ = (first_mark_ + 1) % kMostMarks;

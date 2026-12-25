@@ -85,7 +85,6 @@ EFFECT_ICONS = {
     "lightbikes_behind": "mdi:road-variant",
     "speedster_course": "mdi:rabbit-variant",
     "speedster_pipe": "mdi:pipe",
-    "tiny_racers": "mdi:go-kart",
     "muncher": "mdi:cookie",
     "muncher_retro": "mdi:cookie-outline",
     "artillery": "mdi:bullseye-arrow",

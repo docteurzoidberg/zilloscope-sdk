@@ -1,11 +1,11 @@
-// The races of Megazillo's tiny racers (megazillo_effects/tiny_racers_race.h), played from their draws on every table:
+// The races of Megazillo's tiny racers (../tiny_racers_race.h), played from their draws on every table:
 // each ends with one winner, whose points are the highest, before its time is up; nobody leaves the road nor jumps
 // along it; whoever is left behind is out, and all four start again after a point; the picture never jumps and keeps
 // the first one in it; the four drivers win about as often. The roads never touch themselves, and nothing lies on them.
 // The races that are shown (tiny_racers_draws.h) are what they were chosen for. Then the effect (tiny_racers.h): in
 // each place, a frame drawn alone is the one of who has seen everything, and what it paints in a step stays within
 // bounds.
-//     zs_tiny_racers_test choose
+//     zs_megazillo_effect_tiny_racers_tiny_racers_test choose
 // chooses the races again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cmath>
@@ -16,8 +16,8 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/tiny_racers.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/tiny_racers_draws.h"
+#include "../tiny_racers.h"
+#include "../tiny_racers_draws.h"
 
 using megazillo::TinyRacersEffect;
 using namespace megazillo::tiny_racers;
@@ -217,7 +217,7 @@ int choose() {
   constexpr size_t kEach = size_t(kDrawCount / Race::kDrivers);
   static Circuit road;
   static Race race;
-  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effects/tiny_racers_draws.h:\n");
+  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effect_tiny_racers/tiny_racers_draws.h:\n");
   for (int place = 0; place < kPlaceCount; place++) {
     std::vector<uint32_t> chosen;
     size_t wins[Race::kDrivers] = {};
@@ -283,9 +283,9 @@ Shown check_shown() {
     std::printf("FAIL tiny_racers: choose the races again. The rules or the lists have changed: %d race(s) of kDraws\n"
                 "are not fit to be shown, %d are there twice, and %d driver(s) do not win a quarter of those of a\n"
                 "place. Run\n"
-                "    build/native/zs_tiny_racers_test choose\n"
+                "    build/native/zs_megazillo_effect_tiny_racers_tiny_racers_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/tiny_racers_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_tiny_racers/tiny_racers_draws.h.\n",
                 wrong, twice, uneven);
   }
   check(shown.sizes.bytes + shown.first_view <= Shelf::kBytes, "the shelf holds any table and the start of the next");

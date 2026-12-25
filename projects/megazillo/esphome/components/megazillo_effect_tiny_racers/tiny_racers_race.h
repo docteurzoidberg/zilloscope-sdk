@@ -2,7 +2,6 @@
 // The race of the tiny racers (tiny_racers.h), without any drawing: the road that goes round a table, and four drivers
 // who play by themselves. Whoever is left behind, out of the picture, is out; the last one scores, and all start again
 // from there; three points win. A race follows from its place and its draw alone, step by step.
-#include <cmath>
 #include <cstdint>
 
 #include "../zilloscope_fx/fx.h"
@@ -20,8 +19,7 @@ struct Point {
 
 // The direction of (x, y) in steps of the sine table, -128 to 128 (256 a turn): the core's fine arctangent (fx.h).
 using zilloscope::fx::angle_of;
-// The same angle between -128 and 128.
-inline float half_turn(float a) { return a - 256 * zilloscope::fx::floor(a / 256 + 0.5f); }
+using zilloscope::fx::half_turn;
 
 // The road: a closed line through the points of its place, mirrored or not. A place along it is counted in marks, 4
 // pixels apart; across it, in pixels from its middle.

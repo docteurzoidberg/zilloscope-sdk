@@ -14,17 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# tiny_racers: four tiny racers at home and around it, seen from above, who play by themselves, a race every 45 s: cars,
-# boats and planes. The picture follows the first one; whoever is left behind is out; three points win. place: tour (all
-# of them in turn, the default), breakfast, desk, workbench, billiards, bath, pond, bedroom or garden. hud (the points
-# of the four, on by default). speed: pace of the whole scene, 1 = as designed.
-_effect("tiny_racers", cv.Schema({
-    cv.Optional("place"): registry.tour("breakfast", "desk", "workbench", "billiards", "bath", "pond", "bedroom", "garden"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["tiny_racers_race.cpp", "tiny_racers_race.h", "tiny_racers_places.cpp", "tiny_racers_places.h",
-             "tiny_racers_art.h", "tiny_racers_draws.h"])
-
 # muncher: a hungry hero who eats every crumb of a maze, hunted by four pursuers; four large crumbs turn the hunt round
 # for a while. It plays by itself, a level every 55 s. style: modern (default: hedges, coral, stone, tubes of light) or
 # retro (thin lines on black, flat colours; the same levels). world: tour (default: garden, reef, manor, factory in

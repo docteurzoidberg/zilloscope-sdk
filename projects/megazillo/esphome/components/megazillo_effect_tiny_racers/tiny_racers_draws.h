@@ -5,7 +5,7 @@
 // AFTER A CHANGE OF THE RULES (tiny_racers_race.h, tiny_racers_race.cpp), OF A ROAD (tiny_racers_art.h) OR OF WHAT LIES
 // ON THE TABLES (tiny_racers_places.cpp), CHOOSE THEM AGAIN: the same draws then give other races. tools/run_tests.py
 // says so when it is to be done (tiny_racers: "choose the races again"); then
-//     build/native/zs_tiny_racers_test choose
+//     build/native/zs_megazillo_effect_tiny_racers_tiny_racers_test choose
 // writes the lines to put in kDraws.
 #include <cstdint>
 

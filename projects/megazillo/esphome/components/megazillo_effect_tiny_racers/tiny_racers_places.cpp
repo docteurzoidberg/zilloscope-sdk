@@ -41,9 +41,7 @@ void write(uint8_t *q, Tone c) {
 // k: 0 to 1.
 void cover(uint8_t *q, Tone c, float k) { write(q, blend(Tone(q[0], q[1], q[2]), c, k)); }
 
-float unit(float v) { return v < 0 ? 0.0f : v > 1 ? 1.0f : v; }
 float square(float v) { return v * v; }
-float length(float u, float v) { return std::sqrt(u * u + v * v); }
 float sine(float radians) { return fx::wave(radians * fx::kUnits); }
 
 // A draw for each pixel or cell, 0 to 1; `sort`: another one for the same place.
@@ -70,7 +68,7 @@ class Wood {
       : wide_(float(y) * (1 / 2.6f), 3), fine_(float(y) * (1 / 1.3f), 4), wood_(wood), grain_(grain) {}
   Tone at(int x) {
     const float along = float(x);
-    return blend(wood_, grain_, unit(wide_.at(along * (1 / 34.0f)) * 0.75f + fine_.at(along * (1 / 9.0f)) * 0.35f));
+    return blend(wood_, grain_, fx::clamp01(wide_.at(along * (1 / 34.0f)) * 0.75f + fine_.at(along * (1 / 9.0f)) * 0.35f));
   }
 
  private:
@@ -87,7 +85,7 @@ class Water {
   Tone at(int x) {
     const float along = float(x);
     const float glow = light_.at(along * per_wide_ + bend_.at(along * per_bend_) * 2);
-    return blend(deep_tone_, light_tone_, unit(glow * 1.1f));
+    return blend(deep_tone_, light_tone_, fx::clamp01(glow * 1.1f));
   }
 
  private:
@@ -107,15 +105,15 @@ using Shape = Tone (*)(const Spot &);
 
 // How far out of a rounded box, less than 0 inside; half its sizes, the radius of its corners.
 float box(float u, float v, float wide, float high, float corner) {
-  return length(std::max(std::fabs(u) - wide + corner, 0.0f), std::max(std::fabs(v) - high + corner, 0.0f)) - corner;
+  return fx::length(std::max(std::fabs(u) - wide + corner, 0.0f), std::max(std::fabs(v) - high + corner, 0.0f)) - corner;
 }
 // A ball in the light, and its glint.
 Tone ball(Tone c, float x, float y, float r, float shine = 1) {
   const float q = (x * x + y * y) / (r * r);
   if (q > 1)
     return kNothing;
-  const float light = 0.45f + 0.62f * std::max(0.0f, (-x * 0.5f - y * 0.6f) / r + std::sqrt(1 - q) * 0.62f);
-  const float glint = std::max(0.0f, 1 - length(x + r * 0.36f, y + r * 0.42f) / (r * 0.34f)) * shine;
+  const float light = 0.45f + 0.62f * std::max(0.0f, (-x * 0.5f - y * 0.6f) / r + fx::sqrt(1 - q) * 0.62f);
+  const float glint = std::max(0.0f, 1 - fx::length(x + r * 0.36f, y + r * 0.42f) / (r * 0.34f)) * shine;
   return blend(lit(c, light), Tone(255, 255, 255), glint * 0.9f);
 }
 // Metal: light and dark in turn as `turn` grows, in radians.
@@ -128,7 +126,7 @@ bool inked(int cells, int column, int row) {
 // ---- the breakfast ----
 
 Tone plate(const Spot &p) {  // an egg and a slice of bacon
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 38)
     return kNothing;
   if (q > 26)
@@ -136,7 +134,7 @@ Tone plate(const Spot &p) {  // an egg and a slice of bacon
                1 - (p.x + p.y) / 54 * (q > 35 ? 0.12f : -0.14f));
   if (const Tone yolk = ball(Tone(255, 178, 20), p.x + 5, p.y - 1, 7.5f); there(yolk))
     return yolk;
-  const float a = angle_of(p.u, p.v), egg = length(p.u + 5 + 2 * fx::wave(a * 3), p.v - 1),
+  const float a = angle_of(p.u, p.v), egg = fx::length(p.u + 5 + 2 * fx::wave(a * 3), p.v - 1),
               rim = 15 + 2 * fx::wave(a * 5);
   if (egg < rim)
     return egg > 13.6f ? Tone(240, 226, 190) : Tone(255, 255, 252);
@@ -146,16 +144,16 @@ Tone plate(const Spot &p) {  // an egg and a slice of bacon
 }
 
 Tone cup(const Spot &p) {  // on its saucer, with a swirl of milk
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q < 15.5f) {
     if (q > 13)
       return {250, 246, 236};
     if (q > 12)
       return {60, 30, 16};
     const float swirl = fx::wave(q * 0.9f * fx::kUnits + angle_of(p.u, p.v) * 2);
-    return blend(Tone(112, 62, 30), Tone(222, 180, 130), unit(0.5f + swirl * 0.6f));
+    return blend(Tone(112, 62, 30), Tone(222, 180, 130), fx::clamp01(0.5f + swirl * 0.6f));
   }
-  if (const float handle = length(p.u - 21, p.v); handle < 7.5f && handle > 4.4f)
+  if (const float handle = fx::length(p.u - 21, p.v); handle < 7.5f && handle > 4.4f)
     return {236, 230, 216};
   if (q > 30)
     return kNothing;
@@ -169,7 +167,7 @@ Tone toast(const Spot &p) {  // with jam
   if (out > -2.6f)
     return {150, 84, 34};
   const int column = int(p.u) >> 1, row = int(p.v) >> 1;
-  if (length(p.u - 2, p.v + 1) + 3 * fx::wave(angle_of(p.u, p.v) * 4) < 10)
+  if (fx::length(p.u - 2, p.v + 1) + 3 * fx::wave(angle_of(p.u, p.v) * 4) < 10)
     return blend(Tone(190, 20, 50), Tone(240, 70, 80), noise(column, row));
   return blend(Tone(232, 178, 104), Tone(204, 140, 70), noise(column, row, 1));
 }
@@ -178,11 +176,11 @@ Tone croissant(const Spot &p) {
   const float a = angle_of(p.u, p.v - 12);
   if (a > 8 && a < 120)
     return kNothing;
-  const float out = std::fabs(length(p.u, p.v - 12) - 17), wide = 8.5f * fx::wave((a + 64) * 0.8f + 64);
+  const float out = std::fabs(fx::length(p.u, p.v - 12) - 17), wide = 8.5f * fx::cowave((a + 64) * 0.8f);
   if (out > wide)
     return kNothing;
   const float fold = fx::wave(a * 11) > 0.7f ? 0.45f : 0.0f;
-  return blend(Tone(240, 176, 84), Tone(168, 92, 32), unit(out / wide * 0.8f + fold));
+  return blend(Tone(240, 176, 84), Tone(168, 92, 32), fx::clamp01(out / wide * 0.8f + fold));
 }
 
 Tone knife(const Spot &p) {
@@ -201,7 +199,7 @@ Tone fork(const Spot &p) {
 }
 
 Tone orange(const Spot &p) {  // half of one
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 13.5f)
     return kNothing;
   if (q > 11.6f)
@@ -212,7 +210,7 @@ Tone orange(const Spot &p) {  // half of one
 }
 
 Tone bowl(const Spot &p) {  // milk and rings of cereals
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 32)
     return kNothing;
   if (q > 28)
@@ -222,7 +220,7 @@ Tone bowl(const Spot &p) {  // milk and rings of cereals
   constexpr Rgb kRings[] = {{240, 80, 70}, {250, 180, 40}, {110, 200, 90}, {240, 150, 200}};
   const int column = pen::floor(p.u / 8), row = pen::floor(p.v / 8);
   const float draw = noise(column, row);
-  const float ring = length(p.u - float(column * 8 + 4), p.v - float(row * 8 + 4));
+  const float ring = fx::length(p.u - float(column * 8 + 4), p.v - float(row * 8 + 4));
   return draw < 0.6f && ring < 3.8f && ring > 1.4f && q < 24 ? Tone(kRings[int(draw * 40) & 3]) : Tone(250, 248, 240);
 }
 
@@ -269,7 +267,7 @@ Tone calculator(const Spot &p) {
 }
 
 Tone coin(const Spot &p) {
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 8.5f)
     return kNothing;
   const bool struck = std::fabs(p.u) < 1.6f && std::fabs(p.v) < 4;
@@ -294,7 +292,7 @@ Tone clip(const Spot &p) {
 // ---- the workbench ----
 
 Tone saw(const Spot &p) {  // a round blade
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 36 || q < 4)
     return kNothing;
   const float a = angle_of(p.u, p.v);
@@ -308,7 +306,7 @@ Tone saw(const Spot &p) {  // a round blade
 }
 
 Tone wrench(const Spot &p) {
-  const float u = std::fabs(p.u), v = std::fabs(p.v), jaw = length(p.u - 34, p.v), eye = length(p.u + 34, p.v);
+  const float u = std::fabs(p.u), v = std::fabs(p.v), jaw = fx::length(p.u - 34, p.v), eye = fx::length(p.u + 34, p.v);
   if (!((jaw < 11 && !(p.u > 34 && v < 4.6f)) || (eye < 9 && eye > 4.4f) || (u < 28 && v < 4)))
     return kNothing;
   return v < 1.6f && u < 22 ? Tone(120, 126, 140) : silver(p.v * 0.5f + 1);
@@ -325,17 +323,17 @@ Tone screwdriver(const Spot &p) {
 
 Tone nut(const Spot &p) {
   constexpr float kSide = 256 / 6.0f;
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 9.4f || q < 4.4f)
     return kNothing;
   const float a = angle_of(p.u, p.v);
-  if (q * fx::wave(fx::wrapf(a, kSide) - kSide / 2 + 64) > 9.4f * 0.8660254f)
+  if (q * fx::cowave(fx::wrapf(a, kSide) - kSide / 2) > 9.4f * 0.8660254f)
     return kNothing;
   return q < 5.8f ? Tone(90, 94, 106) : silver(a * 2 / fx::kUnits);
 }
 
 Tone paint_pot(const Spot &p) {
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 26)
     return kNothing;
   if (q > 22)
@@ -408,7 +406,7 @@ Tone duck(const Spot &p) {
     return {255, 130, 20};
   if (const Tone head = ball(Tone(255, 220, 40), p.u - 12, p.v, 8.6f, 0); there(head))
     return head;
-  const float q = length((p.u + 6) / 19, p.v / 14);
+  const float q = fx::length((p.u + 6) / 19, p.v / 14);
   if (q > 1 && !(p.u < -18 && p.u > -27 && v < 5 + (p.u + 18) * 0.4f))
     return kNothing;
   if (square((p.u + 6) / 10) + square((v - 7.5f) / 4) < 1)
@@ -464,7 +462,7 @@ Tone bottle(const Spot &p) {
 // ---- the pond ----
 
 Tone lily(const Spot &p) {
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 21)
     return kNothing;
   const float a = angle_of(p.u, p.v);
@@ -478,14 +476,14 @@ Tone lily(const Spot &p) {
 }
 
 Tone lotus(const Spot &p) {  // a flower on its leaf
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 19)
     return kNothing;
   if (q < 3)
     return {255, 220, 90};
   const float a = angle_of(p.u, p.v);
   if (q < 12) {
-    const float petals = fx::wave(a * 7 + 64), outer = 8.5f + 3.5f * petals;
+    const float petals = fx::cowave(a * 7), outer = 8.5f + 3.5f * petals;
     if (q < 6 - 3 * petals)
       return {255, 226, 238};
     if (q < outer)
@@ -508,7 +506,7 @@ Tone frog(const Spot &p) {
 }
 
 Tone rock(const Spot &p) {  // with moss
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 20)
     return kNothing;
   const float a = angle_of(p.u, p.v);
@@ -529,7 +527,7 @@ Tone reeds(const Spot &p) {
                              stem(11.04f, 4.03f),  stem(-9.64f, 3.98f),   stem(3.9f, -8.33f)};
   int i = 0;
   for (const Stem &stem : kStems) {
-    const float along = unit((p.u * stem.x + p.v * stem.y) * stem.per_square);
+    const float along = fx::clamp01((p.u * stem.x + p.v * stem.y) * stem.per_square);
     const float q = square(p.u - stem.x * along) + square(p.v - stem.y * along);
     if (i % 3 == 0 && along > 0.62f && q < 2.4f * 2.4f)  // the ripe ones
       return {120, 70, 34};
@@ -544,7 +542,7 @@ Tone leaf(const Spot &p) {
   const float v = std::fabs(p.v);
   if (p.u >= 9)
     return p.u < 12 && v < 0.8f ? Tone(150, 60, 20) : kNothing;
-  if (p.u <= -10 || v >= 5.4f * fx::wave(unit((p.u + 10) / 19) * 128))
+  if (p.u <= -10 || v >= 5.4f * fx::wave(fx::clamp01((p.u + 10) / 19) * 128))
     return kNothing;
   return v < 0.8f ? Tone(150, 60, 20) : Tone(240, 140, 40);
 }
@@ -555,7 +553,7 @@ Tone branch(const Spot &p) {
   if (p.u > 47)
     return {220, 176, 120};
   const float bark = noise(int(p.u) >> 2, int(p.v)) - 0.5f;
-  return blend(Tone(150, 100, 58), Tone(96, 60, 34), unit((p.v + 5) / 10 + bark * 0.6f));
+  return blend(Tone(150, 100, 58), Tone(96, 60, 34), fx::clamp01((p.v + 5) / 10 + bark * 0.6f));
 }
 
 Tone dragonfly(const Spot &p) {
@@ -612,7 +610,7 @@ Tone blue_cube(const Spot &p) { return cube(p, pen::kLetters[1], {130, 180, 255}
 Tone beach_ball(const Spot &p) {
   constexpr Rgb kPanels[] = {{240, 60, 60}, {250, 250, 250}, {50, 120, 230}, {250, 250, 250}, {250, 200, 40},
                              {250, 250, 250}};
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 17.5f)
     return kNothing;
   const int panel = pen::floor((angle_of(p.u, p.v) + 128 + q * 0.03f * fx::kUnits) * (6 / 256.0f)) % 6;
@@ -667,7 +665,7 @@ Tone toy_train(const Spot &p) {  // two cars and an engine
 // ---- the garden ----
 
 Tone flower_bed(const Spot &p) {
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 29.5f)
     return kNothing;
   if (q > 26)
@@ -679,21 +677,21 @@ Tone flower_bed(const Spot &p) {
   if (away < 1.4f * 1.4f)
     return {120, 70, 20};
   if (away < 3.6f * 3.6f && column * column + row * row < 12 &&
-      away < square(2.6f + fx::wave(angle_of(x, y) * 5 + 64)))
+      away < square(2.6f + fx::cowave(angle_of(x, y) * 5)))
     return kFlowers[hash32(uint32_t(column + 50), uint32_t(row + 50)) & 3];
   return noise(int(p.u) >> 1, int(p.v) >> 1, 3) < 0.6f ? Tone(50, 120, 46) : Tone(84, 56, 38);
 }
 
 Tone gnome(const Spot &p) {
   if (p.u * p.u + p.v * p.v < 7.4f * 7.4f)
-    return lit(Tone(230, 40, 40), 1.25f - length(p.u + 3, p.v) * 0.075f);
+    return lit(Tone(230, 40, 40), 1.25f - fx::length(p.u + 3, p.v) * 0.075f);
   if (square((p.u - 7) / 7) + square(p.v / 6.4f) < 1)
     return {246, 246, 246};
   return square(p.u / 9) + square(p.v / 12.5f) < 1 ? Tone(50, 90, 190) : kNothing;
 }
 
 Tone watering_can(const Spot &p) {
-  const float q = length(p.u + 6, p.v), v = std::fabs(p.v);
+  const float q = fx::length(p.u + 6, p.v), v = std::fabs(p.v);
   if (q < 13.5f) {
     if (q > 11.5f)
       return {90, 200, 160};
@@ -705,12 +703,12 @@ Tone watering_can(const Spot &p) {
     return {60, 170, 130};
   if (square((p.u - 27) / 3) + square(p.v / 6.4f) < 1)
     return pen::floor(p.v) & 1 ? Tone(30, 120, 90) : Tone(110, 220, 180);
-  const float handle = length(p.u + 18, p.v);
+  const float handle = fx::length(p.u + 18, p.v);
   return handle < 10 && handle > 7.4f ? Tone(50, 150, 116) : kNothing;
 }
 
 Tone hose(const Spot &p) {  // rolled up, one end loose
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q < 7 || q > 27)
     return p.u > 0 && p.u < 29 && std::fabs(p.v - 26) < 1.8f ? Tone(60, 180, 60) : kNothing;
   const float across = fx::wrapf((q - 7 + angle_of(p.u, p.v) * (5 / 256.0f)) / 5, 1);
@@ -718,7 +716,7 @@ Tone hose(const Spot &p) {  // rolled up, one end loose
 }
 
 Tone bush(const Spot &p) {
-  const float q = length(p.u, p.v);
+  const float q = fx::length(p.u, p.v);
   if (q > 25.6f)
     return kNothing;
   if (q > 18.4f) {
@@ -729,7 +727,7 @@ Tone bush(const Spot &p) {
   const float leaves = soft(p.u / 3, p.v / 3, 6);
   if (leaves > 0.84f)
     return {255, 130, 170};
-  return blend(Tone(20, 80, 36), Tone(120, 200, 80), unit(0.72f - (p.x + p.y) / 70 + (leaves - 0.5f) * 0.7f));
+  return blend(Tone(20, 80, 36), Tone(120, 200, 80), fx::clamp01(0.72f - (p.x + p.y) / 70 + (leaves - 0.5f) * 0.7f));
 }
 
 Tone picnic(const Spot &p) {  // a cloth, a basket, a plate
@@ -957,7 +955,7 @@ void Table::lay_thing_(int index, int tries) {
   for (; tries > 0; tries--) {
     thing.x = float(rng_.below(Circuit::kWide));
     thing.y = float(rng_.below(Circuit::kHigh));
-    const float angle = float(rng_.below(628)) * (0.01f * fx::kUnits), c = fx::wave(angle + 64), s = fx::wave(angle);
+    const float angle = float(rng_.below(628)) * (0.01f * fx::kUnits), c = fx::cowave(angle), s = fx::wave(angle);
     thing.ahead_x = c;
     thing.ahead_y = s;
     thing.knob_x = thing.x + room.u * c - room.v * s;
@@ -1034,7 +1032,7 @@ void Table::lay_flecks_(int side) {
   for (int k = 0; k < n && fleck_count_ < kMostFlecks; k++) {
     const Point p = circuit_.at(float(k * circuit_.count()) / float(n), side ? Circuit::kRoad : -Circuit::kRoad);
     // Inside a bend they come closer, or fall on the road: those are left out.
-    if (length(p.x - last.x, p.y - last.y) < kind->apart * 0.62f || p.x < 0 || p.y < 0 || p.x > Circuit::kWide ||
+    if (fx::length(p.x - last.x, p.y - last.y) < kind->apart * 0.62f || p.x < 0 || p.y < 0 || p.x > Circuit::kWide ||
         p.y > Circuit::kHigh || circuit_.off(p.x, p.y).away < Circuit::kRoad - 1.4f)
       continue;
     last = p;
@@ -1100,7 +1098,7 @@ void Table::brush_row_(Thing &thing) {
   const float nearest = std::max(0.0f, std::fabs(down) - 0.5f), circle = kind.reach * kind.reach - nearest * nearest;
   if (circle <= 0)
     return;
-  float left = -std::sqrt(circle) - 0.5f, right = -left;
+  float left = -fx::sqrt(circle) - 0.5f, right = -left;
   const auto between = [&](float slope, float at, float most) {  // where |slope * x + at| < most
     if (std::fabs(slope) < 0.02f)
       return;
@@ -1340,7 +1338,7 @@ void Table::draw_surface_(int y, int x0, int x1, uint8_t *line) const {
           star_y = float(star_row * kStars) + (noise(star_row, column) - 0.5f) * 12;
         }
         const float dx = float(x) - star_x, dy = float(y) - star_y, away = dx * dx + dy * dy;
-        const bool star = away < 25 && away < square(3 + 2 * fx::wave(angle_of(dx, dy) * 5 + 64));
+        const bool star = away < 25 && away < square(3 + 2 * fx::cowave(angle_of(dx, dy) * 5));
         write(q, lit(star ? colors.star : colors.rug, 0.94f + 0.12f * noise(x, y)));
       }
       break;
@@ -1385,7 +1383,7 @@ void Table::draw_spills_(int y, int x0, int x1, uint8_t *line) const {
     const int last = std::min(x1, pen::ceil(middle.x + kReach));
     for (int x = std::max(x0, pen::floor(middle.x - kReach)); x < last; x++) {
       const float across = float(x) + 0.5f - middle.x, a = angle_of(across, down);
-      const float out = length(across, down) - spill.radius - 2 * fx::wave(a * 3 + turned) -
+      const float out = fx::length(across, down) - spill.radius - 2 * fx::wave(a * 3 + turned) -
                         1.2f * fx::wave(a * 5 + turned * 2);
       if (out >= 0)
         continue;
@@ -1401,7 +1399,7 @@ void Table::draw_start_(int y, int x0, int x1, uint8_t *line) const {
   const float down = float(y) + 0.5f - middle.y;
   if (std::fabs(down) > 22)
     return;
-  const float angle = circuit_.turn(0), c = fx::wave(angle + 64), s = fx::wave(angle);
+  const float angle = circuit_.turn(0), c = fx::cowave(angle), s = fx::wave(angle);
   const int last = std::min(x1, pen::ceil(middle.x + 22));
   for (int x = std::max(x0, pen::floor(middle.x - 22)); x < last; x++) {
     const float across = float(x) + 0.5f - middle.x, u = across * c + down * s, v = down * c - across * s;
@@ -1415,7 +1413,7 @@ void Table::draw_start_(int y, int x0, int x1, uint8_t *line) const {
 // A ramp across the road; for those who fly, a ribbon above it.
 void Table::draw_ramp_(int y, int x0, int x1, uint8_t *line) const {
   const bool flown = place_ == BEDROOM || place_ == GARDEN;
-  const float jump = float(circuit_.jump()), angle = circuit_.turn(jump), c = fx::wave(angle + 64), s = fx::wave(angle);
+  const float jump = float(circuit_.jump()), angle = circuit_.turn(jump), c = fx::cowave(angle), s = fx::wave(angle);
   const Point foot = circuit_.at(flown ? jump + 1 : jump - 2);
   constexpr float kReach = 28;
   if (std::fabs(float(y) + 0.5f - foot.y) > kReach)
