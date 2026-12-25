@@ -13,7 +13,7 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
-for _name in ("bubbles", "trees", "aliens", "aurora"):
+for _name in ("trees", "aliens", "aurora"):
     _effect(_name, cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # crystals: six-armed snow crystals spinning as they fall. speed: pace of the whole scene, 1 = as designed.
 _effect("crystals", cv.Schema({cv.Optional("speed"): registry.SPEED}))

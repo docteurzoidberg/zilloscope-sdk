@@ -2,7 +2,6 @@
 #include "bubbles.h"
 #include "../zilloscope_fx/pen.h"
 
-#include <cmath>
 
 namespace megazillo {
 
