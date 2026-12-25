@@ -6,15 +6,23 @@
 
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/look.h"
 #include "../zilloscope_gfx/transition.h"
-#include "style.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kGaugeEmpty;
+using fx::kGreen;
+using fx::kKhaki;
+using fx::kLegacy;
+using fx::kLegacySize;
+using fx::kRed;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 constexpr Rgb kHalfAmber = Rgb::hex(0x805800);
 // The cover's place (where the tiles mode puts its icon), the texts' column, the progress row.
 constexpr int kCoverLeft = 8, kCoverTop = 6, kCoverSize = 48;
@@ -30,7 +38,6 @@ constexpr const char *kSpeaker[] = {"...#...", "..##.#.", "####..#", "####..#", 
 
 // m:ss, or h:mm:ss from an hour; "-:--" when unknown.
 std::string time_text(int64_t ms) { return ms < 0 ? "-:--" : clock_text(ms / 1000); }
-
 
 // Buffering: three dots, lit one after the other.
 void buffering_dots(Canvas &canvas, int x, int y, uint64_t now_ms) {
@@ -126,9 +133,9 @@ void MediaView::render(Canvas &canvas, const MediaItem &item, const ViewContext 
     canvas.rect(kCoverLeft, kCoverTop, kCoverSize, kCoverSize, kDimKhaki);
     draw_rows(canvas, kNote, kCoverLeft + (kCoverSize - 33) / 2, kCoverTop + (kCoverSize - 33) / 2, kKhaki, 3);
   }
-  draw_page_dots(canvas, kCoverLeft + kCoverSize / 2, 56, item.count, item.index);
+  fx::page_dots(canvas, kCoverLeft + kCoverSize / 2, 56, item.count, item.index);
   progress(canvas, item, kTextLeft, kTextRight, kProgressTop, ctx.now_ms);
-  draw_color_line(canvas, canvas.height() - 2, 2, ctx.now_ms);
+  fx::color_line(canvas, canvas.height() - 2, 2, ctx.now_ms, 8);
   if (item.volume_age_ms < kVolumeMs)
     volume(canvas, item);
 }
@@ -144,7 +151,7 @@ void MediaView::render_idle(Canvas &canvas, const MediaIdle &idle, const ViewCon
   } else {
     canvas.text(128, 27, fonts::PIXELMIX_8, "NOTHING PLAYING", kKhaki, 1, Align::CENTER);
   }
-  draw_color_line(canvas, canvas.height() - 2, 2, ctx.now_ms);
+  fx::color_line(canvas, canvas.height() - 2, 2, ctx.now_ms, 8);
 }
 
 void register_media_view(Registry &registry) {

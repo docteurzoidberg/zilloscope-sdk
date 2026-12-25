@@ -9,12 +9,6 @@ DEPENDENCIES = ["zilloscope"]
 _REGISTER = "megazillo::megazillo_screens_register"
 _SIZE = registry.exactly(192, 64)
 
-# The media mode's view (media_view.h): its sources compiled only when the YAML has a media mode. `clock: true`: the
-# time on the "nothing playing" screen.
-registry.register_view("media", "megazillo_media", "megazillo::register_media_view", sizes=_SIZE,
-                       sources=("media_view.cpp", "media_view.h"), component=__name__,
-                       schema=cv.Schema({cv.Optional("clock"): cv.boolean}))
-
 
 class _FlightsOptions(cv.Schema):
     """The flights view's options, `radar` and `card` (both by default): refused when both are off."""
