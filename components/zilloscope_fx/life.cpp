@@ -143,7 +143,7 @@ void Life::clear(float radius) {
       const float dx = float(x) - cx;
       return dx * dx < square;
     };
-    const float half = std::sqrt(square);
+    const float half = fx::sqrt(square);
     int left = int(std::clamp(cx - half, 0.0f, float(width_ - 1)));
     int right = int(std::clamp(cx + half, 0.0f, float(width_ - 1)));
     while (left > 0 && inside(left - 1))
@@ -238,7 +238,7 @@ void LifeLight::ring(float radius) {
         const float dx = float(x) - cx;
         return dx * dx + dy * dy < limit;
       };
-      int x = int(std::clamp(cx - std::sqrt(std::max(limit - dy * dy, 0.0f)), 0.0f, float(middle + 1)));
+      int x = int(std::clamp(cx - fx::sqrt(std::max(limit - dy * dy, 0.0f)), 0.0f, float(middle + 1)));
       while (x > 0 && within(x - 1))
         x--;
       while (x <= middle && !within(x))
@@ -249,7 +249,7 @@ void LifeLight::ring(float radius) {
     uint8_t *top = light_.data() + y * width_, *bottom = light_.data() + (height_ - 1 - y) * width_;
     for (int x = from; x < to; x++) {
       const float dx = float(x) - cx, square = dx * dx + dy * dy;
-      const int v = int(250 - std::fabs(std::sqrt(square) - radius) * 50);
+      const int v = int(250 - std::fabs(fx::sqrt(square) - radius) * 50);
       for (uint8_t *cell : {top + x, top + width_ - 1 - x, bottom + x, bottom + width_ - 1 - x})
         if (v > *cell)
           *cell = uint8_t(v);

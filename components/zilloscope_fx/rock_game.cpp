@@ -21,8 +21,7 @@ constexpr float kNever = 1e9f;
 // From one angle to another by the shorter way, -128..127.
 int turn_between(int from, int to) { return ((to - from + 128) & 255) - 128; }
 // About how many steps a ship takes to turn from a direction to another, from their dot product: the chord between them.
-float turn_time(float dot) { return std::sqrt(std::max(0.0f, 2 - 2 * dot)) * (46.0f / kTurn); }
-float length(float x, float y) { return std::sqrt(x * x + y * y); }
+float turn_time(float dot) { return fx::sqrt(std::max(0.0f, 2 - 2 * dot)) * (46.0f / kTurn); }
 
 }  // namespace
 
@@ -83,7 +82,7 @@ void RockGame::enter_(int side) {
   const float slope = rangef(rng_, -0.75f, 0.75f);
   const int tint = below(rng_, 3);
   const float place = float(below(rng_, 100)) / 100;
-  const float v = speed / std::sqrt(1 + slope * slope);
+  const float v = speed / fx::sqrt(1 + slope * slope);
   last_entry_ = step_;
   if (camera_on_()) {
     const float ahead = step_ ? 10.0f : 20 + float(along) * 0.7f;
@@ -211,7 +210,7 @@ RockGame::Look RockGame::look_ahead_(const Ship &ship, int heading, int burn, fl
       const float dx = wrap_(hazard.x[k] - px, w), square = dx * dx + dy * dy;
       if (square >= near * near)
         continue;
-      look = {std::sqrt(square) - hazard.reach, (k + 1) * kEvery, i};
+      look = {fx::sqrt(square) - hazard.reach, (k + 1) * kEvery, i};
       if (look.room < enough)
         return look;
     }
@@ -226,7 +225,7 @@ bool RockGame::lead_(const Ship &ship, float x, float y, float vx, float vy, boo
   const float a = kShotSpeed * kShotSpeed - wx * wx - wy * wy, b = dx * wx + dy * wy, c = dx * dx + dy * dy;
   if (a < 1)
     return false;
-  out.time = (b + std::sqrt(b * b + a * c)) / a;
+  out.time = (b + fx::sqrt(b * b + a * c)) / a;
   const float ax = dx + wx * out.time, ay = dy + wy * out.time;
   out.distance = std::max(0.01f, length(ax, ay));
   out.x = ax / out.distance;

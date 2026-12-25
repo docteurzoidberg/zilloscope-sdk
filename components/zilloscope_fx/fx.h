@@ -67,7 +67,10 @@ inline float sqrt(float v) { return std::sqrt(v); }
 inline float divide(float n, float by) { return n / by; }
 #endif
 
-inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+// The length of a vector (std::hypot, which is not the same float everywhere).
+inline float length(float x, float y) { return sqrt(x * x + y * y); }
+
+constexpr float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 // From a (t = 0) to b (t = 1), and beyond.
 inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -136,7 +139,10 @@ inline int units(float radians) { return round_js(radians * kUnits); }
 // x - n * floor(x / n): a position in a looping world.
 inline float wrapf(float x, float n) { return x - n * floor(x / n); }
 // The same for a whole position (a cell, a column): exact, where wrapf is a float.
-inline int wrapi(int x, int n) { return ((x % n) + n) % n; }
+constexpr int wrapi(int x, int n) {
+  const int left = x % n;
+  return left < 0 ? left + n : left;
+}
 // There and back between 0 and n: what bounces between two walls.
 inline float bounce(float v, float n) {
   v = wrapf(v, 2 * n);
@@ -172,6 +178,9 @@ inline float angle_of(float x, float y) {
   return y < 0 ? -a : a;
 }
 
+// An angle brought back between -128 and 128, as angle_of gives them: how far to turn, and which way, from one to another.
+inline float half_turn(float a) { return a - 256 * floor(a / 256 + 0.5f); }
+
 // Four bytes at once, at an address multiple of 4: one instruction on the ESP32. Not std::memcpy: ESP-IDF's stays a
 // real call there, even for four bytes.
 #if defined(__GNUC__)
@@ -191,11 +200,11 @@ inline void store4(uint8_t *p, uint32_t v) { std::memcpy(p, &v, 4); }
 inline float smoothstep(float t) { return t * t * (3 - 2 * t); }
 // The same of v between a and b: 0 up to a, 1 from b.
 inline float smoothstep(float a, float b, float v) {
-  const float t = std::clamp((v - a) / (b - a), 0.0f, 1.0f);
+  const float t = clamp01((v - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
 // The smooth step of any t: 0 before 0, 1 after 1.
-inline float ease(float t) { return smoothstep(std::clamp(t, 0.0f, 1.0f)); }
+inline float ease(float t) { return smoothstep(clamp01(t)); }
 
 // e^-x for x >= 0, the same float everywhere, where std::exp is not: a table for the whole part, a polynomial for the
 // rest, within a quarter of a percent. 1 for a negative x, 0 from 8.
@@ -220,6 +229,12 @@ constexpr Colorf colorf(Rgb c) { return {float(c.r), float(c.g), float(c.b)}; }
 inline Colorf mix(const Colorf &a, const Colorf &b, float k) {
   return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k};
 }
+// The same in a light of k, 1 for the whole colour.
+inline Colorf scaled(const Colorf &c, float k) { return {c.r * k, c.g * k, c.b * k}; }
+// What is drawn of it: each channel rounded once and bounded (channel).
+inline Rgb rounded(const Colorf &c) { return Rgb(channel(c.r), channel(c.g), channel(c.b)); }
+// A part of a colour, 0 to 1, in the 256ths that the pen's lights and between() take: cut, 256 at 1 only.
+constexpr int part256(float k) { return int(k * 256); }
 // Hue (in turns, any), saturation and value (0 to 1) to a colour.
 inline Colorf hsvf(float h, float s, float v) {
   h -= floor(h);
@@ -281,7 +296,7 @@ std::vector<uint8_t> gradient(std::initializer_list<Stop> stops, int n);
 // for what is read a few times a frame and mixed again before it is rounded.
 template<size_t N> Colorf gradient_at(const Stop (&stops)[N], float v) {
   const auto color = [](const Stop &stop) { return Colorf{float(stop.r), float(stop.g), float(stop.b)}; };
-  v = std::clamp(v, 0.0f, 1.0f);
+  v = clamp01(v);
   for (size_t i = 1; i < N; i++)
     if (v <= stops[i].pos)
       return mix(color(stops[i - 1]), color(stops[i]), (v - stops[i - 1].pos) / (stops[i].pos - stops[i - 1].pos));

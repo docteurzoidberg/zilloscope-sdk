@@ -102,6 +102,8 @@ const fx = {
   round_js: Math.round,  // fx::round_js is Math.round (halves up)
   turn(now, period) { return Math.floor((now % period) * 256 / period); },  // an angle on the sine table
   wrapf(x, n) { return x - n * Math.floor(x / n); },
+  length(x, y) { return Math.sqrt(x * x + y * y); },
+  half_turn(a) { return a - 256 * Math.floor(a / 256 + 0.5); },  // an angle between -128 and 128
   mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; },
   hsvf(h, s, v) {  // hue in turns, saturation and value 0..1, to 0..255 floats
     h -= Math.floor(h);

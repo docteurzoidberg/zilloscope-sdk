@@ -653,6 +653,10 @@ void test_fx_shared() {
     finest = std::max(finest, std::fabs(fx::angle_of(x, y) - float(a) * 256 / 3600));
   }
   check(finest < 0.002f, "angle_of: within two thousandths of a table step all the way round: " + std::to_string(finest));
+  check(fx::half_turn(0) == 0 && fx::half_turn(200) == -56 && fx::half_turn(-200) == 56 && fx::half_turn(256 * 5 + 3) == 3 &&
+            fx::half_turn(127) == 127 && fx::half_turn(128) == -128,
+        "half_turn: the short way round, any number of turns");
+  check(fx::length(3, -4) == 5 && fx::length(0, 0) == 0, "length: of a vector");
 
   check(fx::bounce(0, 10) == 0 && fx::bounce(4, 10) == 4 && fx::bounce(10, 10) == 10 && fx::bounce(13, 10) == 7 &&
             fx::bounce(20, 10) == 0 && fx::bounce(-3, 10) == 3 && fx::bounce(24, 10) == 4,
@@ -812,6 +816,9 @@ void test_frame() {
             is(fx::gradient_at(kSky, -3), 0, 0, 100) && is(fx::gradient_at(kSky, 7), 100, 200, 0),
         "gradient_at: between its stops, bounded at the ends");
   check(fx::wrapi(-1, 5) == 4 && fx::wrapi(5, 5) == 0 && fx::wrapi(-10, 5) == 0 && fx::wrapi(7, 5) == 2, "wrapi: a whole position");
+  check(is(fx::scaled({10, 20, 30.5f}, 2), 20, 40, 61), "colours in floats: in a light");
+  check(fx::rounded({-3, 99.5f, 300}) == Rgb(0, 100, 255), "colours in floats: rounded once and bounded");
+  check(fx::part256(0) == 0 && fx::part256(0.999f) == 255 && fx::part256(1) == 256, "part256: 256 at 1 only");
 }
 
 void test_noise() {

@@ -71,7 +71,7 @@ uint8_t BrickGame::brick_at_(int x, int y) const {
 
 // How far behind the level's clock: 1 on time, more when too many bricks are left, less when ahead.
 float BrickGame::late_() const {
-  const float u = std::clamp(float(step_ - kIntro) / float(kLasers - kIntro), 0.0f, 1.0f);
+  const float u = clamp01(float(step_ - kIntro) / float(kLasers - kIntro));
   return float(left_ + 2) / (float(total_) * (1 - u) + 2);
 }
 
@@ -113,7 +113,7 @@ void BrickGame::smash_(int index, int owner) {
 }
 
 void BrickGame::shoot_(Ball &ball, const Pad &pad, float slope) {
-  const float q = 1 / std::sqrt(1 + slope * slope);
+  const float q = 1 / fx::sqrt(1 + slope * slope);
   ball.v[pad.normal] = float(-pad.out) * q;
   ball.v[1 - pad.normal] = slope * q;
   ball.aimed = false;
