@@ -2,7 +2,6 @@
 #include "matrix.h"
 
 #include <algorithm>
-#include <cmath>
 #include <string>
 
 #include "../zilloscope_fx/cycles.h"

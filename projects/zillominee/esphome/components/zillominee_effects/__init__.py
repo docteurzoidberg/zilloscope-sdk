@@ -13,14 +13,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# style: rain (Megazillo's rain, one LED per character), glyphs (its 3 x 4 glyphs) or origin (the original effect).
-_effect(
-    "matrix",
-    cv.Schema({
-        cv.Optional("style"): cv.one_of("rain", "glyphs", "origin", lower=True),
-        cv.Optional("speed"): registry.SPEED,
-    }),
-)
 
 # style: megazillo (Megazillo's plasma, as it is), rainbow (the classic plasma, softer), lava (a lava lamp) or neon (the
 # plasma's contour lines).
