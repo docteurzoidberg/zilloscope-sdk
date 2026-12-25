@@ -11,6 +11,7 @@
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using fx::hash32;
 using Pen = fx::Pen<192, 64>;
 
@@ -23,7 +24,7 @@ struct SunGlow {
   uint8_t v[26 * 26];
   SunGlow() {
     for (int d2 = 0; d2 < 676; d2++) {
-      const float d = std::sqrt(float(d2)), k = 1 - (d - 18) / 8;
+      const float d = fx::sqrt(float(d2)), k = 1 - (d - 18) / 8;
       v[d2] = uint8_t(d > 18 && d < 26 ? fx::round_js(70 * k * k) : 0);
     }
   }
@@ -145,7 +146,7 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, R
   uint8_t *p = pen.data();
   const uint8_t *sun_glow = glow().v;
   // cycle: dusk is 0 with the sun up, 1 when it is down, over 90 s; without it, 0 and every term below as before
-  const float dusk = cycle_ ? 0.5f - 0.5f * fx::wave(float(now_ms % 90000) * 256 / 90000 + 64) : 0.0f;
+  const float dusk = cycle_ ? 0.5f - 0.5f * fx::cowave(float(now_ms % 90000) * 256 / 90000) : 0.0f;
   const float dim = 1 - 0.6f * dusk;
   const int HZ = kHorizon, CX = 96, CY = 27 + fx::round_js(dusk * 31), R = 18;
   const int shift6 = int((now_ms / 200) % 6);  // stripe drift, only used modulo 6
@@ -155,7 +156,7 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, R
                 SB = sky_[y * 3 + 2] + (night_[y * 3 + 2] - sky_[y * 3 + 2]) * dusk;
     const int dy = y - CY, o = y - (CY - 3);
     const int gap_w = o >= 0 ? std::min(4, 1 + o / 5) : 0;
-    const bool gap = o >= 0 && (((o - shift6) % 6 + 6) % 6) < gap_w;
+    const bool gap = o >= 0 && fx::wrapi(o - shift6, 6) < gap_w;
     for (int x = 0; x < W; x++) {
       float r = SR, g = SG, b = SB;
       const int dx = x - CX;
@@ -211,7 +212,7 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, R
     const float zt = zt_[y], zb = zb_[y], fade = std::min(1.0f, float(y - HZ) / 14.0f),
                 f = (0.25f + 0.75f * fade) * dim;
     const float base = (6 + (y - HZ) * 0.5f) * dim;
-    const bool hline = std::floor((zt + scroll) / 3) != std::floor((zb + scroll) / 3) || zt - zb > 4;
+    const bool hline = fx::floor((zt + scroll) / 3) != fx::floor((zb + scroll) / 3) || zt - zb > 4;
     const uint8_t lr = uint8_t(std::min(255.0f, base * 0.5f + 255 * f)), lg = uint8_t(50 * f),
                   lb = uint8_t(std::min(255.0f, base + 200 * f));
     uint8_t *row = p + y * W * 3;
@@ -234,10 +235,10 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, R
       }
       continue;
     }
-    const int kmax = int(std::ceil(97 / st));
+    const int kmax = pen::ceil(97 / st);
     for (int k = -kmax; k <= kmax; k++) {  // each column line covers a short span on this row
       const float xa = CX + k * st, xb = CX + k * sb;
-      int x0 = int(std::floor(std::min(xa, xb))), x1 = int(std::floor(std::max(xa, xb)));
+      int x0 = pen::floor(std::min(xa, xb)), x1 = pen::floor(std::max(xa, xb));
       if (x0 < 0)
         x0 = 0;
       if (x1 > W - 1)

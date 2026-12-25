@@ -13,14 +13,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
-# sunset: cycle (the sun sets and rises over 90 s), background (mountains or city), foreground (grid or sea); they
-# combine freely. speed: pace of the whole scene, 1 = as designed.
-_effect("sunset", cv.Schema({
-    cv.Optional("cycle"): cv.boolean,
-    cv.Optional("background"): cv.one_of("mountains", "city", lower=True),
-    cv.Optional("foreground"): cv.one_of("grid", "sea", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}))
 # plasma: style megazillo (Megazillo's own, the default), lava (a lava lamp in a wide tank) or neon (the contour lines
 # of a plasma field). speed: pace of the whole scene, 1 = as designed.
 _effect("plasma", cv.Schema({
