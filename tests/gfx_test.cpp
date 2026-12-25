@@ -18,6 +18,7 @@
 #include "../components/zilloscope_fx/cycles.h"
 #include "../components/zilloscope_fx/frame.h"
 #include "../components/zilloscope_fx/fx.h"
+#include "../components/zilloscope_fx/look.h"
 #include "../components/zilloscope_fx/noise.h"
 #include "../components/zilloscope_fx/palette.h"
 #include "../components/zilloscope_fx/pen.h"
@@ -729,6 +730,43 @@ void test_tour() {
         "palette: the ends of the legacy line");
 }
 
+// The look that the displays' screens share (look.h): the line of the legacy colours, the page dots.
+void test_look() {
+  Canvas canvas(40, 6), part(40, 6);
+  const auto lit = [](const Canvas &c) {
+    int count = 0;
+    for (int y = 0; y < c.height(); y++)
+      for (int x = 0; x < c.width(); x++)
+        count += !(c.get(x, y) == Rgb());
+    return count;
+  };
+  fx::color_line(canvas, 4, 2, 0, 5);
+  check(canvas.get(0, 4) == fx::kLegacy[0] && canvas.get(4, 5) == fx::kLegacy[0] && canvas.get(5, 4) == fx::kLegacy[1] &&
+            canvas.get(35, 4) == fx::kLegacy[0] && lit(canvas) == 80,
+        "color_line: 5 pixels a colour, over the two rows only");
+  fx::color_line(canvas, 4, 2, 80 * 3, 5, 80);
+  check(canvas.get(1, 4) == fx::kLegacy[0] && canvas.get(2, 4) == fx::kLegacy[1], "color_line: a pixel every 80 ms");
+  constexpr uint64_t kYear = 365ull * 24 * 3600 * 1000;
+  fx::color_line(canvas, 4, 2, kYear, 8);
+  fx::color_line(part, 10, 4, 20, 2, kYear, 8);
+  bool same = lit(part) == 40;
+  for (int x = 10; x < 30; x++)
+    same = same && part.get(x, 4) == canvas.get(x, 4) && part.get(x, 5) == canvas.get(x, 5);
+  check(same, "color_line: a part of the width has the colours of the whole line, after a year too");
+
+  canvas.clear();
+  fx::page_dots(canvas, 20, 1, 1, 0);
+  check(lit(canvas) == 0, "page_dots: none for a single item");
+  fx::page_dots(canvas, 20, 1, 3, 1);
+  check(lit(canvas) == 12 && canvas.get(15, 1) == fx::kDimKhaki && canvas.get(19, 2) == fx::kKhaki &&
+            canvas.get(24, 2) == fx::kDimKhaki && canvas.get(25, 1) == Rgb(),
+        "page_dots: around their centre, the current one lit");
+  canvas.clear();
+  fx::page_dots(canvas, 20, 1, 3, 0, Align::LEFT);
+  check(canvas.get(20, 1) == fx::kKhaki && canvas.get(29, 2) == fx::kDimKhaki && canvas.get(19, 1) == Rgb(),
+        "page_dots: from their left edge");
+}
+
 // The textures of a place (stones.h), painted a few rows at a time.
 struct TwoStones : fx::StonePatterns<2> {
   // The first pattern has two greys that are nearly the same, and white; the second one a colour per column.
@@ -867,6 +905,7 @@ int main() {
   test_noise();
   test_frame();
   test_tour();
+  test_look();
   test_stones();
   test_fx_shared();
   test_pen();

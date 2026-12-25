@@ -18,7 +18,8 @@ below.
 | [`noise.h`](#noiseh-smooth-noise) | textures, clouds, water |
 | [`tour.h`](#tourh-stonesh-paletteh) | an effect that takes several places in turn |
 | [`stones.h`](#tourh-stonesh-paletteh) | walls, floors and ceilings seen from inside |
-| [`palette.h`](#tourh-stonesh-paletteh) | the colours that the displays share |
+| [`palette.h`](#tourh-stonesh-paletteh) | the colours of the multicolour line, which the displays share |
+| [`look.h`](#lookh-screens-and-views) | the screens and the views: the colours of their texts and gauges, the line, the page dots |
 | [`life.h`, `brick_game.h`, `rock_game.h`](#the-shared-games) | the games that the effects of several displays play |
 | `hot.h` | first line of every effect's source file: `-O2` in a firmware built with `-Os`, the same pixels |
 
@@ -163,6 +164,14 @@ Textures painted ahead take the floats, clouds and water read at every step the 
 - `StonePatterns<n>`: textures of 32 x 32, a byte per pixel, painted a few rows a step (`paint_rows_`) so that those of
   the next place are ready in time, then read by `texels(pattern)` and `colors()`.
 - `kLegacy[kLegacySize]`: the seven colours of the first Zillominee's multicolour line.
+
+## `look.h`: screens and views
+
+- `kWhite`, `kKhaki`, `kDimKhaki`, `kRed`, `kGreen`, `kGaugeEmpty`: the colours of the texts, the marks and the gauges. A
+  colour that a single display has stays in its screens.
+- `color_line(canvas, y, height, now_ms, px_per_color, ms_per_px)`: the scrolling line of the legacy colours, over the
+  whole width; with `x` and a `width` too, over a part of it.
+- `page_dots(canvas, x, y, count, current, align)`: the dots of a view that shows items in turn, the current one lit.
 
 ## The shared games
 
