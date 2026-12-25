@@ -9,6 +9,7 @@
 // with its option `clock: true`. With the mode's `cover: true`, the record's label is the player's cover (9 x 9), and
 // the light on the grooves its colour (its average, as bright as it goes).
 #include "../zilloscope/params.h"
+#include "../zilloscope/registry.h"
 #include "../zilloscope_mode_media/media_mode.h"
 
 namespace zillominee {
@@ -35,7 +36,7 @@ class MediaView : public zilloscope::MediaView {
   bool clock_;
 };
 
-// Its own registration (its sources compiled only when the device's YAML has a media mode: screens' __init__.py).
+// Adds the "zillominee_media" view type to the registry (called by the generated configuration when the YAML uses it).
 void register_media_view(zilloscope::Registry &registry);
 
 }  // namespace zillominee

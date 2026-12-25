@@ -9,18 +9,23 @@
 #include "../zilloscope/hash.h"
 #include "../zilloscope_fonts/fonts.h"
 #include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/look.h"
 #include "../zilloscope_gfx/icon.h"
-#include "style.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kGaugeEmpty;
+using fx::kKhaki;
+using fx::kLegacy;
+using fx::kLegacySize;
 namespace fx = zilloscope::fx;
 
 namespace {
 
-using style::kAmber, style::kKhaki, style::kDimKhaki;
-constexpr Rgb kGaugeEmpty = Rgb::hex(0x26301a), kRed = Rgb::hex(0xff2020);
+constexpr Rgb kAmber = Rgb::hex(0xffb030);
+constexpr Rgb kRed = Rgb::hex(0xff2020);
 constexpr Rgb kShine = Rgb::hex(0x9a9a90);
 // The record: centre (17.5, 12) in screen units (pixel x covers x..x+1), radius 11, rows 1 to 22; its label's radius.
 constexpr float kCx = 17.5f, kCy = 12.0f, kRadius = 11.0f, kLabel = 4.6f, kHole = 0.8f;
@@ -42,7 +47,7 @@ uint32_t hash(uint32_t a, uint32_t b) { return mix32(a * 0x9e3779b9u ^ mix32(b +
 
 // The label's colour, drawn from the title: the same for a track wherever it is drawn.
 Rgb label_color(const std::string &title) {
-  return style::kLegacy[hash(fnv1a(title), 3) % style::kLegacySize];
+  return kLegacy[hash(fnv1a(title), 3) % kLegacySize];
 }
 
 // With a cover, the light's colour: the cover's average, as bright as it goes (the same hue).

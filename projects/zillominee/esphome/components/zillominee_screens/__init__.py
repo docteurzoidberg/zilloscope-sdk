@@ -13,13 +13,6 @@ _SIZE = registry.exactly(35, 25)
 # Offline (offline.h, mirrors only): mast (Megazillo's), unplugged or no_signal; the unlit colour line.
 
 
-# The media mode's view (media_view.h): its sources compiled only when the YAML has a media mode. `clock: true`: the
-# time on the "nothing playing" screen.
-registry.register_view("media", "zillominee_media", "zillominee::register_media_view", sizes=_SIZE,
-                       sources=("media_view.cpp", "media_view.h"), component=__name__,
-                       schema=cv.Schema({cv.Optional("clock"): cv.boolean}))
-
-
 class _FlightsOptions(cv.Schema):
     """The flights view's options: the card (by default) or the radar, never both (no room for both in 35 x 25)."""
 
