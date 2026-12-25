@@ -60,7 +60,6 @@ EFFECT_ICONS = {
     "fire_coarse": "mdi:campfire",
     "bricks_duel": "mdi:table-tennis",
     "bricks_pictures": "mdi:puzzle",
-    "life": "mdi:bacteria",
     "life_mandala": "mdi:flower",
     "life_machines": "mdi:grid",
     "plumber": "mdi:gamepad-variant",

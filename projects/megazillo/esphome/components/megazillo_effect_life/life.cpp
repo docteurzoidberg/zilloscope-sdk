@@ -2,7 +2,6 @@
 #include "life.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "../zilloscope_fx/cycles.h"
@@ -58,7 +57,7 @@ void LifeEffect::start(Canvas &, Rng &rng) {
     for (int y = 0; y < kHeight; y++)
       for (int x = 0; x < kWidth; x++) {
         const float dx = float(x) - kWidth / 2 + 0.5f, dy = float(y) - kHeight / 2 + 0.5f;
-        distance_[size_t(y * kWidth + x)] = uint8_t(std::sqrt(dx * dx + dy * dy));
+        distance_[size_t(y * kWidth + x)] = uint8_t(fx::length(dx, dy));
       }
     return;
   }

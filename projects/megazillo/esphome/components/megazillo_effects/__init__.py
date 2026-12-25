@@ -14,15 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# life: Conway's Game of Life, a new board every 22 s. style: colonies (five colours that meet and take land from each
-# other, the default), mandala (a kaleidoscope: seeds with two mirrors) or machines (glider guns, ZILLO dissolving,
-# spaceships and pulsars, in turn). speed: pace of the whole scene, 1 = as designed; at most 2, as its steps cost each
-# time (twice as many per frame at 2).
-_effect("life", cv.Schema({
-    cv.Optional("style"): cv.one_of("colonies", "mandala", "machines", lower=True),
-    cv.Optional("speed"): cv.float_range(0.25, 2),
-}))
-
 # plumber: a platform game that plays by itself, a new level every 48 s, four worlds in turn (day, cave, forest,
 # castle). world: tour (the four in turn, the default) or the one to stay in. hud (the coins and the time, on by
 # default). speed: pace of the whole scene, 1 = as designed.
