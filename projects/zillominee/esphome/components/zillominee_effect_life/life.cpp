@@ -2,7 +2,6 @@
 #include "life.h"
 
 #include <algorithm>
-#include <cmath>
 #include <string>
 
 #include "../zilloscope_fx/cycles.h"
@@ -64,7 +63,7 @@ LifeEffect::LifeEffect(const Params &params) : pace_(params) {
     for (int y = 0; y < kHeight; y++)
       for (int x = 0; x < kWidth; x++) {
         const int dx = x - kWidth / 2, dy = y - kHeight / 2;
-        distance_[size_t(y * kWidth + x)] = uint8_t(std::sqrt(float(dx * dx + dy * dy)) * 4);
+        distance_[size_t(y * kWidth + x)] = uint8_t(fx::sqrt(float(dx * dx + dy * dy)) * 4);
       }
   }
 }

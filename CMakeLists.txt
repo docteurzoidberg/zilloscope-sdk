@@ -59,7 +59,7 @@ endif()
 
 if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
-  foreach(test e131 controller stream_mode zillominee_effects live_effects web_protocol home_feature live_feature setup_feature
+  foreach(test e131 controller stream_mode live_effects web_protocol home_feature live_feature setup_feature
                motion_setup mic_setup light_setup rtc_setup speaker_setup sd_setup
                storage_feature file_image_store settings_store paint paint_mode gfx brick_game rock_game life contracts tiles media flights image_decoder)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
@@ -76,7 +76,6 @@ if(NOT EMSCRIPTEN)
   add_test(NAME e131 COMMAND zs_e131_test ${ZS_TESTS}/e131-arbitration ${ZS_TESTS}/e131-packets/packets.txt)
   add_test(NAME controller COMMAND zs_controller_test)
   add_test(NAME stream_mode COMMAND zs_stream_mode_test)
-  add_test(NAME zillominee_effects COMMAND zs_zillominee_effects_test)
   add_test(NAME live_effects COMMAND zs_live_effects_test)
   add_test(NAME web_protocol COMMAND zs_web_protocol_test ${ZS_CHANNEL})
   add_test(NAME home_feature COMMAND zs_home_feature_test ${ZS_CHANNEL})

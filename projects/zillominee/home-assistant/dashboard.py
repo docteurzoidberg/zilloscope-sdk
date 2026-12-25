@@ -57,7 +57,6 @@ EFFECT_ICONS = {
     "sunset_mer": "mdi:waves",
     "briques_duel": "mdi:table-tennis",
     "briques_images": "mdi:puzzle",
-    "vie": "mdi:bacteria",
     "vie_mandala": "mdi:flower",
     "vie_machines": "mdi:grid",
 }
