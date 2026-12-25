@@ -14,18 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# storm: a storm by night, a round every 40 s: rain, neon signs, lightning that lights up the clouds. place: tour (the
-# three in turn, the default), window (the city out of focus behind the glass, drops that hold it sharp and upside down),
-# street (signs, umbrellas and cars, all of it again on the wet road) or sea (a lighthouse, a boat in the waves). cat:
-# the cat of the window and its mug, on by default. speed: pace of the whole scene, 1 = as designed.
-_effect("storm", cv.Schema({
-    cv.Optional("place"): registry.tour("window", "street", "sea"),
-    cv.Optional("cat"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["storm_place.h", "storm_weather.cpp", "storm_weather.h", "storm_city.cpp", "storm_city.h",
-             "storm_window.cpp", "storm_window.h", "storm_street.cpp", "storm_street.h", "storm_sea.cpp", "storm_sea.h",
-             "storm_art.h"])
-
 
 # vu_meter: what the microphone hears, on the front of an old machine; the microphone is required. style: dials (two
 # needles, the level and its peak, and a red lamp when it is loud, the default) or cassette (a deck: two bars of light,

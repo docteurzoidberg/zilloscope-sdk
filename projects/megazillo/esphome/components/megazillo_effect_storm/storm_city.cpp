@@ -37,7 +37,7 @@ void paint_sky(uint8_t *pixels, int from, int to, int bottom, const Mood &mood, 
     columns.row(cloud, 6, float(y) / 7 + drift);
     const float low = float(y) / float(bottom);
     const Rgb sky = pen::mixed(mood.high, mood.low, low * low);
-    const int thick = part(0.5f * (1 - low * 0.6f));
+    const int thick = fx::part256(0.5f * (1 - low * 0.6f));
     uint8_t *q = pixels + y * kWidth * 3;
     for (int x = 0; x < kWidth; x++, q += 3) {
       Pen::write(q, sky);
@@ -127,7 +127,7 @@ float light_of(const Sign &sign, int at) {
 
 void draw_sign(Pen &pen, const Sign &sign, float light) {
   const Rgb frame = pen::scaled(sign.color, light), letter = pen::mixed(frame, kWhite, 0.45f * light);
-  pen.veil(sign.x, sign.y, sign.w, sign.h, kSignBack, part(0.85f));
+  pen.veil(sign.x, sign.y, sign.w, sign.h, kSignBack, fx::part256(0.85f));
   pen.rect(sign.x, sign.y, sign.w, 1, frame);
   pen.rect(sign.x, sign.y + sign.h - 1, sign.w, 1, frame);
   pen.rect(sign.x, sign.y, 1, sign.h, frame);

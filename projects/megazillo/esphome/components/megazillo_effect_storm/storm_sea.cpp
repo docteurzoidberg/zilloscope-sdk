@@ -92,11 +92,11 @@ void Sea::paint_(int piece) {
 void Sea::paint_clouds_(int y) {
   const SeaMood &mood = kSeaMoods[round_.mood];
   const float down = std::min(1.0f, float(y) / 44);
-  const Rgb sky = pen::mixed(mood.high, mood.low, down * std::sqrt(down)), thick = pen::scaled(mood.low, 0.5f);
+  const Rgb sky = pen::mixed(mood.high, mood.low, down * fx::sqrt(down)), thick = pen::scaled(mood.low, 0.5f);
   uint8_t *q = clouds_.data() + y * kThick * 3;
   for (int i = 0; i < kThick; i++, q += 3) {
     const float level = float(i) / (kThick - 1);
-    const float solid = std::clamp((level - 0.36f) * 2.2f, 0.0f, 1.0f) * (1 - float(y) / 46);
+    const float solid = fx::clamp01((level - 0.36f) * 2.2f) * (1 - float(y) / 46);
     Pen::write(q, pen::mixed(sky, pen::mixed(thick, kCloudEdge, level * 0.45f), solid * 0.8f));
   }
 }
@@ -173,7 +173,7 @@ void Sea::draw(Pen &pen, int at) {
   draw_clouds_(pen, at, flash);
   if (flash.bolt())
     draw_bolt(pen, flash, 36, nullptr);
-  const float turn = float(at) * 2.1f, side = fx::wave(turn), toward_us = fx::wave(turn + 64);
+  const float turn = float(at) * 2.1f, side = fx::wave(turn), toward_us = fx::cowave(turn);
   draw_beam_(pen, side > 0 ? 1 : -1, std::fabs(side));
 
   draw_wave_(pen, 0, at, lit);
@@ -252,7 +252,7 @@ void Sea::light_water_(const Flash &flash) {
     const Water &from = water_[size_t(wave)];
     Water &to = water_[size_t(kWaves + wave)];
     for (int i = 0; i < kDeep; i++) {
-      const int k = part(flash.light * (depth_of(i) < 2 ? 0.6f : 0.18f));
+      const int k = fx::part256(flash.light * (depth_of(i) < 2 ? 0.6f : 0.18f));
       for (int kind = 0; kind < kKinds; kind++) {
         Rgb color = from.of[kind][i];
         color.r = uint8_t(color.r + ((kWaterLit.r - color.r) * k >> 8));
@@ -338,14 +338,14 @@ void Sea::draw_boat_(Pen &pen, int at, const Flash &flash) const {
     const uint32_t hash = hash32(i, uint32_t(at >> 3), 29);
     const int x = pen::round(middle + float(toward * (14 + int(hash % 6))));
     if (uint8_t *q = pen.at(x, pen::round(water - 2) - int((hash >> 6) % 7)))
-      Pen::blend(q, kBow, part(0.6f));
+      Pen::blend(q, kBow, fx::part256(0.6f));
   }
   pen.glow(middle + float(toward), water - 9, 7, kBoatLamp, 0.5f);
 }
 
 void Sea::draw_island_(Pen &pen, const Flash &flash) const {
   const int left = tower_ - kIslandLeft, first = std::max(0, -left), last = std::min(int(kIslandWide), kWidth - left);
-  const int rock = part(flash.light * 0.35f), tower = part(flash.light * 0.4f);
+  const int rock = fx::part256(flash.light * 0.35f), tower = fx::part256(flash.light * 0.4f);
   for (int j = 0; j < kIslandHigh; j++) {
     const uint8_t *from = island_.data() + (j * kIslandWide + first) * 3;
     uint8_t *q = pen.row(kIslandTop + j) + (left + first) * 3;
@@ -376,7 +376,7 @@ void Sea::draw_spray_(Pen &pen, int at) const {
     if (now.at > kLasts)
       continue;
     const float age = float(now.at);
-    const int solid = part(0.9f * (1 - age / 50));
+    const int solid = fx::part256(0.9f * (1 - age / 50));
     for (uint32_t j = 0; j < kDrops; j++) {
       const uint32_t hash = hash32(j, now.index, i, 23);
       const float up = 0.35f + float(hash % 100) / 105, aside = (float((hash >> 7) % 100) - 50) / 42;

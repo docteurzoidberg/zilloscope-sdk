@@ -1,4 +1,4 @@
-// Megazillo's storm (megazillo_effects/storm.h). A frame drawn alone is the one played, in each place, at any speed and
+// Megazillo's storm (../storm.h). A frame drawn alone is the one played, in each place, at any speed and
 // after years of uptime (a mirror that joins late has only the time and the seed), however far ahead its round was
 // painted. The lightning strikes at every round, as it did in the mock-up that was chosen: never more often, and the
 // display as a whole never flashes more than its strikes say. Two signs of a street never say the same. The tour shows
@@ -10,11 +10,11 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_fx/pen.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/storm.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/storm_street.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/storm_window.h"
-#include "../components/zilloscope_fx/tour.h"
+#include "../zilloscope_fx/pen.h"
+#include "../storm.h"
+#include "../storm_street.h"
+#include "../storm_window.h"
+#include "../zilloscope_fx/tour.h"
 
 using zilloscope::fx::kTour;
 using megazillo::StormEffect;

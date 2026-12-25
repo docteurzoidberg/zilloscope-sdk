@@ -110,7 +110,7 @@ constexpr int kSmall = 11;  // eighths: up to this radius a drop is half clear
 // A light far away and out of focus: a disc, brighter at its rim.
 void draw_blot(Pen &pen, float cx, float cy, float r, Rgb color, float light) {
   const float core = (r - 1) * (r - 1);
-  const int rim = part(light), middle = part(light * 0.72f);
+  const int rim = fx::part256(light), middle = fx::part256(light * 0.72f);
   Pen::rows_of_disc(cx, cy, r, [&](int y, int left, int right) {
     const float dy = float(y) - cy;
     uint8_t *q = pen.row(y) + left * 3;
@@ -153,7 +153,7 @@ void Window::paint_(int piece) {
       uint8_t *q = pen.row(y);
       for (int x = 0; x < kWidth; x++, q += 3, above += 3) {
         Pen::write(q, kWetStreet);
-        Pen::blend(q, Rgb(above[0], above[1], above[2]), part(0.4f));
+        Pen::blend(q, Rgb(above[0], above[1], above[2]), fx::part256(0.4f));
       }
     }
   } else {
@@ -286,7 +286,7 @@ void Window::draw_city_(Pen &pen, const Flash &flash) const {
     const float bend = float(lattice_noise(9, float(y) / 7, float(flash.strike.id % 90))) / 255;
     const int x = pen::round(float(flash.strike.x) + 5 * bend - 2 + float(y) * 0.1f);
     for (int u = -kHalf; u <= kHalf; u++)
-      pen.add(x + u, y, kBoltBehind, part(flash.light * (1 - float(std::abs(u)) / (kHalf + 1)) * 0.8f));
+      pen.add(x + u, y, kBoltBehind, fx::part256(flash.light * (1 - float(std::abs(u)) / (kHalf + 1)) * 0.8f));
   }
 }
 
@@ -340,8 +340,8 @@ void Window::draw_drop_(Pen &pen, float x, float y, float r, const Flash &flash,
   const DropShape &shape = kShapes.of[size];
   const int left = pen::round(x), middle = pen::round(y);
   const float light = 1.9f * (1.08f + flash.light * 1.2f);
-  const int core = part(light), dark = part(light * 0.6f), bright = part(light * 1.2f);
-  const int rim = part(0.38f + 0.4f * flash.light);
+  const int core = fx::part256(light), dark = fx::part256(light * 0.6f), bright = fx::part256(light * 1.2f);
+  const int rim = fx::part256(0.38f + 0.4f * flash.light);
   for (int v = -kReach; v <= kReach; v++) {
     const DropShape::Row &row = shape.rows[v + kReach];
     if (row.half < 0 || middle + v < 0 || middle + v >= kHeight)
@@ -366,7 +366,7 @@ void Window::draw_drop_(Pen &pen, float x, float y, float r, const Flash &flash,
   }
   const float exact = float(size) / kEighths;
   if (uint8_t *q = pen.at(left - pen::round(exact * 0.4f), middle - pen::round(exact * 0.5f)))
-    Pen::blend(q, kWhite, (size > kSmall ? part(0.85f) : part(0.42f)) * solid >> 8);
+    Pen::blend(q, kWhite, (size > kSmall ? fx::part256(0.85f) : fx::part256(0.42f)) * solid >> 8);
 }
 
 // Its trail, wiped clean: the sharp city, for a while, and small drops left behind.
@@ -384,10 +384,10 @@ void Window::draw_runner_(Pen &pen, const Runner &runner, const Flash &flash) co
         const uint8_t *from = sharp + u * 3;
         const Rgb color(uint8_t(std::min(255, from[0] * 6 / 5)), uint8_t(std::min(255, from[1] * 6 / 5)),
                         uint8_t(std::min(255, from[2] * 5 / 4)));
-        Pen::blend(q, color, part(solid * (u ? 0.45f : 0.8f)));
+        Pen::blend(q, color, fx::part256(solid * (u ? 0.45f : 0.8f)));
       }
     if ((uint32_t(y) + runner.hash % 9) % 9 == 0)
-      draw_drop_(pen, float(x), float(y), 1, flash, part(solid + 0.2f));
+      draw_drop_(pen, float(x), float(y), 1, flash, fx::part256(solid + 0.2f));
   }
   draw_drop_(pen, runner.x(runner.y), runner.y, runner.r + 0.8f, flash, 256);
 }
@@ -438,7 +438,7 @@ void Window::draw_mug_(Pen &pen, int at) const {
   pen.rect(x + 8, y + 5, 2, 1, kMug);
   for (int i = 0; i < 14; i++)
     if (uint8_t *q = pen.at(pen::round(float(x + 4) + (1 + float(i) * 0.15f) * fx::isin(i * 16 - at * 4)), y - 1 - i))
-      Pen::blend(q, kSteam, part(0.34f * (1 - float(i) / 14)));
+      Pen::blend(q, kSteam, fx::part256(0.34f * (1 - float(i) / 14)));
 }
 
 }  // namespace storm

@@ -61,7 +61,7 @@ if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
   foreach(test e131 controller stream_mode zillominee_effects live_effects web_protocol home_feature live_feature setup_feature
                motion_setup mic_setup light_setup rtc_setup speaker_setup sd_setup
-               storage_feature file_image_store settings_store paint paint_mode gfx brick_game rock_game life storm vu_meter demo_chapters rescue_cave koi_pond orrery getaway_job fretboard war_room ducks contracts tiles media flights image_decoder)
+               storage_feature file_image_store settings_store paint paint_mode gfx brick_game rock_game life vu_meter demo_chapters rescue_cave koi_pond orrery getaway_job fretboard war_room ducks contracts tiles media flights image_decoder)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -97,7 +97,6 @@ if(NOT EMSCRIPTEN)
   add_test(NAME brick_game COMMAND zs_brick_game_test)
   add_test(NAME rock_game COMMAND zs_rock_game_test)
   add_test(NAME life COMMAND zs_life_test)
-  add_test(NAME storm COMMAND zs_storm_test)
   add_test(NAME vu_meter COMMAND zs_vu_meter_test)
   add_test(NAME demo_chapters COMMAND zs_demo_chapters_test)
   add_test(NAME rescue_cave COMMAND zs_rescue_cave_test)

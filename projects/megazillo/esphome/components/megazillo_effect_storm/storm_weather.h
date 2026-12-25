@@ -17,8 +17,6 @@ namespace storm {
 constexpr int kWidth = 192, kHeight = 64;
 constexpr int kRound = 1200;  // steps of 33 ms: 40 s
 
-constexpr int part(float k) { return int(k * 256); }  // of a colour, in 256ths
-
 // ======================= a smooth noise =======================
 
 // The core's noise in whole numbers (zilloscope_fx/noise.h): random bytes on a lattice, 0 to 255, joined smoothly. It

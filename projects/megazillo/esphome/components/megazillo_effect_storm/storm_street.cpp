@@ -51,7 +51,7 @@ Street::Street()
       ripple_[size_t(j * kWidth + x)] = uint8_t((0.4f + float(row[x]) / 255) * 1.5f * 64);
     puddles.row(row, 14, y / 4);
     for (int x = 0; x < kWidth; x++)
-      wet_[size_t(j * kWidth + x)] = uint8_t(part(0.42f + 0.3f * float(row[x]) / 255));
+      wet_[size_t(j * kWidth + x)] = uint8_t(fx::part256(0.42f + 0.3f * float(row[x]) / 255));
   }
 }
 
@@ -168,7 +168,7 @@ void Street::draw_walkers_(Pen &pen, int at) const {
   const Drawing &art = kSteps[at >> 3 & 1];
   Inks inks = make_inks(kWalkerInks);
   for (const Walker &walker : walkers_) {
-    const int way = ((walker.from * 100 + walker.speed * at) % kAround + kAround) % kAround;
+    const int way = fx::wrapi(walker.from * 100 + walker.speed * at, kAround);
     const int left = (way + 50) / 100 - 20, top = 34;
     inks.of[uint8_t('U')] = pen::scaled(kNeons[walker.color], 0.75f);
     inks.of[uint8_t('V')] = pen::mixed(kNeons[walker.color], kWhite, 0.4f);
@@ -180,7 +180,7 @@ void Street::draw_walkers_(Pen &pen, int at) const {
 // mirrors two others, copied with their ends drawn out, so that a ripple may read past them.
 void Street::draw_wet_ground_(Pen &pen, int at, const Flash &flash) const {
   constexpr int kPavementRows = 2, kPast = 3;  // pixels a ripple may read past an end
-  const int lit = part(0.22f * flash.light), kept = 256 - lit;
+  const int lit = fx::part256(0.22f * flash.light), kept = 256 - lit;
   const int base[3] = {(kRoad.r * kept + kRoadLit.r * lit) >> 8, (kRoad.g * kept + kRoadLit.g * lit) >> 8,
                        (kRoad.b * kept + kRoadLit.b * lit) >> 8};
   uint8_t first[(kWidth + 2 * kPast) * 3], second[(kWidth + 2 * kPast) * 3];
@@ -205,7 +205,7 @@ void Street::draw_wet_ground_(Pen &pen, int at, const Flash &flash) const {
       for (int x = 0; x < kWidth; x++, q += 3, a += 3) {
         const uint8_t *one = a + moved(x);
         Pen::write(q, kPavement);
-        Pen::blend(q, Rgb(one[0], one[1], one[2]), part(0.3f));
+        Pen::blend(q, Rgb(one[0], one[1], one[2]), fx::part256(0.3f));
       }
       continue;
     }
@@ -236,11 +236,11 @@ void Street::draw_car_(Pen &pen, const Car &car, int at) const {
   for (int i = 0; i < kBeamLong; i++) {  // the light of its lamps in the rain, wider and wider
     const float half = 1 + float(i) * 0.16f;
     const int from = pen::round(float(line + 6) - half + float(i) * 0.05f), rows = int(2 * half) + 1;
-    const int light = part(0.34f * (1 - float(i) / kBeamLong));
+    const int light = fx::part256(0.34f * (1 - float(i) / kBeamLong));
     for (int j = 0; j < rows; j++)
       pen.add(nose + toward * i, from + j, kBeam, light);
   }
-  pen.veil(left, line + 9, art.w, 1, kBlack, part(0.6f));
+  pen.veil(left, line + 9, art.w, 1, kBlack, fx::part256(0.6f));
 
   Inks inks = make_inks(kCarInks);
   const Rgb paint = kPaints[car.paint], light = pen::scaled(paint, 1.4f);
@@ -253,7 +253,7 @@ void Street::draw_car_(Pen &pen, const Car &car, int at) const {
     const uint32_t hash = hash32(i, uint32_t(at >> 1), uint32_t(car.from));
     const int wheel = i & 1 ? 5 : art.w - 7, x = car.right ? left + wheel : left + art.w - 1 - wheel;
     if (uint8_t *q = pen.at(x - toward * int(hash % 13), line + 8 - int((hash >> 5) % 5)))
-      Pen::blend(q, kSpray, part(0.5f));
+      Pen::blend(q, kSpray, fx::part256(0.5f));
   }
   pen.rect(tail, line + 5, 1, 2, kRearLamp);
   pen.glow(float(tail), float(line + 6), kGlowWide, kRearLight, 0.5f);
@@ -265,11 +265,11 @@ void Street::draw_splashes_(Pen &pen, int at) const {
   for (uint32_t i = 0; i < 40; i++) {
     const uint32_t hash = hash32(i, uint32_t(at >> 2));
     const int x = int(hash % kWidth), y = 48 + int((hash >> 9) % 16);
-    Pen::blend(pen.at(x, y), kSpray, part(0.6f - float(age) * 0.12f));
+    Pen::blend(pen.at(x, y), kSpray, fx::part256(0.6f - float(age) * 0.12f));
     if (age)
       for (const int side : {-age, age})
         if (uint8_t *q = pen.at(x + side, y))
-          Pen::blend(q, kSplash, part(0.4f - float(age) * 0.08f));
+          Pen::blend(q, kSplash, fx::part256(0.4f - float(age) * 0.08f));
   }
 }
 

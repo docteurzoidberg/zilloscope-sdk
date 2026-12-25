@@ -106,20 +106,20 @@ void draw_bolt(Pen &pen, const Flash &flash, int bottom, const uint8_t *tops) {
   Bolt bolt{pen,
             tops,
             rng_of(flash.strike.id, 1, 2),
-            std::min(256, part(light * 1.4f)),
-            part(light * 0.7f),
-            part(light * 0.5f),
-            part(light * 0.2f)};
+            std::min(256, fx::part256(light * 1.4f)),
+            fx::part256(light * 0.7f),
+            fx::part256(light * 0.5f),
+            fx::part256(light * 0.2f)};
   const int lean = bolt.rng.range(-1, 1);
   bolt.branch(flash.strike.x, 0, bottom, lean, 2);
 }
 
 Glare::Glare(const Flash &flash, const Look &look, float cloud)
-    : columns_(13), dark_(part(look.dark)), bright_(part(look.bright)), height_(look.height), cloud_(cloud) {
+    : columns_(13), dark_(fx::part256(look.dark)), bright_(fx::part256(look.bright)), height_(look.height), cloud_(cloud) {
   const float slope = 1 / float(look.reach);
   for (int x = 0; x < kWidth; x++) {
     const float away = float(std::abs(x - flash.strike.x)) * slope, near = away < 1 ? 1 - away : 0;
-    light_[x] = uint8_t(part(flash.light * (look.far + look.near * (look.soft ? near * near : near))));
+    light_[x] = uint8_t(fx::part256(flash.light * (look.far + look.near * (look.soft ? near * near : near))));
   }
 }
 
@@ -140,10 +140,10 @@ void draw_rain(Pen &pen, int at, float lean, float strength) {
     int speed, length, light;  // tenths of a row a step, rows, 256ths
     Rgb color;
   };
-  constexpr Depth kDepths[2] = {{36, 4, part(0.62f), {120, 136, 180}}, {52, 7, 256, {190, 206, 240}}};
+  constexpr Depth kDepths[2] = {{36, 4, fx::part256(0.62f), {120, 136, 180}}, {52, 7, 256, {190, 206, 240}}};
   const int slope = int(lean * 0.02f * 65536);  // 65536ths of a column for a tenth of a row
   const int shift = pen::round(lean * 5.4f);    // so that both sides get as much at the middle of the display
-  const int light = part(strength);
+  const int light = fx::part256(strength);
   for (uint32_t i = 0; i < kDrops; i++) {
     const Depth &depth = kDepths[i % 3 == 0];
     const int way = at * depth.speed + int(hash32(i, 151) % 900) * 10;
