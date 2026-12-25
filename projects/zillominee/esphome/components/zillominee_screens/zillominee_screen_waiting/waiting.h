@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "../zilloscope/registry.h"
 #include "../zilloscope/screen.h"
 
 namespace zillominee {
@@ -21,5 +22,9 @@ class WaitingScreen : public zilloscope::Screen {
  private:
   std::vector<float> light_;  // the frame being drawn, RGB as floats (rounded once)
 };
+
+// Adds the "zillominee_waiting" screen type to the registry (called by the generated configuration when the YAML uses
+// it).
+void register_waiting_screen(zilloscope::Registry &registry);
 
 }  // namespace zillominee

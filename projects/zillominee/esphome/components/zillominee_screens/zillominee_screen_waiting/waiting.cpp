@@ -8,7 +8,6 @@
 #include "../zilloscope_fx/frame.h"
 #include "../zilloscope_fx/fx.h"
 #include "../zilloscope_fx/palette.h"
-#include "style.h"
 
 namespace zillominee {
 
@@ -28,7 +27,7 @@ using fx::wrapf;
 
 namespace {
 
-constexpr Colorf kAmber = colorf(style::kAmber), kRed = Colorf{255, 40, 20}, kDimRed = Colorf{70, 10, 5};
+constexpr Colorf kAmber = colorf(Rgb::hex(0xffb030)), kRed = Colorf{255, 40, 20}, kDimRed = Colorf{70, 10, 5};
 constexpr int kScopeX = 7, kScopeY = 7, kScopeR = 7, kBlips = 3;
 constexpr uint32_t kSweepMs = 3000;
 
@@ -124,5 +123,7 @@ void WaitingScreen::render(Canvas &canvas, const ScreenContext &ctx) {
   }
   f.out(canvas);
 }
+
+void register_waiting_screen(Registry &registry) { registry.screens().add<WaitingScreen>("zillominee_waiting"); }
 
 }  // namespace zillominee
