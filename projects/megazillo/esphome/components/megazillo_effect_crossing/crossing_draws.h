@@ -5,7 +5,7 @@
 // home too soon. AFTER A CHANGE OF THE RULES (crossing_round.h, crossing_round.cpp), OF THE LENGTH OF A DRAWING OR OF
 // WHAT DRIVES AND FLOATS IN A PLACE (crossing_art.h), CHOOSE THEM AGAIN: the same draws then give other rounds.
 // tools/run_tests.py says so when it is to be done (crossing_round: "choose the rounds again"); then
-//     build/native/zs_crossing_round_test choose
+//     build/native/zs_megazillo_effect_crossing_crossing_round_test choose
 // writes the lines to put in kDraws.
 #include <cstdint>
 

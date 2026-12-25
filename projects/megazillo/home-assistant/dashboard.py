@@ -87,7 +87,6 @@ EFFECT_ICONS = {
     "speedster_pipe": "mdi:pipe",
     "muncher_retro": "mdi:cookie-outline",
     "artillery_close_up": "mdi:bullseye",
-    "crossing": "mdi:duck",
     "dungeon": "mdi:treasure-chest",
     "storm": "mdi:weather-lightning-rainy",
     "vu_meter": "mdi:gauge",

@@ -172,7 +172,7 @@ void paint_tree(Columns &columns, Tree tree, int across, int along) {
       for (int k = 0; k < 7; k++)
         for (int z = 0; z < 8; z++) {
           const float far = float(z), turn = float(k) * 36.6f + fx::wave(y * 9) * 5 + far * 1.5f;
-          const float dx = fx::wave(turn + 64) * far, dy = fx::wave(turn) * far;
+          const float dx = fx::cowave(turn) * far, dy = fx::wave(turn) * far;
           columns.put(x + dx, y + dy, pen::scaled(kPalm[k & 1], 1.1f - far * 0.05f));
           columns.put(x + dx + 0.7f, y + dy, pen::scaled(kPalm[k & 1], 0.8f));
         }
@@ -504,7 +504,7 @@ void CrossingEffect::draw_event_(Pen &pen, const Round::Event &event) const {
       const float up = 7 * fx::wave(t * 128 / kDropsLast);
       for (int k = 0; k < 14; k++) {
         const float turn = float(k) * 18.3f, far = t * 0.6f;
-        pen.put(pen::floor(x + fx::wave(turn + 64) * far), pen::floor(y + fx::wave(turn) * far * 0.7f - up), kDrop);
+        pen.put(pen::floor(x + fx::cowave(turn) * far), pen::floor(y + fx::wave(turn) * far * 0.7f - up), kDrop);
       }
       return;
     }
@@ -513,7 +513,7 @@ void CrossingEffect::draw_event_(Pen &pen, const Round::Event &event) const {
         return;
       for (int k = 0; k < 6; k++) {
         const float turn = float(k) * 42.7f + t * 3, far = 3 + t * 0.5f;
-        pen.rect(pen::ceil(x + fx::wave(turn + 64) * far), pen::ceil(y + fx::wave(turn) * far), 2, 2, kSparks[k & 1]);
+        pen.rect(pen::ceil(x + fx::cowave(turn) * far), pen::ceil(y + fx::wave(turn) * far), 2, 2, kSparks[k & 1]);
       }
       return;
     case Round::Kind::HOME: {
@@ -598,7 +598,7 @@ void CrossingEffect::draw_flight_(Pen &pen, const Round::Animal &animal) const {
   const int x = middle_of(animal.lane), y = pen::round(float(animal.at) / Round::kOne - up);
   const int reach = int(float(body.w) * size * 0.75f);
   // From a pixel of the display to a letter of the drawing, in 65536ths.
-  const int along = int(fx::wave(turn + 64) / size * 65536), across = int(fx::wave(turn) / size * 65536);
+  const int along = int(fx::cowave(turn) / size * 65536), across = int(fx::wave(turn) / size * 65536);
   const int left = std::max(-reach, -x), right = std::min(reach, kWidth - 1 - x);
   for (int j = std::max(-reach, -y); j <= reach && y + j < kHeight; j++) {
     int u = left * along + j * across + body.w * 32768, v = -left * across + j * along + body.h * 32768;

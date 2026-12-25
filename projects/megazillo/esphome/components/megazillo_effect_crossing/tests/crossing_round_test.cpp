@@ -1,10 +1,10 @@
-// The rounds of Megazillo's crossing (megazillo_effects/crossing_round.h), played from their draws and looked at from
+// The rounds of Megazillo's crossing (../crossing_round.h), played from their draws and looked at from
 // outside, with the drawings where they are on the display: a lane never jumps and nothing overlaps on it; nobody
 // stands on water without something under it, nor under a vehicle, nor in a tree; the signals blink before a train;
 // the same round comes out of the same draw. In those that are shown (crossing_draws.h), for every place and every
 // number of animals, everybody gets home in good time. Then the effect (crossing.h): a frame drawn alone is the one of
 // who has seen everything.
-//     zs_crossing_round_test choose
+//     zs_megazillo_effect_crossing_crossing_round_test choose
 // chooses the rounds again after a change of the rules, and writes the lines of kDraws.
 #include <algorithm>
 #include <cstdint>
@@ -15,10 +15,10 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/crossing.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/crossing_art.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/crossing_draws.h"
-#include "../components/zilloscope_fx/tour.h"
+#include "../crossing.h"
+#include "../crossing_art.h"
+#include "../crossing_draws.h"
+#include "../zilloscope_fx/tour.h"
 
 using megazillo::CrossingEffect;
 using megazillo::CrossingRound;
@@ -242,7 +242,7 @@ int choose() {
     }
     lines += "    },\n";
   }
-  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effects/crossing_draws.h:\n%s",
+  std::printf("The lines of kDraws, in projects/megazillo/esphome/components/megazillo_effect_crossing/crossing_draws.h:\n%s",
               lines.c_str());
   return 0;
 }
@@ -273,9 +273,9 @@ void check_shown() {
                 "round(s) of kDraws are not fit to be shown, %d are there twice, %d list(s) have another number of "
                 "bumps.\n"
                 "Run\n"
-                "    build/native/zs_crossing_round_test choose\n"
+                "    build/native/zs_megazillo_effect_crossing_crossing_round_test choose\n"
                 "and put the lines that it writes in kDraws, in "
-                "projects/megazillo/esphome/components/megazillo_effects/crossing_draws.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_crossing/crossing_draws.h.\n",
                 wrong, twice, uneven);
   }
   std::printf("%d rounds shown, all home between the steps %d and %d of %d\n", kPlaceCount * Round::kMost * kDrawCount,

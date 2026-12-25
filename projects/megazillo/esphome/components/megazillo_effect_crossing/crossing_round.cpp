@@ -5,10 +5,12 @@
 #include <cstdlib>
 
 #include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/fx.h"
 #include "crossing_art.h"
 
 namespace megazillo {
 
+namespace fx = zilloscope::fx;
 using zilloscope::fx::rng_of;
 
 using namespace crossing;
@@ -45,11 +47,6 @@ constexpr int kTrainSpeed = 1075;
 // Around an animal, in pixels: how near a vehicle may come; how far it stands from the ends of what floats, but a water
 // lily, which is small and holds it anywhere.
 constexpr int kNear = 5, kFooting = 4;
-
-int wrap(int v, int n) {
-  v %= n;
-  return v < 0 ? v + n : v;
-}
 
 // What a place is worth to an animal that looks ahead: a lane further is worth more than anything else, then the middle
 // of the lane; a wait costs less than a detour. Home is worth all, the sooner the better.
@@ -201,25 +198,25 @@ void Round::measure_(Lane &lane) {
     const Thing &thing = lane.things[i];
     const int margin = !wet ? -kNear : thing.ride == PAD ? 0 : kFooting;
     for (int at = thing.at + margin; at < thing.at + thing.length - margin; at++)
-      lane.room[wrap(at, loop)] = wet ? 1 : 0;
+      lane.room[fx::wrapi(at, loop)] = wet ? 1 : 0;
   }
   if (wet)
     return;
   // The vehicles move, the animal does not: along the loop, it goes the other way. Twice around, for the seam.
   const int by = lane.speed > 0 ? 1 : -1;
   int free = 0;
-  for (int i = 0, at = 0; i < 2 * loop; i++, at = wrap(at + by, loop)) {
+  for (int i = 0, at = 0; i < 2 * loop; i++, at = fx::wrapi(at + by, loop)) {
     free = lane.room[at] ? std::min(free + 1, 255) : 0;
     lane.room[at] = uint8_t(free);
   }
 }
 
 int Round::where(const Lane &lane, const Thing &thing, int t) {
-  return wrap(thing.at + moved(lane, t), lane.loop) - lane.before;
+  return fx::wrapi(thing.at + moved(lane, t), lane.loop) - lane.before;
 }
 
 int Round::train_comes_in(const Lane &lane, int t) {
-  const int at = wrap(lane.train + moved(lane, t), lane.loop) - lane.before;  // its end nearest to the top
+  const int at = fx::wrapi(lane.train + moved(lane, t), lane.loop) - lane.before;  // its end nearest to the top
   if (at < kSpan)
     return 0;
   const int far = lane.speed > 0 ? lane.loop - lane.before - at : at - kSpan;
@@ -240,11 +237,11 @@ bool Round::stays_(const Lane &lane, int along, int from, int to) const {
   }
   const int loop = lane.loop * kOne, passes = lane.speed * (to - from);
   if (lane.ground == Ground::RAILS) {  // from the end of the train nearest to the top, with what is too near
-    const int at = wrap(along + (lane.before - lane.train + kNear) * kOne - lane.speed * from, loop);
+    const int at = fx::wrapi(along + (lane.before - lane.train + kNear) * kOne - lane.speed * from, loop);
     const int far = (kTrainLong + 2 * kNear) * kOne;
     return at >= far && at - passes >= far && at - passes < loop;
   }
-  const int at = wrap(along + lane.before * kOne - lane.speed * from, loop), pixel = at >> 8, room = lane.room[pixel];
+  const int at = fx::wrapi(along + lane.before * kOne - lane.speed * from, loop), pixel = at >> 8, room = lane.room[pixel];
   if (!room)
     return false;
   return lane.speed > 0 ? at - passes >= (pixel - room + 1) * kOne : at - passes < (pixel + room) * kOne;
@@ -253,7 +250,7 @@ bool Round::stays_(const Lane &lane, int along, int from, int to) const {
 bool Round::carried_(const Lane &lane, int along, int t) const {
   if (along < kEdge || along > kSpan * kOne - kEdge)
     return false;
-  return lane.room[wrap(along + lane.before * kOne - lane.speed * t, lane.loop * kOne) >> 8] != 0;
+  return lane.room[fx::wrapi(along + lane.before * kOne - lane.speed * t, lane.loop * kOne) >> 8] != 0;
 }
 
 bool Round::fits(int lane, int along, int t) const {
