@@ -1,4 +1,4 @@
-// The stages of Megazillo's racer (megazillo_effects/racer.h), over many seeds, for the three vehicles and in every
+// The stages of Megazillo's racer (../racer.h), over many seeds, for the three vehicles and in every
 // place: no other vehicle ever touches ours, nor goes through another one that can be seen, the road is one that can be
 // driven, the grand prix always ends first, and a stage is the same whatever was asked before. Then the effect itself:
 // a frame is the same alone as after all the others (a mirror that joins late has only the time and the seed), and
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/racer.h"
+#include "../racer.h"
 
 using megazillo::RacerEffect;
 using megazillo::RacerStage;

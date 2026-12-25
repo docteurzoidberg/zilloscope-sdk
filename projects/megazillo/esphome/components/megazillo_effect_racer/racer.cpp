@@ -97,7 +97,6 @@ constexpr Drawing kBikeBody = drawing(kBike), kFormulaBody = drawing(kFormula);
 constexpr Drawing kArches[2] = {drawing(kCheckpoint), drawing(kFinish)};
 constexpr float kArchWide = 15.5f;
 
-float unit_clamp(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
 }  // namespace
 
@@ -137,8 +136,8 @@ void RacerStage::lay_route_() {
   float z = 0;
   for (int t = 0; t <= kSlot; t++) {
     route_[t] = z;
-    const float root = std::sqrt(unit_clamp(float(t - kLights) / 150));  // full throttle: strong, then less and less
-    z += race() ? root * std::sqrt(root) * kRacePace : kPace;
+    const float root = fx::sqrt(fx::clamp01(float(t - kLights) / 150));  // full throttle: strong, then less and less
+    z += race() ? root * fx::sqrt(root) * kRacePace : kPace;
     if (t > 100 && t < kSlot - 100)
       z += fx::wave(float(t) * 0.9f) * 0.1f;
   }
@@ -323,7 +322,7 @@ float RacerStage::gap(const Other &other, float t) const {
   if (left <= 0)
     return (distance(float(other.meet)) - distance(t)) * 0.1f;
   const float gone = t - kLights;  // steps since the start
-  return other.lead * (1 - unit_clamp(gone / float(other.meet - kLights))) + unit_clamp(gone / 60) * left * 0.06f;
+  return other.lead * (1 - fx::clamp01(gone / float(other.meet - kLights))) + fx::clamp01(gone / 60) * left * 0.06f;
 }
 
 int RacerStage::rank(float t) const {
@@ -520,7 +519,7 @@ int RacerEffect::lay_out_(const Moment &now) {
       const int first = std::max(0, pen::ceil(far.y));
       const float long_ = near.y - far.y;
       for (int y = top - 1; y >= first; y--) {
-        const float u = long_ < 0.01f ? 1.0f : unit_clamp((near.y - float(y)) / long_);
+        const float u = long_ < 0.01f ? 1.0f : fx::clamp01((near.y - float(y)) / long_);
         const float scale = near.scale + (far.scale - near.scale) * u;
         rows_[y] = {kFocal / scale, near.x + (far.x - near.x) * u, scale};
       }
@@ -557,7 +556,7 @@ void RacerEffect::back_(Pen &pen, const Moment &now, int rows) const {
   const int first = int(fx::wrapf(fx::floor(stage_.heading(now.z) * kPixels), kLoop));
   for (int y = 0; y < rows; y++) {
     const int row = std::clamp(y - now.horizon + kSkyLine, 0, kBackRows - 1);
-    const float down = unit_clamp(float(row - 4) / kHorizon);
+    const float down = fx::clamp01(float(row - 4) / kHorizon);
     tones[SKY] = down < 0.55f ? pen::mixed(place.sky[0], place.sky[1], down / 0.55f)
                               : pen::mixed(place.sky[1], place.sky[2], (down - 0.55f) / 0.45f);
     tones[CLOUD] = pen::mixed(tones[SKY], kWhite, 0.8f);
@@ -768,7 +767,7 @@ void RacerEffect::tunnel_(Pen &pen, const Moment &now, const Slice &slice) const
     return Box{edge.x - scale * kWall, edge.y - scale * 6, edge.x + scale * kWall, edge.y};
   };
   const Box a = box(slice.near), b = box(slice.far);
-  const float z = float(slice.number * Stage::kSlice), dark = 1 - unit_clamp(slice.away / 90) * 0.55f;
+  const float z = float(slice.number * Stage::kSlice), dark = 1 - fx::clamp01(slice.away / 90) * 0.55f;
   const bool lamp = slice.number % 3 == 0;
   const Rgb wall = pen::scaled(lamp ? kTunnelLitWall : kTunnelWall, dark), upper = pen::scaled(wall, 0.86f);
   const Rgb roof = pen::scaled(lamp ? kTunnelLitRoof : kTunnelRoof, dark);
@@ -872,7 +871,7 @@ void RacerEffect::open_car_(Pen &pen, int x, int shake, float steer, int step) c
 // lean: in steps of the sine table, to the right when positive.
 void RacerEffect::motorbike_(Pen &pen, float x, int shake, float lean) const {
   constexpr int kReach = 30, kTop = 26;
-  const int c = int(fx::wave(lean + 64) * 65536), s = int(fx::wave(lean) * 65536);
+  const int c = int(fx::cowave(lean) * 65536), s = int(fx::wave(lean) * 65536);
   const int first = std::max(0, pen::round(x) - kReach), last = std::min(kWidth - 1, pen::round(x) + kReach);
   const float from_x = float(first) + 0.5f - x;
   constexpr int kRight = kBikeBody.w * 65536, kBottom = kBikeBody.h * 65536;

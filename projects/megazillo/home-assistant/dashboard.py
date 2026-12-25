@@ -77,7 +77,6 @@ EFFECT_ICONS = {
     "marble_run_close_up": "mdi:magnify-plus-outline",
     "fireworks_new_year": "mdi:party-popper",
     "fireworks_close_up": "mdi:creation",
-    "racer": "mdi:car-convertible",
     "racer_motorbike": "mdi:motorbike",
     "racer_formula": "mdi:flag-checkered",
     "gold_runner": "mdi:gold",
