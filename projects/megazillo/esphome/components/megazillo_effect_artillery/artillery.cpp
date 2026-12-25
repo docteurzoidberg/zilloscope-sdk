@@ -262,7 +262,7 @@ void ArtilleryEffect::paint_strip_(int strip) {
         tone = kSpeck;
       } else {
         const float light = (left + (right - left) * ease[i]) * 1.5f - 0.35f + float(grain) * (0.3f / 1023);
-        tone = int(std::clamp(light, 0.0f, 1.0f) * (kLayers - 1) + 0.5f);
+        tone = int(fx::clamp01(light) * (kLayers - 1) + 0.5f);
       }
       const bool edge = (y + 1 < high && !battle_.cell(column, row + cells)) ||
                         (first + i + 1 < wide && !battle_.cell(column + cells, row));
@@ -327,7 +327,7 @@ void ArtilleryEffect::draw_sky_(Pen &pen) const {
   const PlaceColors &colors = kPlaces[place_];
   const float far = float(left_) * 0.25f, up = float(top_) * 0.3f;  // it goes by more slowly than the land
   for (int y = 0; y < kHeight; y++)
-    pen.span(0, kWidth - 1, y, pen::mixed(colors.sky[0], colors.sky[1], std::clamp((float(y) + up) / 58, 0.0f, 1.0f)));
+    pen.span(0, kWidth - 1, y, pen::mixed(colors.sky[0], colors.sky[1], fx::clamp01((float(y) + up) / 58)));
   if (place_ == SNOW || place_ == MOON)
     for (uint32_t i = 0; i < 46; i++) {
       const uint32_t draw = hash32(i, 6);
@@ -481,7 +481,7 @@ void ArtilleryEffect::draw_unit_(Pen &pen, int number) const {
 // What it holds: a tube on its shoulder, a grenade, a radio.
 void ArtilleryEffect::draw_weapon_(Pen &pen, const Game::Unit &unit, float x, float y) const {
   const int z = zoom_, side = unit.left ? -1 : 1;
-  const float zoom = float(z), across = fx::wave(unit.angle + 64) * float(side), up = -fx::wave(unit.angle);
+  const float zoom = float(z), across = fx::cowave(unit.angle) * float(side), up = -fx::wave(unit.angle);
   const float px = x + across * 2 * zoom, py = y - 4.6f * zoom + up;
   if (battle_.shot().weapon == Weapon::BOMBER) {
     const int left = pen::round(px + float((unit.left ? -3 : 1) * z)), top = pen::round(py - 2 * zoom);
@@ -505,7 +505,7 @@ void ArtilleryEffect::draw_weapon_(Pen &pen, const Game::Unit &unit, float x, fl
 
 // Where it aims, and how hard it will fire.
 void ArtilleryEffect::draw_aim_(Pen &pen, const Game::Unit &unit, float x, float y) const {
-  const float zoom = float(zoom_), across = fx::wave(unit.angle + 64) * (unit.left ? -1.0f : 1.0f);
+  const float zoom = float(zoom_), across = fx::cowave(unit.angle) * (unit.left ? -1.0f : 1.0f);
   const float up = -fx::wave(unit.angle), from = y - 5 * zoom;
   const int cx = pen::floor(x + across * 17 * zoom), cy = pen::floor(from + up * 17 * zoom);
   for (const int i : {-3, -2, 2, 3}) {
@@ -555,7 +555,7 @@ void ArtilleryEffect::draw_shell_(Pen &pen, const Game::Shell &shell) const {
       veil(pen, x - shell.vx * behind, y - shell.vy * behind, (0.5f + float(i) * 0.13f) * zoom,
            i < 3 ? kTrailFire : kTrailSmoke, 128 * (9 - i) / 9);
     }
-  const float speed = std::sqrt(shell.vx * shell.vx + shell.vy * shell.vy);
+  const float speed = fx::length(shell.vx, shell.vy);
   const float across = speed > 0 ? shell.vx / speed : 0, down = speed > 0 ? shell.vy / speed : 1;
   const float half = (shell.weapon == Weapon::BIT ? 1.4f : 2.6f) * zoom;
   const Rgb body = shell.weapon == Weapon::CLUSTER ? kClusterShell : kShell;

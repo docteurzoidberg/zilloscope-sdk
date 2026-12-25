@@ -1,10 +1,10 @@
-// The battles of Megazillo's artillery (megazillo_effects/artillery_battle.h). Those that are shown
+// The battles of Megazillo's artillery (../artillery_battle.h). Those that are shown
 // (artillery_draws.h), in every place: one winner in good time, each team as often, everybody lands unhurt at the
 // start, nobody ever stands inside the ground nor in the air, the points only go down, every shell comes to an end. The
 // same rules hold in battles that nobody chose, whose shots are searched here: the mind of the moles is in this file,
 // the display only plays its shots again. Then the effect (artillery.h): a frame drawn alone is the one of who has seen
 // everything, and both views show the same battle.
-//     zs_artillery_battle_test choose
+//     zs_megazillo_effect_artillery_artillery_battle_test choose
 // chooses the battles again after a change of the rules, and writes the lines of kBattles.
 #include <algorithm>
 #include <cmath>
@@ -16,9 +16,9 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/artillery.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/artillery_draws.h"
-#include "../components/zilloscope_fx/tour.h"
+#include "../artillery.h"
+#include "../artillery_draws.h"
+#include "../zilloscope_fx/tour.h"
 
 using Game = megazillo::ArtilleryBattle;
 using megazillo::ArtilleryEffect;
@@ -223,7 +223,7 @@ bool shows(const Game &game, const Played &played) {
 int choose() {
   constexpr int kHalf = kEach / 2;
   static Game game;
-  std::printf("The lines of kBattles, in projects/megazillo/esphome/components/megazillo_effects/artillery_draws.h:\n");
+  std::printf("The lines of kBattles, in projects/megazillo/esphome/components/megazillo_effect_artillery/artillery_draws.h:\n");
   for (int place = 0; place < Game::kPlaces; place++) {
     std::vector<Battle> taken;
     int wins[2] = {}, bombers = 0, clusters = 0;
@@ -302,9 +302,9 @@ void check_shown() {
               "kBattles are not fit to be shown, %d are there twice; in %d place(s) the teams do not win as often, in\n"
               "%d a weapon is not seen enough.\n"
               "Run\n"
-              "    build/native/zs_artillery_battle_test choose\n"
+              "    build/native/zs_megazillo_effect_artillery_artillery_battle_test choose\n"
               "and put the lines that it writes in kBattles, in "
-              "projects/megazillo/esphome/components/megazillo_effects/artillery_draws.h.\n",
+              "projects/megazillo/esphome/components/megazillo_effect_artillery/artillery_draws.h.\n",
               wrong, twice, uneven, missing);
 }
 

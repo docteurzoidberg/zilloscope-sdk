@@ -14,17 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# artillery: two teams of three moles who shoot at each other by themselves on an island that the blasts dig, a battle
-# every 55 s. close_up: twice as large, the picture goes with the mole and its shot (off by default: the whole island).
-# place: tour (default: meadow, canyon, snow, moon in turn) or one of them to stay in; the moon pulls less.
-# hud: the points and the wind, true by default. speed: pace of the whole scene, 1 = as designed.
-_effect("artillery", cv.Schema({
-    cv.Optional("close_up"): cv.boolean,
-    cv.Optional("place"): registry.tour("meadow", "canyon", "snow", "moon"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["artillery_battle.cpp", "artillery_battle.h", "artillery_draws.h", "artillery_art.h"])
-
 
 @registry.option_kind("choice", choices=["random", *(str(n) for n in range(1, 11))])
 def _animals(value):

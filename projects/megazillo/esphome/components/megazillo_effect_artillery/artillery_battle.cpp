@@ -252,7 +252,7 @@ void Battle::drown_(Body &body) {
 
 Battle::Shell Battle::launch(const Unit &unit, const Shot &shot) const {
   const float turn = std::fabs(float(shot.angle)) * 0.5f;  // steps of the sine table
-  const float across = fx::wave(turn + 64) * (shot.angle < 0 ? -1.0f : 1.0f), up = fx::wave(turn);
+  const float across = fx::cowave(turn) * (shot.angle < 0 ? -1.0f : 1.0f), up = fx::wave(turn);
   const float speed = strength_ * float(shot.force) * 0.01f;
   return {shot.weapon, unit.x + across * kPaw, unit.y - kPaw - up * kPaw, across * speed, -up * speed};
 }
@@ -364,7 +364,7 @@ void Battle::blow_(float x, float y, Weapon weapon) {
     const float dx = unit.x - x, dy = unit.y - kHeart - y, square = dx * dx + dy * dy;
     if (unit.sunk || square >= far * far)
       continue;
-    const float away = std::sqrt(square), part = 1 - away / far;
+    const float away = fx::sqrt(square), part = 1 - away / far;
     if (!unit.dead)
       hurt_(unit, fx::round_js(part * blast.hurt));
     unit.vx += dx / (away + 1) * 2.4f * part;
@@ -536,7 +536,7 @@ void Battle::aim_(Unit &unit) {
   const int since = this->since();
   if (shot_.weapon != Weapon::BOMBER)
     unit.angle = from_ + (std::fabs(float(shot_.angle)) * 0.5f - from_) * fx::ease(float(since) / kTurned);
-  pull_ = std::clamp(float(since - kPulls) / float(kFires - kPulls), 0.0f, 1.0f) * float(shot_.force) * 0.01f;
+  pull_ = fx::clamp01(float(since - kPulls) / float(kFires - kPulls)) * float(shot_.force) * 0.01f;
   if (since <= kFires)
     return;
   pull_ = 0;

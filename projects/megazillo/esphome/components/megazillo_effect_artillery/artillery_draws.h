@@ -5,7 +5,7 @@
 //
 // AFTER A CHANGE OF THE RULES (artillery_battle.h, artillery_battle.cpp), CHOOSE THEM AGAIN: the same shots then fall
 // elsewhere. tools/run_tests.py says so when it is to be done (artillery_battle: "choose the battles again"); then
-//     build/native/zs_artillery_battle_test choose
+//     build/native/zs_megazillo_effect_artillery_artillery_battle_test choose
 // writes the lines to put in kBattles. The mind that aims is in the test (tests/artillery_battle_test.cpp).
 #include <cstdint>
 
