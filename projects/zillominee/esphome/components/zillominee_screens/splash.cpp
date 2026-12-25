@@ -4,13 +4,23 @@
 #include <cmath>
 #include <cstring>
 
-#include "../zillominee_effects/kit.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
+#include "../zilloscope_fx/palette.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::colorf;
+using fx::Frame;
+using fx::gradient_at;
+using fx::kLegacy;
+using fx::Stop;
+using fx::unit_xy;
+using fx::wave;
 
 namespace {
 
@@ -21,8 +31,8 @@ constexpr int kWordTops[] = {2, 11};
 constexpr uint32_t kCrtMs = 450, kFirstLetterMs = 450, kLetterGapMs = 110, kFallMs = 200;
 constexpr int kGround = 19, kBar = 22;
 
-constexpr Color kRuler = rgb(120, 110, 64), kTick = rgb(90, 82, 48), kShadow = rgb(70, 22, 0);
-constexpr Color kDust = rgb(130, 112, 70), kSpark = rgb(190, 240, 255);
+constexpr Colorf kRuler = Colorf{120, 110, 64}, kTick = Colorf{90, 82, 48}, kShadow = Colorf{70, 22, 0};
+constexpr Colorf kDust = Colorf{130, 112, 70}, kSpark = Colorf{190, 240, 255};
 
 // 8 x 8 ordered dither matrix (0 to 63), for the dissolve.
 constexpr uint8_t kBayer8[64] = {0,  32, 8,  40, 2,  34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
@@ -32,7 +42,7 @@ constexpr uint8_t kBayer8[64] = {0,  32, 8,  40, 2,  34, 10, 42, 48, 16, 56, 24,
 
 // Megazillo's title gradient, top to bottom of a letter.
 constexpr Stop kTitle[] = {
-    {0, rgb(255, 240, 150)}, {0.35f, rgb(255, 176, 40)}, {0.75f, rgb(235, 90, 20)}, {1, rgb(170, 40, 10)}};
+    {0, 255, 240, 150}, {0.35f, 255, 176, 40}, {0.75f, 235, 90, 20}, {1, 170, 40, 10}};
 
 const Glyph &glyph(char c) { return fonts::HUD_5.glyphs[uint8_t(c) - fonts::HUD_5.first]; }
 
@@ -80,7 +90,7 @@ void mask_letter(std::vector<uint8_t> &mask, int w, int h, char c, int x, int y,
 
 // A particle thrown at `born` from (x, y) at (vx, vy) pixels per second, under gravity g, fading over its life.
 void particle(Frame &f, uint32_t t, uint32_t born, float life, float x, float y, float vx, float vy, float g,
-              const Color &c, int ox, int oy) {
+              const Colorf &c, int ox, int oy) {
   if (t < born || float(t - born) >= life)
     return;
   const float a = float(t - born) / 1000;
@@ -103,9 +113,9 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     if (t < 180) {
       const float half = float(t) / 180 * 17.5f;
       for (int x = int(std::floor(17.5f - half)); float(x) < 17.5f + half; x++) {
-        f.set(float(x), 12, rgb(255, 255, 235));
-        f.set(float(x), 11, rgb(80, 80, 70));
-        f.set(float(x), 13, rgb(80, 80, 70));
+        f.set(float(x), 12, Colorf{255, 255, 235});
+        f.set(float(x), 11, Colorf{80, 80, 70});
+        f.set(float(x), 13, Colorf{80, 80, 70});
       }
     } else {
       const float u = float(t - 180) / 270, half = 1 + u * 12;
@@ -147,8 +157,8 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     const float shake = 2.6f - float(t - last_land) * 0.01f;
     const int step = int(uint64_t(t) * kStepsPerSecond / 1000);
     if (shake > 0) {
-      oy = (hashf(step, 7) < 0.5f ? -1 : 1) * int(std::ceil(shake * 0.4f));
-      ox = shake > 1.6f ? int(hashf(step, 8) * 3) - 1 : 0;
+      oy = (unit_xy(step, 7) < 0.5f ? -1 : 1) * int(std::ceil(shake * 0.4f));
+      ox = shake > 1.6f ? int(unit_xy(step, 8) * 3) - 1 : 0;
     }
   }
 
@@ -172,16 +182,16 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
       const int m = mask_[y * w + x];
       if (!m)
         continue;
-      Color c = gradient(kTitle, float(y - tops[m - 1]) / 6);
+      Colorf c = gradient_at(kTitle, float(y - tops[m - 1]) / 6);
       if (y == 0 || !mask_[(y - 1) * w + x])
         c = {std::min(255.0f, c.r + 40), std::min(255.0f, c.g + 50), std::min(255.0f, c.b + 40)};
       if (wave) {
         const float d = float(t) - (1850 + float(x + 6) / 0.045f);
         const float k = d < 0 && d > -60 ? 1 + d / 60 : d >= 0 && d < 900 ? 1 - d / 900 : 0;
         if (k > 0) {
-          c = mix(c, rgb(150, 235, 255), k);
+          c = mix(c, Colorf{150, 235, 255}, k);
           if (d >= 0 && d < 120)
-            c = mix(c, rgb(255, 255, 255), (1 - d / 120) * 0.8f);
+            c = mix(c, Colorf{255, 255, 255}, (1 - d / 120) * 0.8f);
         }
       }
       f.set(float(x + ox), float(y + oy), c);
@@ -192,19 +202,19 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     const Letter &l = letters[i];
     for (int k = 0; k < 4; k++) {
       const float dir = k & 1 ? 1 : -1;
-      particle(f, t, l.land, 500 + hashf(i, k * 5) * 400, float(l.x) + hashf(i, k * 5 + 1) * 6, float(l.y + 7),
-               dir * (6 + hashf(i, k * 5 + 2) * 12), -(4 + hashf(i, k * 5 + 3) * 10), 50, kDust, ox, oy);
+      particle(f, t, l.land, 500 + unit_xy(i, k * 5) * 400, float(l.x) + unit_xy(i, k * 5 + 1) * 6, float(l.y + 7),
+               dir * (6 + unit_xy(i, k * 5 + 2) * 12), -(4 + unit_xy(i, k * 5 + 3) * 10), 50, kDust, ox, oy);
     }
   }
   // Sparks thrown by the wave where it crosses a letter.
   for (int s = 0; s < 24; s++) {
     const uint32_t born = 1850 + uint32_t(s) * 35;
     const float wx = -6 + float(born - 1850) * 0.045f;
-    const int sx = fx::round_js(wx + hashf(s, 1) * 3), sy = 2 + int(hashf(s, 2) * 16);
+    const int sx = fx::round_js(wx + unit_xy(s, 1) * 3), sy = 2 + int(unit_xy(s, 2) * 16);
     if (sx < 0 || sx >= w || !mask_[sy * w + sx])
       continue;
-    particle(f, t, born, 450 + hashf(s, 3) * 350, float(sx), float(sy), 8 + hashf(s, 4) * 20,
-             -(15 + hashf(s, 5) * 30), 140, kSpark, ox, oy);
+    particle(f, t, born, 450 + unit_xy(s, 3) * 350, float(sx), float(sy), 8 + unit_xy(s, 4) * 20,
+             -(15 + unit_xy(s, 5) * 30), 140, kSpark, ox, oy);
   }
 
   if (t > 2900) {  // the legacy colour bar, each colour growing from its middle
@@ -212,7 +222,7 @@ void SplashScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     for (int i = 0; i < 7; i++)
       for (int y = kBar; y < kBar + 2; y++)
         for (int x = i * 5 + ((5 - bw) >> 1); x < i * 5 + ((5 - bw) >> 1) + bw; x++)
-          f.set(float(x), float(y), kPalette[i]);
+          f.set(float(x), float(y), colorf(kLegacy[i]));
   }
 
   if (t > 4300) {  // the ordered-dither dissolve

@@ -6,7 +6,7 @@
 // - foreground: grid (default, Megazillo's magenta grid rolling towards the viewer) or sea (the sun's reflection
 //   broken into shimmering streaks).
 //
-// The sun's rim and the ground average 3 x 3 samples per LED. Stateless (kit.h): Megazillo's random mountains and stars
+// The sun's rim and the ground average 3 x 3 samples per LED. Stateless: Megazillo's random mountains and stars
 // become hashes, and each frame is a function of the time since the effect started.
 #include <cstdint>
 #include <vector>

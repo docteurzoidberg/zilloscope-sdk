@@ -4,12 +4,21 @@
 #include <algorithm>
 #include <cmath>
 
-#include "kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::Frame;
+using fx::icos;
+using fx::isin;
+using fx::turn;
+using fx::unit_xy;
+using fx::units;
+using fx::wrapf;
 
 namespace {
 
@@ -26,11 +35,11 @@ void fine_snow(Frame &f, int h, uint64_t now_ms) {
   const int span_y = h + 4, span_x = f.width() + 6;
   const int sway_turn = turn(now_ms, 4833);  // 1.3 radians per second
   for (int k = 0; k < kCount; k++) {
-    const uint32_t speed_mpx = uint32_t(fx::round_js(2.5f * (0.8f + 0.4f * hashf(kSeed * 7919 + 2, k)) * 1000));
-    const float y = falling(now_ms, speed_mpx, hashf(kSeed * 7919 + 1, k), span_y) - 2;
-    const float sway = sine(sway_turn + units(k * 2.1f)) * 0.8f;
-    const float x = wrapf(hashf(kSeed * 7919 + 3, k) * span_x + sway, float(span_x)) - 3;
-    f.mix(x, y, rgb(120, 150, 220), 0.45f);
+    const uint32_t speed_mpx = uint32_t(fx::round_js(2.5f * (0.8f + 0.4f * unit_xy(kSeed * 7919 + 2, k)) * 1000));
+    const float y = falling(now_ms, speed_mpx, unit_xy(kSeed * 7919 + 1, k), span_y) - 2;
+    const float sway = isin(sway_turn + units(k * 2.1f)) * 0.8f;
+    const float x = wrapf(unit_xy(kSeed * 7919 + 3, k) * span_x + sway, float(span_x)) - 3;
+    f.mix(x, y, Colorf{120, 150, 220}, 0.45f);
   }
 }
 
@@ -48,7 +57,7 @@ constexpr Crystal kCrystals[] = {
 // The six arms, every sixth of a turn on the sine table.
 constexpr int kArms[6] = {0, 43, 85, 128, 171, 213};
 constexpr int kSideBranch = 37;  // 0.9 radian either side of the arm, one pixel from its tip
-constexpr Color kArm = rgb(215, 235, 255), kBranch = rgb(170, 210, 255), kHeart = rgb(255, 255, 255);
+constexpr Colorf kArm = Colorf{215, 235, 255}, kBranch = Colorf{170, 210, 255}, kHeart = Colorf{255, 255, 255};
 
 }  // namespace
 
@@ -64,30 +73,30 @@ void SnowEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
 
   for (int y = 0; y < h; y++)  // night blue, lighter towards the bottom
     for (int x = 0; x < w; x++)
-      f.put(x, y, mix(rgb(0, 6, 30), rgb(4, 30, 80), float(y) / float(h)));
+      f.put(x, y, mix(Colorf{0, 6, 30}, Colorf{4, 30, 80}, float(y) / float(h)));
   fine_snow(f, h, now_ms);
 
   const int sway_turn = turn(now_ms, 7854), glint_turn = turn(now_ms, 2094);
   for (int k = 0; k < int(sizeof(kCrystals) / sizeof(kCrystals[0])); k++) {
     const Crystal &c = kCrystals[k];
     const int span = h + 2 * c.radius + 4;
-    const float y = falling(now_ms, c.fall_mpx, hashf(9, k), span) - c.radius - 2;
-    const float x = c.x + sine(sway_turn + units(float(k))) * 2;
+    const float y = falling(now_ms, c.fall_mpx, unit_xy(9, k), span) - c.radius - 2;
+    const float x = c.x + isin(sway_turn + units(float(k))) * 2;
     const int spin = (c.clockwise ? 1 : -1) * turn(now_ms, c.spin_ms) + units(float(k));
     for (const int arm : kArms) {
       const int a = spin + arm;
-      const float ca = cosine(a), sa = sine(a);
+      const float ca = icos(a), sa = isin(a);
       for (int d = 1; d <= c.radius; d++)
         f.mix(x + ca * d, y + sa * d, kArm, 0.95f);
       if (c.radius >= 3)
         for (const int side : {-kSideBranch, kSideBranch}) {
           const float tip = float(c.radius - 1);
-          f.mix(x + ca * tip + cosine(a + side), y + sa * tip + sine(a + side), kBranch, 0.8f);
+          f.mix(x + ca * tip + icos(a + side), y + sa * tip + isin(a + side), kBranch, 0.8f);
         }
     }
     f.mix(x, y, kHeart, 1);
-    if (sine(glint_turn + units(k * 2.0f)) > 0.92f)  // a glint in its heart now and then
-      f.add(x, y, rgb(200, 220, 255), 1);
+    if (isin(glint_turn + units(k * 2.0f)) > 0.92f)  // a glint in its heart now and then
+      f.add(x, y, Colorf{200, 220, 255}, 1);
   }
 
   f.out(canvas);

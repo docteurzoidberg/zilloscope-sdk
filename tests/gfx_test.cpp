@@ -1,18 +1,22 @@
 // Native tests of the drawing kit: the text's UTF-8 decoding (Latin-1 letters, French typography, other or truncated
 // sequences), its alignments and its clipping at the edges, a font without '?', the generator's reference sequence and
 // bounds, the colour helpers, the interpolated sine, the shapes' clipping, the gradient with fewer than two stops, the
-// drawings in letters, the pen of pixel art at a size of its own, the option of a tour, the stones painted row by row.
+// drawings in letters, the pen of pixel art at a size of its own, the option of a tour, the stones painted row by row, the
+// frame in floats and its colours.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "../components/zilloscope_fonts/font_hud_5.h"
 #include "../components/zilloscope_fonts/font_pixelmix_8.h"
 #include "../components/zilloscope_fonts/font_press_start_8.h"
 #include "../components/zilloscope_fx/cycles.h"
+#include "../components/zilloscope_fx/frame.h"
 #include "../components/zilloscope_fx/fx.h"
 #include "../components/zilloscope_fx/noise.h"
 #include "../components/zilloscope_fx/palette.h"
@@ -753,6 +757,63 @@ void test_stones() {
   check(once.brightest(0) == 255 && once.brightest(1) == 217, "stones: the brightest channel of a pattern");
 }
 
+// The frame in floats (frame.h). A coordinate that is not finite draws nothing, where int() of it differs between the
+// ESP32, the PC and WebAssembly (its mirrors); rounded as round_js, -0.5 is the first pixel and width - 0.5 outside.
+void test_frame() {
+  std::vector<float> light(35 * 25 * 3, 0.0f);
+  fx::Frame frame(light, 35, 25);
+  const fx::Colorf white = {255, 255, 255};
+  const float bad[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                       -std::numeric_limits<float>::infinity()};
+  for (float v : bad) {
+    frame.set(v, 3, white);
+    frame.set(3, v, white);
+    frame.add(v, v, white, 1);
+  }
+  frame.set(34.5f, 0, white);
+  frame.set(0, -0.51f, white);
+  check(std::all_of(light.begin(), light.end(), [](float v) { return v == 0; }),
+        "frame: nothing drawn for NaN, infinities and the edges");
+  frame.set(-0.5f, -0.5f, white);
+  frame.set(34.49f, 24.49f, white);
+  check(light[0] == 255 && light[(24 * 35 + 34) * 3] == 255, "frame: the first and last pixels, rounded");
+
+  // Lights add up as they are, past 255 too, and are rounded once: the pen would have rounded each.
+  std::fill(light.begin(), light.end(), 0.0f);
+  for (int i = 0; i < 4; i++)
+    frame.add(1, 0, {1, 1, 100}, 0.4f);
+  frame.add(1, 0, {0, 0, 200}, 1);
+  frame.mix(1, 0, {0, 0, 0}, 0.5f);
+  Canvas canvas(35, 25);
+  frame.out(canvas);
+  check(canvas.get(1, 0) == Rgb(1, 1, 180), "frame: rounded once, at the end");
+  frame.add(1, 0, white, 9);
+  frame.out(canvas);
+  check(canvas.get(1, 0) == Rgb(255, 255, 255), "frame: bounded, at the end");
+
+  static constexpr const char *const kFlag[] = {"rg.", "r.."};
+  static constexpr Ink kInks[] = {{'r', {200, 10, 10}}, {'g', {10, 200, 10}}};
+  std::fill(light.begin(), light.end(), 0.0f);
+  frame.draw(drawing(kFlag), make_inks(kInks), 4.9f, 2);
+  frame.draw(drawing(kFlag), make_inks(kInks), 10, 2, true);
+  frame.draw(drawing(kFlag), make_inks(kInks), -1, 24);
+  frame.out(canvas);
+  check(canvas.get(4, 2) == Rgb(200, 10, 10) && canvas.get(5, 2) == Rgb(10, 200, 10) && canvas.get(4, 3) == Rgb(200, 10, 10) &&
+            canvas.get(6, 2) == Rgb(), "frame: a drawing in letters, from the whole pixel under it");
+  check(canvas.get(12, 2) == Rgb(200, 10, 10) && canvas.get(11, 2) == Rgb(10, 200, 10) && canvas.get(10, 2) == Rgb(),
+        "frame: its mirror image");
+  check(canvas.get(0, 24) == Rgb(10, 200, 10), "frame: a drawing cut at the edges");
+
+  // Its colours: between two of them, and a gradient read at one place.
+  static constexpr fx::Stop kSky[] = {{0, 0, 0, 100}, {0.5f, 100, 0, 0}, {1, 100, 200, 0}};
+  const auto is = [](const fx::Colorf &c, float r, float g, float b) { return c.r == r && c.g == g && c.b == b; };
+  check(is(fx::mix(fx::colorf(Rgb(10, 20, 30)), {20, 40, 31}, 0.5f), 15, 30, 30.5f), "colours in floats: between two");
+  check(is(fx::gradient_at(kSky, 0.25f), 50, 0, 50) && is(fx::gradient_at(kSky, 0.75f), 100, 100, 0) &&
+            is(fx::gradient_at(kSky, -3), 0, 0, 100) && is(fx::gradient_at(kSky, 7), 100, 200, 0),
+        "gradient_at: between its stops, bounded at the ends");
+  check(fx::wrapi(-1, 5) == 4 && fx::wrapi(5, 5) == 0 && fx::wrapi(-10, 5) == 0 && fx::wrapi(7, 5) == 2, "wrapi: a whole position");
+}
+
 void test_noise() {
   const auto draw = [](int column, int row) { return fx::unit(7, uint32_t(column), uint32_t(row)); };
   bool same = true, bounded = true, gentle = true;
@@ -797,6 +858,7 @@ void test_noise() {
 
 int main() {
   test_noise();
+  test_frame();
   test_tour();
   test_stones();
   test_fx_shared();

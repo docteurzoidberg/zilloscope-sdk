@@ -4,7 +4,7 @@
 // Santa's sleigh with its three reindeer (the original firmware's sprites, display_effect.h) crossing the sky every
 // 18 s. Proposal C of the snow mock-up, kept by the user as an effect of its own (2026-11-27).
 //
-// Stateless like the aquarium (kit.h): each frame is a function of the time since the effect started.
+// Stateless like the aquarium: each frame is a function of the time since the effect started.
 #include <vector>
 
 #include "../zilloscope/effect.h"

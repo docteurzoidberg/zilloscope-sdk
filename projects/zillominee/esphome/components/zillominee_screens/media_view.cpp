@@ -8,8 +8,8 @@
 
 #include "../zilloscope/hash.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/fx.h"
 #include "../zilloscope_gfx/icon.h"
-#include "../zillominee_effects/kit.h"
 #include "style.h"
 
 namespace zillominee {
@@ -42,7 +42,7 @@ uint32_t hash(uint32_t a, uint32_t b) { return mix32(a * 0x9e3779b9u ^ mix32(b +
 
 // The label's colour, drawn from the title: the same for a track wherever it is drawn.
 Rgb label_color(const std::string &title) {
-  return style::kPalette[hash(fnv1a(title), 3) % style::kPaletteSize];
+  return style::kLegacy[hash(fnv1a(title), 3) % style::kLegacySize];
 }
 
 // With a cover, the light's colour: the cover's average, as bright as it goes (the same hue).
@@ -87,7 +87,7 @@ void record(Canvas &canvas, const MediaItem &item, float rim, Rgb accent) {
           c = accent;
         }
       } else {
-        const float a = kit::wrapf(kit::turn_of(dx, dy) - turn, 0.5f);
+        const float a = fx::wrapf(fx::turn_of(dx, dy) / 256 - turn, 0.5f);
         const float shine = std::max(0.0f, 1.0f - std::min(a, 0.5f - a) / 0.06f);
         const uint8_t groove = fx::round_js(d) % 2 ? 0x22 : 0x2e;
         c = mixed(Rgb(groove, groove, groove), kShine, shine * 0.7f);
@@ -102,7 +102,7 @@ void record(Canvas &canvas, const MediaItem &item, float rim, Rgb accent) {
 void rim_dot(Canvas &canvas, Rgb accent, uint64_t now_ms) {
   const float a = float(now_ms % 1200) / 1200.0f * 256.0f;  // the sine table's units
   for (int k = 0; k < 3; k++) {
-    const float b = a - float(k) * 0.18f * kit::kUnits;
+    const float b = a - float(k) * 0.18f * fx::kUnits;
     const float r = kRadius - 0.7f;
     canvas.set(int(fx::floor(kCx + r * fx::wave(b + 64.0f))), int(fx::floor(kCy + r * fx::wave(b))),
                scaled(accent, 1.0f - float(k) * 0.35f));

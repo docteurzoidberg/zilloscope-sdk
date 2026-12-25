@@ -3,7 +3,7 @@
 // sway, a glint lighting up in their heart now and then, in front of a fine snowfall on a night-blue gradient.
 // "Flocons" of the first snow mock-up, chosen by the user (2026-11-27) in place of the original snow.
 //
-// Stateless like the aquarium (kit.h): each frame is a function of the time since the effect started.
+// Stateless like the aquarium: each frame is a function of the time since the effect started.
 #include <vector>
 
 #include "../zilloscope/effect.h"

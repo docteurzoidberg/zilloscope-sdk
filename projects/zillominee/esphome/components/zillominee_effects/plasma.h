@@ -7,7 +7,7 @@
 // - lava: a lava lamp, six wax blobs rising, sinking and merging in a dark red glass, warmer at the bottom;
 // - neon: only the plasma's contour lines, thin and bright, from magenta to cyan, on black.
 //
-// All four are stateless (kit.h): each frame is a function of the time since the effect started; angles are whole
+// All four are stateless: each frame is a function of the time since the effect started; angles are whole
 // thousandths of a sine table step, so the waves never lose precision, even after days.
 #include <cstdint>
 #include <vector>

@@ -1,6 +1,6 @@
 #include "notification.h"
 
-#include "../zillominee_effects/kit.h"
+#include "../zilloscope_fx/fx.h"
 #include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
@@ -83,7 +83,7 @@ bool NotificationScreen::render(Canvas &canvas, const Notification &n, const Scr
     case Style::BIG: {
       const int bottom = scroller_ ? h - 2 : h - 1;  // the frame stops above the colour line
       if (labelled && !(n.type == 2 && (e / 250) % 2 == 1)) {
-        const float breath = 0.6f + 0.4f * kit::wave(float(e % 1885) * 256 / 1885);  // a breath every 1.9 s
+        const float breath = 0.6f + 0.4f * fx::wave(float(e % 1885) * 256 / 1885);  // a breath every 1.9 s
         const Rgb frame = scale(color, uint8_t(fx::round_js(255 * breath)));
         canvas.rect(0, 0, w, bottom + 1, frame);
       }

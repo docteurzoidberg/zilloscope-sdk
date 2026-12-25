@@ -100,6 +100,15 @@ const fx = {
   tmul(now, num, den) { return Math.floor(now * num / den); },
   floor: Math.floor,
   round_js: Math.round,  // fx::round_js is Math.round (halves up)
+  turn(now, period) { return Math.floor((now % period) * 256 / period); },  // an angle on the sine table
+  wrapf(x, n) { return x - n * Math.floor(x / n); },
+  mix(a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; },
+  hsvf(h, s, v) {  // hue in turns, saturation and value 0..1, to 0..255 floats
+    h -= Math.floor(h);
+    const i = Math.min(5, Math.floor(h * 6)), f = h * 6 - i, V = v * 255;
+    const p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
+    return [[V, t, p], [q, V, p], [p, V, t], [p, q, V], [t, p, V], [V, p, q]][i];
+  },
 };
 /* zilloscope::Rng, xorshift32: the same sequence as on the device for the same seed. */
 class Rng {
@@ -109,24 +118,13 @@ class Rng {
   range(lo, hi) { return lo + this.below(hi - lo + 1); }             // Rng::range, both included
   rangef(lo, hi) { return lo + this.next() / 4294967296 * (hi - lo); }  // fx::rangef
 }
-/* The Zillominee's kit.h (hash, hashf, turn, wrapf, mix, hsvf) and the core's cycles.h (hash32, rng_of, cycle_at). */
-const kit = {
-  hash(x, y) {
-    let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return (h ^ (h >>> 16)) >>> 0;
-  },
-  hashf(x, y) { return (kit.hash(x, y) >>> 8) / 16777216; },
-  turn(now, period) { return Math.floor((now % period) * 256 / period); },  // an angle on the sine table
-  wrapf(x, n) { return x - n * Math.floor(x / n); },
-  mix(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; },
-  hsvf(h, s, v) {  // hue in turns, saturation and value 0..1, to 0..255 floats
-    h -= Math.floor(h);
-    const i = Math.min(5, Math.floor(h * 6)), f = h * 6 - i, V = v * 255;
-    const p = V * (1 - s), q = V * (1 - f * s), t = V * (1 - (1 - f) * s);
-    return [[V, t, p], [q, V, p], [p, V, t], [p, q, V], [t, p, V], [V, p, q]][i];
-  },
+/* The core's cycles.h: hash_xy and unit_xy (a place), then hash32, rng_of, cycle_at (a seed and the time). */
+const hash_xy = (x, y) => {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
 };
+const unit_xy = (x, y) => (hash_xy(x, y) >>> 8) / 16777216;  // [0, 1)
 const mix32 = (h) => {
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return h >>> 0;
@@ -232,7 +230,7 @@ class Pen {
   }
 }
 
-/* A float RGB frame (kit::Frame): drawn in floats, rounded once into the 8-bit frame. */
+/* A float RGB frame (fx::Frame, frame.h): drawn in floats, rounded once into the 8-bit frame. */
 class Frame {
   constructor() { this.d = new Float32Array(W * H * 3); }
   fill(c) { for (let i = 0; i < W * H; i++) this.d.set(c, i * 3); }
@@ -263,11 +261,11 @@ function plasma(rng) {
   const f = new Frame();
   return {
     render(frame, now) {
-      const t1 = kit.turn(now, 9000), t2 = kit.turn(now, 13000);
+      const t1 = fx.turn(now, 9000), t2 = fx.turn(now, 13000);
       for (let y = 0; y < H; y++)
         for (let x = 0; x < W; x++) {
           const v = fx.isin(x * 7 + t1) + fx.isin(y * 9 - t2) + fx.wave((x + y) * 4.5 + t1 * 2);
-          f.put(x, y, kit.hsvf(v / 6 + now / 40000, 0.8, 0.75));
+          f.put(x, y, fx.hsvf(v / 6 + now / 40000, 0.8, 0.75));
         }
       f.out(frame);
     },
@@ -286,7 +284,7 @@ function sparks(rng) {
         const r = rng_of(seed, i, c.index);           // the draws of this spark in this cycle
         const x = r.below(W), y0 = r.below(H), hue = r.next() / 4294967296;
         const life = c.at / period;                   // 0 .. 1 through the cycle
-        f.add(x, y0 - life * 6, kit.hsvf(hue, 0.6, 1), 1 - life);
+        f.add(x, y0 - life * 6, fx.hsvf(hue, 0.6, 1), 1 - life);
       }
       f.out(frame);
     },

@@ -2,7 +2,7 @@
 
 #include <cstdio>
 
-#include "../zillominee_effects/kit.h"
+#include "../zilloscope_fx/fx.h"
 #include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
@@ -46,7 +46,7 @@ int fixed_width(Canvas &canvas, const char *text) {
 void hand(Canvas &canvas, float turn, float length, Rgb color) {
   const float a = turn * 256;
   for (float r = 0; r <= length; r += 0.5f)
-    canvas.set(kDialX + fx::round_js(kit::wave(a) * r), kDialY - fx::round_js(kit::wave(a + 64) * r), color);
+    canvas.set(kDialX + fx::round_js(fx::wave(a) * r), kDialY - fx::round_js(fx::wave(a + 64) * r), color);
 }
 
 }  // namespace
@@ -96,11 +96,11 @@ void ClockView::analog_(Canvas &canvas, const WallClock &clock) {
   const Rgb rim = scale(minute_, 30), tick = scale(minute_, 110);
   for (int k = 0; k < 120; k++) {
     const float a = float(k) * 256 / 120;
-    canvas.set(kDialX + fx::round_js(kit::wave(a) * kDialR), kDialY - fx::round_js(kit::wave(a + 64) * kDialR), rim);
+    canvas.set(kDialX + fx::round_js(fx::wave(a) * kDialR), kDialY - fx::round_js(fx::wave(a + 64) * kDialR), rim);
   }
   for (int k = 0; k < 12; k++) {
     const float a = float(k) * 256 / 12;
-    canvas.set(kDialX + fx::round_js(kit::wave(a) * kDialR), kDialY - fx::round_js(kit::wave(a + 64) * kDialR),
+    canvas.set(kDialX + fx::round_js(fx::wave(a) * kDialR), kDialY - fx::round_js(fx::wave(a + 64) * kDialR),
                k % 3 ? tick : hour_);
   }
   constexpr int kDigitsX = 22;
@@ -113,7 +113,7 @@ void ClockView::analog_(Canvas &canvas, const WallClock &clock) {
   hand(canvas, (float(clock.hour % 12) + minutes / 60) / 12, 5.5f, hour_);
   hand(canvas, minutes / 60, 8.5f, minute_);
   const float s = float(clock.second) * 256 / 60;
-  canvas.set(kDialX + fx::round_js(kit::wave(s) * kDialR), kDialY - fx::round_js(kit::wave(s + 64) * kDialR), second_);
+  canvas.set(kDialX + fx::round_js(fx::wave(s) * kDialR), kDialY - fx::round_js(fx::wave(s + 64) * kDialR), second_);
   canvas.set(kDialX, kDialY, minute_);
   char text[8];
   std::snprintf(text, sizeof(text), "%02d", clock.hour % 100);

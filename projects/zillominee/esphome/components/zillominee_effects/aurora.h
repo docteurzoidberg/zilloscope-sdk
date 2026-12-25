@@ -4,7 +4,7 @@
 // and a line of pines in shadow along the bottom. Mock-up "Ciel entier", chosen by the user (2026-11-27).
 //
 // Megazillo's sky (rows 0 to 46, its horizon) is shrunk onto the 25 rows; each LED averages 3 x 3 samples so that the
-// hem stays clean. Stateless like the aquarium (kit.h): each frame is a function of the time since the effect started.
+// hem stays clean. Stateless like the aquarium: each frame is a function of the time since the effect started.
 #include <vector>
 
 #include "../zilloscope/effect.h"

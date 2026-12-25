@@ -5,12 +5,21 @@
 #include <cmath>
 #include <string>
 
-#include "kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::Frame;
+using fx::gradient_at;
+using fx::isin;
+using fx::Stop;
+using fx::unit_xy;
+using fx::wave;
+using fx::wrapf;
 
 namespace {
 
@@ -20,19 +29,19 @@ constexpr float kRadius = 6.5f;   // the sun's
 constexpr int kSamples = 3;       // per LED and per axis
 constexpr float kSub[kSamples] = {1.0f / 6, 0.5f, 5.0f / 6};
 
-constexpr Stop kSky[] = {{0, rgb(6, 2, 24)}, {0.5f, rgb(44, 8, 74)}, {0.85f, rgb(96, 20, 96)}, {1, rgb(150, 40, 100)}};
-constexpr Stop kNight[] = {{0, rgb(1, 1, 8)}, {0.6f, rgb(8, 4, 30)}, {1, rgb(30, 10, 50)}};
-constexpr Stop kBody[] = {{0, rgb(255, 236, 110)}, {0.5f, rgb(255, 150, 60)}, {1, rgb(255, 50, 140)}};
-constexpr Stop kSea[] = {{0, rgb(40, 8, 60)}, {1, rgb(6, 2, 24)}};
+constexpr Stop kSky[] = {{0, 6, 2, 24}, {0.5f, 44, 8, 74}, {0.85f, 96, 20, 96}, {1, 150, 40, 100}};
+constexpr Stop kNight[] = {{0, 1, 1, 8}, {0.6f, 8, 4, 30}, {1, 30, 10, 50}};
+constexpr Stop kBody[] = {{0, 255, 236, 110}, {0.5f, 255, 150, 60}, {1, 255, 50, 140}};
+constexpr Stop kSea[] = {{0, 40, 8, 60}, {1, 6, 2, 24}};
 
 // Megazillo's two ranges, higher towards the sides: top row of each per column.
 int far_top(int x) {
   const float e = std::fabs(float(x) + 0.5f - kCX) / kCX;
-  return kHorizon - std::max(0, fx::round_js(e * (6.5f + 1.5f * sine(x * 8 + 77) + sine(x * 18 + 140))));
+  return kHorizon - std::max(0, fx::round_js(e * (6.5f + 1.5f * isin(x * 8 + 77) + isin(x * 18 + 140))));
 }
 int near_top(int x) {
   const float e = std::max(0.0f, (std::fabs(float(x) + 0.5f - kCX) - 6) / 11.5f);
-  return kHorizon - std::max(0, fx::round_js(e * (4.5f + sine(x * 12 + 140) + 0.7f * sine(x * 26 + 77))));
+  return kHorizon - std::max(0, fx::round_js(e * (4.5f + isin(x * 12 + 140) + 0.7f * isin(x * 26 + 77))));
 }
 
 // What a sample row (its height py) gives every column, computed once per row: its sky and the sun's body and
@@ -41,15 +50,15 @@ int near_top(int x) {
 struct SampleRow {
   bool sky;
   // above the horizon
-  Color color, body;  // the sky's colour; the sun's, at this height
+  Colorf color, body;  // the sky's colour; the sun's, at this height
   float dy2;          // the squared height above or below the sun's centre
   bool gap;           // a stripe across the sun
   // below it, the grid: depth z = 40 / rows below the horizon; `roll` is how far it has come, 0 to 3
   float z, lx_half;   // z, and half a LED of a line along the depth (z / 16)
   bool lines, across; // lines drawn (faded, not gone); on a line across the depth
-  Color line, ground; // dimmed
+  Colorf line, ground; // dimmed
   // or the sea, the sun's reflection broken into streaks (`glint`: 1 by day, 0 by night)
-  Color base, streak;  // the sea's colour; the streak's
+  Colorf base, streak;  // the sea's colour; the streak's
   float half, swing, depth;  // a streak's half width, its sideways sway, r * 0.3
   bool plain;          // no streak on this row (night, or its flicker)
 };
@@ -60,8 +69,8 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
   row.sky = py < float(kHorizon);
   if (row.sky) {
     const float v = py / float(kHorizon);
-    row.color = mix(gradient(kSky, v), gradient(kNight, v), dusk);
-    row.body = gradient(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
+    row.color = mix(gradient_at(kSky, v), gradient_at(kNight, v), dusk);
+    row.body = gradient_at(kBody, (py - (sun_y - kRadius)) / (2 * kRadius));
     const float dy = py - sun_y;
     row.dy2 = dy * dy;
     const float o = py - (sun_y - 1);  // stripes from just above the middle down, thicker lower down
@@ -69,12 +78,12 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
   } else if (sea) {
     const float glint = 1 - dusk;
     const float r = (py - float(kHorizon)) / float(25 - kHorizon);
-    row.base = gradient(kSea, r);
+    row.base = gradient_at(kSea, r);
     const int line = int(fx::floor(py * 2));
     row.half = 6 * (1 - r * 0.5f) * (0.6f + 0.4f * wave(float(line * 37) + shimmer));
     row.swing = 1.2f * wave(float(line * 53) + sway);
     row.plain = glint <= 0 || (uint64_t(line) + flicker) % 3 == 0;
-    row.streak = gradient(kBody, 0.3f + r * 0.7f);
+    row.streak = gradient_at(kBody, 0.3f + r * 0.7f);
     row.depth = r * 0.3f;
   } else {
     const float z = 40 / (py - float(kHorizon));
@@ -86,7 +95,7 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
     row.lines = fade > 0;
     row.across = std::min(lz, 3 - lz) < z * z / 80;  // half a LED
     row.lx_half = z / 16;
-    const Color line{255 * fade, 50 * fade, 10 + 200 * fade}, ground = rgb(6, 0, 16);
+    const Colorf line{255 * fade, 50 * fade, 10 + 200 * fade}, ground = Colorf{6, 0, 16};
     row.line = {line.r * dim, line.g * dim, line.b * dim};
     row.ground = {ground.r * dim, ground.g * dim, ground.b * dim};
   }
@@ -94,9 +103,9 @@ SampleRow sample_row(float py, bool sea, float dusk, float sun_y, float drift, f
 }
 
 // The colour of a sample: its row, and its column as px - kCX.
-Color sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
+Colorf sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
   if (row.sky) {
-    Color c = row.color;
+    Colorf c = row.color;
     const float q = dx * dx + row.dy2;
     if (q >= (kRadius + 4) * (kRadius + 4))  // 10.5 squared, exact: the sun and its glow are within
       return c;
@@ -110,10 +119,10 @@ Color sample(const SampleRow &row, float dx, bool sea, float dusk, float dim) {
     return c;
   }
   if (sea) {
-    Color c = row.base;
+    Colorf c = row.base;
     const float from = std::fabs(dx - row.swing);
     if (!(row.plain || from >= row.half)) {
-      const Color streak = mix(row.streak, row.base, std::clamp(from / row.half, 0.0f, 1.0f) * 0.7f + row.depth);
+      const Colorf streak = mix(row.streak, row.base, std::clamp(from / row.half, 0.0f, 1.0f) * 0.7f + row.depth);
       c = mix(row.base, streak, 1 - dusk);
     }
     return {c.r * dim, c.g * dim, c.b * dim};
@@ -156,7 +165,7 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
       float acc[3] = {0, 0, 0};
       for (const SampleRow &row : rows)
         for (int i = 0; i < kSamples; i++) {
-          const Color c = sample(row, columns_[size_t(x) * kSamples + i], sea_, dusk, dim);
+          const Colorf c = sample(row, columns_[size_t(x) * kSamples + i], sea_, dusk, dim);
           acc[0] += std::min(255.0f, c.r), acc[1] += std::min(255.0f, c.g), acc[2] += std::min(255.0f, c.b);
         }
       f.put(x, y, {acc[0] / 9, acc[1] / 9, acc[2] / 9});
@@ -166,38 +175,41 @@ void SunsetEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
   // Stars, twinkling, brighter at night.
   const float twinkle = float(now * 90 % 256000) / 1000;
   for (int i = 0; i < 16; i++) {
-    const float v = (60 + 50 * wave(hashf(i, 3) * 256 + twinkle)) * (0.6f + dusk);
-    f.add(fx::floor(hashf(i, 1) * float(w)), fx::floor(hashf(i, 2) * 8), {v, v * 0.85f, v}, 1);
+    const float v = (60 + 50 * wave(unit_xy(i, 3) * 256 + twinkle)) * (0.6f + dusk);
+    f.add(fx::floor(unit_xy(i, 1) * float(w)), fx::floor(unit_xy(i, 2) * 8), {v, v * 0.85f, v}, 1);
   }
 
   if (city_) {
     // A skyline, lower in the middle so the sun shows; windows on every other floor, each changing every 4 s.
     int x = 0;
     for (int b = 0; x < w; b++) {
-      const int bw = 3 + int(hashf(b, 1) * 4);
+      const int bw = 3 + int(unit_xy(b, 1) * 4);
       const bool middle = std::fabs(float(x) + float(bw) / 2 - kCX) < 8;
-      const int bh = 3 + int(hashf(b, 2) * (middle ? 6 : 9));
+      const int bh = 3 + int(unit_xy(b, 2) * (middle ? 6 : 9));
       for (int i = x; i < std::min(w, x + bw); i++)
         for (int y = kHorizon - bh; y < kHorizon; y++) {
           const int wy = kHorizon - 1 - y, wi = i - x;
           const bool window = wi > 0 && wi < bw - 1 && wy % 2 == 1 && y > kHorizon - bh;
-          const uint64_t slot = (now + uint64_t(hashf(b, wi * 7 + wy) * 4000)) / 4000;
-          const bool lit = window && hashf(b * 97 + wi * 13 + wy, int(slot)) < 0.45f;
-          f.set(float(i), float(y), lit ? rgb(255, 190, 90) : y == kHorizon - bh ? rgb(90, 30, 110) : rgb(14, 4, 26));
+          const uint64_t slot = (now + uint64_t(unit_xy(b, wi * 7 + wy) * 4000)) / 4000;
+          const bool lit = window && unit_xy(b * 97 + wi * 13 + wy, int(slot)) < 0.45f;
+          f.set(float(i), float(y),
+                lit                  ? Colorf{255, 190, 90}
+                : y == kHorizon - bh ? Colorf{90, 30, 110}
+                                     : Colorf{14, 4, 26});
         }
-      x += bw + (hashf(b, 3) < 0.3f ? 1 : 0);
+      x += bw + (unit_xy(b, 3) < 0.3f ? 1 : 0);
     }
   } else {
     for (int x = 0; x < w; x++) {
       const int top = far_top(x), front = near_top(x);
       for (int y = top; y < kHorizon; y++)
-        f.set(float(x), float(y), y == top ? rgb(140, 45, 120) : rgb(40, 10, 64));
+        f.set(float(x), float(y), y == top ? Colorf{140, 45, 120} : Colorf{40, 10, 64});
       for (int y = front; y < kHorizon; y++)
-        f.set(float(x), float(y), y == front ? rgb(80, 22, 80) : rgb(16, 3, 30));
+        f.set(float(x), float(y), y == front ? Colorf{80, 22, 80} : Colorf{16, 3, 30});
     }
   }
   for (int x = 0; x < w; x++)
-    f.set(float(x), float(kHorizon), sea_ ? rgb(255, 110, 150) : rgb(255, 130, 170));
+    f.set(float(x), float(kHorizon), sea_ ? Colorf{255, 110, 150} : Colorf{255, 130, 170});
   f.out(canvas);
 }
 

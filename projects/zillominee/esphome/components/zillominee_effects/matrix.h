@@ -8,7 +8,7 @@
 // - origin: the original DisplayMatrixEffect (display_effect.h), line for line: four rains of lines 8 to 32 rows long
 //   on a dark green background.
 //
-// All three are stateless (kit.h): each frame is a function of the time since the effect started. The original
+// All three are stateless: each frame is a function of the time since the effect started. The original
 // already was; its integer maths are kept, in 64 bits where it would have overflowed after hours.
 #include <cstdint>
 #include <vector>

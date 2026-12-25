@@ -6,13 +6,10 @@
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_fx/brick_game.h"
+#include "../zilloscope_fx/frame.h"
 #include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
-
-namespace kit {
-class Frame;
-}
 
 // A brick breaker that plays by itself, Megazillo's redrawn for 35 x 25: a new wall every 45 s, always cleared in
 // time. The rules are the core's (zilloscope_fx/brick_game.h): level n is played from a hash of the seed and of n, and
@@ -33,10 +30,10 @@ class BricksEffect : public zilloscope::Effect {
   enum class Style : uint8_t { CLASSIC, DUEL, PICTURES };
 
   void begin_(uint32_t level);
-  void draw_bricks_(kit::Frame &f) const;
-  void draw_bursts_(kit::Frame &f) const;
-  void draw_players_(kit::Frame &f) const;
-  void draw_fireworks_(kit::Frame &f) const;
+  void draw_bricks_(zilloscope::fx::Frame &f) const;
+  void draw_bursts_(zilloscope::fx::Frame &f) const;
+  void draw_players_(zilloscope::fx::Frame &f) const;
+  void draw_fireworks_(zilloscope::fx::Frame &f) const;
 
   Style style_;
   zilloscope::fx::Pace pace_;  // the speed option, in thousandths

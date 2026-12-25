@@ -5,12 +5,20 @@
 #include <cmath>
 #include <string>
 
-#include "kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::Frame;
+using fx::hsvf;
+using fx::kUnits;
+using fx::turn;
+using fx::unit_xy;
+using fx::wave;
 
 namespace {
 
@@ -110,18 +118,18 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
   // spread out: each its own sixth of the width, and their places in the up-and-down taken in a shuffled order.
   float bx[kBlobs], by[kBlobs], r2[kBlobs];
   for (int b = 0; b < kBlobs; b++) {
-    const uint64_t period = 18000 + uint64_t(hashf(b, 4) * 22000);
-    const float start = (float(b * 5 % kBlobs) + hashf(b, 5) * 0.6f) / kBlobs;
+    const uint64_t period = 18000 + uint64_t(unit_xy(b, 4) * 22000);
+    const float start = (float(b * 5 % kBlobs) + unit_xy(b, 5) * 0.6f) / kBlobs;
     const float u = float((now * 256000 / period + uint64_t(start * 256000)) % 256000) / 1000.0f;
     by[b] = 12 + 9 * wave(u + 64);
-    const uint64_t sway_rate = 12800 + uint64_t(hashf(b, 3) * 15360);  // 0.05 to 0.11 turn per second
-    const float column = 3 + (float(b) + 0.2f + hashf(b, 1) * 0.6f) * 29 / kBlobs;
-    bx[b] = column + (1.5f + hashf(b, 2) * 2.5f) * wave(fx::table_phase(now, sway_rate) + start * 7 * kUnits);
-    const float r = 2.1f + hashf(b, 6) * 1.6f;
+    const uint64_t sway_rate = 12800 + uint64_t(unit_xy(b, 3) * 15360);  // 0.05 to 0.11 turn per second
+    const float column = 3 + (float(b) + 0.2f + unit_xy(b, 1) * 0.6f) * 29 / kBlobs;
+    bx[b] = column + (1.5f + unit_xy(b, 2) * 2.5f) * wave(fx::table_phase(now, sway_rate) + start * 7 * kUnits);
+    const float r = 2.1f + unit_xy(b, 6) * 1.6f;
     r2[b] = r * r;
   }
   for (int y = 0; y < h; y++) {
-    const Color glass = mix(rgb(18, 0, 12), rgb(60, 6, 10), float(y) / float(h - 1));  // warmer at the bottom
+    const Colorf glass = mix(Colorf{18, 0, 12}, Colorf{60, 6, 10}, float(y) / float(h - 1));  // warmer at the bottom
     for (int x = 0; x < w; x++) {
       float field = 0;
       for (int b = 0; b < kBlobs; b++) {
@@ -129,8 +137,8 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
         field += r2[b] / (dx * dx + dy * dy + 0.5f);
       }
       const float heat = std::clamp((field - 1) / 3, 0.0f, 1.0f);
-      const Color wax = heat < 0.5f ? mix(rgb(200, 40, 0), rgb(255, 110, 0), heat / 0.5f)
-                                    : mix(rgb(255, 110, 0), rgb(255, 210, 60), (heat - 0.5f) / 0.5f);
+      const Colorf wax = heat < 0.5f ? mix(Colorf{200, 40, 0}, Colorf{255, 110, 0}, heat / 0.5f)
+                                    : mix(Colorf{255, 110, 0}, Colorf{255, 210, 60}, (heat - 0.5f) / 0.5f);
       f.put(x, y, mix(glass, wax, fx::smoothstep(0.8f, 1.15f, field)));
     }
   }
@@ -171,7 +179,7 @@ void PlasmaEffect::neon_(Canvas &canvas, uint64_t now) {
           const float v = at * 0.55f + drift;
           line += std::max(0.0f, 1 - std::fabs(v - fx::floor(v) - 0.5f) * 3.2f) / 4;
         }
-      const Color c = hsvf(0.83f + 0.2f * wave(float(x) * 3.2595f + float(y) * 2.0372f + hue_phase), 0.75f, 1);
+      const Colorf c = hsvf(0.83f + 0.2f * wave(float(x) * 3.2595f + float(y) * 2.0372f + hue_phase), 0.75f, 1);
       const float k = line * line;
       f.put(x, y, {c.r * k, c.g * k, c.b * k});
     }

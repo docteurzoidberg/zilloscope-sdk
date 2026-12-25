@@ -5,7 +5,6 @@ from esphome.components.zilloscope import registry
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope"]
-AUTO_LOAD = ["zillominee_effects"]  # its drawing kit (kit.h), shared with the effects
 
 _REGISTER = "zillominee::zillominee_screens_register"
 _SIZE = registry.exactly(35, 25)

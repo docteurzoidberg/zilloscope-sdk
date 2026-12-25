@@ -3,7 +3,8 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "../zillominee_effects/kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/fx.h"
 #include "style.h"
 #include "../zilloscope_fonts/fonts.h"
 
@@ -22,7 +23,7 @@ uint8_t level(float k) { return uint8_t(std::lround(std::fmin(1.0f, std::fmax(0.
 // An arc of `radius` around (cx, cy), from -45 to 45 degrees on both sides, every `step` degrees.
 void arcs(Canvas &canvas, int cx, int cy, float radius, int step, Rgb color) {
   for (int a = -45; a <= 45; a += step) {
-    const float u = float(a) * 256 / 360, s = kit::wave(u) * radius, c = kit::wave(u + 64) * radius;
+    const float u = float(a) * 256 / 360, s = fx::wave(u) * radius, c = fx::wave(u + 64) * radius;
     canvas.set(cx + fx::round_js(c), cy + fx::round_js(s), color);
     canvas.set(cx + fx::round_js(-c), cy + fx::round_js(s), color);
   }
@@ -53,7 +54,7 @@ void mast(Canvas &canvas, uint64_t t) {
 
 void unplugged(Canvas &canvas, uint64_t t) {
   constexpr uint32_t kSwayMs = 4398;  // a sway every 700 ms x 2 pi
-  const int sway = fx::round_js(kit::wave(float(t % kSwayMs) * 256 / kSwayMs));
+  const int sway = fx::round_js(fx::wave(float(t % kSwayMs) * 256 / kSwayMs));
   canvas.hline(0, 10, 7, kDimKhaki);  // the cable
   canvas.fill_rect(7, 7 + sway, 6, 7, kKhaki);
   canvas.hline(13, 8 + sway, 3, kPin);
@@ -79,7 +80,7 @@ void no_signal(Canvas &canvas, uint64_t t) {
   const int step = int(uint32_t(t * 30 / 1000) & 0x7fffffff), band = int(t / 70 % uint32_t(h + 8)) - 4;
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++) {
-      const float v = kit::hashf(x * 131 + y, step) * (std::abs(y - band) < 3 ? 25 : 70);
+      const float v = fx::unit_xy(x * 131 + y, step) * (std::abs(y - band) < 3 ? 25 : 70);
       canvas.set(x, y, Rgb(uint8_t(v), uint8_t(v), uint8_t(std::fmin(255.0f, v * 1.05f))));
     }
   const int chip = text_width(fonts::HUD_5, "OFF") + 4, cx = (w - chip) / 2;
@@ -108,7 +109,8 @@ void OfflineScreen::render(Canvas &canvas, const ScreenContext &ctx) {
     const int w = canvas.width(), sweep = int(t / 12 % uint32_t(w + 24)) - 12;
     for (int x = 0; x < w; x++) {
       const int d = std::abs(x - sweep);
-      canvas.set(x, canvas.height() - 1, scale(style::kPalette[(x / 5) % style::kPaletteSize], level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f)));
+      const uint8_t light = level(d < 12 ? 0.16f + float(12 - d) * 0.05f : 0.16f);
+      canvas.set(x, canvas.height() - 1, scale(style::kLegacy[(x / 5) % style::kLegacySize], light));
     }
   }
 }

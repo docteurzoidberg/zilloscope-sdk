@@ -5,12 +5,17 @@
 #include <cmath>
 #include <string>
 
-#include "kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::Frame;
+using fx::hash_xy;
+using fx::unit_xy;
 
 namespace {
 
@@ -33,7 +38,7 @@ struct Drop {
 
 Drop drop(const Rain &o, int rows, int x, int stream, uint64_t now) {
   const int seed = o.seed * 977 + stream * 131;
-  auto h = [&](int k, int j) { return hashf(x * 7919 + seed + j, k); };
+  auto h = [&](int k, int j) { return unit_xy(x * 7919 + seed + j, k); };
   const uint64_t speed = uint64_t(o.speed_lo) + uint64_t(h(-1, 1) * float(o.speed_hi - o.speed_lo));
   const uint64_t span = uint64_t(rows + o.trail_hi + o.gap_hi) * 1000;  // one drop per span travelled
   const uint64_t p = now * speed / 1000 + uint64_t(h(-2, 2) * 97) * span;
@@ -51,10 +56,10 @@ float lit(const Drop &d, int y) {
 }
 
 // Megazillo's trail colour by brightness (its MatrixLut): green, a touch of red and blue as it brightens.
-Color trail(float k, float dim) { return {k * k * k * 120 * dim, (k * 235 + 20) * dim, k * k * 90 * dim}; }
-constexpr Color kHead = rgb(200, 255, 215);
+Colorf trail(float k, float dim) { return {k * k * k * 120 * dim, (k * 235 + 20) * dim, k * k * 90 * dim}; }
+constexpr Colorf kHead = Colorf{200, 255, 215};
 
-void brighten(std::vector<float> &light, int w, int x, int y, const Color &c) {
+void brighten(std::vector<float> &light, int w, int x, int y, const Colorf &c) {
   float *p = light.data() + (size_t(y) * w + x) * 3;
   p[0] = std::max(p[0], c.r), p[1] = std::max(p[1], c.g), p[2] = std::max(p[2], c.b);
 }
@@ -72,15 +77,15 @@ int32_t rnd(int32_t x, int32_t y, int32_t z) {
 
 int apow(int a, int b) { return 1000 + (a - 1000) * b / 1000; }
 
-Color line_color(int dist, int size) {
+Colorf line_color(int dist, int size) {
   const int r = std::clamp(200 * apow(2716, (dist - size) * 1000 / size) / 1000, 0, 255);
   const int g = std::clamp(255 * apow(2716, (dist - size) * 500 / size) / 1000, 0, 255);
-  return rgb(r, g, r);
+  return {float(r), float(g), float(r)};
 }
 
 // Lines 8, 16, 24 and 32 rows long, the longer falling faster and drawn over the shorter; the original's noise().
-Color noise(int x, int y, int64_t t) {
-  Color n = rgb(0x01, 0x19, 0x02);  // its background, 0x011902
+Colorf noise(int x, int y, int64_t t) {
+  Colorf n = Colorf{0x01, 0x19, 0x02};  // its background, 0x011902
   for (int i = 8; i <= 32; i += 8) {
     const int64_t yy = -y + t * i / 1000, yi = yy - yy % i;
     for (int64_t y0 = yi; y0 <= yi + i * 2; y0 += i) {
@@ -103,7 +108,7 @@ MatrixEffect::MatrixEffect(const Params &params)
   // 5 to 8 LED lit out of 12, touching all four sides of the cell.
   int n = 0;
   for (int attempt = 0; n < kGlyphs; attempt++) {
-    const uint32_t g = hash(attempt, 2718) & 0xFFF;
+    const uint32_t g = hash_xy(attempt, 2718) & 0xFFF;
     int bits = 0;
     for (int b = 0; b < 12; b++)
       bits += (g >> b) & 1;
@@ -139,9 +144,9 @@ void MatrixEffect::rain_(Canvas &canvas, uint64_t now) {
           continue;
         }
         // Each LED is a character that changes now and then: its brightness, 55 to 100 %.
-        const uint64_t tick = (now + uint64_t(hashf(x * 37 + y, 9) * 550)) / 110;
-        const float glyph = 0.55f + 0.45f * hashf(x * 131 + y * 7 + s, int(tick + uint64_t(d.k) * 31));
-        const Color c = trail(lit(d, y), d.dim);
+        const uint64_t tick = (now + uint64_t(unit_xy(x * 37 + y, 9) * 550)) / 110;
+        const float glyph = 0.55f + 0.45f * unit_xy(x * 131 + y * 7 + s, int(tick + uint64_t(d.k) * 31));
+        const Colorf c = trail(lit(d, y), d.dim);
         brighten(light_, w, x, y, {c.r * glyph, c.g * glyph, c.b * glyph});
       }
     }
@@ -156,9 +161,9 @@ void MatrixEffect::glyphs_(Canvas &canvas, uint64_t now) {
     const Drop d = drop(kGlyphRain, rows, cx, 0, now);
     for (int cy = std::max(0, d.head - d.len + 1); cy <= std::min(rows - 1, d.head); cy++) {
       // Each cell's glyph changes every 0.26 to 0.76 s, and with each drop.
-      const uint64_t tick = now / uint64_t(260 + int(hashf(cx, cy * 3 + 1) * 500));
-      const uint16_t g = glyph_[int(hashf(cx * 17 + cy, int(tick * 7 + d.k)) * kGlyphs)];
-      const Color c = cy == d.head ? kHead : trail(lit(d, cy), d.dim);
+      const uint64_t tick = now / uint64_t(260 + int(unit_xy(cx, cy * 3 + 1) * 500));
+      const uint16_t g = glyph_[int(unit_xy(cx * 17 + cy, int(tick * 7 + d.k)) * kGlyphs)];
+      const Colorf c = cy == d.head ? kHead : trail(lit(d, cy), d.dim);
       for (int bit = 0; bit < 12; bit++)
         if (g & (1u << (11 - bit)))
           f.set(float(cx * 4 + bit % 3), float(cy * 5 + bit / 3), c);
@@ -173,7 +178,7 @@ void MatrixEffect::origin_(Canvas &canvas, uint64_t now) {
   uint8_t *o = canvas.data();
   for (int y = 0; y < canvas.height(); y++)
     for (int x = 0; x < canvas.width(); x++, o += 3) {
-      const Color c = noise(x, y, t);
+      const Colorf c = noise(x, y, t);
       o[0] = uint8_t(c.r), o[1] = uint8_t(c.g), o[2] = uint8_t(c.b);
     }
 }

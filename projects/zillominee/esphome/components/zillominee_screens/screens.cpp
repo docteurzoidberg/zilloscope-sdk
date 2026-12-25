@@ -16,6 +16,7 @@
 #include "splash.h"
 #include "waiting.h"
 #include "weather_icons.h"
+#include "../zilloscope_fx/fx.h"
 #include "../zilloscope_mode_weather/weather_mode.h"
 
 namespace zillominee {

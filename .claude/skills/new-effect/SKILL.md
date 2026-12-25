@@ -1,6 +1,6 @@
 ---
 name: new-effect
-description: Write, port, mock up or speed up an effect of a zilloscope display project (projects/<name>/, the effects mode) — animated HTML mock-ups for the user to choose from first, then the C++ on the shared drawing kits (the core's fx.h and zilloscope_gfx, the Zillominee's kit.h), the determinism and short-memory rules, the registration and the YAML entry, the ESP32's render budget and what makes an effect fast, the measurement in three stages (native bench, bench firmware, the device), then the tests, the simulator, the mirror and the documentation. Load it for "new effect", "add an effect", "port this animation", "mock up an effect", "the effect stutters / is slow on the device", "optimise an effect".
+description: Write, port, mock up or speed up an effect of a zilloscope display project (projects/<name>/, the effects mode) — animated HTML mock-ups for the user to choose from first, then the C++ on the shared drawing kits of the core (zilloscope_fx and zilloscope_gfx), the determinism and short-memory rules, the registration and the YAML entry, the ESP32's render budget and what makes an effect fast, the measurement in three stages (native bench, bench firmware, the device), then the tests, the simulator, the mirror and the documentation. Load it for "new effect", "add an effect", "port this animation", "mock up an effect", "the effect stutters / is slow on the device", "optimise an effect".
 ---
 
 # A new effect
@@ -40,8 +40,8 @@ earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
 - **Start from** `mockup-template.html` next to this file: set its `CONFIG` (size; `look` = the `"led"` of
   `projects/<p>/esphome/devices/<p>.simulator.json`, `diffuser` for the Zillominee, `panel` for Megazillo; `cell` 12 for
   35 x 25, 5 or 6 for 192 x 64), replace its three example variants. It already has the core's helpers in JavaScript
-  under their C++ names (`fx.isin`, `fx.wave`, `fx.sin_phase`, `fx.tmul`, `Rng` = the core's xorshift32, `kit.hashf`,
-  `kit.turn`, `kit.hsvf`, `hash32` / `rng_of` / `cycle_at`, the pixel-art `Pen` of `pen.h`, a float `Frame` rounded
+  under their C++ names (`fx.isin`, `fx.wave`, `fx.sin_phase`, `fx.tmul`, `Rng` = the core's xorshift32, `fx.turn`,
+  `fx.hsvf`, `unit_xy`, `hash32` / `rng_of` / `cycle_at`, the pixel-art `Pen` of `pen.h`, a float `Frame` rounded
   once): write the variants with them, as functions of the time since the start and of a seed drawn at the start, and
   the port will be line by line.
   Older examples, more elaborate: `projects/zillominee/docs/mockups/*.html` (one per effect) and `plans/mockups-web/`
@@ -73,8 +73,8 @@ earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
 
 **Porting the chosen variant to C++**: `Math.random` becomes the scene's `Rng` (in `start`, or `rng_of(seed, ...)` per
 cycle); the page's time becomes `render`'s `elapsed_ms`; `Math.sin(k * t)` becomes `fx::sin_phase(t, period)` or an
-angle on the table (`kit::turn`, `fx::isin`, `fx::wave`); `Math.floor` / `Math.round` become `fx::floor` /
-`fx::round_js`; `Math.atan2` becomes `fx::turn_of` or `fx::angle_of` (in table steps; the Zillominee's `kit::turn_of` gives it in turns); `Math.hypot` becomes `fx::sqrt(dx * dx + dy * dy)` (or no root at
+angle on the table (`fx::turn`, `fx::isin`, `fx::wave`); `Math.floor` / `Math.round` become `fx::floor` /
+`fx::round_js`; `Math.atan2` becomes `fx::turn_of` or `fx::angle_of` (in table steps, 256 a turn); `Math.hypot` becomes `fx::sqrt(dx * dx + dy * dy)` (or no root at
 all, section 5); `Math.exp(-x)` becomes `fx::decay`; `Math.pow`, `Math.log` and the other `Math.exp` become a table or a polynomial. JavaScript computes in double and
 the device in float: the C++ is close to the mock-up, not equal, and it is the reference from then on (the pixel
 witness).
@@ -133,8 +133,8 @@ What follows for an effect:
 | Kit | What it has | For |
 |---|---|---|
 | `components/zilloscope_gfx/` (namespace `zilloscope`) | `Canvas` (`set`, `get`, `clear`, `fill_rect`, `rect`, `hline`, `vline`, `line`, `circle`, `fill_circle`, `text` with a `Font` and `Align`, `text_width`); `Rgb` with `hsv`, `scale`, `mix` (0..255 integers, `color.h`); `Rng` (xorshift32: `next`, `below`, `range`); `raster.h`: `for_line`, `for_circle`, `for_disc` for any surface; `draw_rows(canvas, rows, x, y, color, scale)` for a small picture written as rows of `#`; `components/zilloscope/hash.h`: `fnv1a`, `mix32`, `lowbias32` | plain shapes and text on the RGB888 canvas |
-| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`) | maths: `floor`, `sqrt` and `divide(a, b)` (exact, no library call), `clamp01`, `lerp(a, b, t)`, `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` and `cowave` (sine and cosine between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `channel` (rounded once, 0..255), `turn(now, period_ms)` (an angle on the table, once a period), `kUnits` / `units(radians)`, `wrapf` (a position in a looping world), `min` / `max` of two integer types, `below(rng, n)`, `rangef(rng, low, high)`; `smoothstep(t)`, `smoothstep(a, b, v)` and `ease(t)` (bounded to 0..1); `bounce(v, n)` (there and back); `turn_of(x, y)` (the quick arctangent, in table steps, 0 to 256) and `angle_of(x, y)` (the fine one, -128 to 128, for what steers a game or fills a table); `decay(x)` (e^-x); `Colorf` and `hsvf(h, s, v)` (a hue in floats); `word(rgb)`, `color_of`, `write(q, word)`, `between(a, b, k)` (colours in one word, for fast loops); `table_phase(now, rate)` (an angle on the table, exact for any uptime); `gradient({Stop...}, n)`; the 5 x 7 font: `text_pixels` (its pixels, on any surface), `mask_text`, `text_width` | the maths and the colours of any effect; what draws is the pen, below |
-| Zillominee: `zillominee_effects/kit.h` (namespace `zillominee::kit`) | time as angles: `turn`, `kUnits` / `units`, `wrapf` (the core's, `fx.h`, taken by `using`), `sine`, `cosine`, `wave`, `wrapi`, `turn_of(x, y)` (an arctangent in turns); `hash(x, y)`, `hashf(x, y)` in [0, 1); float colours: `Color`, `rgb`, `mix`, `hsvf`; `Frame` over a member `std::vector<float>` (`put`, `set`, `mix`, `add`, `out(canvas)` rounds once); `Key` and `sprite(frame, rows, keys, x, y, left)` | the Zillominee's stateless style: soft blends in floats, supersampled scenes, hashes in place of random draws |
+| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`) | maths: `floor`, `sqrt` and `divide(a, b)` (exact, no library call), `clamp01`, `lerp(a, b, t)`, `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` and `cowave` (sine and cosine between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `channel` (rounded once, 0..255), `turn(now, period_ms)` (an angle on the table, once a period), `kUnits` / `units(radians)`, `wrapf` and `wrapi` (a position in a looping world, in floats or whole), `min` / `max` of two integer types, `below(rng, n)`, `rangef(rng, low, high)`; `smoothstep(t)`, `smoothstep(a, b, v)` and `ease(t)` (bounded to 0..1); `bounce(v, n)` (there and back); `turn_of(x, y)` (the quick arctangent, in table steps, 0 to 256) and `angle_of(x, y)` (the fine one, -128 to 128, for what steers a game or fills a table); `decay(x)` (e^-x); `Colorf`, `colorf(rgb)`, `mix(a, b, k)` and `hsvf(h, s, v)` (colours in floats); `word(rgb)`, `color_of`, `write(q, word)`, `between(a, b, k)` (colours in one word, for fast loops); `table_phase(now, rate)` (an angle on the table, exact for any uptime); `gradient({Stop...}, n)` (a table) and `gradient_at(stops, v)` (one place, in floats); the 5 x 7 font: `text_pixels` (its pixels, on any surface), `mask_text`, `text_width` | the maths and the colours of any effect; what draws is the pen, below |
+| `components/zilloscope_fx/frame.h` (namespace `zilloscope::fx`) | `Frame` over a member `std::vector<float>`: `put`, `set`, `mix`, `add`, `draw` (a drawing in its inks, mirrored or not), `out(canvas)`, which rounds and bounds once; coordinates rounded to the nearest pixel, `Colorf` colours | soft scenes blended in floats: faint lights that add up, supersampled scenes (most of the Zillominee's effects). Costs more than the pen, which rounds every pixel it draws: for pixel art, the pen |
 | `components/zilloscope_fx/noise.h` (namespace `zilloscope::fx`) | smooth noise from draws on a grid: in floats, `noise_row(out, count, x, dx, y, draw)` (a row at once, the draws taken once a cell) and `NoiseCursor` (read at any x along a row), with `draw(column, row)` of one's own or `fx::unit`; in whole numbers 0..255, `lattice_noise(kind, x, y)` and `LatticeColumns<W>` (all the columns of a row at once) | textures painted ahead (`koi`, `demo`, `tiny_racers`), clouds and water read at every step (`storm`) |
 | `components/zilloscope_fx/life.h`, `life_patterns.h`, `brick_game.h`, `rock_game.h` | the Game of Life (board, light and halo of its cells, palettes, famous patterns); the rules of the brick breaker, and of a field of rocks with a ship that plays by itself | the `life` and `bricks` of both projects, Megazillo's `meteors` |
 | `components/zilloscope_fx/palette.h` (namespace `zilloscope::fx`) | `kLegacy[kLegacySize]`, as `Rgb` (the multicolour line of the first Zillominee) | the colours that the displays share |
@@ -145,7 +145,7 @@ What follows for an effect:
 | `components/zilloscope_fx/cycles.h` (namespace `zilloscope::fx`) | `hash32(seed, a, b, c)`, `rng_of(seed, a, b, c)`, `cycle_at(now, period, offset)` → `{index, at}`, `unit(seed, a, b, c)` (a draw in [0, 1)), `hash_xy(x, y)` and `unit_xy(x, y)` (the hash of a place and the draw of it, without a seed), `unit_of(hash)` (any hash as a number in [0, 1)) | effects with particles or events: one seed taken in `start`, every draw from a hash of that seed and of a cycle or a step |
 
 - Look at how the project's existing effects use them before inventing a helper (for instance `sunset.cpp`,
-  `plasma.cpp` and `aquarium.cpp` for `kit.h`; `bubbles.cpp`, `matrix.cpp` and `fire.cpp` for `cycles.h`;
+  `plasma.cpp` and `aquarium.cpp` for `frame.h`; `bubbles.cpp`, `matrix.cpp` and `fire.cpp` for `cycles.h`;
   `shooter.cpp` and `train.cpp` for `pen.h` and `drawing.h`).
 - **Use the core's functions first** (rule of the project, 2026-12-25). Before writing a function of maths or of
   drawing, look for it in the table above, then in the headers themselves (`fx.h`, `pen.h`, `cycles.h`, `noise.h`,
@@ -185,7 +185,7 @@ schema `cv.Optional("speed"): registry.SPEED`.
 - **`uint32_t` is `unsigned long` on the ESP32 and the ESP32-S3**, `unsigned int` natively: `std::min(t, 7000u)`
   builds on the PC and fails for the device; `fx::min(t, 7000u)` / `fx::max` take two integer types.
 - **No NaN nor infinity to an `int`**: converting one is undefined, and the ESP32, the PC and WebAssembly do not
-  agree. The kits' pixel calls in floats (the pen's `set`, `add`, `max`; the Zillominee's `kit::Frame`) draw nothing for such a coordinate; any other
+  agree. The kits' pixel calls in floats (the pen's `set`, `add`, `max`; the frame's) draw nothing for such a coordinate; any other
   `int(x)` of a value that may not be finite (a division by an option or a distance that can be 0) is guarded first.
 - **Short memory**: a mirror that joins late replays only the last minute (`Controller::kMaxCatchUpSteps`, 1820
   steps). A frame must depend only on (the seed drawn at the start, the time), or on the last seconds of a stepped

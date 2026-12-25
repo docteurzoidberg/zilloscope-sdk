@@ -4,12 +4,20 @@
 #include <algorithm>
 #include <cmath>
 
-#include "kit.h"
+#include "../zilloscope_fx/cycles.h"
+#include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/fx.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
-using namespace kit;
+using fx::Colorf;
+using fx::Frame;
+using fx::hsvf;
+using fx::kUnits;
+using fx::turn_of;
+using fx::unit_xy;
+using fx::wave;
 
 namespace {
 
@@ -57,7 +65,7 @@ float travel_in(uint32_t c) {
 // ---- drawing ----
 
 // Additive, spread over the 2 x 2 LED around (x, y).
-void soft_add(Frame &f, float x, float y, const Color &c, float a) {
+void soft_add(Frame &f, float x, float y, const Colorf &c, float a) {
   const float gx = x - 0.5f, gy = y - 0.5f, x0 = fx::floor(gx), y0 = fx::floor(gy), fx = gx - x0, fy = gy - y0;
   f.add(x0, y0, c, a * (1 - fx) * (1 - fy));
   f.add(x0 + 1, y0, c, a * fx * (1 - fy));
@@ -65,7 +73,7 @@ void soft_add(Frame &f, float x, float y, const Color &c, float a) {
   f.add(x0 + 1, y0 + 1, c, a * fx * fy);
 }
 // A soft line: a sample every third of a LED.
-void soft_line(Frame &f, float x0, float y0, float x1, float y1, const Color &c) {
+void soft_line(Frame &f, float x0, float y0, float x1, float y1, const Colorf &c) {
   const float dx = x1 - x0, dy = y1 - y0;
   const int n = std::max(1, int(std::ceil(std::sqrt(dx * dx + dy * dy) * 3)));
   for (int s = 0; s <= n; s++)
@@ -76,7 +84,7 @@ void soft_line(Frame &f, float x0, float y0, float x1, float y1, const Color &c)
 constexpr uint16_t kDigits[10] = {0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111,
                                   0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001001001001,
                                   0b111101111101111, 0b111101111001111};
-void digit(Frame &f, int d, int x, int y, const Color &c) {
+void digit(Frame &f, int d, int x, int y, const Colorf &c) {
   for (int k = 0; k < 15; k++)
     if (kDigits[d] & (1u << (14 - k)))
       f.set(float(x + k % 3), float(y + k / 3), c);
@@ -101,7 +109,7 @@ void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   constexpr float F = 12;  // focal length, in LED
   const float cx = float(w) / 2, cy = float(h) / 2;
 
-  const Color sky = jump > 0.05f ? Color{0, 14 * jump / 4, 14 * jump} : rgb(0, 0, 0);
+  const Colorf sky = jump > 0.05f ? Colorf{0, 14 * jump / 4, 14 * jump} : Colorf{0, 0, 0};
   for (int y = 0; y < h; y++)
     for (int x = 0; x < w; x++)
       f.put(x, y, sky);
@@ -109,7 +117,7 @@ void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   // Tunnel: during the jump, eight rings rush past, blue to violet.
   if (tunnel_ && jump > 0.02f) {
     float radius[8], strength[8];
-    Color ring[8];
+    Colorf ring[8];
     const float spin = float(now % 6283) / 1000 * kUnits;  // a radian per second
     for (int k = 0; k < 8; k++) {
       const float q = float((travel * 14 / 10 + uint64_t(k) * kMicro / 8) % kMicro) / float(kMicro);
@@ -133,24 +141,24 @@ void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
   const int stars = hud_ ? 60 : 80;
   const float hue_turn = float(now % 20000) / 20000;  // colors: the rainbow turns once in 20 s
   for (int i = 0; i < stars; i++) {
-    const uint64_t q = travel + uint64_t(hashf(i, 1) * float(kDepth));
+    const uint64_t q = travel + uint64_t(unit_xy(i, 1) * float(kDepth));
     const int gen = int(q / kDepth);
     const float z = 1 - float(q % kDepth) / float(kMicro);
     float sx, sy;
     int k = 0;
     do {
-      sx = (hashf(i * 31 + k, gen * 3 + 2) * 2 - 1) * 1.5f;
-      sy = (hashf(i * 31 + k, gen * 3 + 3) * 2 - 1) * 1.05f;
+      sx = (unit_xy(i * 31 + k, gen * 3 + 2) * 2 - 1) * 1.5f;
+      sy = (unit_xy(i * 31 + k, gen * 3 + 3) * 2 - 1) * 1.05f;
       k++;
     } while (std::fabs(sx) < 0.06f && std::fabs(sy) < 0.06f);
     const float hx = cx + sx / z * F, hy = cy + sy / z * F;
     if (hx < -2 || hx > float(w + 2) || hy < -2 || hy > float(h + 2))
       continue;
-    const int tint = int(hashf(i, gen * 3 + 4) * 3);
+    const int tint = int(unit_xy(i, gen * 3 + 4) * 3);
     const float bri = std::min(255.0f, (1.05f - z) * 330);
-    Color col = {tint == 2 ? bri : bri * 0.82f, bri * 0.9f, tint == 1 ? bri : bri * 0.85f};
+    Colorf col = {tint == 2 ? bri : bri * 0.82f, bri * 0.9f, tint == 1 ? bri : bri * 0.85f};
     if (colors_ && jump > 0)
-      col = mix(col, hsvf(turn_of(sx, sy) + hue_turn, 0.9f, bri / 255), jump);
+      col = mix(col, hsvf(turn_of(sx, sy) / 256 + hue_turn, 0.9f, bri / 255), jump);
     const float tz = std::min(1.0f, z + sp * 0.14f);  // longer than Megazillo's 0.06: the display is 5 times smaller
     if (tz - z > 0.004f)
       soft_line(f, cx + sx / tz * F, cy + sy / tz * F, hx, hy, {col.r * 0.7f, col.g * 0.7f, col.b * 0.75f});
@@ -159,14 +167,14 @@ void WarpEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) {
 
   // Megazillo's HUD, shrunk: brackets around the centre, its red dot, the warp factor at the bottom left.
   if (hud_) {
-    const Color amber = rgb(140, 128, 70), bright = rgb(255, 176, 48);
+    const Colorf amber = Colorf{140, 128, 70}, bright = Colorf{255, 176, 48};
     constexpr int kCorners[4][4] = {{13, 9, 1, 1}, {21, 9, -1, 1}, {13, 15, 1, -1}, {21, 15, -1, -1}};
     for (const auto &k : kCorners)
       for (int j = 0; j < 3; j++) {
         f.set(float(k[0] + k[2] * j), float(k[1]), amber);
         f.set(float(k[0]), float(k[1] + k[3] * j), amber);
       }
-    f.set(17, 12, rgb(200, 60, 40));
+    f.set(17, 12, Colorf{200, 60, 40});
     const float wf = 1 + jump * 8;
     const int wi = std::min(9, int(wf)), wd = std::min(9, int((wf - float(wi)) * 10));
     digit(f, wi, 1, 19, bright);

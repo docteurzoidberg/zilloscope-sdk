@@ -7,7 +7,7 @@
 // - tunnel (default off): during the jump, rings rush past, blue to violet;
 // - colors (default off): during the jump, each streak takes the colour of its direction.
 //
-// Stateless (kit.h): Megazillo moves each star and draws a new place when it is gone; here the depth travelled is the
+// Stateless: Megazillo moves each star and draws a new place when it is gone; here the depth travelled is the
 // speed's integral, known at any time, and each star's place is a hash of (star, how many times it came back). A star
 // that leaves by the side shows again once its depth cycle ends (Megazillo's at once), hence more stars than its share.
 #include <cstdint>

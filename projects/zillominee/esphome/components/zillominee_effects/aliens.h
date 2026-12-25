@@ -5,7 +5,7 @@
 // beams the ground. The camera strolls from one random spot to the next with a pause at each, and makes a detour to
 // the saucer while it is there. Mock-up "Balade" with the saucer detour, chosen by the user (2026-11-27).
 //
-// Stateless like the aquarium (kit.h): each frame is a function of the time since the effect started; everyone moves,
+// Stateless like the aquarium: each frame is a function of the time since the effect started; everyone moves,
 // seen or not.
 #include <vector>
 

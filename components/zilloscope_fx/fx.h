@@ -135,6 +135,8 @@ constexpr float kUnits = 40.743665f;  // sine table steps per radian
 inline int units(float radians) { return round_js(radians * kUnits); }
 // x - n * floor(x / n): a position in a looping world.
 inline float wrapf(float x, float n) { return x - n * floor(x / n); }
+// The same for a whole position (a cell, a column): exact, where wrapf is a float.
+inline int wrapi(int x, int n) { return ((x % n) + n) % n; }
 // There and back between 0 and n: what bounces between two walls.
 inline float bounce(float v, float n) {
   v = wrapf(v, 2 * n);
@@ -213,6 +215,11 @@ inline float decay(float x) {
 struct Colorf {
   float r, g, b;
 };
+constexpr Colorf colorf(Rgb c) { return {float(c.r), float(c.g), float(c.b)}; }
+// Between two of them, k of the second (0 to 1), nothing rounded (zilloscope::mix is the one of whole colours).
+inline Colorf mix(const Colorf &a, const Colorf &b, float k) {
+  return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k};
+}
 // Hue (in turns, any), saturation and value (0 to 1) to a colour.
 inline Colorf hsvf(float h, float s, float v) {
   h -= floor(h);
@@ -270,6 +277,16 @@ struct Stop {
   uint8_t r, g, b;
 };
 std::vector<uint8_t> gradient(std::initializer_list<Stop> stops, int n);
+// The colour at v (bounded to 0..1) between such stops, the first at 0 and the last at 1: in floats and without a table,
+// for what is read a few times a frame and mixed again before it is rounded.
+template<size_t N> Colorf gradient_at(const Stop (&stops)[N], float v) {
+  const auto color = [](const Stop &stop) { return Colorf{float(stop.r), float(stop.g), float(stop.b)}; };
+  v = std::clamp(v, 0.0f, 1.0f);
+  for (size_t i = 1; i < N; i++)
+    if (v <= stops[i].pos)
+      return mix(color(stops[i - 1]), color(stops[i]), (v - stops[i - 1].pos) / (stops[i].pos - stops[i - 1].pos));
+  return color(stops[N - 1]);
+}
 
 // How a pixel meets the one already there: replaced, added (saturating), or the brighter of each channel.
 enum class Blend : uint8_t { SET, ADD, MAX };

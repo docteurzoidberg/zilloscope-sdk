@@ -64,7 +64,7 @@ before designing one (what costs on the ESP32, how to make it cheaper). Here, on
 `register_<type>` per effect, declared by the
 skeleton's `_effect(name, schema)` (`_effect = registry.effects_of("<namespace>", _SIZE, __name__)`) with `FILTER_SOURCE_FILES =
 registry.source_filter(__name__)`: the device compiles only the effects its YAML names, the simulator all of them
-(test bench). A file shared by the effects (like the Zillominee's `kit.h`) is never filtered. An effect that uses a
+(test bench). The tools of drawing are the core's (`zilloscope_fx`), never a kit of the project. An effect that uses a
 capability names it: `_effect(name, schema, extensions={"motion": registry.REQUIRED})` (skill `new-effect`).
 
 **Determinism** (the card's mirror must draw the same pixels): drawing as a function of the time given (no clock of
