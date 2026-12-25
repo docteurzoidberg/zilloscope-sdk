@@ -47,9 +47,8 @@ earlier rounds did exactly that (see `projects/zillominee/docs/mockups.md`).
   the port will be line by line.
   Older examples, more elaborate: `projects/zillominee/docs/mockups/*.html` (one per effect) and `plans/mockups-web/`
   (web pages). These are out of git: open them by path, ripgrep skips them.
-- **Draw with what exists, from the mock-up on.** Before the first shape, read the table of section 3, then `pen.h`
-  and `fx.h` themselves: shapes, light, rings, drawings in letters, texts with an edge, easings and gradients are
-  already there. A mock-up calls them **under their C++ names** (the template has the pen: `Pen`), never through a
+- **Draw with what exists, from the mock-up on.** Before the first shape, read the two sheets of section 3: shapes,
+  light, rings, drawings in letters, texts with an edge, easings and gradients are already there. A mock-up calls them **under their C++ names** (the template has the pen: `Pen`), never through a
   second version of its own; one that is missing in JavaScript is ported from the C++, into the template or the
   bench, not made up. A big word takes the 5 x 7 font (`text57` in the template, the pen's `text` with r, g, b in
   C++): enlarged, the 3 x 5 letters are hard to read, an M looks like an H. What has no equivalent in the core is
@@ -131,34 +130,29 @@ What follows for an effect:
 
 ## 3. The drawing kits: use them, do not rewrite them
 
-| Kit | What it has | For |
-|---|---|---|
-| `components/zilloscope_gfx/` (namespace `zilloscope`) | `Canvas` (`set`, `get`, `clear`, `fill_rect`, `rect`, `hline`, `vline`, `line`, `circle`, `fill_circle`, `text` with a `Font` and `Align`, `text_width`); `Rgb` with `hsv`, `scale`, `mix` (0..255 integers, `color.h`); `Rng` (xorshift32: `next`, `below`, `range`); `raster.h`: `for_line`, `for_circle`, `for_disc` for any surface; `draw_rows(canvas, rows, x, y, color, scale)` for a small picture written as rows of `#`; `components/zilloscope/hash.h`: `fnv1a`, `mix32`, `lowbias32` | plain shapes and text on the RGB888 canvas |
-| `components/zilloscope_fx/fx.h` (namespace `zilloscope::fx`) | maths: `floor`, `sqrt` and `divide(a, b)` (exact, no library call), `length(x, y)`, `clamp01`, `lerp(a, b, t)`, `isin` / `icos` (256 steps per turn, float), `isin8` (-127..127), `wave` and `cowave` (sine and cosine between the table's steps), `sin_phase` / `cos_phase(phase, period)` (exact for any uptime), `tmul(now, num, den)`, `round_js`, `channel` (rounded once, 0..255), `turn(now, period_ms)` (an angle on the table, once a period), `kUnits` / `units(radians)`, `wrapf` and `wrapi` (a position in a looping world, in floats or whole), `min` / `max` of two integer types, `below(rng, n)`, `rangef(rng, low, high)`; `smoothstep(t)`, `smoothstep(a, b, v)` and `ease(t)` (bounded to 0..1); `bounce(v, n)` (there and back); `turn_of(x, y)` (the quick arctangent, in table steps, 0 to 256) and `angle_of(x, y)` (the fine one, -128 to 128, for what steers a game or fills a table), `half_turn(a)` (an angle brought back there); `decay(x)` (e^-x); `Colorf`, `colorf(rgb)`, `mix(a, b, k)`, `scaled(c, k)`, `hsvf(h, s, v)` (colours in floats) and `rounded(c)` (the `Rgb` to draw); `part256(k)` (0..1 in the 256ths of the pen's lights); `word(rgb)`, `color_of`, `write(q, word)`, `between(a, b, k)` (colours in one word, for fast loops); `table_phase(now, rate)` (an angle on the table, exact for any uptime); `gradient({Stop...}, n)` (a table) and `gradient_at(stops, v)` (one place, in floats); the 5 x 7 font: `text_pixels` (its pixels, on any surface), `mask_text`, `text_width` | the maths and the colours of any effect; what draws is the pen, below |
-| `components/zilloscope_fx/frame.h` (namespace `zilloscope::fx`) | `Frame` over a member `std::vector<float>`: `put`, `set`, `mix`, `add`, `draw` (a drawing in its inks, mirrored or not), `out(canvas)`, which rounds and bounds once; coordinates rounded to the nearest pixel, `Colorf` colours | soft scenes blended in floats: faint lights that add up, supersampled scenes (most of the Zillominee's effects). Costs more than the pen, which rounds every pixel it draws: for pixel art, the pen |
-| `components/zilloscope_fx/noise.h` (namespace `zilloscope::fx`) | smooth noise from draws on a grid: in floats, `noise_row(out, count, x, dx, y, draw)` (a row at once, the draws taken once a cell) and `NoiseCursor` (read at any x along a row), with `draw(column, row)` of one's own or `fx::unit`; in whole numbers 0..255, `lattice_noise(kind, x, y)` and `LatticeColumns<W>` (all the columns of a row at once) | textures painted ahead (`koi`, `demo`, `tiny_racers`), clouds and water read at every step (`storm`) |
-| `components/zilloscope_fx/life.h`, `life_patterns.h`, `brick_game.h`, `rock_game.h` | the Game of Life (board, light and halo of its cells, palettes, famous patterns); the rules of the brick breaker, and of a field of rocks with a ship that plays by itself | the `life` and `bricks` of both projects, Megazillo's `meteors` |
-| `components/zilloscope_fx/palette.h` (namespace `zilloscope::fx`) | `kLegacy[kLegacySize]`, as `Rgb` (the multicolour line of the first Zillominee) | the colours that the displays share |
-| `components/zilloscope_gfx/drawing.h` (namespace `zilloscope`) | a drawing as rows of letters, one per pixel, `.` transparent (`drawing(rows)`), the colours of its letters (`Ink`, `make_inks`, `change_inks` for a variant), `DRAWING_CHECK(rows, inks)` which stops the build at uneven rows or at a letter without a colour | pixel art in a header of its own, `<type>_art.h`, changed by hand without touching the code |
-| `components/zilloscope_fx/pen.h` (`zilloscope::fx::Pen<W, H>` and `fx::pen`; an effect names its pen once, at the size of its display: `using Pen = fx::Pen<192, 64>;`) | `Pen` on the canvas's bytes, clipped at the edges: `put`, `add`, `mix`, `span`, `rect`, `veil`, `disc`, `glow` (negative: a shadow), `ring`, `draw` (a drawing in its inks, mirrored or not), `letters` (each letter of a drawing, for colours of one's own), `text` (3 x 5: digits, capitals, `! ? + - : . , / % $`; its first letters only, or over what is there), `outlined` (a text with an edge), `text_width`, `centred`; `draw_scaled`; `rows_of_disc`, `light`, `blend`, `brighten` for loops of one's own; and, for an effect ported line by line from an animation in floats, the same pen with float coordinates cut toward zero and whole channels bounded (NaN is outside): `set`, `add` (saturating), `max`, `plot` with `Blend`, `fill`, `fill_rect`, `line`, `circle`, `fill_circle`, `text` (5 x 7 font), `data` | the scenes of pixel art: integers in the inner loops, light in 256ths |
-| `components/zilloscope_fx/tour.h` (namespace `zilloscope::fx`), `registry.tour(...)` in `__init__.py` | `place_of(params, option, places)`: the place that the option names, or `kTour` | an effect with several places or themes: an option `tour` (the default, each in turn) or one of them |
-| `components/zilloscope_fx/stones.h` (namespace `zilloscope::fx`) | `StonePatterns<n>`: textures of 32 x 32, a byte per pixel, painted a few rows a step | walls, floors and ceilings seen from inside (`demons`, `dungeon`) |
-| `components/zilloscope_fx/cycles.h` (namespace `zilloscope::fx`) | `hash32(seed, a, b, c)`, `rng_of(seed, a, b, c)`, `cycle_at(now, period, offset)` → `{index, at}`, `unit(seed, a, b, c)` (a draw in [0, 1)), `hash_xy(x, y)` and `unit_xy(x, y)` (the hash of a place and the draw of it, without a seed), `unit_of(hash)` (any hash as a number in [0, 1)) | effects with particles or events: one seed taken in `start`, every draw from a hash of that seed and of a cycle or a step |
+**Read the two sheets of the core before the first shape**: they list every function, header by header, and what each
+header is for.
+- `components/zilloscope_fx/README.md`: the effects' kit. The maths, the angles and the colours (`fx.h`), the pen of
+  pixel art (`pen.h`), the frame in floats (`frame.h`), the draws from the time (`cycles.h`), the smooth noise
+  (`noise.h`), the tours, the stones, the shared games.
+- `components/zilloscope_gfx/README.md`: the canvas, `Rgb`, the generator, the drawings in letters (`drawing.h`), the
+  whole-number maths.
 
+Then:
 - Look at how the project's existing effects use them before inventing a helper (for instance `sunset.cpp`,
   `plasma.cpp` and `aquarium.cpp` for `frame.h`; `bubbles.cpp`, `matrix.cpp` and `fire.cpp` for `cycles.h`;
   `shooter.cpp` and `train.cpp` for `pen.h` and `drawing.h`).
 - **Use the core's functions first** (rule of the project, 2026-12-25). Before writing a function of maths or of
-  drawing, look for it in the table above, then in the headers themselves (`fx.h`, `pen.h`, `cycles.h`, `noise.h`,
-  `color.h`, `raster.h`): the same thing often has another name there. No local copy, no other name for it.
+  drawing, look for it in the two sheets, then in the headers themselves: the same thing often has another name there.
+  No local copy, no other name for it.
 - **A new one only for a need that nothing covers**, and it is justified: its comment says what it does that the
   nearest function of the core does not (another rounding, a range, a cost measured), and so does the commit. "Shorter
   to write" is not a reason; neither is a cost that was not measured.
 - **A generic function goes in the core at once**, even for a single effect: maths, colours, noise, shapes, light, text,
   anything that knows neither the effect nor the size of the display. In `components/zilloscope_fx/` (or
   `zilloscope_gfx/` for the canvas), in C++17 without any platform dependency, with a native test
-  (`tests/gfx_test.cpp`) and its row in the table above. The effect keeps only what is its own: its drawings, its
-  colours, its rules, its scene.
+  (`tests/gfx_test.cpp`) and its row in the `README.md` next to it. The effect keeps only what is its own: its
+  drawings, its colours, its rules, its scene.
 
 ## 4. Its component, the YAML
 
