@@ -8,21 +8,24 @@
 #include "../zilloscope/hash.h"
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
+#include "../zilloscope_fx/look.h"
 #include "../zilloscope_gfx/angle.h"
-#include "../zilloscope_mode_flights/radar.h"
-#include "style.h"
 #include "../zilloscope_gfx/transition.h"
+#include "../zilloscope_mode_flights/radar.h"
 
 namespace zillominee {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kKhaki;
+using fx::kRed;
+using fx::kWhite;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb030);
 constexpr int kW = 35, kH = 25;
-using style::kAmber, style::kKhaki, style::kDimKhaki, style::kWhite;
 constexpr Rgb kGold = Rgb::hex(0xffcc33);
-constexpr Rgb kRed = Rgb::hex(0xff2a2a);
 constexpr Rgb kOrange = Rgb::hex(0xff8c1a);
 constexpr Rgb kGrey = Rgb::hex(0x8a8a8a);
 // The scope's.
@@ -54,14 +57,12 @@ constexpr const char *kBang[] = {"..#..", "..#..", "..#..", ".....", "..#.."};
 constexpr const char *kZero[] = {"###", "#.#", "#.#", "#.#", "###"};
 constexpr const char *kTo[] = {"#..", "##.", "###", "##.", "#.."};
 
-
 Rgb plane_color(const flights::Aircraft &a) {
   // By flights::AltitudeBand: emergency, ground, unknown, then the four bands
   static constexpr Rgb kByBand[flights::kAltitudeBands] = {
       kRed, kGrey, kKhaki, Rgb::hex(0x40e060), Rgb::hex(0xc8e040), Rgb::hex(0xffb020), Rgb::hex(0xff5040)};
   return kByBand[size_t(flights::altitude_band(a))];
 }
-
 
 Rgb band_of(const std::string &airline) { return kBands[flights::airline_band(airline, sizeof(kBands) / sizeof(kBands[0]))]; }
 
