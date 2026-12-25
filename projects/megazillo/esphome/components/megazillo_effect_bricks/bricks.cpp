@@ -242,7 +242,7 @@ void BricksEffect::draw_players_(Pen &pen) const {
   for (int n = 0; n < rules.pads; n++) {
     const BrickGame::Pad &pad = game_.pad(n);
     const int len = fx::round_js(pad.len), first = fx::round_js(pad.pos - pad.len / 2);
-    const float hot = 80 * std::clamp(1 - float(step - pad.flash_step) / 6, 0.0f, 1.0f);
+    const float hot = 80 * fx::clamp01(1 - float(step - pad.flash_step) / 6);
     const Rgb tip = step >= BrickGame::kLasers ? kLaser : colors[n];
     for (int i = 0; i < len; i++) {
       const Rgb c = std::min(i, len - 1 - i) < 3 ? tip : Rgb(170, 185, 205);
@@ -302,7 +302,7 @@ void BricksEffect::draw_fireworks_(Pen &pen) const {
         const float dx = float(x) - cx, square = dx * dx + dy * dy;
         if (square <= inner * inner || square >= outer * outer)
           continue;
-        const int k = int((1 - std::fabs(std::sqrt(square) - radius) / 5) * light * 256);
+        const int k = int((1 - std::fabs(fx::sqrt(square) - radius) / 5) * light * 256);
         const Rgb c = hues_[((x + y) * 2 + over * 6) & 255];
         o[0] = uint8_t(std::min(255, o[0] + (c.r * k >> 8)));
         o[1] = uint8_t(std::min(255, o[1] + (c.g * k >> 8)));

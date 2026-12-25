@@ -14,14 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# bricks: a brick breaker that plays by itself, a new wall every 45 s. style: classic (a paddle at the bottom, the
-# default), duel (two paddles at the sides, the wall between them) or pictures (the wall is a picture in small bricks).
-# speed: pace of the whole scene, 1 = as designed.
-_effect("bricks", cv.Schema({
-    cv.Optional("style"): cv.one_of("classic", "duel", "pictures", lower=True),
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # life: Conway's Game of Life, a new board every 22 s. style: colonies (five colours that meet and take land from each
 # other, the default), mandala (a kaleidoscope: seeds with two mirrors) or machines (glider guns, ZILLO dissolving,
 # spaceships and pulsars, in turn). speed: pace of the whole scene, 1 = as designed; at most 2, as its steps cost each

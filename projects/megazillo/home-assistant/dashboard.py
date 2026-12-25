@@ -58,7 +58,6 @@ EFFECT_ICONS = {
     "plasma_neon": "mdi:sine-wave",
     "fire_fine": "mdi:fire-circle",
     "fire_coarse": "mdi:campfire",
-    "bricks": "mdi:wall",
     "bricks_duel": "mdi:table-tennis",
     "bricks_pictures": "mdi:puzzle",
     "life": "mdi:bacteria",
