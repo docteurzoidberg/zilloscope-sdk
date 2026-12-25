@@ -1,5 +1,5 @@
-"""zillominee_tiles: the tiles mode's view, one value at a time. The 8 x 8 icon on top, the value under it with its gauge, its
-label below; the page dots down the right edge. For 35 x 25."""
+"""zillominee_tiles: the tiles mode's view, one value at a time. The 8 x 8 icon on top, the value under it with its gauge,
+its label below; the page dots down the right edge. For 35 x 25."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 

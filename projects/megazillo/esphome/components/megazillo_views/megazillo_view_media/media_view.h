@@ -1,11 +1,11 @@
 #pragma once
 // The media mode's view (the mock-up "B" of projects/megazillo/docs/mockups/media/, chosen on 2026-12-11): on the left
 // the cover, 48 x 48 where the tiles mode puts its icon (the media mode's option cover: true; until it is decoded, or
-// without it, a box with a note), the page dots under it; on the right the player's name, the title (PRESS_START_8, amber), the artist and the album
-// (PIXELMIX_8), each scrolling when it is too long; the progress row: the state (play, pause, buffering dots), the
-// elapsed time (blinking while paused), the bar and the duration, or for a radio (no duration) a small equaliser;
-// the volume in a box over the texts for MediaView::kVolumeMs after it changed; the colour line. Nothing playing: a
-// large note and "NOTHING PLAYING", or the time above it with its option `clock: true`.
+// without it, a box with a note), the page dots under it; on the right the player's name, the title (PRESS_START_8,
+// amber), the artist and the album (PIXELMIX_8), each scrolling when it is too long; the progress row: the state (play,
+// pause, buffering dots), the elapsed time (blinking while paused), the bar and the duration, or for a radio (no
+// duration) a small equaliser; the volume in a box over the texts for MediaView::kVolumeMs after it changed; the colour
+// line. Nothing playing: a large note and "NOTHING PLAYING", or the time above it with its option `clock: true`.
 #include "../zilloscope/params.h"
 #include "../zilloscope/registry.h"
 #include "../zilloscope_gfx/scroll.h"

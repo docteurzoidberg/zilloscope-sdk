@@ -1,7 +1,8 @@
 """zillominee_flights: the flights mode's view. For 35 x 25.
 
 card (the default): a small departure board.
-radar: true: the scope instead, and the flyover of an aircraft that passes over the home. Never both: 35 x 25 has no room."""
+radar: true: the scope instead, and the flyover of an aircraft that passes over the home. Never both: 35 x 25 has no
+room."""
 import esphome.config_validation as cv
 from esphome.components.zilloscope import registry
 

@@ -64,7 +64,9 @@ Rgb plane_color(const flights::Aircraft &a) {
   return kByBand[size_t(flights::altitude_band(a))];
 }
 
-Rgb band_of(const std::string &airline) { return kBands[flights::airline_band(airline, sizeof(kBands) / sizeof(kBands[0]))]; }
+Rgb band_of(const std::string &airline) {
+  return kBands[flights::airline_band(airline, sizeof(kBands) / sizeof(kBands[0]))];
+}
 
 // Whether the state is told by an icon: no aircraft to show.
 bool has_icon(const FlightsSky &sky) {

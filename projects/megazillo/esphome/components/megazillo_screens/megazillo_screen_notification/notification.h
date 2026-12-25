@@ -12,8 +12,8 @@ class NotificationScreen : public zilloscope::NotificationScreen {
               const zilloscope::ScreenContext &ctx) override;
 };
 
-// Adds the "megazillo_notification" notification screen type to the registry (called by the generated configuration when the YAML
-// uses it).
+// Adds the "megazillo_notification" notification screen type to the registry (called by the generated configuration
+// when the YAML uses it).
 void register_notification_screen(zilloscope::Registry &registry);
 
 }  // namespace megazillo

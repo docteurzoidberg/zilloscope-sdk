@@ -2,7 +2,7 @@
 device can choose in its YAML.
 
 A component that brings types registers them when it is imported, with:
-- the C++ function that adds them to the registry at run time (e.g. "zillominee::zillominee_screens_register"),
+- the C++ function that adds them to the registry at run time (e.g. "zillominee::register_splash_screen"),
   called once by the generated code before the device's configuration;
 - the display sizes the type accepts, checked against the zilloscope: width and height (final validation);
 - the schema of its options, turned into text for the C++ factory (params.h);
@@ -10,8 +10,8 @@ A component that brings types registers them when it is imported, with:
   display compiles (a capability is an extension: see register_extension).
 
 Such a component is not declared in the YAML: a type it does not know yet makes the registry import the local
-external components (discover), and the components that use types load the ones that bring them (auto_load): an
-effect, alone in its component, is compiled only when used; so is a view that names its own sources (source_filter).
+external components (discover), and the components that use types load the ones that bring them (auto_load): a
+screen, a view or an effect, alone in its component, is compiled only when used.
 
 In the YAML a type is chosen by name, or by a mapping with `type:` and its options:
 
@@ -571,10 +571,7 @@ class TypeInfo:
     sizes: Sizes = ANY_SIZE
     schema: cv.Schema = field(default_factory=lambda: cv.Schema({}))
     slots: tuple = ()  # screens: the slots it can fill (empty: any)
-    # Its own source files in its component (by name), and that component's module: the device compiles them only when
-    # its YAML uses the type (source_filter); a type without them is always compiled.
-    sources: tuple = ()
-    component: str = ""
+    component: str = ""  # the module of the component that brings it
     # Effects and views: the extensions it uses, {name: REQUIRED or OPTIONAL}.
     extensions: dict = field(default_factory=dict)
     # Views: what it declares it can draw, for its mode platform to check (the tiles mode's: tiles_config.py).
@@ -638,20 +635,23 @@ def _caller():
     return sys._getframe(2).f_globals.get("__name__", "")
 
 
-def register_screen(name, register, *, sizes=ANY_SIZE, schema=None, slots=(), sources=(), component=""):
-    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots), tuple(sources), component or _caller()))
+def register_screen(name, register, *, sizes=ANY_SIZE, schema=None, slots=()):
+    """A screen, in a component of its own: the device compiles that component only when its YAML uses the screen
+    (auto_load), the simulator every one of them (its test bench). slots: the ones it can fill (empty: any)."""
+    _add(TypeInfo(KIND_SCREEN, name, register, sizes, schema or cv.Schema({}), tuple(slots), _caller()))
 
 
-def register_notification(name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component=""):
-    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), tuple(sources), component or _caller()))
+def register_notification(name, register, *, sizes=ANY_SIZE, schema=None):
+    """A notification screen, in a component of its own as a screen."""
+    _add(TypeInfo(KIND_NOTIFICATION, name, register, sizes, schema or cv.Schema({}), (), _caller()))
 
 
-def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, sources=(), component="", extensions=None,
-                  traits=None):
-    """extensions: the ones it uses, {name: REQUIRED or OPTIONAL}; traits: what it declares it can draw, for its
-    mode platform (the tiles mode's: components/zilloscope_mode_tiles/tiles_config.py)."""
-    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), tuple(sources),
-                  component or _caller(), _check_uses(extensions, f"view type '{name}'"), dict(traits or {})))
+def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, extensions=None, traits=None):
+    """The view of a mode, in a component of its own as a screen. extensions: the ones it uses, {name: REQUIRED or
+    OPTIONAL}; traits: what it declares it can draw, for its mode platform (the tiles mode's:
+    components/zilloscope_mode_tiles/tiles_config.py)."""
+    _add(TypeInfo(view_kind(mode_type), name, register, sizes, schema or cv.Schema({}), (), _caller(),
+                  _check_uses(extensions, f"view type '{name}'"), dict(traits or {})))
 
 
 def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=None, icon=""):
@@ -659,22 +659,8 @@ def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=N
     (auto_load), the simulator every one of them (its test bench). extensions: the ones it uses, {name: REQUIRED or
     OPTIONAL} (a capability is an extension); icon: its icon on the display's Home Assistant dashboard, written as a
     plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome)."""
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), (), _caller(),
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), _caller(),
                   _check_uses(extensions, f"effect type '{name}'"), icon=cv.icon(icon) if icon else ""))
-
-
-def source_filter(component):
-    """FILTER_SOURCE_FILES of a component bringing types with their own sources: the files of the types the device's
-    YAML does not use (ESPHome compiles the declared components whole; their simulator compiles everything, for the
-    test bench). A file shared with a used type stays."""
-
-    def unused_sources():
-        used = set(configuration(CORE.config).registers)
-        mine = [info for info in _TYPES.values() if info.component == component]
-        keep = {source for info in mine if info.register in used for source in info.sources}
-        return sorted({source for info in mine if info.register not in used for source in info.sources} - keep)
-
-    return unused_sources
 
 
 def get(kind, name):
