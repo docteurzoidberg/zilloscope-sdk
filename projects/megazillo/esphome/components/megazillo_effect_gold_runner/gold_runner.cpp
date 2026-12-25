@@ -2,7 +2,6 @@
 #include "gold_runner.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -543,14 +542,14 @@ void GoldRunnerEffect::draw_iris_(Pen &pen, float cx, float cy, int radius) cons
       pen.span(0, kWidth - 1, y, kBlack);
       continue;
     }
-    const float half = std::sqrt(outer - square);
+    const float half = fx::sqrt(outer - square);
     const int left = pen::ceil(cx - half), right = pen::floor(cx + half);
     pen.span(0, left - 1, y, kBlack);
     pen.span(right + 1, kWidth - 1, y, kBlack);
     if (square > inner) {
       pen.span(left, right, y, edge);
     } else {
-      const float hole = std::sqrt(inner - square);
+      const float hole = fx::sqrt(inner - square);
       pen.span(left, pen::ceil(cx - hole) - 1, y, edge);
       pen.span(pen::floor(cx + hole) + 1, right, y, edge);
     }

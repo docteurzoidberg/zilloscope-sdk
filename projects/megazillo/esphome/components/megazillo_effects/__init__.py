@@ -14,20 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# gold_runner: a runner who takes all the gold of a level by himself: ladders, bars, bricks to dig, guards who fall in
-# the holes, then a ladder leads out. style: modern (a painted world for each level, the default) or retro (flat colours
-# on black, a line of score). close_up: twice as large, the picture goes with the runner (off by default: the whole
-# level). world: tour (all in turn, the default) or the one to stay in. hud, on by default: false removes the gold
-# counter and the small name of the level, or the line of score of retro; the large words of modern, at the start and at
-# the end of a level, stay. speed: pace of the whole scene, 1 = as designed.
-_effect("gold_runner", cv.Schema({
-    cv.Optional("style"): cv.one_of("modern", "retro", lower=True),
-    cv.Optional("close_up"): cv.boolean,
-    cv.Optional("world"): registry.tour("mine", "temple", "ice", "castle"),
-    cv.Optional("hud"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}), sources=["gold_runner_game.cpp", "gold_runner_game.h", "gold_runner_art.h", "gold_runner_levels.h"])
-
 # lightbikes: four riders on machines of light who play by themselves, a round every 25 s; each leaves a wall, and the
 # last one to ride wins. style: above (the whole arena from above, the default), arena (in perspective, from the stands)
 # or behind (the camera rides behind one of the four, takes another when they lose, and goes round the winner). speed:

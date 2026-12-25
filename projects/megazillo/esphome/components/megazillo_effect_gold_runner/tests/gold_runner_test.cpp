@@ -1,8 +1,8 @@
-// Megazillo's gold runner (megazillo_effects/gold_runner.h). Its games (gold_runner_levels.h) are played from their
+// Megazillo's gold runner (../gold_runner.h). Its games (gold_runner_levels.h) are played from their
 // level and their seed: the runner wins each one in the time written, nobody stands in a brick, and a game is the same
 // whatever was played before. Then the effect: its worlds in turn or a single one, and the frames of a mirror that joins
 // late, for each style, close up or not.
-//     zs_gold_runner_test choose
+//     zs_megazillo_effect_gold_runner_gold_runner_test choose
 // chooses the games again after a change of a level (or of the rules), and writes the lines of kGames.
 #include <algorithm>
 #include <cstdio>
@@ -12,10 +12,10 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_gfx/canvas.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/gold_runner.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/gold_runner_art.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/gold_runner_levels.h"
+#include "../zilloscope_gfx/canvas.h"
+#include "../gold_runner.h"
+#include "../gold_runner_art.h"
+#include "../gold_runner_levels.h"
 
 using megazillo::GoldRunnerEffect;
 using megazillo::GoldRunnerGame;
@@ -132,9 +132,9 @@ void check_games(Tally &tally) {
     failures++;
     std::printf("FAIL gold_runner: choose the games again. A level or the rules have changed: %d game(s) of kGames are\n"
                 "not won at their last step, or are missing (two a level). Run\n"
-                "    build/native/zs_gold_runner_test choose\n"
+                "    build/native/zs_megazillo_effect_gold_runner_gold_runner_test choose\n"
                 "and put the lines that it writes in kGames, in "
-                "projects/megazillo/esphome/components/megazillo_effects/gold_runner_levels.h.\n",
+                "projects/megazillo/esphome/components/megazillo_effect_gold_runner/gold_runner_levels.h.\n",
                 stale);
   }
   check(tally.events < GoldRunnerGame::kMostEvents && tally.holes < GoldRunnerGame::kMostHoles,

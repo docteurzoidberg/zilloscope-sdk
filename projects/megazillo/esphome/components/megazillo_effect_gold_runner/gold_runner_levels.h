@@ -17,7 +17,7 @@
 // THEN CHOOSE ITS GAMES AGAIN. The runner plays by himself and does not win every time: kGames, under the levels, lists
 // games that he wins, and a level that changes has other games. tools/run_tests.py says so when it is to be done
 // (gold_runner: "choose the games again"); then
-//     build/native/zs_gold_runner_test choose
+//     build/native/zs_megazillo_effect_gold_runner_gold_runner_test choose
 // plays thousands of games and writes the lines to put in kGames.
 #include <cstddef>
 #include <cstdint>

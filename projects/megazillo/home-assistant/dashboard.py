@@ -79,7 +79,6 @@ EFFECT_ICONS = {
     "fireworks_close_up": "mdi:creation",
     "racer_motorbike": "mdi:motorbike",
     "racer_formula": "mdi:flag-checkered",
-    "gold_runner": "mdi:gold",
     "gold_runner_close_up": "mdi:run-fast",
     "gold_runner_retro": "mdi:controller-classic",
     "lightbikes": "mdi:motorbike-electric",
