@@ -14,16 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# bombers: four players who lay bombs in a maze, a round every 49 s that ends with one winner, four arenas in turn (a
-# garden, ice, a factory, a beach). style: classic (the default) or dark (the same rounds in a dark maze, lit by the
-# players' lamps, the fuses and the flames). arena: tour (the four in turn, the default) or the one to stay in. speed:
-# pace of the whole scene, 1 = as designed.
-_effect("bombers", cv.Schema({
-    cv.Optional("style"): cv.one_of("classic", "dark", lower=True),
-    cv.Optional("arena"): registry.tour("garden", "ice", "factory", "beach"),
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # screensavers: the screen savers of the nineties, a chapter each. style: tour (in turn, the default) or the one to stay in.
 # pipes, flying, lines, logo, maze, skyline: false leaves that one out of the tour (not all of them). shuffle: a new order
 # each round (the default), or the order above. duration: the seconds of a chapter, 45 by default. tube: the picture of an

@@ -544,10 +544,9 @@ constexpr Flames kShapes = make_flames();
 
 // Half the width of the flames in pixels, by their age in steps: they burst out, then die down.
 float half_width(int age) {
-  return 4 * (age < 3 ? 0.6f + float(age) * 0.15f : 1.05f * std::sqrt(float(Round::kFlame - age) / float(Round::kFlame - 2)));
+  return 4 * (age < 3 ? 0.6f + float(age) * 0.15f : 1.05f * fx::sqrt(float(Round::kFlame - age) /
+                                                                  float(Round::kFlame - 2)));
 }
-
-float rise(float t) { return fx::ease(t); }
 
 constexpr int kDark = Round::kStart + 10;  // the style dark: the light goes from then on
 
@@ -793,7 +792,7 @@ void BombersEffect::draw_winner_(Pen &pen) const {
   const int since = round_.at() - round_.over();
   if (!round_.over() || since < kIn)
     return;
-  const int half = pen::round(36 * rise(float(since - kIn) / kOpen));
+  const int half = pen::round(36 * fx::ease(float(since - kIn) / kOpen));
   pen.veil(0, kHeight / 2 - half, kWidth, half * 2, kNight, 210);
   if (since < kIn + kOpen)
     return;
@@ -835,7 +834,7 @@ void BombersEffect::draw_curtain_(Pen &pen) const {
     return;
   for (int y = 0; y < kHeight / 8; y++)
     for (int x = 0; x < kWidth / 8; x++) {
-      const float half = std::clamp(shut * 2.4f - float(x + y) * (1.4f / 31), 0.0f, 1.0f) * 4.2f;
+      const float half = fx::clamp01(shut * 2.4f - float(x + y) * (1.4f / 31)) * 4.2f;
       pen.rect(pen::round(float(x * 8 + 4) - half), pen::round(float(y * 8 + 4) - half), pen::round(half * 2),
                pen::round(half * 2), Rgb(6, 6, 14));
     }
@@ -853,7 +852,7 @@ void BombersEffect::lamp_(float cx, float cy, float r, Rgb c, int k) {
     const int dy = y * 16 - y16, square = reach - dy * dy;
     if (square <= 0)
       continue;
-    const int half = int(std::sqrt(float(square)));
+    const int half = int(fx::sqrt(float(square)));
     const int left = std::max(0, (x16 - half + 15) >> 4), right = std::min(kNodeColumns - 1, (x16 + half) >> 4);
     int dx = left * 16 - x16, q = dx * dx + dy * dy;
     uint16_t *p = &light_[size_t(y * kNodeColumns + left) * 3];
@@ -871,8 +870,8 @@ void BombersEffect::lamp_(float cx, float cy, float r, Rgb c, int k) {
 // The light of the scene: what is left of the day, the lamps, the fuses, what the crates hid, then the flames.
 void BombersEffect::light_up_() {
   const int at = round_.at();
-  const float day = std::max(1 - rise(float(at - kDark) / 20) * 0.94f,
-                             round_.over() ? rise(float(at - round_.over()) / 20) : 0.0f);
+  const float day = std::max(1 - fx::ease(float(at - kDark) / 20) * 0.94f,
+                             round_.over() ? fx::ease(float(at - round_.over()) / 20) : 0.0f);
   const uint16_t red = uint16_t(float(kDaylight.r) * day), green = uint16_t(float(kDaylight.g) * day),
                  blue = uint16_t(float(kDaylight.b) * day);
   for (uint16_t *p = light_.data(), *end = p + light_.size(); p < end; p += 3) {

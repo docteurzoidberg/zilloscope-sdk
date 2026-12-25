@@ -1,4 +1,4 @@
-// The rounds of Megazillo's bombers (megazillo_effects/bombers.h), played from a seed and a number: over thousands of
+// The rounds of Megazillo's bombers (../bombers.h), played from a seed and a number: over thousands of
 // them, every round ends in time with one winner, nobody walks through a wall, a crate or a bomb, the four colours win
 // as often, the flames catch the players now and then, and the same round comes out of the same seed. Then the effect: its
 // arenas in turn or a single one, whose rounds still differ, and the frames of a mirror that joins late.
@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "../components/zilloscope_gfx/canvas.h"
-#include "../projects/megazillo/esphome/components/megazillo_effects/bombers.h"
+#include "../zilloscope_gfx/canvas.h"
+#include "../bombers.h"
 
 using megazillo::BomberRound;
 using megazillo::BombersEffect;
