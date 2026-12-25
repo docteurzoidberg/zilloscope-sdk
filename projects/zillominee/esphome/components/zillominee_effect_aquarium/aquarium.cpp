@@ -70,13 +70,11 @@ Drift drift(uint64_t now_ms, int per_ks) {
 // Value noise, repeating every `period` cells along x; `y_cells` shifts the lattice along y.
 float noise(float x, float y, int y_cells, int period) {
   const float x0 = fx::floor(x), y0 = fx::floor(y);
-  const float fx = x - x0, fy = y - y0;
-  const float u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const float u = fx::smoothstep(x - x0), v = fx::smoothstep(y - y0);
   const int ix = wrapi(int(x0), period), ix1 = wrapi(int(x0) + 1, period), iy = int(y0) + y_cells;
   const float a = unit_xy(ix, iy), b = unit_xy(ix1, iy), c = unit_xy(ix, iy + 1), d = unit_xy(ix1, iy + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-
 
 // ---- bubbles: born on a timetable, so that each one is a function of time ----
 

@@ -44,7 +44,6 @@ MODES = [("time", "time", "mdi:clock-outline"), ("meteo", "weather", "mdi:weathe
          ("effects", "effects", "mdi:auto-fix")]
 
 EFFECT_ICONS = {
-    "aquarium": "mdi:fishbowl-outline",
     "sapin": "mdi:pine-tree",
     "neige": "mdi:snowflake",
     "aliens": "mdi:alien",
