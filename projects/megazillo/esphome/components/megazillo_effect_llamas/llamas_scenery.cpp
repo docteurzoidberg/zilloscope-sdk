@@ -20,8 +20,6 @@ constexpr int kWidth = Pen::kWidth, kHeight = Pen::kHeight;
 Colorf blend(Rgb a, Rgb b, float t) {
   return {lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t)};
 }
-Colorf as_float(Rgb c) { return {float(c.r), float(c.g), float(c.b)}; }
-Colorf times(Colorf c, float k) { return {c.r * k, c.g * k, c.b * k}; }
 
 }  // namespace
 
@@ -61,30 +59,30 @@ void Scenery::start(uint32_t seed, Style style) {
         if (woven) {
           const int band = (y - 28) / 6;
           const float away = std::fabs(fx::wrapf(float(x + band * 6), 12) - 6) + std::fabs(fx::wrapf(row - 28, 6) - 3) * 1.5f;
-          c = as_float(away < 2.2f ? Rgb(104, 156, 62) : band & 1 ? Rgb(30, 84, 52) : Rgb(54, 116, 58));
+          c = fx::colorf(away < 2.2f ? Rgb(104, 156, 62) : band & 1 ? Rgb(30, 84, 52) : Rgb(54, 116, 58));
         } else {
           c = blend(Rgb(126, 176, 74), Rgb(42, 118, 40), fx::sqrt((row - hill[x]) / (float(kHeight) - hill[x])));
           const float h = unit_xy(x, y * 3 + 7);
-          c = times(c, style == Style::PIXEL ? (h > 0.86f ? 1.2f : h < 0.14f ? 0.82f : 1)
+          c = fx::scaled(c, style == Style::PIXEL ? (h > 0.86f ? 1.2f : h < 0.14f ? 0.82f : 1)
                                              : 0.94f + noise(float(x + y * 5), 11, 20) * 0.16f + (h - 0.5f) * 0.08f);
         }
       } else if (row >= near[x]) {
-        c = woven ? as_float(Rgb(122, 40, 72)) : blend(Rgb(92, 128, 104), Rgb(70, 118, 84), (row - near[x]) / 8);
+        c = woven ? fx::colorf(Rgb(122, 40, 72)) : blend(Rgb(92, 128, 104), Rgb(70, 118, 84), (row - near[x]) / 8);
         if (style == Style::PIXEL && unit_xy(x, y) > 0.82f)
-          c = times(c, 0.86f);
+          c = fx::scaled(c, 0.86f);
       } else if (row >= far[x]) {
         const bool snow = row - far[x] < 4 + (woven ? 0 : noise(float(x), 4, 16) * 4) && far[x] < 15;
         const bool lit = far[std::min(kWidth - 1, x + 1)] < far[std::max(0, x - 1)];  // the slope the sun is on
         if (woven)
-          c = as_float(snow ? Rgb(240, 226, 196) : Rgb(58, 48, 104));
+          c = fx::colorf(snow ? Rgb(240, 226, 196) : Rgb(58, 48, 104));
         else if (snow)
-          c = as_float(lit ? Rgb(250, 250, 255) : Rgb(188, 204, 232));
+          c = fx::colorf(lit ? Rgb(250, 250, 255) : Rgb(188, 204, 232));
         else
-          c = as_float(lit ? Rgb(140, 144, 178) : Rgb(104, 110, 150));
+          c = fx::colorf(lit ? Rgb(140, 144, 178) : Rgb(104, 110, 150));
       } else {
-        c = woven ? as_float(kDusk[std::min(3, y / 6)]) : blend(Rgb(62, 142, 226), Rgb(178, 220, 246), row / 24);
+        c = woven ? fx::colorf(kDusk[std::min(3, y / 6)]) : blend(Rgb(62, 142, 226), Rgb(178, 220, 246), row / 24);
       }
-      q[0] = fx::channel(c.r), q[1] = fx::channel(c.g), q[2] = fx::channel(c.b);
+      Pen::write(q, fx::rounded(c));
     }
   if (!woven) {
     static constexpr Rgb kFlowers[] = {{255, 240, 120}, {255, 255, 255}, {240, 130, 170}};
