@@ -1,4 +1,4 @@
-// The machine of Megazillo's marble run (megazillo_effects/marble_run.h): on each of its three ways, a marble is always
+// The machine of Megazillo's marble run (../marble_run.h): on each of its three ways, a marble is always
 // on a rail, carried by something (the lift, the see-saw, the wheel, the bowl) or in the air, where it only falls; two
 // marbles never touch, except in the box at the foot of the lift; the same tables come out whatever was built before;
 // the close up follows each marble to the end of its way, without a jump. Then the effect: a mirror that joins late
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/marble_run.h"
+#include "../marble_run.h"
 
 using megazillo::MarbleMachine;
 using Point = MarbleMachine::Point;

@@ -63,7 +63,7 @@ static_assert(kRound % 4 == 0, "the marbles followed would not take the same way
 constexpr float kDegrees = 256 / 360.0f;  // steps of the sine table
 
 Point around(Point middle, float rx, float ry, float angle) {
-  return {middle.x + fx::wave(angle + 64) * rx, middle.y + fx::wave(angle) * ry};
+  return {middle.x + fx::cowave(angle) * rx, middle.y + fx::wave(angle) * ry};
 }
 
 }  // namespace
@@ -142,8 +142,8 @@ class Machine::Tracer {
   // An arc in the air to (x, y), its top `up` above the higher end.
   void fly(float x, float y, float up) {
     const float x0 = marble_.x, y0 = marble_.y, top = std::min(y0, y) - up;
-    const float vy = -std::sqrt(2 * kGravity * std::max(0.0f, y0 - top));
-    const int steps = std::max(1, fx::round_js((std::sqrt(2 * kGravity * (y - top)) - vy) / kGravity));
+    const float vy = -fx::sqrt(2 * kGravity * std::max(0.0f, y0 - top));
+    const int steps = std::max(1, fx::round_js((fx::sqrt(2 * kGravity * (y - top)) - vy) / kGravity));
     const float n = float(steps);
     const float missed = y - y0 - vy * n - kGravity * n * n / 2;  // a whole number of steps: a little is shared out
     for (int i = 1; i <= steps; i++) {
@@ -199,7 +199,7 @@ class Machine::Tracer {
     bool moved = false;
     for (int i = first; i < last;) {
       const Point from = points[i];
-      const float dx = points[i + 1].x - from.x, dy = points[i + 1].y - from.y, length = std::sqrt(dx * dx + dy * dy);
+      const float dx = points[i + 1].x - from.x, dy = points[i + 1].y - from.y, length = fx::length(dx, dy);
       while (gone < length) {
         if (moved)
           put(from.x + dx * gone / length, from.y + dy * gone / length);
@@ -370,7 +370,7 @@ struct Piece {
 };
 Piece rail_under(Point from, Point to, int side) {
   const float dx = to.x - from.x, dy = to.y - from.y;
-  const float away = Machine::kUnder * float(side ? side : dx >= 0 ? 1 : -1) / std::sqrt(dx * dx + dy * dy);
+  const float away = Machine::kUnder * float(side ? side : dx >= 0 ? 1 : -1) / fx::length(dx, dy);
   const float u = -dy * away, v = dx * away;
   return {{from.x + u, from.y + v}, {to.x + u, to.y + v}};
 }
@@ -383,7 +383,7 @@ void ball(Pen &pen, Point at, float radius, Rgb c) {
     uint8_t *q = pen.at(left, y);
     for (int x = left; x <= right; x++, q += 3) {
       const float u = (float(x) - at.x) * over, square = row - u * u;
-      const float light = (square > 0 ? std::sqrt(square) * 0.62f : 0.0f) - u * 0.5f - v * 0.6f;
+      const float light = (square > 0 ? fx::sqrt(square) * 0.62f : 0.0f) - u * 0.5f - v * 0.6f;
       const int k = light > 0 ? int((0.34f + 0.8f * light) * 256) : 87;
       const int shine = light > 0.92f ? int((light - 0.92f) * 2400) : 0;
       q[0] = pen::byte((c.r * k >> 8) + shine);

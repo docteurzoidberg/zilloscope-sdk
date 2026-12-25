@@ -14,16 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# marble_run: a machine that marbles go through, one every 1.3 s: a lift, a loop, a see-saw, then a zigzag and bars that
-# ring, or a jump and a big wheel or a bowl. style: workshop (the whole machine, in wood and steel, the default) or
-# close_up (twice as large, a toy in the open air: the display follows a marble, then another). neon (lines of light in
-# the dark, a trail behind each marble, in both styles; off by default). speed: pace of the whole scene, 1 = as designed.
-_effect("marble_run", cv.Schema({
-    cv.Optional("style"): cv.one_of("workshop", "close_up", lower=True),
-    cv.Optional("neon"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # fireworks: fireworks over a town and the river that mirrors them, another show every 45 s: shells one by one, in pairs,
 # over fountains, a volley, golden willows. new_year (a countdown and wishes made of sparks open each show, the clock of
 # the tower reaches midnight; off by default), close_up (no town, shells almost twice as large; off by default); they
