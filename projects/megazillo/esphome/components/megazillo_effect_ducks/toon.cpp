@@ -45,7 +45,7 @@ Toon &Toon::push(float x, float y, float turn, float stretch_x, float stretch_y)
   }
   stack_[depth_++] = matrix_;
   const Matrix m = matrix_;
-  const float co = fx::wave(turn + 64), si = fx::wave(turn);
+  const float co = fx::cowave(turn), si = fx::wave(turn);
   matrix_ = {(m.a * co + m.c * si) * stretch_x, (m.b * co + m.d * si) * stretch_x, (m.c * co - m.a * si) * stretch_y,
              (m.d * co - m.b * si) * stretch_y, m.a * x + m.c * y + m.e,           m.b * x + m.d * y + m.f};
   return *this;
@@ -117,7 +117,7 @@ Toon &Toon::ellipse(float x, float y, float rx, float ry, const Tones &tones) {
     return *this;
   const Matrix &m = matrix_;
   const float edge = groups_[group_count_ - 1].edge;
-  const float grow = std::sqrt(std::fabs(m.a * m.d - m.b * m.c)), more = edge / grow;
+  const float grow = fx::sqrt(std::fabs(m.a * m.d - m.b * m.c)), more = edge / grow;
   const Point u{m.a * rx, m.b * rx}, v{m.c * ry, m.d * ry};
   shape->from = m.at(x, y);
   shape->oval = oval_(u, v);
@@ -127,7 +127,7 @@ Toon &Toon::ellipse(float x, float y, float rx, float ry, const Tones &tones) {
     shape->tone_x = -(0.35f * v.y - 0.94f * u.y) * inverse;
     shape->tone_y = -(0.94f * u.x - 0.35f * v.x) * inverse;
   }
-  const float wide = std::sqrt(u.x * u.x + v.x * v.x), high = std::sqrt(shape->oval.high2);
+  const float wide = fx::length(u.x, v.x), high = fx::sqrt(shape->oval.high2);
   reach_(*shape, shape->from.x - wide, shape->from.x + wide, shape->from.y - high, shape->from.y + high, edge);
   return *this;
 }
@@ -136,7 +136,7 @@ Toon::Tube Toon::tube_(Point from, Point to, float r0, float r1) {
   Tube tube{};
   tube.r0 = r0;
   tube.r1 = r1;
-  const float dx = to.x - from.x, dy = to.y - from.y, length = std::sqrt(dx * dx + dy * dy);
+  const float dx = to.x - from.x, dy = to.y - from.y, length = fx::length(dx, dy);
   if (!(length > 0.01f)) {  // a disc: no side
     for (Side &side : tube.sides)
       side = {1, 0, 0, 0};
@@ -158,7 +158,7 @@ Toon &Toon::stroke(float x0, float y0, float x1, float y1, float r0, float r1, c
   if (shape == nullptr)
     return *this;
   const Matrix &m = matrix_;
-  const float edge = groups_[group_count_ - 1].edge, turned = m.a * m.d - m.b * m.c, grow = std::sqrt(std::fabs(turned));
+  const float edge = groups_[group_count_ - 1].edge, turned = m.a * m.d - m.b * m.c, grow = fx::sqrt(std::fabs(turned));
   const Point a = m.at(x0, y0), b = m.at(x1, y1);
   shape->from = a;
   shape->to = b;
@@ -230,12 +230,12 @@ inline bool Toon::tube_span_(const Tube &tube, Point from, Point to, float y, fl
   left = 1e6f, right = -1e6f;
   const float dy0 = y - from.y, square0 = tube.r0 * tube.r0 - dy0 * dy0;
   if (square0 >= 0) {
-    const float half = std::sqrt(square0);
+    const float half = fx::sqrt(square0);
     left = from.x - half, right = from.x + half;
   }
   const float dy1 = y - to.y, square1 = tube.r1 * tube.r1 - dy1 * dy1;
   if (square1 >= 0) {
-    const float half = std::sqrt(square1);
+    const float half = fx::sqrt(square1);
     left = std::min(left, to.x - half), right = std::max(right, to.x + half);
   }
   for (const Side &side : tube.sides)
@@ -252,7 +252,7 @@ void Toon::ink_(const Shape &shape, int row_y, uint8_t *row) const {
     const float dy = y - shape.from.y, square = shape.edge_oval.high2 - dy * dy;
     if (square < 0)
       return;
-    const float middle = shape.from.x + shape.edge_oval.slant * dy, half = shape.edge_oval.wide * std::sqrt(square);
+    const float middle = shape.from.x + shape.edge_oval.slant * dy, half = shape.edge_oval.wide * fx::sqrt(square);
     fill_(row, middle - half, middle + half, kInk);
     return;
   }
@@ -291,7 +291,7 @@ void Toon::paint_(const Shape &shape, int row_y, uint8_t *row) const {
     const float dy = y - shape.from.y, square = shape.oval.high2 - dy * dy;
     if (square < 0)
       return;
-    const float middle = shape.from.x + shape.oval.slant * dy, half = shape.oval.wide * std::sqrt(square);
+    const float middle = shape.from.x + shape.oval.slant * dy, half = shape.oval.wide * fx::sqrt(square);
     const float left = middle - half, right = middle + half;
     fill_(row, left, right, shape.colors[0]);
     if (!shape.toned)
@@ -326,7 +326,7 @@ void Toon::paint_(const Shape &shape, int row_y, uint8_t *row) const {
   const float dx = float(from + origin_x_) - shape.from.x, dy = y - shape.from.y;
   float along = shape.along_x * dx + shape.along_y * dy, low = shape.low_x * dx + shape.low_y * dy;
   for (int x = from; x <= to; x++, along += shape.along_x, low += shape.low_x) {
-    const float h = along < 0 ? 0.0f : along > 1 ? 1.0f : along;
+    const float h = fx::clamp01(along);
     const float under = low - shape.fall * h, limit = shape.thick0 + shape.thick1 * h;
     row[x] = shape.colors[under < -limit ? 1 : under > limit ? 2 : 0];
   }

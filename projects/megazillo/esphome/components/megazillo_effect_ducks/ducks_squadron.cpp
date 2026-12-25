@@ -1,7 +1,6 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "ducks_scenes.h"
 
-#include <cmath>
 
 namespace megazillo {
 namespace ducks {
@@ -9,6 +8,7 @@ namespace ducks {
 using namespace zilloscope;
 using fx::hash32;
 using fx::hash_xy;
+using fx::cowave;
 using fx::wave;
 
 namespace {
@@ -115,7 +115,7 @@ Squadron::Line Squadron::bird_(Pen &pen, const Moment &m, int i) {
   pose.flies = 1;
   pose.plumage = int16_t(options_.plumage_of(seed_, i));
   pose.hat = int16_t(options_.hat_of(seed_, i));
-  pose.tilt = int16_t(whole(1.2f * wave(sway + 64)) * 3);
+  pose.tilt = int16_t(whole(1.2f * cowave(sway)) * 3);
   pose.wing = int16_t(1 + (m.now * 13 / 100 + uint32_t(i * 26)) / 10 % 8);
   pose.frame = int16_t(beat(m.now, 16, 4));
   pose.eye = blinks(m.now, uint32_t(i) * 877, 4100, 130) ? SHUT : OPEN;
@@ -132,7 +132,7 @@ Squadron::Line Squadron::bird_(Pen &pen, const Moment &m, int i) {
       const float turned = fx::ease(a) * 256;
       const int down = y < 34 ? 1 : -1;
       x += 13 * wave(turned);
-      y += float(down) * (13 - 13 * wave(turned + 64));
+      y += float(down) * (13 - 13 * cowave(turned));
       pose.tilt = int16_t(down * whole(turned / 16) * 16);
       pose.eye = WIDE;
       pose.beak = 1;

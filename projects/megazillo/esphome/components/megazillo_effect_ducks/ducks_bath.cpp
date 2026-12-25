@@ -142,7 +142,7 @@ void Bath::foam_(Pen &pen, uint64_t now) const {
       }
       pen.span(left, right, row, kShade);  // the lower edge
       if (inner * inner > dy * dy) {
-        const float half = std::sqrt(inner * inner - dy * dy);
+        const float half = fx::sqrt(inner * inner - dy * dy);
         pen.span(std::max(left, pen::ceil(x - half)), std::min(right, pen::floor(x + half)), row, kFoam);
       }
     });
@@ -152,10 +152,8 @@ void Bath::foam_(Pen &pen, uint64_t now) const {
 void Bath::bubbles_(Pen &pen, uint64_t now) const {
   Rgb rainbow[24];  // of a rim, by x + y
   const float turn = angle(now, 51200) / 256;
-  for (int i = 0; i < 24; i++) {
-    const fx::Colorf c = fx::hsvf(float(i) / 24 + turn, 0.4f, 1);
-    rainbow[i] = Rgb(fx::channel(c.r), fx::channel(c.g), fx::channel(c.b));
-  }
+  for (int i = 0; i < 24; i++)
+    rainbow[i] = fx::rounded(fx::hsvf(float(i) / 24 + turn, 0.4f, 1));
   for (int i = 0; i < options_.bubbles; i++) {
     const uint32_t index = uint32_t(i), period = 5200 + hash32(seed_, index, 1) % 5000;
     const CycleAt cycle = cycle_at(now, period, hash32(seed_, index, 2) % period);

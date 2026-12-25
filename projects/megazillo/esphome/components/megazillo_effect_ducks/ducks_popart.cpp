@@ -1,7 +1,6 @@
 #include "../zilloscope_fx/hot.h"  // first: -O2 in a -Os firmware
 #include "ducks_scenes.h"
 
-#include <cmath>
 #include <cstdio>
 
 namespace megazillo {
@@ -9,6 +8,7 @@ namespace ducks {
 
 using namespace zilloscope;
 using fx::hash32;
+using fx::cowave;
 using fx::wave;
 
 void PopArt::start(uint32_t seed) {
@@ -52,7 +52,7 @@ void PopArt::portrait_(Pen &pen, uint64_t now, int index) {
   const int speaker = loud ? -1 : int(in_bar) % count_;
   const int from = (index * kWidth + count_ / 2) / count_, to = ((index + 1) * kWidth + count_ / 2) / count_;
   const int look = int((uint32_t(index) + bar + hash32(seed_, 3) % kPrints) % kPrints), next = (look + 1) % kPrints;
-  const float turned = in_bar == kBar - 1 ? std::clamp(f * 1.5f - float(index) * 0.12f, 0.0f, 1.0f) : 0;
+  const float turned = in_bar == kBar - 1 ? fx::clamp01(f * 1.5f - float(index) * 0.12f) : 0;
   const bool talks = loud || index == speaker;
   const bool left = options_.gags && !loud && (hash32(seed_, bar, uint32_t(index)) & 3) == 0;
   paper_(pen, now, index, from, to, look, next, turned);
@@ -104,7 +104,7 @@ void PopArt::burst_(Pen &pen, uint64_t now, float t) const {
     toon::Point corners[kCorners];
     for (int i = 0; i < kCorners; i++) {
       const float turn = (float(i) - quiver - 1) * 12.8f, away = i & 1 ? 0.8f : 1.08f;
-      corners[i] = {96 + rx * away * wave(turn + 64), 32 + ry * away * wave(turn)};
+      corners[i] = {96 + rx * away * cowave(turn), 32 + ry * away * wave(turn)};
     }
     for (int y = 0; y < kHeight; y++) {
       const float at = float(y);

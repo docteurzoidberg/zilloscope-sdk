@@ -13,6 +13,7 @@ using fx::CycleAt;
 using fx::hash32;
 using fx::hash_xy;
 using fx::rng_of;
+using fx::cowave;
 using fx::wave;
 
 namespace {
@@ -93,8 +94,7 @@ Figure figure_of(int move, uint32_t step, int dancer) {
 }
 
 Rgb hue_of(float hue, float saturation, float value) {
-  const fx::Colorf c = fx::hsvf(hue, saturation, value);
-  return Rgb(fx::channel(c.r), fx::channel(c.g), fx::channel(c.b));
+  return fx::rounded(fx::hsvf(hue, saturation, value));
 }
 
 }  // namespace
@@ -126,7 +126,7 @@ void Dance::hall_(Pen &pen, uint64_t now, int beats, float hit, float hue) const
   for (int i = 0; i < 40; i++) {  // the specks of the ball on the wall
     const uint32_t index = uint32_t(i);
     const float a = float(hash_xy(index, 71) % 256) + drift, away = float(26 + hash_xy(index, 72) % 90);
-    const int x = whole(kMiddle + wave(a) * away), y = whole(20 + wave(a + 64) * away * 0.32f);
+    const int x = whole(kMiddle + wave(a) * away), y = whole(20 + cowave(a) * away * 0.32f);
     if (y > 0 && y < kFloor)
       pen.veil(x, y, 2, 1, hue_of(float(i) * 0.13f + hue, 0.35f, 1), 154);
   }
@@ -148,7 +148,7 @@ void Dance::hall_(Pen &pen, uint64_t now, int beats, float hit, float hue) const
   const uint32_t turned = uint32_t(now * 3 / 1000);
   const float part = float(now * 3 % 1000) / 1000;
   for (int y = 2; y <= 14; y++) {
-    const float dy = float(y - 8), bend = 3.4f / std::sqrt(std::max(1.0f, 43 - dy * dy));
+    const float dy = float(y - 8), bend = 3.4f / fx::sqrt(std::max(1.0f, 43 - dy * dy));
     for (int dx = -6; dx <= 6; dx++) {
       const int square = dx * dx + (y - 8) * (y - 8);
       if (square > 42)

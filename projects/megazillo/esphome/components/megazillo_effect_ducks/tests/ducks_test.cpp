@@ -1,4 +1,4 @@
-// Megazillo's ducks (megazillo_effects/ducks.h). In each style, a frame drawn alone is the one played, whatever the options,
+// Megazillo's ducks (../ducks.h). In each style, a frame drawn alone is the one played, whatever the options,
 // at any speed and after years of uptime (a mirror that joins late has only the time and the seed); two seeds do not give
 // the same scene; every duck, in every pose and every costume, has room in its picture; the options are seen.
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/ducks.h"
+#include "../ducks.h"
 
 using megazillo::DucksEffect;
 using zilloscope::Canvas;
