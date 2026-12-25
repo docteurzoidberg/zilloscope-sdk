@@ -11,6 +11,7 @@
 namespace megazillo {
 
 using namespace zilloscope;
+namespace pen = fx::pen;
 using fx::cycle_at;
 using fx::CycleAt;
 using fx::hash32;
@@ -330,7 +331,7 @@ void AliensEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &) 
         const float half = 4 + (y - top) * 0.32f, stripe = ((uint32_t(y) - scroll) & 3) == 0 ? 1.7f : 1.0f;
         const float k = flick * stripe * (y < gy[beam_x] + 2 ? 1.0f : 0.4f);
         const int r = int(14 * k), g = int(60 * k), b = int(52 * k);
-        for (int x = int(std::ceil(ux + 12 - half)); x <= ux + 12 + half; x++)
+        for (int x = pen::ceil(ux + 12 - half); x <= ux + 12 + half; x++)
           pen.add(x, y, r, g, b);
       }
     }
