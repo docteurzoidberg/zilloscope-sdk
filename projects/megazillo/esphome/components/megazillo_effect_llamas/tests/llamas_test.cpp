@@ -1,4 +1,4 @@
-// Megazillo's llamas (megazillo_effects/llamas.h). In each style, a frame drawn alone is the one played, in each visit, at
+// Megazillo's llamas (../llamas.h). In each style, a frame drawn alone is the one played, in each visit, at
 // any speed and after years of uptime (a mirror that joins late has only the time and the seed). Every visit ends within
 // its slot, and all of them come. No llama of the herd jumps from a step to the next; when its mother turns round, the
 // baby gallops three laps and a half around her, and stops behind her.
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/llamas.h"
+#include "../llamas.h"
 
 using megazillo::LlamasEffect;
 using megazillo::llamas::kCoatList;
