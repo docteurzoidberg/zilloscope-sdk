@@ -14,16 +14,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
 
-# style: megazillo (Megazillo's plasma, as it is), rainbow (the classic plasma, softer), lava (a lava lamp) or neon (the
-# plasma's contour lines).
-_effect(
-    "plasma",
-    cv.Schema({
-        cv.Optional("style"): cv.one_of("megazillo", "rainbow", "lava", "neon", lower=True),
-        cv.Optional("speed"): registry.SPEED,
-    }),
-)
-
 # hud: Megazillo's HUD (on by default); tunnel: rings during the jump; colors: rainbow streaks during the jump. They
 # combine freely.
 _effect(

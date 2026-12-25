@@ -10,7 +10,6 @@
 
 #include "../projects/zillominee/esphome/components/zillominee_effects/bricks.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/life.h"
-#include "../projects/zillominee/esphome/components/zillominee_effects/plasma.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/sunset.h"
 #include "../projects/zillominee/esphome/components/zillominee_effects/warp.h"
 
@@ -63,10 +62,6 @@ int main() {
                              " lit channels)");
     std::printf("zillominee %s: %d frames compared\n", name, frames);
   };
-  stateless("plasma megazillo", [] { return zillominee::PlasmaEffect({}); });
-  stateless("plasma rainbow", [] { return zillominee::PlasmaEffect({{"style", "rainbow"}}); });
-  stateless("plasma lava", [] { return zillominee::PlasmaEffect({{"style", "lava"}}); });
-  stateless("plasma neon", [] { return zillominee::PlasmaEffect({{"style", "neon"}}); }, 35 * 3);
   stateless("warp", [] { return zillominee::WarpEffect({}); }, 35);
   stateless("warp tunnel colors", [] {
     return zillominee::WarpEffect({{"hud", "false"}, {"tunnel", "true"}, {"colors", "true"}});

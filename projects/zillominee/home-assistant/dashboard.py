@@ -46,7 +46,6 @@ MODES = [("time", "time", "mdi:clock-outline"), ("meteo", "weather", "mdi:weathe
 EFFECT_ICONS = {
     "matrice_glyphes": "mdi:format-letter-matches",
     "matrice_origine": "mdi:history",
-    "plasma": "mdi:blur",
     "plasma_arc_en_ciel": "mdi:looks",
     "plasma_lave": "mdi:lava-lamp",
     "plasma_neon": "mdi:lightbulb-fluorescent-tube-outline",

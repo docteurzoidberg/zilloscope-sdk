@@ -18,6 +18,7 @@ using fx::hsvf;
 using fx::kUnits;
 using fx::turn;
 using fx::unit_xy;
+using fx::cowave;
 using fx::wave;
 
 namespace {
@@ -30,7 +31,7 @@ struct Field {
   float at(float x, float y) const {
     const float dx = x - cx, dy = y - cy;
     return wave(x * 8.5562f + p1) + wave(y * 11.0008f - p2) + wave((x + y) * 6.1115f + p3) +
-           wave(std::sqrt(dx * dx + dy * dy) * 13.4454f - p4);
+           wave(fx::length(dx, dy) * 13.4454f - p4);
   }
   float p1, p2, p3, p4, cx, cy;
 };
@@ -121,7 +122,7 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
     const uint64_t period = 18000 + uint64_t(unit_xy(b, 4) * 22000);
     const float start = (float(b * 5 % kBlobs) + unit_xy(b, 5) * 0.6f) / kBlobs;
     const float u = float((now * 256000 / period + uint64_t(start * 256000)) % 256000) / 1000.0f;
-    by[b] = 12 + 9 * wave(u + 64);
+    by[b] = 12 + 9 * cowave(u);
     const uint64_t sway_rate = 12800 + uint64_t(unit_xy(b, 3) * 15360);  // 0.05 to 0.11 turn per second
     const float column = 3 + (float(b) + 0.2f + unit_xy(b, 1) * 0.6f) * 29 / kBlobs;
     bx[b] = column + (1.5f + unit_xy(b, 2) * 2.5f) * wave(fx::table_phase(now, sway_rate) + start * 7 * kUnits);
@@ -136,7 +137,7 @@ void PlasmaEffect::lava_(Canvas &canvas, uint64_t now) {
         const float dx = float(x) + 0.5f - bx[b], dy = (float(y) + 0.5f - by[b]) * 0.8f;  // a little taller than wide
         field += r2[b] / (dx * dx + dy * dy + 0.5f);
       }
-      const float heat = std::clamp((field - 1) / 3, 0.0f, 1.0f);
+      const float heat = fx::clamp01((field - 1) / 3);
       const Colorf wax = heat < 0.5f ? mix(Colorf{200, 40, 0}, Colorf{255, 110, 0}, heat / 0.5f)
                                     : mix(Colorf{255, 110, 0}, Colorf{255, 210, 60}, (heat - 0.5f) / 0.5f);
       f.put(x, y, mix(glass, wax, fx::smoothstep(0.8f, 1.15f, field)));
@@ -175,13 +176,13 @@ void PlasmaEffect::neon_(Canvas &canvas, uint64_t now) {
         for (int i = 0; i < 2; i++) {
           const Term &column = columns_[x * 2 + i], &row = rows_[y * 2 + j];
           const float at = column.wave + row.wave + diagonals_[(x + y) * 2 + i + j + 1] +
-                           wave(std::sqrt(column.square + row.square) * 13.4454f - field.p4);
+                           wave(fx::sqrt(column.square + row.square) * 13.4454f - field.p4);
           const float v = at * 0.55f + drift;
           line += std::max(0.0f, 1 - std::fabs(v - fx::floor(v) - 0.5f) * 3.2f) / 4;
         }
       const Colorf c = hsvf(0.83f + 0.2f * wave(float(x) * 3.2595f + float(y) * 2.0372f + hue_phase), 0.75f, 1);
       const float k = line * line;
-      f.put(x, y, {c.r * k, c.g * k, c.b * k});
+      f.put(x, y, fx::scaled(c, k));
     }
   f.out(canvas);
 }
