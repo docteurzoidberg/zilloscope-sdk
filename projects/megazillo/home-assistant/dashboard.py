@@ -44,7 +44,6 @@ MODES = [("clock", "clock", "mdi:clock-outline"), ("weather", "weather", "mdi:we
 
 # The icons of the effects that do not have their type's, which its component gives (register_effect(icon=)).
 EFFECT_ICONS = {
-    "fire": "mdi:fire",
     "bubbles": "mdi:chart-bubble",
     "aquarium": "mdi:fish",
     "aquarium_full": "mdi:jellyfish",

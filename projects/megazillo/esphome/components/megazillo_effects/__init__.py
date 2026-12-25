@@ -13,15 +13,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
-
-# fire: Liemmerle's fire effect algorithm (fire.h).
-# block: the fire's cell size in pixels, 2 by default (1 fine, 4 coarse).
-# speed: pace of the whole scene, 1 = as designed; the fire's at most 2, as its steps cost each time (twice as many
-# per frame at 2).
-_effect("fire", cv.Schema({
-    cv.Optional("block"): cv.one_of(1, 2, 4, int=True),
-    cv.Optional("speed"): cv.float_range(0.25, 2),
-}))
 for _name in ("bubbles", "trees", "aliens", "aurora"):
     _effect(_name, cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # crystals: six-armed snow crystals spinning as they fall. speed: pace of the whole scene, 1 = as designed.
