@@ -42,12 +42,12 @@ VIEWS = [
 MODES = [("clock", "clock", "mdi:clock-outline"), ("weather", "weather", "mdi:weather-partly-cloudy"),
          ("effects", "effects", "mdi:auto-fix")]
 
+# The icons of the effects that do not have their type's, which its component gives (register_effect(icon=)).
 EFFECT_ICONS = {
     "fire": "mdi:fire",
     "bubbles": "mdi:chart-bubble",
     "aquarium": "mdi:fish",
     "aquarium_full": "mdi:jellyfish",
-    "snow": "mdi:snowflake",
     "crystals": "mdi:snowflake-variant",
     "matrix": "mdi:matrix",
     "matrix_origin": "mdi:view-column",

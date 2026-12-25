@@ -5,7 +5,7 @@
 # checks the pixels.
 external_components:
   - source: { type: local, path: ../../../../components }  # the core (root of the repository)
-  - source: { type: local, path: ../components }           # megazillo_screens, megazillo_effects
+  - source: { type: local, path: ../components }           # megazillo_screens, the effects (megazillo_effect_<type>)
 
 zilloscope:
   project: megazillo

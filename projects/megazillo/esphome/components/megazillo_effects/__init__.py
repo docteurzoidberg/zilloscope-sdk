@@ -1,5 +1,5 @@
-"""Effects of Megazillo (192 x 64), ported from its own firmware, registered in
-the zilloscope registry. Each effect has its own files (<type>.cpp,
+"""Effects of Megazillo (192 x 64), registered in the zilloscope registry; they are moving, one by one, each to a
+component of its own (megazillo_effect_<type>). Each effect here has its own files (<type>.cpp,
 <type>.h) and registration function (megazillo::register_<type>): the device compiles only the effects its YAML names,
 the simulator all of them (its test bench)."""
 import esphome.config_validation as cv
@@ -24,8 +24,6 @@ _effect("fire", cv.Schema({
 }))
 for _name in ("bubbles", "trees", "aliens", "aurora"):
     _effect(_name, cv.Schema({cv.Optional("speed"): registry.SPEED}))
-# snow: speed, pace of the whole scene, 1 = as designed.
-_effect("snow", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # crystals: six-armed snow crystals spinning as they fall. speed: pace of the whole scene, 1 = as designed.
 _effect("crystals", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # matrix: style megazillo (Megazillo's glyph rain, the default) or origin (the Zillominee's original effect, scaled to

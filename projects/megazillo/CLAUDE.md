@@ -7,8 +7,9 @@ that original repository keeps the hardware, the studies and the history. Never 
 explicit request.
 
 - Screens, views and effects of this size: `esphome/components/megazillo_screens/` (one core class per screen) and
-  `megazillo_effects/` (namespace `megazillo`); one `<type>.cpp` / `<type>.h` file and one `register_<type>` function
-  per effect; the colours shared with the Zillominee are the core's (`zilloscope_fx/palette.h`).
+  one component per effect, `megazillo_effect_<type>/` (namespace `megazillo`): its code, its options and its icon
+  (`__init__.py`), its tests (`tests/`); those not moved yet are in `megazillo_effects/`; the colours shared with the
+  Zillominee are the core's (`zilloscope_fx/palette.h`).
 - YAML shared by the device and the simulator: `esphome/devices/megazillo.yaml`; hardware: `megazillo-waveshare.yaml`
   (secrets `wifi_ssid`, `wifi_password`, `megazillo_api_key`, never read).
 - Measurement firmware: `megazillo-timing.yaml`, which holds every effect; one that leaves `megazillo.yaml` goes there
