@@ -14,19 +14,6 @@ _effect = registry.effects_of("megazillo", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# train: trains seen from outside, each in a land of its own; the camera slides along the cars and comes back. style:
-# tour (each train in turn, 40 s each, the default), steam, bullet, freight, night, frontier or metro. landscape: own
-# (the train's, the default), country, bay, plains, north, desert or city. light: cycle (a day in 4 minutes, the
-# default), morning, day, evening or night; the city's is always the night's. weather (petals, snow, rain and storms, on
-# by default). speed: pace of the whole scene, 1 = as designed.
-_effect("train", cv.Schema({
-    cv.Optional("style"): registry.tour("steam", "bullet", "freight", "night", "frontier", "metro"),
-    cv.Optional("landscape"): cv.one_of("own", "country", "bay", "plains", "north", "desert", "city", lower=True),
-    cv.Optional("light"): cv.one_of("cycle", "morning", "day", "evening", "night", lower=True),
-    cv.Optional("weather"): cv.boolean,
-    cv.Optional("speed"): registry.SPEED,
-}))
-
 # bombers: four players who lay bombs in a maze, a round every 49 s that ends with one winner, four arenas in turn (a
 # garden, ice, a factory, a beach). style: classic (the default) or dark (the same rounds in a dark maze, lit by the
 # players' lamps, the fuses and the flames). arena: tour (the four in turn, the default) or the one to stay in. speed:

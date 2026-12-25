@@ -66,7 +66,6 @@ EFFECT_ICONS = {
     "meteors_relief": "mdi:meteor",
     "meteors_deep": "mdi:radar",
     "shooter_shadows": "mdi:weather-sunset-up",
-    "train": "mdi:train",
     "train_steam": "mdi:smoke",
     "train_bullet": "mdi:train-variant",
     "train_freight": "mdi:train-car-container",

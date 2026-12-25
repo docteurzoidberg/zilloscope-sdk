@@ -79,18 +79,15 @@ constexpr const Car *kWagons[6] = {&kBoxesCar, &kBoxesCar, &kTankCar, &kHopperCa
 
 // ======================= the light of the hour =======================
 
-struct Tone {
-  float r, g, b;
-};
-constexpr Tone tone(Rgb c) { return {float(c.r), float(c.g), float(c.b)}; }
-Tone mixed(Tone a, Tone b, float k) { return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k}; }
-Tone scaled(Tone c, float k) { return {c.r * k, c.g * k, c.b * k}; }
-Rgb whole(Tone c) { return Rgb(fx::channel(c.r), fx::channel(c.g), fx::channel(c.b)); }
+using fx::colorf;
+using fx::Colorf;
+using fx::rounded;
+using fx::scaled;
 
 struct Day {
   float hour;
-  Tone top, middle, low;  // the sky, down to the horizon
-  Tone light;             // on things, 1 at noon
+  Colorf top, middle, low;  // the sky, down to the horizon
+  Colorf light;             // on things, 1 at noon
   float night;            // 0 to 1
 };
 constexpr Day kHours[] = {
@@ -117,17 +114,17 @@ Day day_at(float place) {
     i++;
   const Day &a = kHours[i], &b = kHours[i + 1];
   const float k = fx::smoothstep(a.hour, b.hour, hour);
-  Day day = {hour, mixed(a.top, b.top, k), mixed(a.middle, b.middle, k), mixed(a.low, b.low, k),
-             mixed(a.light, b.light, k), 0};
-  day.night = std::clamp((0.70f - day.light.r) / 0.34f, 0.0f, 1.0f);
+  Day day = {hour, fx::mix(a.top, b.top, k), fx::mix(a.middle, b.middle, k), fx::mix(a.low, b.low, k),
+             fx::mix(a.light, b.light, k), 0};
+  day.night = fx::clamp01((0.70f - day.light.r) / 0.34f);
   return day;
 }
 
 // A colour of noon in the light of the hour; far: how much of the haze of the horizon is over it.
-Rgb lit(Tone c, const Day &day, float far = 0) {
-  return whole(mixed({c.r * day.light.r, c.g * day.light.g, c.b * day.light.b}, day.low, far));
+Rgb lit(Colorf c, const Day &day, float far = 0) {
+  return rounded(fx::mix({c.r * day.light.r, c.g * day.light.g, c.b * day.light.b}, day.low, far));
 }
-Rgb lit(Rgb c, const Day &day, float far = 0) { return lit(tone(c), day, far); }
+Rgb lit(Rgb c, const Day &day, float far = 0) { return lit(colorf(c), day, far); }
 
 // ======================= the time and the place =======================
 
@@ -328,8 +325,8 @@ void TrainRide::sky_(Pen &pen, const Moment &now) const {
   for (int y = 0; y <= kHorizon; y++) {
     const float t = float(y) / kSky;
     pen.span(0, kWidth - 1, y,
-             whole(t < 0.55f ? mixed(day.top, day.middle, t / 0.55f)
-                             : mixed(day.middle, day.low, (t - 0.55f) / 0.45f)));
+             rounded(t < 0.55f ? fx::mix(day.top, day.middle, t / 0.55f)
+                               : fx::mix(day.middle, day.low, (t - 0.55f) / 0.45f)));
   }
   if (night > 0.2f) {
     const float twinkle = now.angle(fixed(1.7f));
@@ -360,9 +357,9 @@ void TrainRide::sky_(Pen &pen, const Moment &now) const {
   }
   const float sun = (day.hour - 6.2f) / 12, moon = (day.hour - (day.hour > 12 ? 19.0f : -5.0f)) / 12;
   if (sun > -0.05f && sun < 1.05f) {
-    const float s = fx::wave(std::clamp(sun, 0.0f, 1.0f) * 128), x = 24 + sun * 144,
+    const float s = fx::wave(fx::clamp01(sun) * 128), x = 24 + sun * 144,
                 y = kHorizon + 2 - s * (kHorizon - 5);
-    pen.glow(x, y, 26, whole(mixed({255, 150, 60}, {255, 240, 200}, s)), 0.5f);
+    pen.glow(x, y, 26, rounded(fx::mix({255, 150, 60}, {255, 240, 200}, s)), 0.5f);
     pen.disc(x, y, 4.6f, Rgb(255, 246, 214));
   }
   if (moon > 0 && moon < 1) {
@@ -379,10 +376,10 @@ void TrainRide::sky_(Pen &pen, const Moment &now) const {
   }
   if (kLands[landscape_].dry || northern)
     return;
-  const Tone up = mixed({255, 255, 255}, day.low, 0.35f);
-  const Rgb above = whole({up.r * std::min(1.0f, day.light.r + 0.12f), up.g * std::min(1.0f, day.light.g + 0.12f),
-                           up.b * std::min(1.0f, day.light.b + 0.12f)});
-  const Rgb below = whole(mixed(day.middle, {200 * day.light.r, 200 * day.light.g, 220 * day.light.b}, 0.6f));
+  const Colorf up = fx::mix({255, 255, 255}, day.low, 0.35f);
+  const Rgb above = rounded({up.r * std::min(1.0f, day.light.r + 0.12f), up.g * std::min(1.0f, day.light.g + 0.12f),
+                             up.b * std::min(1.0f, day.light.b + 0.12f)});
+  const Rgb below = rounded(fx::mix(day.middle, {200 * day.light.r, 200 * day.light.g, 220 * day.light.b}, 0.6f));
   struct Clouds {
     int64_t rate;
     int base;
@@ -438,7 +435,7 @@ void column(Pen &pen, int x, int top, int bottom, Rgb c) {
 void TrainRide::range_(Pen &pen, const Moment &now, float high, float wide, float snow_line, Rgb rock) const {
   const Day &day = now.day;
   const Rgb snow = lit(Rgb(240, 244, 255), day, 0.2f), snow_shade = lit(Rgb(170, 186, 224), day, 0.25f),
-            bare = lit(rock, day, 0.38f), bare_shade = lit(scaled(tone(rock), 0.76f), day, 0.38f);
+            bare = lit(rock, day, 0.38f), bare_shade = lit(scaled(colorf(rock), 0.76f), day, 0.38f);
   const int64_t layer = now.layer(0.004f);
   const float near = 1 / wide, a0 = drift(layer, near) + 60, b0 = drift(layer, near * 2.7f) + 162,
               c0 = drift(layer, near * 6.1f);
@@ -456,8 +453,8 @@ void TrainRide::range_(Pen &pen, const Moment &now, float high, float wide, floa
 
 void TrainRide::hills_(Pen &pen, const Moment &now, Rgb green) const {
   const Day &day = now.day;
-  const Rgb c = lit(green, day, 0.28f), crest = lit(scaled(tone(green), 1.4f), day, 0.24f),
-            wood = whole(mixed(tone(c), day.low, 0.12f));
+  const Rgb c = lit(green, day, 0.28f), crest = lit(scaled(colorf(green), 1.4f), day, 0.24f),
+            wood = rounded(fx::mix(colorf(c), day.low, 0.12f));
   const int64_t layer = now.layer(0.016f);
   const float a = drift(layer, 1 / 34.0f) + 9, b = drift(layer, 0.1f);
   const int first = int((layer >> 16) % 11);
@@ -523,7 +520,7 @@ void TrainRide::volcano_(Pen &pen, const Moment &now) const {
     for (int y = top; y <= kHorizon; y++, q += kWidth * 3)
       Pen::write(q, y <= cap ? (float(x) < x0 + 1 ? snow : shade) : float(x) < x0 + float(y - 4) * 0.3f ? rock : dark);
   }
-  const Rgb steam = lit(Rgb(230, 230, 240), day), under = whole(day.middle);
+  const Rgb steam = lit(Rgb(230, 230, 240), day), under = rounded(day.middle);
   const float at = wrapped(now.gone(fixed(0.25f)), 120);
   for (int i = 0; i < 5; i++) {
     float u = at + float(i * 24);
@@ -542,7 +539,7 @@ void TrainRide::mesas_(Pen &pen, const Moment &now) const {
     Rgb face[5], side[5];
     for (int i = 0; i < 5; i++) {
       face[i] = lit(kBands[i], now.day, mesas.haze);
-      side[i] = lit(scaled(tone(kBands[i]), 0.7f), now.day, mesas.haze);
+      side[i] = lit(scaled(colorf(kBands[i]), 0.7f), now.day, mesas.haze);
     }
     const int64_t layer = now.layer(mesas.rate), first = layer >> 16;
     const float near = 1 / mesas.wide;
@@ -577,9 +574,9 @@ void TrainRide::mesas_(Pen &pen, const Moment &now) const {
 
 void TrainRide::ground_(Pen &pen, const Moment &now, int bottom) const {
   const Day &day = now.day;
-  const Tone high = mixed(day.middle, day.low, 0.5f);
-  const Tone flooded = mixed(high, tone(lit(Rgb(90, 130, 110), day)), 0.22f);
-  const Rgb rice = whole(mixed(flooded, tone(lit(Rgb(84, 150, 74), day)), 0.75f));
+  const Colorf high = fx::mix(day.middle, day.low, 0.5f);
+  const Colorf flooded = fx::mix(high, colorf(lit(Rgb(90, 130, 110), day)), 0.22f);
+  const Rgb rice = rounded(fx::mix(flooded, colorf(lit(Rgb(84, 150, 74), day)), 0.75f));
   const int stretch = long_ << 16;
   for (int y = kGroundTop; y < bottom; y++) {
     const int zoom = kRowsOfGround.zoom[y - kGroundTop];
@@ -603,9 +600,9 @@ void TrainRide::ground_(Pen &pen, const Moment &now, int bottom) const {
             Pen::write(q, sand[hash_xy(uint32_t((left + int64_t(x) * zoom) >> 17), uint32_t(y)) % 5 ? 0 : 1]);
         };
         shore(from);
-        const Tone sea = tone(lit(kind.color[0], day)), foam = mixed(sea, day.low, 0.8f);
-        const Rgb calm = whole(mixed(sea, foam, 0.08f + haze * 0.5f)), ripple = whole(mixed(sea, foam, 0.36f)),
-                  crest = whole(mixed(sea, foam, 0.8f));
+        const Colorf sea = colorf(lit(kind.color[0], day)), foam = fx::mix(sea, day.low, 0.8f);
+        const Rgb calm = rounded(fx::mix(sea, foam, 0.08f + haze * 0.5f)), ripple = rounded(fx::mix(sea, foam, 0.36f)),
+                  crest = rounded(fx::mix(sea, foam, 0.8f));
         // Two waves, as angles whose top byte is a step of the sine table.
         const uint64_t at = uint64_t(left + int64_t(x) * zoom);
         const float whole_zoom = float(zoom) / 65536;
@@ -654,14 +651,14 @@ void TrainRide::ground_(Pen &pen, const Moment &now, int bottom) const {
           Rgb base, dark;
           int furrows = 0;
           if (color == kFlooded) {
-            base = whole(flooded);
+            base = rounded(flooded);
             dark = rice;
             furrows = zoom < 6 * kOne ? 6 : 0;
           } else {
             base = lit(color, day, haze);
             if (kind.furrows && zoom < 5 * kOne && (h >> 4) % 4) {
               furrows = kind.furrows + int((h >> 6) % 3) * 2;
-              dark = lit(scaled(tone(color), 0.78f), day, haze);
+              dark = lit(scaled(colorf(color), 0.78f), day, haze);
             }
           }
           at += (stop - x) * zoom - plot;
@@ -712,7 +709,7 @@ struct Stand {
   uint32_t h;
 
   Rgb lit(Rgb c) const { return megazillo::lit(c, day, haze); }
-  Rgb lit(Rgb c, float k) const { return megazillo::lit(scaled(tone(c), k), day, haze); }
+  Rgb lit(Rgb c, float k) const { return megazillo::lit(scaled(colorf(c), k), day, haze); }
   int part(float v) const { return pen::round(v * size); }
   float angle(int64_t rate) const { return turning(time, rate); }
 
@@ -752,7 +749,7 @@ struct Stand {
   template<typename Draw> void fir(int from, float least, const Draw &draw) const {
     const float high = 30 * size + 3, tier = std::max(3.0f, high / 4);
     for (int y = from; float(y) < high; y++) {
-      const float down = high - float(y), in = down - tier * fx::floor(down / tier);
+      const float down = high - float(y), in = fx::wrapf(down, tier);
       draw(base - y, int(down * 0.3f * (least + (1 - least) * in / tier) + 0.4f), in, down);
     }
   }
@@ -839,7 +836,7 @@ struct Stand {
     stroke(pen, float(x), float(base), float(x), hub, c);
     for (int i = 0; i < 3; i++) {
       const float a = angle(fixed(1.6f)) + float(h & 255) + float(i) * 85.33f;
-      stroke(pen, float(x), hub, float(x) + fx::wave(a + 64) * high * 0.5f, hub + fx::wave(a) * high * 0.5f, c);
+      stroke(pen, float(x), hub, float(x) + fx::cowave(a) * high * 0.5f, hub + fx::wave(a) * high * 0.5f, c);
     }
   }
   void pump() const {
@@ -1010,7 +1007,7 @@ void TrainRide::bank_(Pen &pen, const Moment &now) const {
   const Rgb ballast[2] = {lit(land.ballast[0], day), lit(land.ballast[1], day)};
   const Rgb grass[2] = {lit(land.bank[0], day), lit(land.bank[1], day)};
   const Rgb valley[2] = {lit(land.valley[0], day), lit(land.valley[1], day)};
-  const Rgb river = lit(Rgb(40, 90, 126), day), shine = whole(mixed(tone(river), day.low, 0.6f));
+  const Rgb river = lit(Rgb(40, 90, 126), day), shine = rounded(fx::mix(colorf(river), day.low, 0.6f));
   Rgb brick[4];
   for (int i = 0; i < 4; i++)
     brick[i] = lit(land.bridge->inks.of['a' + i], day);
@@ -1064,7 +1061,7 @@ void TrainRide::wires_(Pen &pen, const Moment &now) const {
   constexpr int kGap = 130;
   const int up = kCompositions[style_].wire, y = kRail - up;
   const Rgb pole = lit(Rgb(116, 122, 138), now.day), shade = pen::scaled(pole, 0.7f),
-            wire = whole(mixed(tone(lit(Rgb(60, 62, 76), now.day)), now.day.middle, 0.3f));
+            wire = rounded(fx::mix(colorf(lit(Rgb(60, 62, 76), now.day)), now.day.middle, 0.3f));
   every(now.way, kGap, [&](int x, uint32_t) {
     pen.rect(x, y - 6, 1, up + 7, pole);
     pen.rect(x + 1, y - 6, 1, up + 7, shade);
@@ -1113,7 +1110,7 @@ void wheel(Pen &pen, int x, float r, float turn, Rgb rim, Rgb dark, Rgb spokes, 
   });
   if (r > 3)
     for (int i = 0; i < 3; i++) {
-      const float a = turn + float(i) * 42.7f, c = fx::wave(a + 64) * (r - 1), s = fx::wave(a) * (r - 1);
+      const float a = turn + float(i) * 42.7f, c = fx::cowave(a) * (r - 1), s = fx::wave(a) * (r - 1);
       stroke(pen, middle - c, y - s, middle + c, y + s, spokes);
     }
   pen.put(x, pen::round(y), hub);
@@ -1142,8 +1139,8 @@ void TrainRide::cars_(Pen &pen, const Moment &now) const {
 
   Inks inks;
   const auto shine = [&](Rgb c) {
-    return whole({float(c.r) * day.light.r * 1.08f + 5, float(c.g) * day.light.g * 1.08f + 5,
-                  float(c.b) * day.light.b * 1.08f + 6});
+    return rounded({float(c.r) * day.light.r * 1.08f + 5, float(c.g) * day.light.g * 1.08f + 5,
+                    float(c.b) * day.light.b * 1.08f + 6});
   };
   for (const Ink &ink : kInks)
     inks.of[uint8_t(ink.key) & 127] = shine(ink.color);
@@ -1194,7 +1191,7 @@ void TrainRide::cars_(Pen &pen, const Moment &now) const {
 
   if (line.rods.piston) {
     const int x = x0 + coaches_[0].at;
-    const float y = kRail - 3.5f, a = turn(4), dx = fx::wave(a + 64) * 2.4f, dy = fx::wave(a) * 2.4f;
+    const float y = kRail - 3.5f, a = turn(4), dx = fx::cowave(a) * 2.4f, dy = fx::wave(a) * 2.4f;
     const float last = float(x + line.rods.last) + dx, piston = float(x + line.rods.piston);
     const Rgb steel = lit(Rgb(210, 214, 226), day);
     stroke(pen, float(x + line.rods.first) + dx, y + dy, last, y + dy, steel);
@@ -1246,13 +1243,13 @@ void TrainRide::smoke_(Pen &pen, const Moment &now, int x0) const {
     const float still = 1 / (1 + age * 0.046f + age * age * 0.00106f + age * age * age * 0.0000163f);
     const float y = float(kRail - smoke.up) - 13 * (1 - still) - age * 0.045f +
                     float(int((h >> 4) % 7) - 3) * std::min(1.0f, age / 22);
-    const float r = 1.6f + std::sqrt(age) * 0.72f + float((h >> 8) % 3) * 0.4f;
+    const float r = 1.6f + fx::sqrt(age) * 0.72f + float((h >> 8) % 3) * 0.4f;
     const float grey = smoke.bright + (smoke.dull - smoke.bright) * float((h >> 12) % 10) / 22;
-    const Tone above = {grey * std::min(1.0f, day.light.r + 0.1f), grey * std::min(1.0f, day.light.g + 0.1f),
-                        grey * std::min(1.0f, day.light.b + 0.12f)};
-    const Tone below = {above.r * 0.55f + day.low.r * 0.22f, above.g * 0.55f + day.low.g * 0.22f,
-                        above.b * 0.55f + day.low.b * 0.22f};
-    puff(pen, x, y, r, whole(above), whole(below), std::clamp(1.05f - age / kLife, 0.0f, 0.9f) * 0.62f, -r * 0.1f);
+    const Colorf above = {grey * std::min(1.0f, day.light.r + 0.1f), grey * std::min(1.0f, day.light.g + 0.1f),
+                          grey * std::min(1.0f, day.light.b + 0.12f)};
+    const Colorf below = {above.r * 0.55f + day.low.r * 0.22f, above.g * 0.55f + day.low.g * 0.22f,
+                          above.b * 0.55f + day.low.b * 0.22f};
+    puff(pen, x, y, r, rounded(above), rounded(below), std::clamp(1.05f - age / kLife, 0.0f, 0.9f) * 0.62f, -r * 0.1f);
     if (on && age < 9)
       pen.glow(x, y, 6, Rgb(255, 130, 40), 0.6f - age * 0.06f);
   }
@@ -1462,10 +1459,10 @@ void TrainRide::towers_(Pen &pen, const Moment &now, int number, const Skyline &
       pen.rect(middle, top - 4, 1, 5, layer.body);
     }
     if (number == 2 && h % 4 == 2 && top > 12) {  // a screen on its roof
-      const Tone a = tone(kNeon[(h >> 4) % 6]), b = tone(kNeon[(h >> 9) % 6]);
+      const Colorf a = colorf(kNeon[(h >> 4) % 6]), b = colorf(kNeon[(h >> 9) % 6]);
       Rgb shades[33];
       for (int i = 0; i <= 32; i++)
-        shades[i] = whole(mixed(a, b, float(i) / 32));
+        shades[i] = rounded(fx::mix(a, b, float(i) / 32));
       pen.rect(x + 2, top - 11, 24, 11, Rgb(8, 8, 14));
       const int across = int(now.angle(fixed(5))), down = int(now.angle(fixed(-3)));
       for (int i = std::max(0, -x - 3); i < 22 && x + 3 + i < kWidth; i++) {
@@ -1474,7 +1471,7 @@ void TrainRide::towers_(Pen &pen, const Moment &now, int number, const Skyline &
         for (int j = 0; j < 9; j++, q += kWidth * 3)
           Pen::write(q, shades[(own + waves_[(j * 17 + i * 5 + down) & 255] + 130) >> 3]);
       }
-      pen.glow(float(x + 14), float(top - 5), 22, whole(a), 0.18f);
+      pen.glow(float(x + 14), float(top - 5), 22, rounded(a), 0.18f);
     }
   });
 }
@@ -1506,7 +1503,7 @@ void TrainRide::city_(Pen &pen, const Moment &now) const {
 void TrainRide::street_(Pen &pen, const Moment &now) const {
   const float speed = float(kCompositions[style_].speed) / 10;
   for (int y = kStreet; y < kHeight; y++)
-    pen.span(0, kWidth - 1, y, whole(mixed({26, 20, 40}, {16, 14, 24}, float(y - kStreet) / 10)));
+    pen.span(0, kWidth - 1, y, rounded(fx::mix({26, 20, 40}, {16, 14, 24}, float(y - kStreet) / 10)));
   const int64_t near = now.gone(fixed(speed * 0.5f));
   const float ripple = now.angle(fixed(3));
   for (uint32_t i = 0; i < 24; i++) {  // the neons in the wet road
@@ -1569,10 +1566,10 @@ void TrainRide::render(Pen &pen, uint64_t time, float hour, bool weather) const 
       now.air = fx::smoothstep(0, 1, fx::wave(now.angle(fixed(0.12f)) - 40) * 1.6f);
       Day &day = now.day;
       const float dim = 0.3f + 0.7f * day.light.r;
-      const Tone cloud = scaled({64, 70, 88}, dim);
-      day.top = mixed(day.top, cloud, now.air * 0.85f);
-      day.middle = mixed(day.middle, cloud, now.air * 0.85f);
-      day.low = mixed(day.low, scaled({150, 150, 150}, dim), now.air * 0.85f);
+      const Colorf cloud = scaled({64, 70, 88}, dim);
+      day.top = fx::mix(day.top, cloud, now.air * 0.85f);
+      day.middle = fx::mix(day.middle, cloud, now.air * 0.85f);
+      day.low = fx::mix(day.low, scaled({150, 150, 150}, dim), now.air * 0.85f);
       day.light = scaled(day.light, 1 - now.air * 0.25f);
     }
     sky_(pen, now);

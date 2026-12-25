@@ -1,4 +1,4 @@
-// Megazillo's trains (megazillo_effects/train.h): each of the six in each of the six landscapes, and the tour, draws
+// Megazillo's trains (../train.h): each of the six in each of the six landscapes, and the tour, draws
 // the same frame alone at any time as after all the others, at any speed and after years of uptime (a mirror that joins
 // late has only the time and the seed); every option changes the picture, and a value that is not one is the default.
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "../projects/megazillo/esphome/components/megazillo_effects/train.h"
+#include "../train.h"
 
 using megazillo::TrainEffect;
 using zilloscope::Canvas;
