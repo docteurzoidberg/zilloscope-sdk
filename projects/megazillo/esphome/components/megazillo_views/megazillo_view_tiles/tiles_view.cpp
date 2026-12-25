@@ -8,14 +8,19 @@
 
 #include "../zilloscope/value_format.h"
 #include "../zilloscope_fonts/fonts.h"
-#include "style.h"
+#include "../zilloscope_fx/look.h"
 
 namespace megazillo {
 
 using namespace zilloscope;
+using fx::kDimKhaki;
+using fx::kGaugeEmpty;
+using fx::kGreen;
+using fx::kKhaki;
 
 namespace {
 
+constexpr Rgb kAmber = Rgb::hex(0xffb000);
 constexpr int kIconSize = 48, kIconLeft = (64 - kIconSize) / 2, kIconTop = 6;
 constexpr Rgb kConfetti[] = {Rgb::hex(0xff4040), Rgb::hex(0xffd000), Rgb::hex(0x40d860),
                              Rgb::hex(0x40a0ff), Rgb::hex(0xff60d0), Rgb::hex(0xffffff)};
@@ -137,7 +142,7 @@ void draw_gauge(Canvas &canvas, int x, int y, int w, int h, int permille, Rgb co
 void TilesView::render(Canvas &canvas, const TileItem &item, const ViewContext &ctx) {
   if (item.icon != nullptr)
     draw_icon(canvas, kIconLeft, kIconTop - bounce_height(item), *item.icon, item.shown_ms);
-  draw_page_dots(canvas, 32, std::min(59, kIconTop + kIconSize + 2), item.count, item.index);
+  fx::page_dots(canvas, 32, std::min(59, kIconTop + kIconSize + 2), item.count, item.index);
   if (item.rows.size() == 1) {
     // One row: the value as large as it fits, centred on the right; its label (or its unit), the item's label.
     const TileRow &row = item.rows[0];
@@ -177,7 +182,7 @@ void TilesView::render(Canvas &canvas, const TileItem &item, const ViewContext &
       draw_confetti(canvas, value_right - text_width(fonts::PRESS_START_8, text.c_str()) / 2, y + 4, row, ctx.now_ms);
     }
   }
-  draw_color_line(canvas, canvas.height() - 2, 2, ctx.now_ms);
+  fx::color_line(canvas, canvas.height() - 2, 2, ctx.now_ms, 8);
 }
 
 void register_tiles_view(Registry &registry) {

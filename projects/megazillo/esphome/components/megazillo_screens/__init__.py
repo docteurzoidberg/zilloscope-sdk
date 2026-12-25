@@ -9,12 +9,6 @@ DEPENDENCIES = ["zilloscope"]
 _REGISTER = "megazillo::megazillo_screens_register"
 _SIZE = registry.exactly(192, 64)
 
-# The tiles mode's view (tiles_view.h): its sources compiled only when the YAML has a tiles mode (tiles_mode.h then
-# compiled); what it draws (components/zilloscope_mode_tiles/tiles_config.py).
-registry.register_view("tiles", "megazillo_tiles", "megazillo::register_tiles_view", sizes=_SIZE,
-                       sources=("tiles_view.cpp", "tiles_view.h"), component=__name__, traits={
-                           "icon_size": 48, "rows": 2, "styles": ("value", "gauge"),
-                           "on_change": ("none", "roll", "count", "flash", "bounce", "celebrate"), "change_ms": 1800})
 # The media mode's view (media_view.h): its sources compiled only when the YAML has a media mode. `clock: true`: the
 # time on the "nothing playing" screen.
 registry.register_view("media", "megazillo_media", "megazillo::register_media_view", sizes=_SIZE,
