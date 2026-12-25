@@ -2,7 +2,6 @@
 #include "crystals.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
@@ -21,8 +20,7 @@ using fx::turn;  // an angle on the sine table going round once per period (fx.h
 // Where something falling at `mpx` thousandths of a pixel per second is, on a loop `span` pixels tall, having started
 // at `start` (0..1 of the loop): the fall as an exact integer, wrapped, so it stays precise for days.
 float falling(uint64_t now, uint32_t mpx, float start, int span) {
-  const float v = start * float(span) + float(uint32_t(now * mpx / 1000 % uint64_t(span * 1000))) / 1000;
-  return v - float(span) * fx::floor(v / float(span));
+  return fx::wrapf(start * float(span) + float(uint32_t(now * mpx / 1000 % uint64_t(span * 1000))) / 1000, float(span));
 }
 
 // Blends a colour over the pixel nearest to (x, y), by alpha in 256ths.
@@ -84,8 +82,8 @@ void CrystalsEffect::render(Canvas &canvas, uint64_t elapsed_ms, uint32_t, Rng &
   for (int k = 0; k < kFlakes; k++) {
     const Flake &f = flakes_[k];
     const float y = falling(now, f.fall_mpx, f.start, H + 4) - 2;
-    const float span = float(W + 6), v = f.x + fx::isin(sway_fine + k * 85) * 2;
-    blend(p, W, H, v - span * fx::floor(v / span) - 3, y, 120, 150, 220, 115);  // 0.45
+    const float x = fx::wrapf(f.x + fx::isin(sway_fine + k * 85) * 2, float(W + 6)) - 3;
+    blend(p, W, H, x, y, 120, 150, 220, 115);  // 0.45
   }
   const int sway = turn(now, 7854), glint = turn(now, 2094);
   for (int k = 0; k < kCrystals; k++) {
