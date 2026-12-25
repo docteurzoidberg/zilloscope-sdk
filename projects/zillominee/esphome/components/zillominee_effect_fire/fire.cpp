@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <vector>
 
+#include "../zilloscope_fx/fx.h"
+
 namespace zillominee {
 
 using namespace zilloscope;
@@ -44,7 +46,7 @@ Shape lerp(const Shape &a, const Shape &b, int c) {
 int lattice(int x, int y) {
   const uint32_t X = uint32_t(x ^ 64228), Y = uint32_t(y ^ 61356);
   const int v = int32_t(X * 71521u + Y * 13547u) ^ 35135;
-  return (v % 1000 + 1000) % 1000;
+  return fx::wrapi(v, 1000);
 }
 
 // Black, red, yellow, white over 0..999.

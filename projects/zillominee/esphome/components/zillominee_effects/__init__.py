@@ -13,8 +13,6 @@ _effect = registry.effects_of("zillominee", _SIZE, __name__)
 
 FILTER_SOURCE_FILES = registry.source_filter(__name__)
 
-# fire: the original Zillominee fire, Liemmerle's fire effect algorithm (fire.h).
-_effect("fire", cv.Schema({cv.Optional("speed"): cv.int_range(1, 100)}))
 # speed: pace of the whole scene, 1 = the mock-up (camera at 2 px/s, a lap of the world in 75 s).
 _effect("aquarium", cv.Schema({cv.Optional("speed"): registry.SPEED}))
 # speed: pace of the whole scene, 1 = the mock-up.
