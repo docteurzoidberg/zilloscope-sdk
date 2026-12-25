@@ -79,7 +79,7 @@ constexpr Beam make_beam() {
     for (int k = 0; k < 4; k++) {
       const float d = float(k - 1) - (float(i) + 0.5f) / 32, away = d < 0 ? -d : d;
       float v = 1.25f - away * 1.15f;
-      v = v < 0 ? 0 : v > 1 ? 1 : v;
+      v = fx::clamp01(v);
       if (away < 2.1f)
         v += 0.17f * (1 - away / 2.1f);
       beam.share[i][k] = uint16_t(v * 256);
@@ -113,7 +113,7 @@ void line(Pen &pen, float x0, float y0, float x1, float y1, Rgb c) {
 }
 // Points turned by `angle` around (x, y).
 void shape(Pen &pen, const Point *points, int count, float x, float y, float angle, Rgb c, bool open = false) {
-  const float cs = fx::wave(angle + 64), sn = fx::wave(angle);
+  const float cs = fx::cowave(angle), sn = fx::wave(angle);
   const auto at = [&](int i) { return Point{x + points[i].x * cs - points[i].y * sn, y + points[i].x * sn + points[i].y * cs}; };
   Point from = at(open ? 0 : count - 1);
   for (int i = open ? 1 : 0; i < count; i++) {
@@ -127,7 +127,7 @@ void outline(Pen &pen, const Outline &rock, float x, float y, float angle, float
   const auto at = [&](int i) {
     const Corner &corner = rock.corners[i];
     const float a = angle + float(corner.angle), r = corner.radius * radius;
-    return Point{x + fx::wave(a + 64) * r, y + fx::wave(a) * r};
+    return Point{x + fx::cowave(a) * r, y + fx::wave(a) * r};
   };
   Point from = at(rock.count - 1);
   for (int i = 0; i < rock.count; i++) {
@@ -148,13 +148,13 @@ void saucer_lines(Pen &pen, float x, float y, Rgb c, Rgb belt) {
 void disc(Pen &pen, float cx, float cy, float r, Rgb c, int k = 256) {
   if (r <= 0)
     return;
-  const int top = std::max(0, int(std::ceil(cy - r))), bottom = std::min(kHeight - 1, int(fx::floor(cy + r)));
+  const int top = std::max(0, pen::ceil(cy - r)), bottom = std::min(kHeight - 1, pen::floor(cy + r));
   for (int y = top; y <= bottom; y++) {
     const float dy = float(y) - cy, square = r * r - dy * dy;
     if (square < 0)
       continue;
-    const float half = std::sqrt(square);
-    const int left = std::max(0, int(std::ceil(cx - half))), right = std::min(kWidth - 1, int(fx::floor(cx + half)));
+    const float half = fx::sqrt(square);
+    const int left = std::max(0, pen::ceil(cx - half)), right = std::min(kWidth - 1, pen::floor(cx + half));
     uint8_t *q = pen.data() + (y * kWidth + left) * 3;
     for (int x = left; x <= right; x++, q += 3) {
       q[0] = uint8_t((q[0] * (256 - k) + c.r * k) >> 8);
@@ -168,18 +168,18 @@ void circle(Pen &pen, float cx, float cy, float r, Rgb c, float wide) {
   const float outer = r + wide, inner = r - wide;
   if (outer <= 0)
     return;
-  const int top = std::max(0, int(std::ceil(cy - outer))), bottom = std::min(kHeight - 1, int(fx::floor(cy + outer)));
+  const int top = std::max(0, pen::ceil(cy - outer)), bottom = std::min(kHeight - 1, pen::floor(cy + outer));
   for (int y = top; y <= bottom; y++) {
-    const float dy = float(y) - cy, half = std::sqrt(std::max(0.0f, outer * outer - dy * dy));
-    const float hole = inner > 0 && inner * inner > dy * dy ? std::sqrt(inner * inner - dy * dy) : 0.0f;
-    const int left = std::max(0, int(std::ceil(cx - half))), right = std::min(kWidth - 1, int(fx::floor(cx + half)));
+    const float dy = float(y) - cy, half = fx::sqrt(std::max(0.0f, outer * outer - dy * dy));
+    const float hole = inner > 0 && inner * inner > dy * dy ? fx::sqrt(inner * inner - dy * dy) : 0.0f;
+    const int left = std::max(0, pen::ceil(cx - half)), right = std::min(kWidth - 1, pen::floor(cx + half));
     for (int x = left; x <= right; x++) {
       const float dx = float(x) - cx;
       if (dx > -hole && dx < hole) {
-        x = std::max(x, int(fx::floor(cx + hole)));
+        x = std::max(x, pen::floor(cx + hole));
         continue;
       }
-      const float off = std::fabs(std::sqrt(dx * dx + dy * dy) - r);
+      const float off = std::fabs(fx::length(dx, dy) - r);
       if (off < wide)
         glow(pen.data() + (y * kWidth + x) * 3, c, int((1 - off / wide) * 256));
     }
@@ -223,12 +223,12 @@ const Rgb *hull_color(const HullColors &colors, char key) {
 // The ship in relief: four samples per pixel in its drawing, a pixel kept when half of them are in it.
 void hull(Pen &pen, float x, float y, int angle, const HullColors &colors) {
   const float cs = fx::icos(angle), sn = fx::isin(angle);
-  for (int py = int(std::ceil(y - 7)); float(py) <= y + 7; py++)
-    for (int px = int(std::ceil(x - 7)); float(px) <= x + 7; px++) {
+  for (int py = pen::ceil(y - 7); float(py) <= y + 7; py++)
+    for (int px = pen::ceil(x - 7); float(px) <= x + 7; px++) {
       int r = 0, g = 0, b = 0, n = 0;
       for (int k = 0; k < 4; k++) {
         const float dx = float(px) - x + (k & 1 ? 0.25f : -0.25f), dy = float(py) - y + (k & 2 ? 0.25f : -0.25f);
-        const int u = int(fx::floor((dx * cs + dy * sn) * 2 + 9.5f)), v = int(fx::floor((dy * cs - dx * sn) * 2 + 7.5f));
+        const int u = pen::floor((dx * cs + dy * sn) * 2 + 9.5f), v = pen::floor((dy * cs - dx * sn) * 2 + 7.5f);
         if (u < 0 || v < 0 || u >= kHullWidth || v >= kHullHeight)
           continue;
         if (const Rgb *c = hull_color(colors, kHull[v][u])) {
@@ -345,7 +345,7 @@ void MeteorsEffect::carve_rocks_() {
           if (square < 1) {
             x -= dx * 0.85f;
             y -= dy * 0.85f;
-            light -= 0.5f * (1 - std::sqrt(square));
+            light -= 0.5f * (1 - fx::sqrt(square));
           } else {  // its rim
             x += dx * 0.35f;
             y += dy * 0.35f;
@@ -384,8 +384,8 @@ void MeteorsEffect::paint_planet_() {
       }
       if (!inside)
         continue;
-      const float light = (-float(dx) * 0.55f - float(dy) * 0.6f) * over + 0.35f * std::sqrt(1 - float(square) * over_square) +
-                          ((dx + dy) & 1 ? 0.07f : -0.07f);
+      const float light = (-float(dx) * 0.55f - float(dy) * 0.6f) * over +
+                          0.35f * fx::sqrt(1 - float(square) * over_square) + ((dx + dy) & 1 ? 0.07f : -0.07f);
       const bool band = fx::isin(dy * 17 + fx::round_js(14 * fx::isin(dx * 3 + dy * 5))) > 0.45f;
       q = light > 0.32f ? (band ? 1 : 2) : light > -0.05f ? (band ? 2 : 3) : light > -0.42f ? 4 : 5;
     }
@@ -542,7 +542,7 @@ void MeteorsEffect::draw_grid_(Pen &pen) {
         const float dx = float(i * kGridStep) - x, dy = float(j * kGridStep) - y, square = dx * dx + dy * dy;
         if (square >= reach * reach || square < inner * inner || square < 0.25f)
           continue;
-        const float d = std::sqrt(square), p = power * (1 - std::fabs(d - radius) / wide), over = p / d;
+        const float d = fx::sqrt(square), p = power * (1 - std::fabs(d - radius) / wide), over = p / d;
         const int k = j * kColumns + i;
         grid_x_[k] += dx * over;
         grid_y_[k] += dy * over;
@@ -710,12 +710,12 @@ void MeteorsEffect::draw_sky_(Pen &pen) const {
 void MeteorsEffect::draw_rock_(Pen &pen, const RockGame::Rock &rock, float x, float y) const {
   constexpr Rgb kShade(22, 34, 66);  // the night's side, against the black of the sky
   const float r = RockGame::kRadius[rock.size] + 0.4f, scale = float(kRelief / 2) / r;
-  const float cs = fx::wave(rock.angle + 64), sn = fx::wave(rock.angle);
+  const float cs = fx::cowave(rock.angle), sn = fx::wave(rock.angle);
   const int light_x = fx::round_js((cs * 0.62f + sn * 0.7f) * 256), light_y = fx::round_js((cs * 0.7f - sn * 0.62f) * 256);
   const Ground *map = &ground_[size_t(rock.shape) * kRelief * kRelief];
   const Rgb *tones = kRockTones[rock.tint];
-  const int left = std::max(0, int(std::ceil(x - r))), right = std::min(kWidth - 1, int(fx::floor(x + r)));
-  const int top = std::max(0, int(std::ceil(y - r))), bottom = std::min(kHeight - 1, int(fx::floor(y + r)));
+  const int left = std::max(0, pen::ceil(x - r)), right = std::min(kWidth - 1, pen::floor(x + r));
+  const int top = std::max(0, pen::ceil(y - r)), bottom = std::min(kHeight - 1, pen::floor(y + r));
   const int du = int(cs * scale * 65536), dv = int(-sn * scale * 65536);
   for (int py = top; py <= bottom; py++) {
     const float dx = float(left) - x, dy = float(py) - y;
