@@ -938,8 +938,98 @@ void test_toon() {
   check(shapes.overflowed(), "toon: too many shapes say so");
 }
 
+// The lights of the pen on any place and of any size: a large one is drawn from a table, several shadows in one pass.
+void test_lights() {
+  using Pen = fx::Pen<48, 32>;
+  Rng rng(7);
+  bool lit = true, shaded = true;
+  for (int round = 0; round < 300; round++) {
+    Canvas expected(48, 32), canvas(48, 32);
+    for (int i = 0; i < 48 * 32 * 3; i++)
+      expected.data()[i] = canvas.data()[i] = uint8_t(rng.next());
+    Pen pen(canvas.data()), other(expected.data());
+    const auto spot = [&rng]() {
+      const float x = fx::rangef(rng, -20, 68);
+      const float y = fx::rangef(rng, -20, 52);
+      const float r = rng.below(8) == 0 ? 0.0f : fx::rangef(rng, 0.2f, 36);
+      return Pen::Spot{x, y, r};
+    };
+    const Pen::Spot a = spot();
+    const uint32_t draw = rng.next();
+    const Rgb c(uint8_t(draw), uint8_t(draw >> 8), uint8_t(draw >> 16));
+    // As its comment says it, a pixel at a time: (1 - q)^2 of the colour, q in 128ths, the place in 16ths of a pixel.
+    if (a.r > 0.1f) {
+      const int x16 = fx::pen::round(a.x * 16), y16 = fx::pen::round(a.y * 16), reach = int(a.r * a.r * 256);
+      for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 48; x++) {
+          const int dx = x * 16 - x16, dy = y * 16 - y16, square = dx * dx + dy * dy;
+          if (square >= reach || float(y) < a.y - a.r || float(y) > a.y + a.r)
+            continue;
+          const int fall = fx::pen::kFall.at[uint32_t(square) * ((1u << 31) / uint32_t(reach)) >> 24];
+          uint8_t *q = other.at(x, y);
+          q[0] = fx::pen::byte(q[0] + ((c.r * fall + 128) >> 8));
+          q[1] = fx::pen::byte(q[1] + ((c.g * fall + 128) >> 8));
+          q[2] = fx::pen::byte(q[2] + ((c.b * fall + 128) >> 8));
+        }
+    }
+    pen.glow(a.x, a.y, a.r, c, 1);
+    lit = lit && std::memcmp(expected.data(), canvas.data(), 48 * 32 * 3) == 0;
+    const Pen::Spot spots[3] = {spot(), spot(), spot()};
+    for (const Pen::Spot &s : spots)
+      other.glow(s.x, s.y, s.r, -c.r, -c.g, -c.b);
+    pen.shadows(spots, c);
+    shaded = shaded && std::memcmp(expected.data(), canvas.data(), 48 * 32 * 3) == 0;
+  }
+  check(lit, "pen: a glow of any size is the same as a pixel at a time");
+  check(shaded, "pen: shadows in one pass are the negative glows one after the other");
+}
+
+// Strokes over one another: the same picture whether each is worked out alone (a group each) or knows what hides it.
+void test_toon_hidden() {
+  namespace toon = fx::toon;
+  Rng rng(11);
+  bool same = true, toned = false;
+  static toon::Toon figure;
+  for (int round = 0; round < 200; round++) {
+    float at[12][6];
+    for (auto &stroke : at) {
+      for (int i = 0; i < 4; i++)
+        stroke[i] = fx::rangef(rng, -12, 12);
+      stroke[4] = fx::rangef(rng, 0.5f, 6);
+      stroke[5] = fx::rangef(rng, 0.5f, 6);
+      if (rng.below(4) == 0)
+        stroke[2] = stroke[0], stroke[3] = stroke[1];  // a disc
+      else if (rng.below(6) == 0)
+        stroke[2] = stroke[0];  // straight down
+    }
+    const float turn = round % 2 ? fx::rangef(rng, 0, 256) : 0.0f;
+    std::vector<uint8_t> cells[2];
+    toon::Picture pictures[2];
+    for (int apart = 0; apart < 2; apart++) {
+      cells[apart].assign(64 * 64, 0);
+      pictures[apart].cells = cells[apart].data();
+      pictures[apart].room = 64 * 64;
+      figure.start(1).push(0, 0, turn, round % 3 ? 1.0f : -1.0f).group(0);
+      int hue = 0;
+      for (const auto &s : at) {
+        if (apart)
+          figure.group(0);
+        const uint8_t level = uint8_t(60 + 12 * hue++);
+        figure.stroke(s[0], s[1], s[2], s[3], s[4], s[5], toon::Tones(Rgb(level, 0, 0), Rgb(level, 90, 0), Rgb(level, 0, 90)));
+      }
+      figure.pop().bake(pictures[apart]);
+      same = same && pictures[apart].whole;
+    }
+    same = same && !figure.overflowed() && pictures[0].w == pictures[1].w && pictures[0].h == pictures[1].h && cells[0] == cells[1];
+    toned = toned || *std::max_element(cells[0].begin(), cells[0].end()) > 20;
+  }
+  check(same && toned, "toon: what the strokes hide does not change the picture");
+}
+
 int main() {
   test_toon();
+  test_toon_hidden();
+  test_lights();
   test_noise();
   test_frame();
   test_tour();

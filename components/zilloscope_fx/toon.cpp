@@ -313,21 +313,81 @@ void Toon::paint_(const Shape &shape, int row_y, uint8_t *row) const {
     }
     return;
   }
+}
+
+Toon::Span Toon::span_(const Shape &shape, int row_y) const {
   float left, right;
-  if (!tube_span_(shape.tube, shape.from, shape.to, y, left, right))
-    return;
-  if (!shape.toned) {
-    fill_(row, left, right, shape.colors[0]);
-    return;
+  if (row_y < shape.top || row_y > shape.bottom || !tube_span_(shape.tube, shape.from, shape.to, float(row_y), left, right))
+    return {1, 0, 1, 0};
+  const int16_t first = int16_t(std::max(pen::ceil(left) - origin_x_, 0));
+  const int16_t last = int16_t(std::min(pen::floor(right) - origin_x_, width_ - 1));
+  return {first, last, first, last};
+}
+
+// The spans of the strokes among these shapes, from the last to the first: what those after one cover without a gap is
+// known when its turn comes.
+void Toon::spans_(const uint8_t *painted, int count, int row_y, Span *spans) const {
+  int from = 1, to = 0;  // covered; nothing yet
+  for (int k = 0; k < count; k++) {
+    if (shapes_[painted[k]].kind != Kind::STROKE)
+      continue;
+    Span &span = spans[k] = span_(shapes_[painted[k]], row_y);
+    const int first = span.first, last = span.last;
+    if (first > last)
+      continue;
+    if (from > to || last < from - 1 || first > to + 1) {
+      if (last - first > to - from)  // the first one, or a longer one apart
+        from = first, to = last;
+      continue;
+    }
+    if (first >= from)
+      span.from = int16_t(to + 1);
+    if (last <= to)
+      span.to = int16_t(from - 1);
+    from = std::min(from, first), to = std::max(to, last);
   }
-  const int from = std::max(pen::ceil(left) - origin_x_, 0), to = std::min(pen::floor(right) - origin_x_, width_ - 1);
-  const float dx = float(from + origin_x_) - shape.from.x, dy = y - shape.from.y;
-  float along = shape.along_x * dx + shape.along_y * dy, low = shape.low_x * dx + shape.low_y * dy;
-  for (int x = from; x <= to; x++, along += shape.along_x, low += shape.low_x) {
-    const float h = fx::clamp01(along);
-    const float under = low - shape.fall * h, limit = shape.thick0 + shape.thick1 * h;
-    row[x] = shape.colors[under < -limit ? 1 : under > limit ? 2 : 0];
+}
+
+void Toon::paint_stroke_(const Shape &shape, int row_y, const Span &span, uint8_t *row) const {
+  const int from = span.from, to = span.to;
+  if (from > to)
+    return;
+  uint8_t color = shape.colors[0];
+  if (shape.toned) {
+    const float dx = float(span.first + origin_x_) - shape.from.x, dy = float(row_y) - shape.from.y;
+    float along = shape.along_x * dx + shape.along_y * dy, low = shape.low_x * dx + shape.low_y * dy;
+    const auto tone = [&shape](float along, float low) {
+      const float h = fx::clamp01(along);
+      const float under = low - shape.fall * h, limit = shape.thick0 + shape.thick1 * h;
+      return shape.colors[under < -limit ? 1 : under > limit ? 2 : 0];
+    };
+    if (shape.along_x != 0 || shape.low_x != 0) {
+      // From its first point on, hidden or not: the sums, and so the tones, do not depend on what hides them.
+      const float step = shape.along_x;
+      int x = span.first;
+      if (shape.low_x != 0) {
+        for (; x < from; x++)
+          along += step, low += shape.low_x;
+        for (; x <= to; x++, along += step, low += shape.low_x)
+          row[x] = tone(along, low);
+        return;
+      }
+      // Not turned: before one end of the stroke and past the other, one tone.
+      for (; x < from; x++)
+        along += step;
+      const uint8_t before = tone(step > 0 ? 0 : 1, low), past = tone(step > 0 ? 1 : 0, low);
+      for (; x <= to && (step > 0 ? along < 0 : along > 1); x++, along += step)
+        row[x] = before;
+      for (; x <= to && along >= 0 && along <= 1; x++, along += step)
+        row[x] = tone(along, low);
+      for (; x <= to; x++)
+        row[x] = past;
+      return;
+    }
+    color = tone(along, low);  // a disc, or a stroke straight down: one tone a row
   }
+  for (int x = from; x <= to; x++)
+    row[x] = color;
 }
 
 // ======================= the picture =======================
@@ -352,20 +412,45 @@ void Toon::bake(Picture &picture) {
   width_ = w * kGrain;
 
   uint8_t rows[kGrain][kWidest * kGrain];
+  uint16_t votes[kColors];  // by colour: 256 a vote, then the higher the sooner in the palette
+  for (int i = 0; i < kColors; i++)
+    votes[i] = uint16_t(255 - i);
   for (int j = 0; j < h; j++) {
-    for (int g = 0; g < kGrain; g++) {
-      uint8_t *row = rows[g];
+    const int row_y = (top + j) * kGrain;  // the first of its rows of points
+    for (uint8_t *row : rows)
       std::memset(row, 0, size_t(width_));
-      const int y = (top + j) * kGrain + g;
-      for (int i = 0; i < group_count_; i++) {
-        const Group &group = groups_[i];
-        if (group.edge > 0)
-          for (int s = group.first; s < group.end; s++)
-            if (y >= shapes_[s].edge_top && y <= shapes_[s].edge_bottom)
-              ink_(shapes_[s], y, row);
-        for (int s = group.first; s < group.end; s++)
-          if (y >= shapes_[s].top && y <= shapes_[s].bottom)
-            paint_(shapes_[s], y, row);
+    for (int i = 0; i < group_count_; i++) {
+      const Group &group = groups_[i];
+      uint8_t inked[kShapes], painted[kShapes];  // its shapes that reach this row of pixels
+      int inks = 0, paints = 0, dear = 0;        // dear: the strokes with tones along a row, but for the last of them
+      bool stroke = false;
+      for (int s = group.end - 1; s >= group.first; s--) {
+        const Shape &shape = shapes_[s];
+        if (group.edge > 0 && shape.edge_top < row_y + kGrain && shape.edge_bottom >= row_y)
+          inked[inks++] = uint8_t(s);
+        if (shape.top < row_y + kGrain && shape.bottom >= row_y) {
+          painted[paints++] = uint8_t(s);
+          if (shape.kind == Kind::STROKE) {
+            dear += stroke && shape.toned && (shape.along_x != 0 || shape.low_x != 0);
+            stroke = true;
+          }
+        }
+      }
+      for (int y = row_y; y < row_y + kGrain; y++) {
+        uint8_t *row = rows[y - row_y];
+        for (int k = 0; k < inks; k++)
+          if (y >= shapes_[inked[k]].edge_top && y <= shapes_[inked[k]].edge_bottom)
+            ink_(shapes_[inked[k]], y, row);
+        Span spans[kShapes];
+        if (dear)
+          spans_(painted, paints, y, spans);
+        for (int k = paints - 1; k >= 0; k--) {  // in the order of the description
+          const Shape &shape = shapes_[painted[k]];
+          if (shape.kind == Kind::STROKE)
+            paint_stroke_(shape, y, dear ? spans[k] : span_(shape, y), row);
+          else if (y >= shape.top && y <= shape.bottom)
+            paint_(shape, y, row);
+        }
       }
     }
     // One colour a pixel: the outline from 4 points of 9, else the most seen, the first ones of the palette if equal.
@@ -378,22 +463,14 @@ void Toon::bake(Picture &picture) {
         cell[i] = first;
         continue;
       }
+      // Each point adds a vote to its colour; the last vote of the winner is the highest number seen.
       const uint8_t nine[9] = {a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]};
-      int inked = 0, best = 0, most = 0;
+      int best = 0;
       for (const uint8_t v : nine)
-        inked += v == kInk;
-      if (inked >= 4) {
-        cell[i] = kInk;
-        continue;
-      }
-      for (const uint8_t v : nine) {
-        int votes = 0;
-        for (const uint8_t other : nine)
-          votes += other == v;
-        if (votes > most || (votes == most && v < best))
-          most = votes, best = v;
-      }
-      cell[i] = uint8_t(best);
+        best = std::max(best, int(votes[v] = uint16_t(votes[v] + 256)));
+      cell[i] = votes[kInk] >= 4 * 256 ? kInk : uint8_t(255 - (best & 255));
+      for (const uint8_t v : nine)
+        votes[v] = uint16_t(255 - v);
     }
   }
   for (int i = 0; i < dot_count_; i++) {

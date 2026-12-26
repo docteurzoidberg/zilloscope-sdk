@@ -101,6 +101,7 @@ its display: `using Pen = fx::Pen<192, 64>;`.
 | `veil(x, y, w, h, c, k)` | a rectangle over what is there |
 | `disc(cx, cy, r, c)`, `ring(cx, cy, r, wide, c, k)` | a disc; a ring of light |
 | `glow(cx, cy, r, c, k)`, `glow(cx, cy, r, red, green, blue)` | a spot of light that fades to its edge; negative, a shadow |
+| `shadows({{x, y, r}, ...}, c)` | up to 4 soft shadows in one pass, the same pixels as that many negative glows: for the large ones, over a whole scene |
 | `draw(drawing, x, y, inks, mirrored)` | a drawing in letters, in its colours |
 | `draw_scaled(drawing, x, y, wide, high, inks, mirrored)` | the same stretched to a size |
 | `letters(drawing, x, y, upside_down, draw, mirrored)` | calls `draw(pixel, letter, x, y)` for each letter: colours of one's own |

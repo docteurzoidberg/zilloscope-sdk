@@ -6,7 +6,8 @@
 // The shapes of a group share one outline, drawn around all of them: the neck runs into the body without a line. A pixel
 // is looked at in 3 x 3 points and takes the colour that most of them have, the outline first: neat edges, no blend. A
 // row of points is made of the spans of the shapes, two or three square roots each, never of distances: a figure of 26 x 26
-// pixels and 20 shapes is baked in the time of a few hundred pixels of floats. Its picture is a function of the pose alone.
+// pixels and 20 shapes is baked in the time of a few hundred pixels of floats. The tones of a stroke, the dearest points, are
+// not worked out where the strokes that follow it hide them. The picture is a function of the pose alone.
 #include <cstdint>
 
 #include "../zilloscope_gfx/color.h"
@@ -121,6 +122,12 @@ class Toon {
     uint8_t color;
   };
 
+  // A row of a stroke, in points of the picture: its span, and what the strokes that follow it in its group leave of it
+  // at its ends (from > to: nothing).
+  struct Span {
+    int16_t first, last, from, to;
+  };
+
   Toon &polygon_(const Point *points, int count, const Tones &tones);
   uint8_t color_(Rgb c);
   Shape *add_(Kind kind, const Tones &tones);
@@ -130,6 +137,9 @@ class Toon {
   static bool tube_span_(const Tube &tube, Point from, Point to, float y, float &left, float &right);
   void ink_(const Shape &shape, int y, uint8_t *row) const;
   void paint_(const Shape &shape, int y, uint8_t *row) const;
+  void paint_stroke_(const Shape &shape, int y, const Span &span, uint8_t *row) const;
+  Span span_(const Shape &shape, int y) const;
+  void spans_(const uint8_t *painted, int count, int y, Span *spans) const;
   void fill_(uint8_t *row, float left, float right, uint8_t color) const;
 
   Matrix matrix_, stack_[kDepth];

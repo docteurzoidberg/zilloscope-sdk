@@ -18,7 +18,6 @@ namespace fx {
 
 namespace pen {
 
-
 // Of a number that an int holds. No branch, for the drawings that round at each row: int() goes toward zero.
 inline int ceil(float v) {
   const int whole = int(v);
@@ -50,6 +49,18 @@ constexpr Fall make_fall() {
   return fall;
 }
 inline constexpr Fall kFall = make_fall();
+
+// What a spot of a colour changes in each channel, by the same q, 10 bits a channel: one sum for the three.
+struct Parts {
+  static constexpr int kMost = 1023;  // of a channel
+  uint32_t at[129];
+  template<typename Part> explicit Parts(int r, int g, int b, const Part &part) {
+    for (int i = 0; i <= 128; i++) {
+      const int fall = kFall.at[i];
+      at[i] = uint32_t(part(r, fall)) | uint32_t(part(g, fall)) << 10 | uint32_t(part(b, fall)) << 20;
+    }
+  }
+};
 
 // 3 x 5 letters, a digit of three bits per row.
 inline constexpr uint16_t kDigits[10] = {075557, 026227, 071747, 071317, 055711, 074717, 074757, 071122, 075757, 075717};
@@ -190,32 +201,75 @@ template<int W, int H> class Pen {
   // A spot of light: the colour at its middle, nothing at r pixels from it. The colour may be negative: a shadow. first,
   // end: as rows_of_disc().
   void glow(float cx, float cy, float r, int red, int green, int blue, int first = 0, int end = kHeight) {
-    if (!(r > 0.1f))
-      return;
-    const int x16 = pen::round(cx * 16), y16 = pen::round(cy * 16);  // sixteenths of a pixel
-    const int reach = int(r * r * 256);
-    const uint32_t inverse = (1u << 31) / uint32_t(reach);
-    const int bottom = std::min(end - 1, pen::floor(cy + r));
-    for (int y = std::max(first, pen::ceil(cy - r)); y <= bottom; y++) {
-      const int dy = y * 16 - y16, square = reach - dy * dy;
-      if (square <= 0)
-        continue;
-      const int half = int(fx::sqrt(float(square)));
-      const int left = std::max(0, (x16 - half + 15) >> 4), right = std::min(kWidth - 1, (x16 + half) >> 4);
-      int dx = left * 16 - x16, q = dx * dx + dy * dy;
-      uint8_t *p = pixels_ + (y * kWidth + left) * 3;
-      for (int x = left; x <= right; x++, p += 3) {
-        const int fall = pen::kFall.at[uint32_t(q) * inverse >> 24];
-        p[0] = pen::byte(p[0] + ((red * fall + 128) >> 8));
-        p[1] = pen::byte(p[1] + ((green * fall + 128) >> 8));
-        p[2] = pen::byte(p[2] + ((blue * fall + 128) >> 8));
-        q += 32 * dx + 256;
-        dx += 16;
-      }
+    // A large light: the three channels of a pixel at once, from a table made first.
+    if (r >= 10 && std::min(std::min(red, green), blue) >= 0 && std::max(std::max(red, green), blue) <= pen::Parts::kMost) {
+      const pen::Parts parts(red, green, blue, [](int channel, int fall) { return (channel * fall + 128) >> 8; });
+      glow_(cx, cy, r, red, green, blue, first, end, &parts);
+    } else if (r > 0.1f) {
+      glow_(cx, cy, r, red, green, blue, first, end, nullptr);
     }
   }
+
   void glow(float cx, float cy, float r, Rgb c, float k) {
     glow(cx, cy, r, int(float(c.r) * k), int(float(c.g) * k), int(float(c.b) * k));
+  }
+
+  // Soft shadows of one colour, taken away from what is there: the same pixels as a glow() of the negative colour for each,
+  // in a single pass. From the last row to the first: on a canvas in PSRAM just drawn from top to bottom, the last rows are
+  // still in the data cache.
+  struct Spot {
+    float x, y, r;
+  };
+  template<int N> void shadows(const Spot (&spots)[N], Rgb c) {
+    static_assert(N <= 4, "Pen::shadows: a sum of 4 channels holds in 10 bits");
+    const pen::Parts dark(c.r, c.g, c.b, [](int channel, int fall) { return -((-channel * fall + 128) >> 8); });
+    struct Disc {
+      int x16, y16, reach, first, last;
+      uint32_t inverse;
+    } discs[N];
+    for (int i = 0; i < N; i++) {
+      const Spot &s = spots[i];
+      if (!(s.r > 0.1f)) {
+        discs[i] = {0, 0, 0, 1, 0, 0};
+        continue;
+      }
+      const int reach = int(s.r * s.r * 256);
+      discs[i] = {pen::round(s.x * 16),  pen::round(s.y * 16),   reach,
+                  pen::ceil(s.y - s.r), pen::floor(s.y + s.r), (1u << 31) / uint32_t(reach)};
+    }
+    uint32_t row[kWidth];
+    for (int y = kHeight - 1; y >= 0; y--) {
+      int first = kWidth, last = -1, lefts[N], rights[N];
+      for (int i = 0; i < N; i++) {
+        const Disc &d = discs[i];
+        const int dy = y * 16 - d.y16, square = d.reach - dy * dy;
+        lefts[i] = 0, rights[i] = -1;
+        if (y < d.first || y > d.last || square <= 0)
+          continue;
+        const int half = int(fx::sqrt(float(square)));
+        lefts[i] = std::max(0, (d.x16 - half + 15) >> 4), rights[i] = std::min(kWidth - 1, (d.x16 + half) >> 4);
+        if (lefts[i] <= rights[i])
+          first = std::min(first, lefts[i]), last = std::max(last, rights[i]);
+      }
+      for (int x = first; x <= last; x++)
+        row[x] = 0;
+      for (int i = 0; i < N; i++) {
+        const Disc &d = discs[i];
+        const int dy = y * 16 - d.y16;
+        int dx = lefts[i] * 16 - d.x16;
+        uint32_t q = uint32_t(dx * dx + dy * dy) * d.inverse, step = uint32_t(32 * dx + 256) * d.inverse;
+        const uint32_t more = 512 * d.inverse;
+        for (int x = lefts[i]; x <= rights[i]; x++, q += step, step += more)
+          row[x] += dark.at[q >> 24];
+      }
+      uint8_t *p = pixels_ + (y * kWidth + first) * 3;
+      for (int x = first; x <= last; x++, p += 3) {
+        const uint32_t v = row[x];
+        p[0] = uint8_t(std::max(0, int(p[0]) - int(v & 1023)));
+        p[1] = uint8_t(std::max(0, int(p[1]) - int(v >> 10 & 1023)));
+        p[2] = uint8_t(std::max(0, int(p[2]) - int(v >> 20)));
+      }
+    }
   }
 
   // A ring of light, `wide` pixels on each side of its radius.
@@ -408,6 +462,40 @@ template<int W, int H> class Pen {
   }
 
  private:
+  void glow_(float cx, float cy, float r, int red, int green, int blue, int first, int end, const pen::Parts *parts) {
+    const int x16 = pen::round(cx * 16), y16 = pen::round(cy * 16);  // sixteenths of a pixel
+    const int reach = int(r * r * 256);
+    const uint32_t inverse = (1u << 31) / uint32_t(reach);
+    const int bottom = std::min(end - 1, pen::floor(cy + r));
+    for (int y = std::max(first, pen::ceil(cy - r)); y <= bottom; y++) {
+      const int dy = y * 16 - y16, square = reach - dy * dy;
+      if (square <= 0)
+        continue;
+      const int half = int(fx::sqrt(float(square)));
+      const int left = std::max(0, (x16 - half + 15) >> 4), right = std::min(kWidth - 1, (x16 + half) >> 4);
+      int dx = left * 16 - x16, q = dx * dx + dy * dy;
+      uint8_t *p = pixels_ + (y * kWidth + left) * 3;
+      if (parts) {
+        uint32_t place = uint32_t(q) * inverse, step = uint32_t(32 * dx + 256) * inverse;
+        for (int x = left; x <= right; x++, p += 3, place += step, step += 512 * inverse) {
+          const uint32_t part = parts->at[place >> 24];
+          p[0] = uint8_t(std::min<int>(255, p[0] + (part & 1023)));
+          p[1] = uint8_t(std::min<int>(255, p[1] + (part >> 10 & 1023)));
+          p[2] = uint8_t(std::min<int>(255, p[2] + (part >> 20)));
+        }
+        continue;
+      }
+      for (int x = left; x <= right; x++, p += 3) {
+        const int fall = pen::kFall.at[uint32_t(q) * inverse >> 24];
+        p[0] = pen::byte(p[0] + ((red * fall + 128) >> 8));
+        p[1] = pen::byte(p[1] + ((green * fall + 128) >> 8));
+        p[2] = pen::byte(p[2] + ((blue * fall + 128) >> 8));
+        q += 32 * dx + 256;
+        dx += 16;
+      }
+    }
+  }
+
   // The pixel at (x, y) cut toward zero, nullptr outside (compared as floats).
   uint8_t *spot_(float x, float y) {
     if (!(x >= 0 && y >= 0 && x < W && y < H))
