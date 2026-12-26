@@ -55,6 +55,11 @@ void Sky::start(uint32_t seed) {
     depths_[i] = word(sea_at(depth));
     net_[i] = uint16_t(3.2f * 256 * (0.34f - 0.2f * fx::clamp01(depth / 110)));
   }
+  for (size_t i = 0; i < std::size(dents_); i++)
+    dents_[i] = uint8_t(8 + (6 * sine(int(i)) >> 8));
+  for (int y = -kParasol; y <= kParasol; y++)
+    for (int x = -kParasol; x <= kParasol; x++)
+      turns_[y + kParasol][x + kParasol] = fx::turn_of(float(x), float(y));
   // The sand: eight shades toward the dunes, plain, in the hollow of a ripple, a grain, or both.
   static constexpr float kMarks[4] = {0, 0.13f, 0.2f, 0.33f};
   for (int i = 0; i < kPalette; i++) {
@@ -98,65 +103,79 @@ void Sky::rocks_of_() {
   }
 }
 
+// The water of a row, from a column to the one before `to`: by its depth, under a net of light, over the rocks if there may
+// be some. edge: the column where it ends; the depth, at most 9 columns of foam before it, stays within the table.
+template<bool ROCKS>
+inline uint8_t *Sky::water_(uint8_t *q, int from, int to, int y, int edge, int row, const int *columns) const {
+  const uint32_t light = word(Rgb(214, 255, 240)), rock = word(Rgb(14, 84, 116));
+  const int16_t *const sines = sine_;
+  const uint32_t *const depths = depths_;
+  const uint8_t *dent = dents_ + (y * 3 & 255) + from * 2, *rocks = ROCKS ? &rocks_[size_t(y * kSand + from)] : nullptr;
+  const uint16_t *const net = net_;
+  const int nine = y * 9;
+  int wave = from * 7 + row;
+  for (int x = from; x < to; x++, q += 3, wave += 7, dent += 2) {
+    const int depth = edge - x + *dent;
+    uint32_t c = depths[depth];
+    const int v = sines[wave & 255] + sines[(nine + columns[x]) & 255], near = 80 - (v < 0 ? -v : v);
+    if (near > 0)
+      c = between(c, light, uint32_t(near * net[depth]) >> 8);
+    if (ROCKS) {
+      if (const uint32_t dark = *rocks++)
+        c = between(c, rock, dark);
+    }
+    fx::write(q, c);
+  }
+  return q;
+}
+
 void Sky::ground_(Pen &pen, uint64_t now) const {
   const int t1 = int(now % 25600) / 100, t2 = int(now % 33280) / 130;
   const float turn = float(uint32_t(now % kSwell)) * 256 / float(kSwell);
-  const uint32_t light = word(Rgb(214, 255, 240)), rock = word(Rgb(14, 84, 116));
   int columns[kWidth];  // of the second wave of the net
   for (int x = 0; x < kWidth; x++)
     columns[x] = (26 * sine(x * 5 - t1) >> 8) - t2;
   struct Roll {
-    float part;
-    int white, dark;
+    float part, thick;
+    int white, dark, grain;
   } rolls[3];
   for (int k = 0; k < 3; k++) {
     const float r = fx::wrapf(float(uint32_t(now % kRoll)) / float(kRoll) + float(k) / 3, 1);
-    rolls[k] = {r, int(r * 217), int(r * 31)};
+    rolls[k] = {r, 0.6f + r * 1.3f, int(r * 217), int(r * 31), pen::ceil(60 + r * 230)};
   }
   for (int y = 0; y < kHeight; y++) {
     const int i = int(fx::wrapf(turn + late_[y], 256)) & 255;
     const float edge = shore_y_[y] + swell_[i];
     const int dry = pen::ceil(edge), damp = int((shore_y_[y] + wet_[i]) * 16);
     const int row = (26 * sine(y * 6 + t2) >> 8) + t1, whole_edge = whole(edge);
-    const uint8_t *rocks = &rocks_[size_t(y * kSand)];
-    uint8_t *q = pen.row(y);
-    int x = 0;
-    for (; x < dry; x++, q += 3) {
-      const int at = whole_edge - x + 8 + (6 * sine(x * 2 + y * 3) >> 8);
-      const uint32_t depth = uint32_t(at < 0 ? 0 : at >= kDepths ? kDepths - 1 : at);
-      uint32_t c = depths_[depth];
-      const int v = sine_[(x * 7 + row) & 255] + sine_[(y * 9 + columns[x]) & 255], near = 80 - (v < 0 ? -v : v);
-      if (near > 0)
-        c = between(c, light, uint32_t(near * net_[depth]) >> 8);
-      if (x < kSand && rocks[x])
-        c = between(c, rock, rocks[x]);
-      fx::write(q, c);
-    }
-    const uint8_t *sand = &sand_[size_t(y * (kWidth - kSand))];
-    for (; x < kWidth; x++, q += 3) {
-      const int wet = damp - x * 16;
-      fx::write(q, sands_[wet > 0 ? std::min(kLevels - 1, 1 + (wet * 45 >> 8)) : 0][sand[x - kSand]]);
-    }
+    uint8_t *const pixels = pen.row(y), *q = water_<true>(pixels, 0, kSand, y, whole_edge, row, columns);
+    q = water_<false>(q, kSand, dry, y, whole_edge, row, columns);
+    const uint8_t *sand = &sand_[size_t(y * (kWidth - kSand) + dry - kSand)];
+    int x = dry;
+    for (int wet = damp - x * 16; wet > 0 && x < kWidth; x++, q += 3, wet -= 16)
+      fx::write(q, sands_[std::min(kLevels - 1, 1 + (wet * 45 >> 8))][*sand++]);
+    for (const uint32_t *const plain = sands_[0]; x < kWidth; x++, q += 3)
+      fx::write(q, plain[*sand++]);
     // The swell: lines of foam that come in and thicken, each with a hollow before it.
     const uint8_t *grain = &grain_[size_t(y) * kWidth];
     for (int k = 0; k < 3; k++) {
-      const float r = rolls[k].part;
-      const float at = edge - 74 * (1 - r) - 2.5f * wave(float(y * 4 + k * 80)) - 1.2f * wave(float(y * 11 + k * 40));
-      for (int j = pen::ceil(at); j < std::min(dry, pen::ceil(at) + 5); j++)
-        pen.mix(j, y, Rgb(10, 110, 150), rolls[k].dark);
-      if (r <= 0.08f)
+      const Roll &roll = rolls[k];
+      const float at = edge - 74 * (1 - roll.part) - 2.5f * fx::isin(y * 4 + k * 80) - 1.2f * fx::isin(y * 11 + k * 40);
+      const int hollow = pen::ceil(at);
+      for (int j = std::max(hollow, 0); j < std::min(dry, hollow + 5); j++)
+        Pen::blend(pixels + j * 3, Rgb(10, 110, 150), roll.dark);
+      if (roll.part <= 0.08f)
         continue;
-      const float thick = 0.6f + r * 1.3f;
-      for (int j = pen::ceil(at - thick); j < std::min(dry, pen::floor(at + thick) + 1); j++)
-        if (j >= 0 && float(grain[j]) < 60 + r * 230)
-          pen.mix(j, y, kWhite, rolls[k].white);
+      for (int j = std::max(pen::ceil(at - roll.thick), 0); j < std::min(dry, pen::floor(at + roll.thick) + 1); j++)
+        if (grain[j] < roll.grain)
+          Pen::blend(pixels + j * 3, kWhite, roll.white);
     }
     for (int j = dry - 1; j > dry - 10; j--) {
       const float d = edge - float(j);
       if (d < 1.4f)
-        pen.put(j, y, kWhite);
+        Pen::write(pixels + j * 3, kWhite);
       else if (d < 9 && float(grain[j] + (70 * sine(j * 17 + y * 23 + t1) >> 8)) > 105 + d * 15)
-        pen.mix(j, y, kWhite, int((0.75f - d * 0.06f) * 256));
+        Pen::blend(pixels + j * 3, kWhite, int((0.75f - d * 0.06f) * 256));
     }
   }
 }
@@ -400,16 +419,18 @@ void Sky::floater_(Pen &pen, uint64_t now) {
 void Sky::parasol_(Pen &pen, int x, int y, int r, Rgb a, Rgb b, uint64_t now) const {
   Pen::rows_of_disc(float(x + 4), float(y + 4), float(r),
                     [&](int row, int left, int right) { pen.veil(left, row, right - left + 1, 1, kShade, 120); });
-  const float turn = 256 + 3.8f * swing(now, 6000), rim = (float(r) - 1.1f) * (float(r) - 1.1f);
+  const float turn = 256 + 3.8f * swing(now, 6000);
+  const int rim = int((float(r) - 1.1f) * (float(r) - 1.1f));
   const Rgb dark{70, 30, 70};
   Rgb colors[2][2][2];  // the panel, in the light or not, the rim or not
   for (int i = 0; i < 8; i++)
     colors[i & 1][i >> 1 & 1][i >> 2] = mixed(i & 1 ? a : b, i & 2 ? kWhite : dark, i & 4 ? 0.22f : 0.12f);
   Pen::rows_of_disc(float(x), float(y), float(r), [&](int row, int left, int right) {
-    for (int column = left; column <= right; column++) {
-      const int dx = column - x, dy = row - y;
-      pen.put(column, row, colors[int(fx::turn_of(float(dx), float(dy)) + turn) >> 5 & 1][dx + dy < 0][float(dx * dx + dy * dy) > rim]);
-    }
+    const int dy = row - y;
+    const float *turns = &turns_[dy + kParasol][left - x + kParasol];
+    uint8_t *q = pen.row(row) + left * 3;
+    for (int dx = left - x; dx <= right - x; dx++, q += 3)
+      Pen::write(q, colors[int(*turns++ + turn) >> 5 & 1][dx + dy < 0][dx * dx + dy * dy > rim]);
   });
   pen.put(x, y, kWhite);
 }
@@ -511,9 +532,7 @@ void Sky::draw(Pen &pen, uint64_t now) {
   bird(gx + 7, gy + 9, kUnder, kUnder, kUnder, 80);
   bird(gx, gy, Rgb(252, 252, 255), Rgb(70, 74, 90), Rgb(255, 180, 50), 256);
   const float cx = drift(now, 210, 380, 150) - 90;
-  pen.glow(cx, 20, 34, -41, -36, -27);
-  pen.glow(cx + 34, 36, 40, -41, -36, -27);
-  pen.glow(cx - 30, 44, 28, -41, -36, -27);
+  pen.shadows({{cx, 20, 34}, {cx + 34, 36, 40}, {cx - 30, 44, 28}}, Rgb(41, 36, 27));
 }
 
 }  // namespace beach

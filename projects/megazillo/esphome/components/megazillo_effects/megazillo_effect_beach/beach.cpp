@@ -23,10 +23,10 @@ std::unique_ptr<beach::Scene> scene_of(const Params &params) {
 
 namespace beach {
 
-void Scene::start_(uint32_t seed) {
+void Scene::start_(uint32_t seed, size_t more) {
   seed_ = seed;
   Figure *const figures[] = {&her_, &baby_, &llama_, &turtle_, &legs_, &still_, &passing_};
-  cells_.assign(std::size(figures) * Figure::kRoom, 0);
+  cells_.assign(std::size(figures) * Figure::kRoom + more, 0);
   for (size_t i = 0; i < std::size(figures); i++)
     figures[i]->start(toon_, &cells_[i * Figure::kRoom]);
   grain_.resize(size_t(kWidth) * kHeight);

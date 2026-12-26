@@ -32,7 +32,8 @@ class Scene {
   std::vector<uint8_t> grain_;  // a draw per pixel: sand and foam
   int16_t sine_[256];           // the sine of fx.h, in 256ths
 
-  void start_(uint32_t seed);
+  // more: bytes for the scene after the pictures, in the same block.
+  void start_(uint32_t seed, size_t more = 0);
   int sine(int angle) const { return sine_[angle & 255]; }
 };
 
@@ -62,6 +63,7 @@ class Cove : public Scene {
   int8_t hills_[2][kWidth];                 // the headlands, above the horizon
   float edge_[kWidth], rise_[kWidth];       // of this frame: the edge of the water, where the wave is (0 to 1)
   int16_t dry_[kWidth], damp_[kWidth];      // the first row of sand; the end of the wet sand, in 16ths of a row
+  int all_water_{0}, all_sand_{0};          // the rows before the one have no sand, from the other on no water
 };
 
 // The beach from above: a lagoon, the swell that rolls in, parasols. Nessie is a shadow under the water, comes up, turns in
@@ -90,12 +92,17 @@ class Sky : public Scene {
     bool drawn{false};
   } crowns_[2];
 
+  template<bool ROCKS> uint8_t *water_(uint8_t *q, int from, int to, int y, int edge, int row, const int *columns) const;
+
+  uint8_t dents_[256 + 2 * kWidth];      // how uneven the lines of a depth are, in pixels, along a row, two steps a pixel
   uint32_t depths_[kDepths];             // the water's colour by the distance to the shore, a word
   uint16_t net_[kDepths];                // how bright the net of light is there
   uint32_t sands_[kLevels][kPalette];    // dry (0) to wet
   std::vector<uint8_t> rocks_;           // by pixel up to the column kSand: how dark a rock makes the water
   std::vector<uint8_t> sand_;            // by pixel from the column kSand on: which colour
   float shore_y_[kHeight], late_[kHeight], swell_[256], wet_[256];
+  static constexpr int kParasol = 8;     // the largest radius
+  float turns_[2 * kParasol + 1][2 * kParasol + 1];  // the direction of each pixel from the middle of a parasol
 };
 
 // The surface of the water across the display: holidays above, a garden of corals below. Nessie is seen whole.
@@ -105,7 +112,7 @@ class Waterline : public Scene {
   void draw(Pen &pen, uint64_t now) override;
 
  private:
-  static constexpr int kDepths = 176, kRays = 2 * (kWidth + 32);
+  static constexpr int kDepths = 176, kRays = 2 * (kWidth + 32), kBed = 55;  // the first row that may be of the bed
   void above_(Pen &pen, uint64_t now) const;
   void water_(Pen &pen, uint64_t now);
   void garden_(Pen &pen, uint64_t now) const;
@@ -117,6 +124,8 @@ class Waterline : public Scene {
   float level_[kWidth];      // the surface, by column
   int16_t line_[kWidth];     // the first row under it
   float bed_[kWidth];
+  uint8_t bed_row_[kWidth];   // its first row
+  uint8_t *bed_colors_{nullptr};  // of its pixels from the row kBed on, a word each: after the pictures of the figures
   uint32_t depths_[kDepths];  // by quarter of a row under the surface
   uint8_t fade_[kDepths];
   uint8_t rays_[kRays];       // the light that comes down aslant, by half column

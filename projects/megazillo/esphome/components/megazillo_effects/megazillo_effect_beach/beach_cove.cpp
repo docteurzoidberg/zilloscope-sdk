@@ -154,6 +154,7 @@ void Cove::sky_(Pen &pen, const Hour &hour, uint64_t now) {
 
 // Where the water is on the sand, by column.
 void Cove::shore_(uint64_t now) {
+  all_water_ = kHeight, all_sand_ = 0;
   const float turn = float(uint32_t(now % kSwell)) * 256 / float(kSwell), high = 0.8f + 0.2f * swing(now, 53000);
   for (int x = 0; x < kWidth; x++) {
     const float at = fx::wrapf(turn + shift_[x], 256);
@@ -161,6 +162,7 @@ void Cove::shore_(uint64_t now) {
     rise_[x] = at / 256;
     edge_[x] = shore_x_[x] + swell_[i] * high;
     dry_[x] = int16_t(pen::ceil(edge_[x]));
+    all_water_ = std::min(all_water_, int(dry_[x])), all_sand_ = std::max(all_sand_, int(dry_[x]));
     damp_[x] = int16_t((shore_x_[x] + wet_[i] * high) * 16);
   }
 }
@@ -189,13 +191,28 @@ void Cove::sea_(Pen &pen, const Hour &hour, uint64_t now) const {
     int a = (y * 47 * 256 + t1) & 0xFFFF, b = (-y * 71 * 256 - t2) & 0xFFFF;
     const uint8_t *grain = &grain_[size_t(y) * kWidth];
     uint8_t *q = pen.row(y);
-    for (int x = 0; x < kWidth; x++, q += 3, a += step1, b += step2) {
-      if (y < dry_[x]) {
-        const int v = sine_[a >> 8 & 255] + sine_[b >> 8 & 255];
-        fx::write(q, v > 230 ? lit : v < -281 ? hollow : sea);
-      } else {
-        const int grade = grain[x] < 26 ? 2 : grain[x] < 70 ? 1 : 0, damp = damp_[x] - y * 16;
-        fx::write(q, sand[damp > 0 ? std::min(7, 2 + (damp * 17 >> 6)) : 0][grade]);
+    const int16_t *const sines = sine_, *const damps = damp_, *const dries = dry_;
+    const auto water = [&]() {
+      const int v = sines[a >> 8 & 255] + sines[b >> 8 & 255];
+      fx::write(q, v > 230 ? lit : v < -281 ? hollow : sea);
+    };
+    const auto beach = [&](int x) {
+      const int grade = grain[x] < 26 ? 2 : grain[x] < 70 ? 1 : 0, damp = damps[x] - y * 16;
+      fx::write(q, sand[damp > 0 ? std::min(7, 2 + (damp * 17 >> 6)) : 0][grade]);
+    };
+    if (y < all_water_) {
+      for (int x = 0; x < kWidth; x++, q += 3, a += step1, b += step2)
+        water();
+    } else if (y >= all_sand_) {
+      for (int x = 0; x < kWidth; x++, q += 3)
+        beach(x);
+      continue;
+    } else {
+      for (int x = 0; x < kWidth; x++, q += 3, a += step1, b += step2) {
+        if (y < dries[x])
+          water();
+        else
+          beach(x);
       }
     }
     if (!orb)
@@ -205,11 +222,14 @@ void Cove::sea_(Pen &pen, const Hour &hour, uint64_t now) const {
     const int first = std::max(0, pen::ceil(hour.x - reach)), last = std::min(kWidth - 1, pen::floor(hour.x + reach));
     a = (y * 47 * 256 + t1 + step1 * first) & 0xFFFF, b = (-y * 71 * 256 - t2 + step2 * first) & 0xFFFF;
     const float strong = hour.sun ? 0.85f * 256 : 0.6f * 256;
-    for (int x = first; x <= last; x++, a += step1, b += step2) {
+    q = pen.row(y) + first * 3;
+    for (int x = first; x <= last; x++, q += 3, a += step1, b += step2) {
+      const int v = sines[a >> 8 & 255] + sines[b >> 8 & 255];
+      if (v <= -128 || y >= dries[x])
+        continue;
       const float d = std::fabs(float(x) - hour.x) * inverse;
-      const int v = sine_[a >> 8 & 255] + sine_[b >> 8 & 255];
-      if (y < dry_[x] && float(v) > d * 384 - 128)
-        pen.mix(x, y, hour.shine, int((1 - d) * strong));
+      if (float(v) > d * 384 - 128)
+        Pen::blend(q, hour.shine, int((1 - d) * strong));
     }
   }
 }
@@ -220,15 +240,21 @@ void Cove::foam_(Pen &pen, const Hour &hour, uint64_t now) const {
   for (int x = 0; x < kWidth; x++) {
     const float rise = rise_[x], roll = 31 + 14 * rise, thick = 0.5f + rise * 1.4f;
     const int torn = sine(x * 6 + (40 * sine((x * 589 >> 8) + t2) >> 8));
-    if (float(torn) > 128 - rise * 384)
-      for (int y = pen::ceil(roll - thick); y < std::min(int(dry_[x]), pen::floor(roll + thick) + 1); y++)
-        pen.mix(x, y, hour.foam, int(64 + 166 * rise));
-    for (int y = dry_[x] - 1; y > dry_[x] - 7; y--) {
+    const int dry = dry_[x];  // the roll and the edge of the water are both well within the display
+    if (float(torn) > 128 - rise * 384) {
+      const int first = pen::ceil(roll - thick), end = std::min(dry, pen::floor(roll + thick) + 1), k = int(64 + 166 * rise);
+      uint8_t *q = pen.row(first) + x * 3;
+      for (int y = first; y < end; y++, q += kWidth * 3)
+        Pen::blend(q, hour.foam, k);
+    }
+    uint8_t *q = pen.row(dry - 1) + x * 3;
+    const uint8_t *grain = &grain_[size_t((dry - 1) * kWidth + x)];
+    for (int y = dry - 1; y > dry - 7; y--, q -= kWidth * 3, grain -= kWidth) {
       const float far = edge_[x] - float(y);
       if (far < 1.3f)
-        pen.put(x, y, hour.foam);
-      else if (far < 6 && float(grain_[size_t(y * kWidth + x)] + (60 * sine(x * 11 + y * 30 + t1) >> 8)) > 120 + far * 22)
-        pen.mix(x, y, hour.foam, int((0.7f - far * 0.08f) * 256));
+        Pen::write(q, hour.foam);
+      else if (far < 6 && float(*grain + (60 * sine(x * 11 + y * 30 + t1) >> 8)) > 120 + far * 22)
+        Pen::blend(q, hour.foam, int((0.7f - far * 0.08f) * 256));
     }
   }
 }

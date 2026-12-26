@@ -32,9 +32,18 @@ void fish(Pen &pen, int x, int y, int toward, Rgb body, Rgb tail) {
 }  // namespace
 
 void Waterline::start(uint32_t seed) {
-  start_(seed);
-  for (int x = 0; x < kWidth; x++)
+  constexpr size_t kBytes = size_t(kHeight - kBed) * kWidth * 4;
+  start_(seed, kBytes);
+  bed_colors_ = cells_.data() + cells_.size() - kBytes;
+  const uint32_t stone = word(Rgb(90, 100, 110));
+  for (int x = 0; x < kWidth; x++) {
     bed_[x] = 58 + 1.6f * wave(float(x) * 2.3f + 30) + 0.8f * wave(float(x) * 5.7f);
+    bed_row_[x] = uint8_t(pen::ceil(bed_[x]));
+    for (int y = bed_row_[x]; y < kHeight; y++) {
+      const uint32_t c = word(mixed({214, 196, 150}, {130, 150, 140}, fx::clamp01((float(y) - bed_[x]) / 6)));
+      fx::store4(bed_colors_ + ((y - kBed) * kWidth + x) * 4, grain_[size_t(y * kWidth + x)] < 40 ? between(c, stone, 90) : c);
+    }
+  }
   static constexpr struct {
     float at;
     Rgb color;
@@ -77,7 +86,8 @@ void Waterline::above_(Pen &pen, uint64_t now) const {
 void Waterline::water_(Pen &pen, uint64_t now) {
   const float t1 = float(uint32_t(now % 40960)) / 160, t2 = float(uint32_t(now % 61440)) / 240;
   const float a1 = float(uint32_t(now % 25600)) / 100, a2 = float(uint32_t(now % 17920)) / 70;
-  int quarter[kWidth];
+  int quarter[kWidth], bright[kWidth];  // the depth of the surface, in quarters of a row; the net of light on the bed
+  int surface = 0;                      // the last row that has some
   for (int x = 0; x < kWidth; x++) {
     const float c = float(x), d = (c - her_x_) / 22;
     float level = kLevel + 1.1f * wave(c * 3.2f + a1) + 0.7f * wave(c * 7.1f - a2 + 60);
@@ -86,35 +96,44 @@ void Waterline::water_(Pen &pen, uint64_t now) {
     level_[x] = level;
     line_[x] = int16_t(pen::ceil(level));
     quarter[x] = int(level * 4);
+    surface = std::max(surface, int(line_[x]));
+    bright[x] = x * 8 + (30 * sine(x * 3 + int(t1)) >> 8);
   }
   for (int i = 0; i < kRays; i++) {
     const float s = float(i) / 2;
     const float light = wave(s * 4.1f + t1) + 0.6f * wave(s * 9.3f - t2 * 2) + 0.7f * wave(s * 2.2f - t2) - 0.5f;
     rays_[i] = uint8_t(light > 0 ? light * 77 : 0);
   }
-  const uint32_t beam = word(Rgb(190, 250, 236)), sun = word(Rgb(250, 250, 210)), stone = word(Rgb(90, 100, 110));
-  const int first = kLevel - 4, bend = int(t1);
+  const uint32_t beam = word(Rgb(190, 250, 236)), sun = word(Rgb(250, 250, 210)), *const depths = depths_;
+  const uint8_t *const fade = fade_;
+  const int16_t *const sines = sine_;
+  const int first = kLevel - 4;
   for (int y = first; y < kHeight; y++) {
     const uint8_t *ray = rays_ + (y - first) * 7 / 5;
     uint8_t *q = pen.row(y);
     const int four = y * 4;
-    for (int x = 0; x < kWidth; x++, q += 3, ray += 2) {
+    const auto water = [&](int x) {
       const int depth = four - quarter[x];
+      uint32_t c = depths[depth];
+      if (const uint32_t light = *ray)
+        c = between(c, beam, light * fade[depth] >> 8);
+      fx::write(q, c);
+    };
+    if (y > surface && y < kBed) {
+      for (int x = 0; x < kWidth; x++, q += 3, ray += 2)
+        water(x);
+      continue;
+    }
+    const uint8_t *bed = bed_colors_ + (y - kBed) * kWidth * 4;
+    for (int x = 0; x < kWidth; x++, q += 3, ray += 2) {
       if (y < line_[x])
         continue;
-      if (y >= 55 && float(y) >= bed_[x]) {
-        uint32_t c = word(mixed({214, 196, 150}, {130, 150, 140}, fx::clamp01((float(y) - bed_[x]) / 6)));
-        if (grain_[size_t(y * kWidth + x)] < 40)
-          c = between(c, stone, 90);
-        if (sine(x * 8 + y * 11 + (30 * sine(x * 3 + bend) >> 8)) > 205)
-          c = between(c, sun, 115);
-        fx::write(q, c);
+      if (y < bed_row_[x]) {
+        water(x);
         continue;
       }
-      uint32_t c = depths_[depth];
-      if (*ray)
-        c = between(c, beam, uint32_t(*ray * fade_[depth]) >> 8);
-      fx::write(q, c);
+      const uint32_t c = fx::load4(bed + x * 4);
+      fx::write(q, sines[(bright[x] + y * 11) & 255] > 205 ? between(c, sun, 115) : c);
     }
   }
   for (int x = 0; x < kWidth; x++) {

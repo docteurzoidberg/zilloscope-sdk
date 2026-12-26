@@ -80,7 +80,7 @@ void Figure::stamp(Pen &pen, int x, int y, bool left, const Rgb *palette, int k,
     for (int column = first; column < last; column++, cell += step, q += 3) {
       if (!*cell)
         continue;
-      const int seen = std::min(k, water.over(column, row));
+      const int seen = water.line == nullptr ? k : std::min(k, water.over(column, row));
       if (seen >= 256)
         Pen::write(q, palette[*cell]);
       else if (seen > 0)
