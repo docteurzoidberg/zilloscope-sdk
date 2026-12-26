@@ -201,15 +201,11 @@ template<int W, int H> class Pen {
   // A spot of light: the colour at its middle, nothing at r pixels from it. The colour may be negative: a shadow. first,
   // end: as rows_of_disc().
   void glow(float cx, float cy, float r, int red, int green, int blue, int first = 0, int end = kHeight) {
-    // A large light: the three channels of a pixel at once, from a table made first.
-    if (r >= 10 && std::min(std::min(red, green), blue) >= 0 && std::max(std::max(red, green), blue) <= pen::Parts::kMost) {
-      const pen::Parts parts(red, green, blue, [](int channel, int fall) { return (channel * fall + 128) >> 8; });
-      glow_(cx, cy, r, red, green, blue, first, end, &parts);
-    } else if (r > 0.1f) {
-      glow_(cx, cy, r, red, green, blue, first, end, nullptr);
-    }
+    if (r >= 10 && std::min(std::min(red, green), blue) >= 0 && std::max(std::max(red, green), blue) <= pen::Parts::kMost)
+      large_glow_(cx, cy, r, red, green, blue, first, end);
+    else if (r > 0.1f)
+      small_glow_(cx, cy, r, red, green, blue, first, end);
   }
-
   void glow(float cx, float cy, float r, Rgb c, float k) {
     glow(cx, cy, r, int(float(c.r) * k), int(float(c.g) * k), int(float(c.b) * k));
   }
@@ -220,7 +216,7 @@ template<int W, int H> class Pen {
   struct Spot {
     float x, y, r;
   };
-  template<int N> void shadows(const Spot (&spots)[N], Rgb c) {
+  template<int N> ZILLOSCOPE_FX_OUT_OF_LINE void shadows(const Spot (&spots)[N], Rgb c) {
     static_assert(N <= 4, "Pen::shadows: a sum of 4 channels holds in 10 bits");
     const pen::Parts dark(c.r, c.g, c.b, [](int channel, int fall) { return -((-channel * fall + 128) >> 8); });
     struct Disc {
@@ -462,7 +458,10 @@ template<int W, int H> class Pen {
   }
 
  private:
-  void glow_(float cx, float cy, float r, int red, int green, int blue, int first, int end, const pen::Parts *parts) {
+  // Calls draw(pixel, count, place, step, more) for each row of a spot of light: its first pixel, how many it has, where the
+  // first one is in the light (>> 24: in pen::kFall), how much that changes to the next one, and how much this changes.
+  template<typename Draw>
+  void rows_of_glow_(float cx, float cy, float r, int first, int end, const Draw &draw) {
     const int x16 = pen::round(cx * 16), y16 = pen::round(cy * 16);  // sixteenths of a pixel
     const int reach = int(r * r * 256);
     const uint32_t inverse = (1u << 31) / uint32_t(reach);
@@ -473,27 +472,32 @@ template<int W, int H> class Pen {
         continue;
       const int half = int(fx::sqrt(float(square)));
       const int left = std::max(0, (x16 - half + 15) >> 4), right = std::min(kWidth - 1, (x16 + half) >> 4);
-      int dx = left * 16 - x16, q = dx * dx + dy * dy;
-      uint8_t *p = pixels_ + (y * kWidth + left) * 3;
-      if (parts) {
-        uint32_t place = uint32_t(q) * inverse, step = uint32_t(32 * dx + 256) * inverse;
-        for (int x = left; x <= right; x++, p += 3, place += step, step += 512 * inverse) {
-          const uint32_t part = parts->at[place >> 24];
-          p[0] = uint8_t(std::min<int>(255, p[0] + (part & 1023)));
-          p[1] = uint8_t(std::min<int>(255, p[1] + (part >> 10 & 1023)));
-          p[2] = uint8_t(std::min<int>(255, p[2] + (part >> 20)));
-        }
-        continue;
-      }
-      for (int x = left; x <= right; x++, p += 3) {
-        const int fall = pen::kFall.at[uint32_t(q) * inverse >> 24];
+      const int dx = left * 16 - x16;
+      draw(pixels_ + (y * kWidth + left) * 3, right - left + 1, uint32_t(dx * dx + dy * dy) * inverse,
+           uint32_t(32 * dx + 256) * inverse, 512 * inverse);
+    }
+  }
+  ZILLOSCOPE_FX_OUT_OF_LINE void small_glow_(float cx, float cy, float r, int red, int green, int blue, int first, int end) {
+    rows_of_glow_(cx, cy, r, first, end, [=](uint8_t *p, int count, uint32_t place, uint32_t step, uint32_t more) {
+      for (; count > 0; count--, p += 3, place += step, step += more) {
+        const int fall = pen::kFall.at[place >> 24];
         p[0] = pen::byte(p[0] + ((red * fall + 128) >> 8));
         p[1] = pen::byte(p[1] + ((green * fall + 128) >> 8));
         p[2] = pen::byte(p[2] + ((blue * fall + 128) >> 8));
-        q += 32 * dx + 256;
-        dx += 16;
       }
-    }
+    });
+  }
+  // The three channels of a pixel at once, from a table made first.
+  ZILLOSCOPE_FX_OUT_OF_LINE void large_glow_(float cx, float cy, float r, int red, int green, int blue, int first, int end) {
+    const pen::Parts parts(red, green, blue, [](int channel, int fall) { return (channel * fall + 128) >> 8; });
+    rows_of_glow_(cx, cy, r, first, end, [&parts](uint8_t *p, int count, uint32_t place, uint32_t step, uint32_t more) {
+      for (; count > 0; count--, p += 3, place += step, step += more) {
+        const uint32_t part = parts.at[place >> 24];
+        p[0] = uint8_t(std::min<int>(255, p[0] + (part & 1023)));
+        p[1] = uint8_t(std::min<int>(255, p[1] + (part >> 10 & 1023)));
+        p[2] = uint8_t(std::min<int>(255, p[2] + (part >> 20)));
+      }
+    });
   }
 
   // The pixel at (x, y) cut toward zero, nullptr outside (compared as floats).

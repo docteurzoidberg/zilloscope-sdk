@@ -16,6 +16,15 @@
 #include "../zilloscope_gfx/rng.h"
 #include "mini_font.h"
 
+// A loop over points or pixels that is a function, and stays one: inserted in the middle of a longer function, on the
+// ESP32-S3, its variables may no longer fit in the registers, and every turn then reads them again from the stack
+// (PERFORMANCE.md). And its code is in the firmware once, not in every effect that calls it.
+#if defined(__GNUC__)
+#define ZILLOSCOPE_FX_OUT_OF_LINE __attribute__((noinline))
+#else
+#define ZILLOSCOPE_FX_OUT_OF_LINE
+#endif
+
 namespace zilloscope {
 namespace fx {
 
