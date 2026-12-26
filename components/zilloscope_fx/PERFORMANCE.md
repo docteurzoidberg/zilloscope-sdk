@@ -118,6 +118,9 @@ had not changed, 9.3 with one firmware and 8.7 with the other. What a run shows
 depends on its seed, on the hour for some, and on where the code landed. To compare two firmwares: several runs of
 each, the same effects in the same order, and the means. The PC's bench does not see these differences at all (`storm`
 the same there), and on a busy PC it does not measure 5 % either: an effect whose code had not changed moved by 18 %.
+Instructions, counted by the processor (Linux: `perf_event_open`, `PERF_COUNT_HW_INSTRUCTIONS`), are the same at every run
+and find the dear part in minutes. They do not say what the display gains: 20 to 24 % fewer for the three `beach` gave 10 to
+23 % less time there, 11 to 19 % fewer for the `ducks` gave nothing on average. What they leave out is the memory.
 
 **Megazillo at 10 bits a colour** (since 2026-12-25; 8 bits before, and in every figure above). The driver's write of
 a frame grows with the depth (on a bench without the core: 9.4 ms a frame at 8 bits, 12.1 at 10; not measured in the
@@ -273,6 +276,8 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
    rows). What does not depend on the band is worked out once, before them. The tables that are read all along a frame go
    in blocks of less than 16 KB, which `new` takes from the internal memory. The PSRAM lines of a frame of `koi`, by a
    model of the cache: 5,300 to 10,200 before, by the hour, 3,900 now at any hour.
+   A single layer over a finished scene (the shadows of the clouds in Megazillo's `beach_sky`) goes from the last row to the
+   first instead, since the last rows drawn are those still in the cache (not measured apart). Its three shadows are one pass (`Pen::shadows()`: 9 instructions a pixel and a shadow, 18 a pixel, where each `glow()` took 41).
 14. **A city from the sky, at a zoom that moves** (Megazillo's `getaway`): no picture of it, which would take 2 MB,
    and nothing prepared at a zoom, since it changes at every step.
    - *The ground*: the streets go along the axes, so what a pixel shows follows from its column and from its row. Each
@@ -305,12 +310,32 @@ In order of what to try first. Most keep the pixels identical (an optimisation o
      bake are the longest, 17 to 22 ms: over the budget for a frame on its own, but no step late in 90 s of each;
    - *what never changes* (clouds) is baked in `start()`.
 
+   Since 2026-12-26 a bake takes a third fewer instructions, at the same pixels: the vote counts by colour (9 additions
+   where it compared the points two by two, 81 times, for each pixel of an edge: that was the first cost, and nobody had
+   looked), and the tones of a stroke are left out where the strokes after it hide them. Painting all the shapes from the
+   last to the first, with a test a point, had been tried first: 10 to 20 % more, since filling a row costs next to nothing.
+   On the device the longest frames of the `ducks`, those that bake, are 0.3 to 2.4 ms shorter according to the style (15.3
+   to 19.3 ms), and their averages do not move beyond what one run differs from another (`ducks`: 5.9 to 6.9 ms in four).
+
    Figures that sway all the time have no pose twice. Megazillo's `beach` holds each pose for 4 steps instead, the figures
    in turn, and stamps the picture at its place of the moment, so that what moves across the display stays smooth
    (`pose_of()`, `Figure::due()` in `beach_kit.h`). The time of a pose is a function of the step alone, so a mirror that
-   joins late bakes the same one. On the device, over 185 s each (three visits of Nessie, a whole day of the cove), the
-   scenes take 7.0 ms on average (the cove), 9.1 (from the sky) and 7.3 (half in the water), 13.7, 18.1 and 15.0 at
-   worst, and no step is late in 14 891 (2026-12-26).
+   joins late bakes the same one. On the device, over 185 s each (three visits of Nessie, a whole day of the cove), no step
+   late (2026-12-26), one run each, average and worst:
+
+   | Scene | first version | now, the same pixels |
+   |---|---|---|
+   | the cove | 7.0 ms, 13.7 | 6.1 ms, 11.9 |
+   | from the sky | 9.1 ms, 18.1 | 7.0 ms, 13.8 |
+   | half in the water | 7.3 ms, 15.0 | 6.5 ms, 12.6 |
+
+   (Measured just before the code of the large lights was made a function of its own, for the size of the firmware: 0.2 to
+   1.1 % more instructions, not measured again.)
+
+   Besides the bakes and the shadows: *the rows go by kinds* (only water, only sand, both), so that a loop has no test that
+   its whole row answers the same way; the tables of a class are read through a pointer kept in the function, where the chip
+   worked out their address again for each pixel (the ground from the sky, both together: 21 % fewer instructions); what
+   does not move (the colours of the bed) is a picture, in the PSRAM with the figures.
 
 ### Heavy shapes: redrawn one step in two, in turn
 
