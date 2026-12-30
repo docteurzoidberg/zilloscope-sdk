@@ -6,6 +6,7 @@
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/palette.h"
 #include "../zilloscope_gfx/drawing.h"
 
 namespace zillominee {
@@ -14,6 +15,7 @@ using namespace zilloscope;
 using fx::Colorf;
 using fx::Frame;
 using fx::hash32;
+using fx::kParty;
 using fx::scaled;
 using fx::sin_phase;
 
@@ -21,7 +23,6 @@ namespace {
 
 constexpr int W = 35, H = 25, kFloor = 16;  // the first row of the floor
 constexpr uint32_t kBeatMs = 495;           // about 121 beats a minute
-constexpr Colorf kParty[6] = {{255, 60, 90}, {255, 170, 30}, {255, 230, 80}, {60, 220, 120}, {50, 170, 255}, {190, 90, 255}};
 
 // ---- the dancers: h hair, s skin, t top, p trousers, k shoes ----
 

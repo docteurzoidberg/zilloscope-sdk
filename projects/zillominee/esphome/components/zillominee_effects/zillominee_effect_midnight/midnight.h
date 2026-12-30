@@ -6,8 +6,9 @@
 // - finale: a white flash, then a volley, and the year in gold under fireworks and confetti, every 24 s.
 // - celebration: BONNE ANNÉE landing letter by letter, two flutes that clink, the year, every 32 s.
 //
-// An effect has no time of day: Home Assistant starts the countdown `countdown` seconds before midnight.
-// Stateless: each frame is a function of the seed drawn at the start and of the time since then.
+// The countdown runs from its start: Home Assistant starts it `countdown` seconds before midnight. The year is the one of
+// the nearest New Year, from the display's clock: the same on both sides of midnight.
+// Stateless: each frame is a function of the seed drawn at the start, of the time since then and of that year.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -23,13 +24,16 @@ class MidnightEffect : public zilloscope::Effect {
   explicit MidnightEffect(const zilloscope::Params &params);
   const char *type() const override { return "midnight"; }
   void start(zilloscope::Canvas &canvas, zilloscope::Rng &rng) override;
+  void draw_step(zilloscope::Canvas &canvas, const zilloscope::EffectContext &ctx) override;
   void render(zilloscope::Canvas &canvas, uint64_t elapsed_ms, uint32_t dt_ms, zilloscope::Rng &rng) override;
+  int year() const { return year_; }  // for the tests
 
  private:
   enum class Part { COUNTDOWN, FINALE, CELEBRATION };
   static Part part_of(const std::string &name);
   uint32_t countdown_ms_;
   Part part_;
+  bool year_given_;  // by the option, not by the clock
   int year_;
   uint32_t seed_{0};
   std::vector<float> light_;  // the frame being drawn, RGB as floats

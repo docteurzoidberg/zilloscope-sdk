@@ -242,6 +242,10 @@ inline Colorf mix(const Colorf &a, const Colorf &b, float k) {
 inline Colorf scaled(const Colorf &c, float k) { return {c.r * k, c.g * k, c.b * k}; }
 // What is drawn of it: each channel rounded once and bounded (channel).
 inline Rgb rounded(const Colorf &c) { return Rgb(channel(c.r), channel(c.g), channel(c.b)); }
+// A piece of coloured paper that turns as it falls: bright flat, dark on edge, twice a period.
+inline Colorf paper(const Colorf &c, uint64_t phase, uint32_t period_ms) {
+  return scaled(c, 0.35f + 0.65f * std::fabs(sin_phase(phase, period_ms)));
+}
 // A part of a colour, 0 to 1, in the 256ths that the pen's lights and between() take: cut, 256 at 1 only.
 constexpr int part256(float k) { return int(k * 256); }
 // Hue (in turns, any), saturation and value (0 to 1) to a colour.

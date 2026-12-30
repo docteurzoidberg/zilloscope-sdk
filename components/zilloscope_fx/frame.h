@@ -25,6 +25,14 @@ class Frame {
     float *p = d_ + (y * w_ + x) * 3;
     p[0] = c.r, p[1] = c.g, p[2] = c.b;
   }
+  // The whole frame, from a colour at the top toward another at the bottom.
+  void fill(const Colorf &top, const Colorf &bottom) {
+    for (int y = 0; y < h_; y++) {
+      const Colorf c = fx::mix(top, bottom, float(y) / float(h_));
+      for (int x = 0; x < w_; x++)
+        put(x, y, c);
+    }
+  }
   // Outside, and at a coordinate that is not a number, these draw nothing.
   void set(float x, float y, const Colorf &c) { mix(x, y, c, 1); }
   void mix(float x, float y, const Colorf &c, float a) {
@@ -95,6 +103,10 @@ class Frame {
         if (key != '.')
           set(float(x0 + (mirrored ? drawing.w - 1 - i : i)), float(y0 + j), colorf(inks.of[uint8_t(key) & 127]));
       }
+  }
+  // A text in the 5 x 7 font, each of its pixels sx x sy (text_pixels, fx.h).
+  void text(int x, int y, const char *str, int sx, int sy, const Colorf &c) {
+    text_pixels(float(x), float(y), str, sx, sy, [&](int px, int py) { set(float(px), float(py), c); });
   }
   // Rounded and bounded, to a canvas of the same size.
   void out(Canvas &canvas) const {

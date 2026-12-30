@@ -15,6 +15,7 @@ below.
 | [`pen.h`](#penh-pixel-art) | pixel art: integers in the inner loops, light in 256ths |
 | [`toon.h`](#toonh-cartoon-figures) | cartoon figures: shapes with a dark outline, baked into a picture once a pose |
 | [`frame.h`](#frameh-soft-scenes-in-floats) | soft scenes blended in floats: faint lights that add up |
+| [`shells.h`](#shellsh-fireworks) | fireworks for a small display, over a frame in floats |
 | [`cycles.h`](#cyclesh-randomness-from-the-time) | particles and events: every draw from a seed and the time |
 | [`noise.h`](#noiseh-smooth-noise) | textures, clouds, water |
 | [`tour.h`](#tourh-stonesh-paletteh) | an effect that takes several places in turn |
@@ -74,6 +75,7 @@ Those that take a time are exact however long the display has run, where a float
 | `mix(a, b, k)`, `scaled(c, k)` | between two colours in floats, k of the second; one in a light of k |
 | `hsvf(h, s, v)` | a hue in turns, a saturation and a value, to a colour in floats |
 | `rounded(c)` | the `Rgb` to draw, each channel rounded once |
+| `paper(c, phase, period)` | a piece of coloured paper that turns: bright flat, dark on edge |
 | `part256(k)` | a part from 0 to 1 in the 256ths that the pen's lights and `between` take |
 | `word(rgb)`, `word(r, g, b)`, `color_of(word)` | a colour in one word, in the order of the canvas's bytes, and back |
 | `write(q, word)`, `between(a, b, k)` | its three bytes written; two such colours mixed, k in 256ths: for fast loops |
@@ -130,12 +132,23 @@ more than the pen, which rounds every pixel it draws: for pixel art, the pen.
 | Function | What it does |
 |---|---|
 | `put(x, y, c)` | a pixel that is on the display: nothing is checked |
+| `fill(top, bottom)` | the whole frame, from a colour toward another |
 | `set(x, y, c)`, `mix(x, y, c, a)`, `add(x, y, c, a)` | a pixel replaced, mixed, lit; nothing outside |
 | `splat(x, y, c, a)` | a light between pixels, shared between the four around it: a slow spark glides instead of jumping |
 | `glow(cx, cy, r, c, a)` | a spot of light that fades to its edge |
 | `beam({top, bottom, x0, x1, half0, half1, a0, a1}, c)` | a beam of light from a row to another, its edges soft |
 | `draw(drawing, inks, x, y, mirrored)` | a drawing in letters |
+| `text(x, y, str, sx, sy, c)` | the 5 x 7 font |
 | `out(canvas)` | rounded and bounded, to the canvas |
+
+## `shells.h`: fireworks
+
+A `ShellSky` says where they rise from, where they open and how large. Everything comes from a seed and the time.
+
+| Function | What it draws |
+|---|---|
+| `shell(frame, sky, seed, number, at)` | a shell that rises, then opens, in one of five kinds; gives the light of its flash |
+| `shells(frame, sky, seed, now, slots)` | several launchers, each on a period of its own; gives the light of their flashes |
 
 ## `toon.h`: cartoon figures
 
@@ -183,7 +196,8 @@ Textures painted ahead take the floats, clouds and water read at every step the 
   `registry.tour(...)`.
 - `StonePatterns<n>`: textures of 32 x 32, a byte per pixel, painted a few rows a step (`paint_rows_`) so that those of
   the next place are ready in time, then read by `texels(pattern)` and `colors()`.
-- `kLegacy[kLegacySize]`: the seven colours of the first Zillominee's multicolour line.
+- `kLegacy[kLegacySize]`: the seven colours of the first Zillominee's multicolour line; `kParty[kPartySize]`: the six of
+  confetti, fireworks and spotlights.
 
 ## `look.h`: screens and views
 

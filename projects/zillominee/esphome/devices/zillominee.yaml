@@ -137,7 +137,15 @@ zilloscope_effects:
   - life: { name: vie_machines, style: machines }  # the famous patterns, four scenes in turn
   - dancefloor: { name: piste_de_danse }  # three dancers on a floor lit on the beat
   - mirror_ball: { name: boule_a_facettes }  # a mirror ball and its spots on the walls
+  - cork: { name: bouchon }  # a bottle of champagne that shakes, then pops
+  - dj: { name: dj }  # a DJ, a wall of equaliser, the crowd
+  - conga: { name: chenille }  # a conga line in pointed hats, and a dog
+  - jukebox: { name: jukebox }  # an old jukebox, its neon and its record
+  - party: { name: cotillons }  # balloons, streamers and party blowers
+  - fireworks: { name: feu_d_artifice }  # fireworks over a small town
+  - bubbly: { name: champagne }  # a glass of champagne as large as the display
   # The New Year. The countdown lasts 10 min and goes on to the finale by itself: to start at 23:50 (an automation).
+  # The year shown is the one of the nearest New Year, from the clock.
   - midnight: { name: compte_a_rebours }
   - midnight: { name: apotheose, part: finale }
   - midnight: { name: celebration, part: celebration }

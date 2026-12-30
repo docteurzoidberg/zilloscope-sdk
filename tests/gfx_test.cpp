@@ -22,6 +22,7 @@
 #include "../components/zilloscope_fx/noise.h"
 #include "../components/zilloscope_fx/palette.h"
 #include "../components/zilloscope_fx/pen.h"
+#include "../components/zilloscope_fx/shells.h"
 #include "../components/zilloscope_fx/stones.h"
 #include "../components/zilloscope_fx/toon.h"
 #include "../components/zilloscope_fx/tour.h"
@@ -874,6 +875,40 @@ void test_frame() {
   check(canvas.get(12, 2) == Rgb(200, 10, 10) && canvas.get(11, 2) == Rgb(10, 200, 10) && canvas.get(10, 2) == Rgb(),
         "frame: its mirror image");
   check(canvas.get(0, 24) == Rgb(10, 200, 10), "frame: a drawing cut at the edges");
+
+  // The whole frame from one colour to another, a text, a piece of paper that turns.
+  frame.fill({0, 0, 0}, {250, 25, 0});
+  check(red(0, 0) == 0 && red(34, 0) == 0 && red(0, 5) == 50 && red(34, 5) == 50 && red(17, 24) == 240, "frame: filled, row by row");
+  std::fill(light.begin(), light.end(), 0.0f);
+  frame.text(2, 3, "I", 1, 1, {100, 0, 0});
+  frame.text(-40, 3, "I", 1, 1, {100, 0, 0});
+  const auto lit = [&] { return std::count_if(light.begin(), light.end(), [](float v) { return v > 0; }); };
+  const auto once = lit();
+  std::fill(light.begin(), light.end(), 0.0f);
+  frame.text(2, 3, "I", 2, 3, {100, 0, 0});
+  check(once > 6 && lit() == once * 6, "frame: a text, its pixels enlarged");
+  check(fx::paper({100, 0, 0}, 0, 1000).r < 36 && fx::paper({100, 0, 0}, 250, 1000).r > 99 &&
+            fx::paper({100, 0, 0}, 750, 1000).r > 99, "paper: dark on edge, bright flat, twice a period");
+
+  // A shell: it rises, opens where the sky says, goes out; the same one whatever was drawn before.
+  const fx::ShellSky sky{24, 10, 20, 8, 12, 4, 5};
+  bool inside = true, dark = true;
+  for (uint32_t number = 0; number < 40; number++) {
+    std::fill(light.begin(), light.end(), 0.0f);
+    dark &= fx::shell(frame, sky, 7, number, fx::kShellRiseMs - 1) == 0;
+    const float flash = fx::shell(frame, sky, 7, number, fx::kShellRiseMs);
+    dark &= flash > 0.49f && flash <= 0.5f;
+    std::fill(light.begin(), light.end(), 0.0f);
+    fx::shell(frame, sky, 7, number, fx::kShellRiseMs + 600);
+    dark &= lit() > 20;
+    for (int y = 0; y < 25; y++)
+      for (int x = 0; x < 35; x++)
+        inside &= red(x, y) == 0 || (x >= 4 && x <= 26 && y >= 2);
+    std::fill(light.begin(), light.end(), 0.0f);
+    dark &= fx::shell(frame, sky, 7, number, fx::kShellRiseMs + fx::kShellBurstMs) == 0 && lit() == 0;
+  }
+  check(dark, "shell: its flash when it opens, nothing once it is over");
+  check(inside, "shell: its sparks within reach of where it opens");
 
   // Its colours: between two of them, and a gradient read at one place.
   static constexpr fx::Stop kSky[] = {{0, 0, 0, 100}, {0.5f, 100, 0, 0}, {1, 100, 200, 0}};

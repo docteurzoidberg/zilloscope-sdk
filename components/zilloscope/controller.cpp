@@ -462,7 +462,7 @@ void Controller::advance_effect_() {
   if (!effect_ || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
     return;
   const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
-  const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_};
+  const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_, clock_};
   const CapabilityMask missing = effect_capabilities_.required & ~present_;
   if (missing != 0)
     effect_->render_unavailable(effect_canvas_, ctx, missing);

@@ -1,5 +1,6 @@
 // The Zillominee's countdown (../midnight.h): a frame drawn alone, at any time, is the one drawn after all the frames
-// before it; midnight, its white flash, comes `countdown` seconds after the start, neither before nor after.
+// before it; midnight, its white flash, comes `countdown` seconds after the start, neither before nor after; the year is
+// the one of the nearest New Year.
 #include "../midnight.h"
 #include "stateless_effect.h"
 
@@ -29,6 +30,26 @@ int flash_at(const char *what, const zilloscope::Params &params, uint64_t midnig
   return 1;
 }
 
+// The year shown at a date.
+int year_at(const zilloscope::Params &params, int year, int month, int day, int expected) {
+  zillominee::MidnightEffect effect(params);
+  zilloscope::Canvas canvas(35, 25);
+  zilloscope::Rng rng(20261225);
+  effect.start(canvas, rng);
+  const zilloscope::Sensed sensed;
+  zilloscope::EffectContext ctx{0, zilloscope::kStepMs, rng, 0, sensed};
+  ctx.clock.valid = true;
+  ctx.clock.year = int16_t(year);
+  ctx.clock.month = int8_t(month);
+  ctx.clock.day = int8_t(day);
+  effect.draw_step(canvas, ctx);
+  std::printf("%d-%02d-%02d: the year %d\n", year, month, day, effect.year());
+  if (effect.year() == expected)
+    return 0;
+  std::printf("FAIL %d expected\n", expected);
+  return 1;
+}
+
 }  // namespace
 
 int main() {
@@ -42,5 +63,9 @@ int main() {
   failures += flash_at("default", {}, 600000);
   failures += flash_at("10 s", {{"countdown", "10"}}, 10000);
   failures += flash_at("an hour", {{"countdown", "3600"}}, 3600000);
+  failures += year_at({}, 2026, 12, 31, 2027);
+  failures += year_at({}, 2027, 1, 1, 2027);
+  failures += year_at({}, 2031, 12, 31, 2032);
+  failures += year_at({{"year", "2050"}}, 2031, 12, 31, 2050);
   return failures ? 1 : 0;
 }

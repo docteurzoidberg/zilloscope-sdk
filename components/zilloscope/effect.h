@@ -18,6 +18,7 @@
 #include "../zilloscope_gfx/rng.h"
 #include "capabilities.h"
 #include "live_state.h"
+#include "types.h"
 
 namespace zilloscope {
 
@@ -28,6 +29,9 @@ struct EffectContext {
   Rng &rng;
   CapabilityMask present;  // the capabilities enabled and present at this step
   const Sensed &sensed;    // their values, taken at the start of the step
+  // The local time shown at this step, not valid before the first synchronisation. To draw from only (a date, a year),
+  // never to keep: a mirror that joins late replays the steps before with the time it is now.
+  WallClock clock{};
   bool has(Capability capability) const { return (present & capability_bit(capability)) != 0; }
 };
 

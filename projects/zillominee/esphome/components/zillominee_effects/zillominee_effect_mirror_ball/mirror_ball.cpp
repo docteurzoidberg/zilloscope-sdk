@@ -3,6 +3,7 @@
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/frame.h"
+#include "../zilloscope_fx/palette.h"
 
 namespace zillominee {
 
@@ -11,6 +12,7 @@ using fx::clamp01;
 using fx::Colorf;
 using fx::Frame;
 using fx::hash32;
+using fx::kParty;
 using fx::sin_phase;
 
 namespace {
@@ -18,7 +20,6 @@ namespace {
 constexpr int W = 35, H = 25, kX = 17, kY = 10, kR = 7;  // the display, the ball
 constexpr uint32_t kBeatMs = 495, kTurnMs = 13000;
 constexpr Colorf kWhite{255, 255, 255};
-constexpr Colorf kParty[6] = {{255, 60, 90}, {255, 170, 30}, {255, 230, 80}, {60, 220, 120}, {50, 170, 255}, {190, 90, 255}};
 
 }  // namespace
 
