@@ -834,6 +834,34 @@ void test_frame() {
   frame.out(canvas);
   check(canvas.get(1, 0) == Rgb(255, 255, 255), "frame: bounded, at the end");
 
+  // Lights between pixels, spots and beams: nothing outside nor for what is not a number, and the light is all there.
+  std::fill(light.begin(), light.end(), 0.0f);
+  for (float v : bad) {
+    frame.splat(v, 3, white, 1);
+    frame.splat(3, v, white, 1);
+    frame.glow(v, 3, 4, white, 1);
+    frame.glow(3, 3, v, white, 1);
+    frame.beam({0, 24, v, v, 1, 1, 1, 1}, white);
+  }
+  frame.splat(35, 3, white, 1);
+  frame.splat(3, -1, white, 1);
+  frame.glow(-5, 3, 4, white, 1);
+  frame.beam({0, 24, -9, -9, 2, 2, 1, 1}, white);
+  check(std::all_of(light.begin(), light.end(), [](float v) { return v == 0; }), "frame: no light from outside");
+  frame.splat(4.25f, 6.5f, {100, 0, 0}, 1);
+  const auto red = [&](int x, int y) { return light[size_t(y * 35 + x) * 3]; };
+  check(red(4, 6) == 37.5f && red(5, 6) == 12.5f && red(4, 7) == 37.5f && red(5, 7) == 12.5f, "frame: a light shared by four");
+  frame.splat(-0.5f, 0, {100, 0, 0}, 1);
+  check(red(0, 0) == 50, "frame: a light cut at the edge");
+  std::fill(light.begin(), light.end(), 0.0f);
+  frame.glow(10, 10, 4, {100, 0, 0}, 1);
+  check(red(10, 10) == 100 && red(12, 10) == 56.25f && red(12, 10) == red(10, 8) && red(14, 10) == 0, "frame: a spot fades");
+  std::fill(light.begin(), light.end(), 0.0f);
+  frame.beam({0, 20, 5, 25, 1, 3, 1, 0.5f}, {100, 0, 0});
+  check(red(5, 0) == 100 && red(6, 0) == 100 && red(7, 0) == 0 && red(15, 10) == 75 && red(25, 20) == 50 &&
+            red(28, 20) == 50 && red(29, 20) == 0 && red(25, 21) == 0, "frame: a beam widens, moves and fades");
+  std::fill(light.begin(), light.end(), 0.0f);
+
   static constexpr const char *const kFlag[] = {"rg.", "r.."};
   static constexpr Ink kInks[] = {{'r', {200, 10, 10}}, {'g', {10, 200, 10}}};
   std::fill(light.begin(), light.end(), 0.0f);

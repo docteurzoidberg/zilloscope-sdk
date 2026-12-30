@@ -131,6 +131,9 @@ more than the pen, which rounds every pixel it draws: for pixel art, the pen.
 |---|---|
 | `put(x, y, c)` | a pixel that is on the display: nothing is checked |
 | `set(x, y, c)`, `mix(x, y, c, a)`, `add(x, y, c, a)` | a pixel replaced, mixed, lit; nothing outside |
+| `splat(x, y, c, a)` | a light between pixels, shared between the four around it: a slow spark glides instead of jumping |
+| `glow(cx, cy, r, c, a)` | a spot of light that fades to its edge |
+| `beam({top, bottom, x0, x1, half0, half1, a0, a1}, c)` | a beam of light from a row to another, its edges soft |
 | `draw(drawing, inks, x, y, mirrored)` | a drawing in letters |
 | `out(canvas)` | rounded and bounded, to the canvas |
 
