@@ -1,7 +1,8 @@
 """The packs of assets (assets.h, which describes their bytes): the heavy data of a type, its pictures, its sceneries,
 its tables, in one block the C++ reads in place. Written here, by the script that draws a type's assets, read back here
 to be checked, and compiled in (load, source). Neither ESPHome nor anything else than Python's standard library: a
-drawing script loads this file alone.
+drawing script loads this file alone. One in another language runs it: assets.py <name> <file.zsp>, the sections on its
+standard input as JSON, {section: base64}.
 
     data = assets.write("fighters", {"colors": bytes, "cells": bytes})
     pack = assets.read(data)        # AssetError if it is not a whole pack
@@ -150,3 +151,20 @@ def source(files, namespace="zilloscope_assets"):
         calls.append(f'  registry.assets().give("{file.name}", kPack{number}, sizeof(kPack{number}));')
     lines += ["inline void register_assets(zilloscope::Registry &registry) {", *calls, "}", f"}}  // namespace {namespace}"]
     return "\n".join(lines) + "\n"
+
+
+def main():
+    import base64
+    import json
+    import sys
+
+    if len(sys.argv) != 3:
+        sys.exit("usage: assets.py <name> <file.zsp> < sections.json ({section: base64})")
+    name, path = sys.argv[1], Path(sys.argv[2])
+    data = write(name, {section: base64.b64decode(text) for section, text in json.load(sys.stdin).items()})
+    path.write_bytes(data)
+    print(f"{path.name}: {len(data)} bytes, digest {read(data).digest}")
+
+
+if __name__ == "__main__":
+    main()

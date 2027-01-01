@@ -1,5 +1,5 @@
 #pragma once
-// Where they fight: six places. Each has planes painted ahead (fighters_planes.cpp, baked by art/generate.mjs) that slide
+// Where they fight: six places. Each has planes painted ahead (fighters_pictures.h, baked by art/generate.mjs) that slide
 // at their own pace under a camera, what moves between them, and a ground in perspective, drawn row by row.
 #include <cstdint>
 
@@ -31,6 +31,7 @@ struct View {  // what a place is drawn from
   zilloscope::Canvas &canvas;
   uint64_t now;
   int cam;
+  const Plane *planes;  // the place's own, from the farthest
   bool cheer;  // the people who watch lift their arms
 };
 struct Place {

@@ -1,6 +1,6 @@
 #pragma once
 // Written by art/generate.mjs: change the drawings there, not here.
-// The fighters in pictures: one per pose, and one half way between two poses that follow each other.
+// Who fights, and the poses they are drawn in.
 #include <cstdint>
 
 #include "../zilloscope_gfx/color.h"
@@ -48,25 +48,18 @@ enum class Pose : uint8_t {
 constexpr int kPoses = 35;
 constexpr int kFighters = 6;
 
-struct Sprite {
-  uint32_t data;     // where its runs begin
-  uint8_t w, h;
-  int8_t left, top;  // from the anchor, on the ground between the feet, to its top left corner
-};
-struct Between {
-  uint16_t poses;    // from * 256 + to, in rising order
-  uint16_t sprite;
-};
-struct Figure {
+struct Character {
   const char *name;
   zilloscope::Rgb hue;
-  const uint32_t *colors;
-  const Sprite *sprites;
-  const Between *betweens;
-  uint16_t between_count;
-  const uint8_t *data;
 };
-extern const Figure kFigures[kFighters];
+constexpr Character kCharacters[kFighters] = {
+    {"SQUALL", {255, 214, 64}},
+    {"KILN", {255, 132, 60}},
+    {"BRINE", {120, 226, 220}},
+    {"THISTLE", {176, 226, 100}},
+    {"VOLTA", {255, 150, 70}},
+    {"MOTH", {220, 160, 250}},
+};
 
 }  // namespace fighters
 }  // namespace megazillo

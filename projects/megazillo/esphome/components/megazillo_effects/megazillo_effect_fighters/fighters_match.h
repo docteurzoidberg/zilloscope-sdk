@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "fighters_sprites.h"
+#include "fighters_cast.h"
 
 namespace megazillo {
 namespace fighters {

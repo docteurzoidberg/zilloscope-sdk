@@ -3,7 +3,7 @@
 // The glassworks with its three ovens, and the night market under the rain.
 #include <cstdlib>
 
-#include "fighters_planes.h"
+#include "fighters_places.h"
 
 namespace megazillo {
 namespace fighters {
@@ -20,8 +20,8 @@ void draw_glassworks(const View &view) {
   Pen &pen = view.pen;
   const uint64_t now = view.now;
   const int cam = view.cam;
-  for (const Plane &plane : kGlassworksPlanes)
-    slide(view, plane);
+  for (int i = 0; i < 3; i++)
+    slide(view, view.planes[i]);
   int lights[3], count = 0;
   const float fast = angle(now, 340), slow = angle(now, 210), breath = angle(now, 190);
   for (int n = 0; n < 3; n++) {
@@ -73,7 +73,7 @@ void draw_market(const View &view) {
   const uint64_t now = view.now;
   const int cam = view.cam;
   for (int i = 0; i < 3; i++)
-    slide(view, kMarketPlanes[i]);
+    slide(view, view.planes[i]);
   const int train = round(-130 + float(now % 17000) * 0.046f - float(cam) * 0.42f);  // it goes by every 17 s
   if (train < Pen::kWidth)
     for (int n = 0; n < 2; n++) {
@@ -89,8 +89,8 @@ void draw_market(const View &view) {
           pen.rect(x + 4 + i * 8, 17, 2, 3, {112, 62, 70});
       }
     }
-  slide(view, kMarketPlanes[3]);
-  slide(view, kMarketPlanes[4]);
+  slide(view, view.planes[3]);
+  slide(view, view.planes[4]);
   for (int i = 0; i < 5; i++) {
     const int x = 25 + i * 58 - cam * 179 / 256;
     pen.glow(float(x), 37, 15, {190, 110, 40}, 0.45f);

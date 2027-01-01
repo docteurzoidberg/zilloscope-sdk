@@ -28,6 +28,13 @@ class Fighters(unittest.TestCase):
                 with self.subTest(option=option, value=value):
                     self.assertEqual(self.fighters.schema({option: value}), {option: value})
 
+    def test_its_pack_of_assets(self):
+        file, = registry.load_assets([self.fighters])
+        sections = registry.assets_module().read(file.data).sections
+        self.assertEqual(len(sections), 6 * 4 + 6 * 3)  # fighters_pictures.h
+        for place in ("harbour", "glassworks", "market", "greenhouse", "observatory", "aquarium"):
+            self.assertIn(f"{place}_cells", sections)
+
     def test_options_refused(self):
         for options in ({"bars": "sometimes"}, {"rounds": 3}, {"place": "moon"}, {"left": "nobody"},
                         {"left": "moth", "right": "moth"}):

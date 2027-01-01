@@ -1,7 +1,11 @@
 """Unit tests of the packs of assets (components/zilloscope/assets.py): what it writes and reads, on the vectors the
 C++ reads too (tests/assets/vectors.txt, tests/contracts_test.cpp)."""
+import base64
 import importlib.util
+import json
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -65,6 +69,14 @@ class Writing(unittest.TestCase):
         with self.assertRaises(ValueError):
             assets.write("p", {f"s{i}": b"" for i in range(257)})
         self.assertEqual(len(assets.read(assets.write("p", {f"s{i}": b"" for i in range(256)})).sections), 256)
+
+    def test_written_for_a_script_in_another_language(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "p.zsp"
+            sections = {"a": b"\x00\xff", "b": b""}
+            subprocess.run([sys.executable, assets.__file__, "p", path], check=True, capture_output=True, text=True,
+                           input=json.dumps({name: base64.b64encode(data).decode() for name, data in sections.items()}))
+            self.assertEqual(path.read_bytes(), assets.write("p", sections))
 
 
 if __name__ == "__main__":

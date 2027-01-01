@@ -3,7 +3,7 @@
 // The greenhouse in the morning, the observatory in the snow, and the hall of the aquarium.
 #include <cstdlib>
 
-#include "fighters_planes.h"
+#include "fighters_places.h"
 
 namespace megazillo {
 namespace fighters {
@@ -56,8 +56,8 @@ void draw_greenhouse(const View &view) {
   Pen &pen = view.pen;
   const uint64_t now = view.now;
   const int cam = view.cam;
-  for (const Plane &plane : kGreenhousePlanes)
-    slide(view, plane);
+  for (int i = 0; i < 4; i++)
+    slide(view, view.planes[i]);
   for (int i = 0; i < 10; i++)
     if (i % 4 != 3)
       onlooker(view, 10 + i * 27 + grain(i, 13, 8) - cam * 200 / 256, 54, fx::hash_xy(uint32_t(i), 91) >> 4, 256);
@@ -109,7 +109,7 @@ void draw_observatory(const View &view) {
   Pen &pen = view.pen;
   const uint64_t now = view.now;
   const int cam = view.cam;
-  slide(view, kObservatoryPlanes[0]);
+  slide(view, view.planes[0]);
   const float a = angle(now, 9), b = angle(now, 14), c = angle(now, 30);
   for (int n = 0; n < 2; n++)  // northern lights
     for (int x = 0; x < Pen::kWidth; x++) {
@@ -119,10 +119,10 @@ void draw_observatory(const View &view) {
       for (int j = 0; j < 12; j++)
         pen.add(x, foot - j, n ? Rgb(70, 60, 190) : Rgb(30, 200, 130), k * (12 - j) / 12);
     }
-  slide(view, kObservatoryPlanes[1]);
-  slide(view, kObservatoryPlanes[2]);
+  slide(view, view.planes[1]);
+  slide(view, view.planes[2]);
   pen.glow(117 - float(cam) * 0.3f, 40, 20, {130, 84, 30}, 0.35f);
-  slide(view, kObservatoryPlanes[3]);
+  slide(view, view.planes[3]);
   for (int i = 0; i < 11; i++)
     if (i % 4 != 1)
       onlooker(view, 8 + i * 25 + grain(i, 19, 8) - cam * 189 / 256, 53, fx::hash_xy(uint32_t(i), 15) >> 4, 243);
@@ -164,7 +164,7 @@ void draw_aquarium(const View &view) {
   Pen &pen = view.pen;
   const uint64_t now = view.now;
   const int cam = view.cam;
-  slide(view, kAquariumPlanes[0]);
+  slide(view, view.planes[0]);
   const float shine = angle(now, 20), drift = angle(now, 6);
   for (int n = 0; n < 6; n++) {  // light from the surface
     const int k = fx::part256(0.1f + 0.07f * fx::wave(shine + float(n * 70)));
@@ -176,7 +176,7 @@ void draw_aquarium(const View &view) {
     }
   }
   whale(pen, cam, now);
-  slide(view, kAquariumPlanes[1]);
+  slide(view, view.planes[1]);
   constexpr Rgb kFish[4] = {{255, 150, 50}, {255, 226, 90}, {120, 230, 240}, {246, 110, 150}};
   const float bob = angle(now, 28);
   for (int i = 0; i < 17; i++) {
@@ -189,7 +189,7 @@ void draw_aquarium(const View &view) {
     const float a = fx::wrapf(gone(now, 160, 1) + float(grain(i, 6, 100)) * 0.01f, 1.0f);
     pen.mix(round(float(grain(i >> 2, 7, 230)) + 2 * fx::wave(a * 900 + float(i * 40)) - float(cam) * 0.16f), round(42 - a * 44), {220, 255, 255}, 192);
   }
-  slide(view, kAquariumPlanes[2]);
+  slide(view, view.planes[2]);
   for (int i = 0; i < 12; i++)
     if (i % 5 != 3)
       onlooker(view, 14 + i * 23 + grain(i, 23, 8) - cam * 184 / 256, 54, fx::hash_xy(uint32_t(i), 67) >> 4, 184);

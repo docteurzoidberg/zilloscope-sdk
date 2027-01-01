@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <string>
 
 #include "../zilloscope_fx/cycles.h"
@@ -59,7 +60,7 @@ void dust(Pen &pen, float x, float a, float k) {
 // By the option's name, the one on the display in lower case; -1 for any other word.
 int fighter_named(const std::string &wanted) {
   for (int i = 0; i < kFighters; i++) {
-    std::string name = kFigures[i].name;
+    std::string name = kCharacters[i].name;
     for (char &c : name)
       c = char(c | 32);
     if (wanted == name)
@@ -70,8 +71,9 @@ int fighter_named(const std::string &wanted) {
 
 }  // namespace
 
-FightersEffect::FightersEffect(const Params &params)
-    : bars_(param_bool(params, "bars", true)),
+FightersEffect::FightersEffect(const Params &params, const AssetPack &pack)
+    : pictures_(pack),
+      bars_(param_bool(params, "bars", true)),
       combos_(param_bool(params, "combos", true)),
       place_(-1),
       left_(fighter_named(param_text(params, "left"))),
@@ -89,7 +91,7 @@ void FightersEffect::start(Canvas &canvas, Rng &rng) {
 
 // white: 256ths of a flash.
 void FightersEffect::body_(Pen &pen, int side, const Seen &seen, int x, int white) const {
-  const Figure &figure = kFigures[match_.who[side]];
+  const Figure &figure = pictures_.figure(match_.who[side]);
   int number = int(seen.pose);
   if (seen.between) {
     const uint16_t wanted = uint16_t(int(seen.before) * 256 + int(seen.pose));
@@ -99,7 +101,7 @@ void FightersEffect::body_(Pen &pen, int side, const Seen &seen, int x, int whit
       number = found->sprite;
   }
   const Sprite &sprite = figure.sprites[number];
-  const uint8_t *run = figure.data + sprite.data;
+  const uint8_t *run = figure.runs + sprite.run;
   const int top = kGround + 1 - round(seen.height * kScale) + sprite.top, step = side ? -1 : 1;
   const int first = side ? x - sprite.left : x + sprite.left;
   for (int j = 0; j < sprite.h; j++) {
@@ -141,7 +143,7 @@ void FightersEffect::health_(Pen &pen, float u) const {
     pen.rect(x, 3, kLong, 2, {92, 18, 38});
     bar(float(was) + float(left - was) * fx::ease((u - when - 0.3f) / 0.35f), {255, 170, 110}, {255, 120, 60});
     bar(float(left), left > 30 ? Rgb(255, 240, 130) : Rgb(255, 150, 110), left > 30 ? Rgb(250, 190, 30) : Rgb(236, 70, 40));
-    const Figure &figure = kFigures[match_.who[side]];
+    const Character &figure = kCharacters[match_.who[side]];
     pen.outlined(figure.name, side ? 187 - Pen::text_width(figure.name) : 5, 9, figure.hue, {12, 6, 22});
     int won = u > match_.over + 2.2f && match_.winner == side;  // a mark for each round won, two to win the match
     for (int i = 0; i < round_; i++)
@@ -183,7 +185,7 @@ void FightersEffect::words_(Pen &pen, float t, float u, int winner_x) const {
   } else if (after > 0.75f && after < 2) {
     big("K.O.", after - 0.75f, {255, 90, 50});
   } else if (after > 2.2f) {  // on the side the winner leaves free
-    const Figure &figure = kFigures[match_.who[match_.winner]];
+    const Character &figure = kCharacters[match_.who[match_.winner]];
     char str[20];
     std::snprintf(str, sizeof(str), "%s WINS", figure.name);
     word(pen, str, (winner_x < 96 ? 146 : 46) - fx::text_width(str) / 2, 22, figure.hue, 1);
@@ -191,6 +193,10 @@ void FightersEffect::words_(Pen &pen, float t, float u, int winner_x) const {
 }
 
 void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
+  if (!pictures_) {
+    canvas.clear();
+    return;
+  }
   const uint32_t number = uint32_t(now_ms / kMatchMs), into = uint32_t(now_ms % kMatchMs);
   const Card card = number == number_ ? card_ : card_of(seed_, number, left_, right_);
   const int round_now = fx::min(int(into / card.round_ms()), card.rounds - 1);
@@ -199,7 +205,8 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
     number_ = number, round_ = round_now, card_ = card;
   }
   const float t = float(into - uint32_t(round_now) * card.round_ms()) / 1000.0f, lasts = float(card.round_ms()) / 1000.0f;
-  const Place &place = kPlacesInTurn[place_ >= 0 ? place_ : int((number % kPlaces + seed_ % kPlaces) % kPlaces)];
+  const int where = place_ >= 0 ? place_ : int((number % kPlaces + seed_ % kPlaces) % kPlaces);
+  const Place &place = kPlacesInTurn[where];
   Pen pen(canvas.data());
   const float u = match_.held(t);
 
@@ -216,7 +223,7 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   const int cam = fx::min(kRoam, fx::max(0, round(middle / 16 - 96) + shake));
   const auto on = [cam](float x) { return x - float(cam); };
 
-  const View view{pen, canvas, now_ms, cam, since < 0.8f || u > match_.over};
+  const View view{pen, canvas, now_ms, cam, pictures_.planes(where), since < 0.8f || u > match_.over};
   place.draw(view);
   for (const Shot &s : match_.specials) {
     const float v = u - s.from, in = fx::ease((v + kCast) / 0.2f), out = fx::ease((kFly + kStay - v) / 0.3f);
@@ -298,6 +305,10 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   }
 }
 
-void register_fighters(Registry &registry) { registry.effects().add<FightersEffect>("fighters"); }
+void register_fighters(Registry &registry) {
+  registry.effects().add("fighters", [](const Params &params, Registry &types) {
+    return std::unique_ptr<Effect>(new FightersEffect(params, types.assets().pack("fighters")));
+  });
+}
 
 }  // namespace megazillo

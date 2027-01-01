@@ -1,6 +1,6 @@
 #include "../zilloscope_fx/hot.h"
 
-#include "fighters_planes.h"
+#include "fighters_places.h"
 
 namespace megazillo {
 namespace fighters {
@@ -30,7 +30,7 @@ void draw_harbour(const View &view) {
   Pen &pen = view.pen;
   const uint64_t now = view.now;
   const int cam = view.cam;
-  slide(view, kHarbourPlanes[0]);
+  slide(view, view.planes[0]);
   for (int i = 0; i < 46; i++) {  // glints on the water, nearer and longer toward the quay
     if (fx::isin(fx::turn(now, 4267) + i * 53) <= 0)
       continue;
@@ -39,12 +39,12 @@ void draw_harbour(const View &view) {
     const float x = fx::wrapf(float(grain(i, 2, 240)) - float(cam) * (0.15f + 0.4f * deep) + float(now % 120000) * 0.002f, 240.0f) - 20.0f;
     pen.rect(fx::pen::round(x), y, 2 + fx::pen::round(4.0f * deep), 1, x > 96 && x < 140 ? Rgb(255, 220, 150) : Rgb(206, 106, 112));
   }
-  slide(view, kHarbourPlanes[1]);
+  slide(view, view.planes[1]);
   {  // the near clouds drift, there and back
     const int drift = int(now % 170667 * 256 / 170667);
-    slide(view, kHarbourPlanes[2], fx::min(kRoam, fx::max(0, cam / 2 + (drift < 128 ? drift : 255 - drift) / 2)));
+    slide(view, view.planes[2], fx::min(kRoam, fx::max(0, cam / 2 + (drift < 128 ? drift : 255 - drift) / 2)));
   }
-  slide(view, kHarbourPlanes[3]);
+  slide(view, view.planes[3]);
   {  // the beam of the lighthouse
     const float side = fx::sin_phase(now, 10667);
     const int from = 46 - cam / 5, way = side < 0 ? -1 : 1, reach = int(std::fabs(side) * 90.0f);
@@ -57,7 +57,7 @@ void draw_harbour(const View &view) {
   const int bob = fx::pen::round(0.8f * fx::sin_phase(now, 5120)), other = fx::pen::round(0.8f * fx::cos_phase(now, 5565));
   boat(pen, view.canvas, 70 - cam * 2 / 5, 36 + bob, {170, 54, 58}, {232, 110, 90});
   boat(pen, view.canvas, 196 - cam * 2 / 5, 37 + other, {50, 112, 128}, {110, 190, 186});
-  slide(view, kHarbourPlanes[4]);
+  slide(view, view.planes[4]);
   for (int i = 0; i < 15; i++)
     if (i % 5 != 2)
       onlooker(view, 12 + i * 18 + grain(i, 8, 7) - cam * 184 / 256, 53, fx::hash_xy(uint32_t(i), 77) >> 4, 210);

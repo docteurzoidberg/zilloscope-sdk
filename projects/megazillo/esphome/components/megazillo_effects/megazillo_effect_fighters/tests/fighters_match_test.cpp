@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "asset_file.h"
 #include "stateless_effect.h"
 #include "../fighters.h"
 
@@ -73,7 +74,7 @@ int main() {
   check(least > 1.5f, "the name of the winner is not shown long enough", -1);
   check(most < 11, "the winner stands for too long", -1);
   for (int i = 0; i < kFighters; i++) {
-    std::printf("%s %d of %d  ", kFigures[i].name, wins[i], played[i]);
+    std::printf("%s %d of %d  ", kCharacters[i].name, wins[i], played[i]);
     check(played[i] == kMatches / 3, "a fighter plays more than another", -1);
     check(wins[i] > played[i] * 42 / 100 && wins[i] < played[i] * 58 / 100, "a fighter wins too often, or too rarely", -1);
   }
@@ -89,8 +90,11 @@ int main() {
         check(left.who[0] == i && left.who[1] != i && right.who[1] == j && right.who[0] != j, "not the fighter asked for", -1);
       }
 
+  const zilloscope_test::AssetFile file(ZS_COMPONENT_DIR "/fighters.zsp");
+  check(bool(Pictures(file.pack())), "the pack has not every picture", -1);
+  check(!Pictures(zilloscope::AssetPack()), "pictures without a pack", -1);
   zilloscope_test::StatelessCheck alone(192, 64);
   for (const Place &place : kPlacesInTurn)
-    alone(std::string("fighters, ") + place.name, 1000, [&] { return FightersEffect(zilloscope::Params{{"place", place.name}}); });
+    alone(std::string("fighters, ") + place.name, 1000, [&] { return FightersEffect(zilloscope::Params{{"place", place.name}}, file.pack()); });
   return failures + alone.failures() ? 1 : 0;
 }
