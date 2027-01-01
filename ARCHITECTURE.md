@@ -92,6 +92,9 @@ its component, written by a script of its `art/` through `components/zilloscope/
   others when their effect is asked for. The effect shown goes on until the next one's pack is there; the mirrors see
   an ordinary start. Without its pack an effect shows the unavailable screen, which
   says why and names the file (`unavailable.h`); the reason is in the display state, for the mirrors.
+- **The card's other files** (`components/zilloscope_sd/card_files.h`): folders listed, files read, received by slices,
+  renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
+  the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

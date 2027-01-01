@@ -4,6 +4,7 @@
 // Home Assistant cards do not get the frames: they mirror the published display state with their own copy of the
 // logic (sim/mirror).
 #include <emscripten/emscripten.h>
+#include <sys/stat.h>
 
 #include <algorithm>
 #include <cctype>
@@ -24,6 +25,7 @@
 #include "zilloscope_rtc/rtc_extension.h"
 #include "zilloscope_config.h"
 #include "zilloscope/asset_files.h"
+#include "zilloscope_sd/card_files.h"
 #include "zilloscope_sd/sd_extension.h"
 #include "zilloscope_speaker/speaker_extension.h"
 #include "zilloscope_paint/paint_feature.h"
@@ -102,12 +104,15 @@ size_t g_web_storage = 0;
 std::string g_web_storage_dir;
 std::unique_ptr<zilloscope::FileImageStore> g_store;
 // Its memory card (the sd capability, a removable volume "sd"): another folder (web_sd_storage_dir, web_sd_storage
-// bytes), in while the capability is present, as the page says (zs_capability)
+// bytes), the card's root, with the display's own folder in it as on the device (sd_folder); in while the capability is present, as the page says (zs_capability)
 size_t g_web_sd_storage = 0;
 std::string g_web_sd_storage_dir;
 std::unique_ptr<zilloscope::FileImageStore> g_sd_store;
+std::string sd_folder() { return g_web_sd_storage_dir + "/" + zilloscope::kOwnFolder; }
 // The packs of assets on that card (asset_files.h), read as the device's task does: a piece of work a tick
 zilloscope::AssetFiles g_sd_assets([](size_t size) { return static_cast<uint8_t *>(std::malloc(size)); });
+// Its files (card_files.h), a job's step a tick
+zilloscope::CardFiles g_card_files;
 // Ejected by the sd setup assistant (sd_setup.h): out until the page takes the card out and puts it back
 bool g_sd_ejected = false;
 zilloscope::StorageFeature g_storage;
@@ -157,9 +162,14 @@ void setup_web() {
   }
   const bool sd = (g_config.capabilities & zilloscope::capability_bit(zilloscope::Capability::SD)) != 0;
   if (sd && g_web_sd_storage > 0 && !g_web_sd_storage_dir.empty()) {
-    g_sd_store.reset(new zilloscope::FileImageStore(g_web_sd_storage_dir, g_web_sd_storage));
+    mkdir(sd_folder().c_str(), 0775);
+    g_sd_store.reset(new zilloscope::FileImageStore(sd_folder(), g_web_sd_storage));
     g_sd_store->set_available(false);  // out until the page puts it in
     g_storage.add_volume("sd", g_sd_store.get(), true);
+    g_card_files.room = [] { return g_web_sd_storage - std::min<uint64_t>(g_web_sd_storage, g_sd_store->used()); };
+    zilloscope::share_card(
+        g_card_files, g_sd_assets, [] { return g_sd_store.get(); },
+        [](const std::string &) { g_storage.volumes_changed(); });
   }
   if (g_store || g_sd_store) {
     g_storage.attach(g_web, g_store.get(), [] { return g_now_ms; });
@@ -487,10 +497,13 @@ static void serve_rtc_chip() {
 // Puts the card in or takes it out, for its images and its packs.
 static void set_card_in(bool in) {
   g_sd_store->set_available(in);
-  if (in)
-    g_sd_assets.open(g_web_sd_storage_dir + "/" + zilloscope::kAssetFolder);
-  else
+  if (in) {
+    g_sd_assets.open(sd_folder() + "/" + zilloscope::kAssetFolder);
+    g_card_files.open(g_web_sd_storage_dir);
+  } else {
     g_sd_assets.close();
+    g_card_files.close();
+  }
   g_storage.volumes_changed();
 }
 
@@ -499,6 +512,7 @@ static void set_card_in(bool in) {
 static void serve_card() {
   for (const zilloscope::AssetRequest &request : g_controller->asset_requests())
     g_sd_assets.ask(request);
+  g_card_files.step();
   zilloscope::AssetRead read;
   if (g_sd_assets.step(read)) {
     g_log += "card: " + zilloscope::asset_file(read.request) + ": " +
@@ -527,7 +541,7 @@ static void serve_card() {
   switch (procedure.take_request()) {
     case zilloscope::SdRequest::TEST:
       if (card.state == zilloscope::SdCard::MOUNTED)
-        procedure.report_test(zilloscope::sd_witness_test(g_web_sd_storage_dir, zilloscope::kWitnessBytes,
+        procedure.report_test(zilloscope::sd_witness_test(sd_folder(), zilloscope::kWitnessBytes,
                                                           [] { return emscripten_get_now(); }));
       else
         procedure.report_test(zilloscope::SdWitness{false, 0, 0, "no card mounted"});

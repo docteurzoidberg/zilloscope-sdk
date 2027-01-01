@@ -56,8 +56,8 @@ const SETTINGS = (() => {
 
 const CARD_PACKS = (projectConfig().assets ?? []).filter(({ sd }) => sd).map(({ name, digest }) => `${name}-${digest}.zsp`);
 if (CARD_PACKS.length && SETTINGS.web_sd_storage_dir !== undefined) {
-  const folder = join(SETTINGS.web_sd_storage_dir, 'assets');
-  mkdirSync(folder);
+  const folder = join(SETTINGS.web_sd_storage_dir, 'zilloscope', 'assets');
+  mkdirSync(folder, { recursive: true });
   for (const file of CARD_PACKS) copyFileSync(join(GENERATED, 'assets', file), join(folder, file));
 }
 

@@ -197,10 +197,13 @@ bool FileImageStore::read(const std::string &id, size_t length, std::vector<uint
 }
 
 bool FileImageStore::remove(const std::string &id) {
+  return this->index_.exists(id) && std::remove(this->path_(id).c_str()) == 0 && this->forget(id);
+}
+
+bool FileImageStore::forget(const std::string &id) {
   StoredImageInfo removed;
-  if (!this->index_.exists(id) || std::remove(this->path_(id).c_str()) != 0)
+  if (!this->index_.erase(id, &removed))
     return false;
-  this->index_.erase(id, &removed);
   this->used_ -= zsi_file_size(removed);
   return true;
 }

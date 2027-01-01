@@ -30,7 +30,19 @@ static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in piec
 SdImageStore::SdImageStore()
     : assets_([](size_t size) {
         return static_cast<uint8_t *>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-      }) {}
+      }) {
+  this->card_files_.room = [this] {
+    uint64_t total = 0, free = 0;
+    return this->card_ != nullptr && esp_vfs_fat_info(MOUNT, &total, &free) == ESP_OK ? free : uint64_t(0);
+  };
+  ::zilloscope::share_card(
+      this->card_files_, this->assets_, [this] { return this->files_.get(); },
+      [this](const std::string &id) {  // out of the loop's list
+        auto *event = new Event{Event::LOST};
+        event->id = id;
+        this->tell_(event);
+      });
+}
 
 bool SdImageStore::start(const SdPins &pins) {
   this->pins_ = pins;
@@ -232,6 +244,12 @@ bool SdImageStore::ask_asset(const ::zilloscope::AssetRequest &request) {
   return this->ask_(op);
 }
 
+bool SdImageStore::with_files(std::function<void(::zilloscope::CardFiles &)> work) {
+  auto *op = new Op{Op::FILES};
+  op->files = std::move(work);
+  return this->ask_(op);
+}
+
 bool SdImageStore::remove(const std::string &id) {
   if (!this->index_.exists(id))
     return false;
@@ -258,11 +276,12 @@ void SdImageStore::run_() {
   this->look_for_card_();
   for (;;) {
     Op *op;
-    if (xQueueReceive(this->ops_, &op, this->assets_.busy() ? 0 : kLookEvery) == pdTRUE) {
+    if (xQueueReceive(this->ops_, &op, this->assets_.busy() || this->card_files_.job().running ? 0 : kLookEvery) == pdTRUE) {
       this->work_(*op);
       delete op;
     }
     this->read_assets_();
+    this->step_files_();
     if (xTaskGetTickCount() - looked >= kLookEvery) {
       looked = xTaskGetTickCount();
       this->look_for_card_();
@@ -284,6 +303,14 @@ void SdImageStore::read_assets_() {
   this->tell_(event);
 }
 
+void SdImageStore::step_files_() {
+  if (!this->card_files_.job().running)
+    return;
+  this->card_files_.step();
+  if (!this->card_files_.job().running && this->card_files_.job().kind == ::zilloscope::CardJob::REMOVE)
+    this->tell_room_();
+}
+
 void SdImageStore::tell_(Event *event) { xQueueSend(this->events_, &event, portMAX_DELAY); }
 
 void SdImageStore::tell_room_() {
@@ -293,6 +320,7 @@ void SdImageStore::tell_room_() {
   auto *event = new Event{Event::ROOM};
   event->used = total - free;
   event->total = total;
+  this->told_free_ = free;
   this->tell_(event);
 }
 
@@ -340,6 +368,11 @@ void SdImageStore::work_(Op &op) {
       break;
     case Op::ASSET:
       this->assets_.ask(op.asset);
+      break;
+    case Op::FILES:
+      op.files(this->card_files_);
+      if (this->card_files_.room() != this->told_free_)
+        this->tell_room_();
       break;
     case Op::TEST: {
       auto *event = new Event{Event::TESTED};
@@ -460,7 +493,7 @@ bool SdImageStore::mount_() {
   sd_host(this->pins_, host, slot);
   esp_vfs_fat_mount_config_t mount{};
   mount.format_if_mount_failed = false;  // never: the card may hold someone's files
-  mount.max_files = 3;
+  mount.max_files = 5;  // an image, a pack, the witness, a file sent or fetched, one to spare
   mount.allocation_unit_size = 16 * 1024;
   sdmmc_card_t *card = nullptr;
   const esp_err_t error = esp_vfs_fat_sdmmc_mount(MOUNT, &host, &slot, &mount, &card);
@@ -472,6 +505,7 @@ bool SdImageStore::mount_() {
   }
   this->mount_error_ = ESP_OK;
   this->card_ = card;
+  this->card_files_.open(MOUNT);
   this->assets_.open(std::string(FOLDER) + "/" + ::zilloscope::kAssetFolder);
   mkdir(FOLDER, 0775);
   this->files_.reset(new ::zilloscope::FileImageStore(FOLDER, SIZE_MAX));  // the room: the card's (tell_room_)
@@ -486,6 +520,7 @@ bool SdImageStore::mount_() {
 void SdImageStore::unmount_() {
   this->files_.reset();  // closes and forgets what it was writing
   this->assets_.close();  // its file, before the card goes
+  this->card_files_.close();
   this->writing_ok_ = false;
   if (this->card_ != nullptr)
     esp_vfs_fat_sdcard_unmount(MOUNT, this->card_);

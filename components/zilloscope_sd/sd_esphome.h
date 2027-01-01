@@ -35,6 +35,7 @@
 #include "../zilloscope/capability_esphome.h"
 #include "../zilloscope_web/file_image_store.h"
 #include "../zilloscope_web/zilloscope_web_esphome.h"
+#include "card_files.h"
 #include "sd_extension.h"
 
 
@@ -73,6 +74,10 @@ class SdImageStore : public ::zilloscope::ImageStore {
   bool ask_asset(const ::zilloscope::AssetRequest &request);
   std::function<void(::zilloscope::AssetRead &&)> asset_read;
 
+  // Work on the card's files (card_files.h), done in the task, after what was asked before; a job it starts goes on
+  // there, a step at a time. False if the task has too much to do, or does not run. From any task.
+  bool with_files(std::function<void(::zilloscope::CardFiles &)> work);
+
   // The setup assistant's: the card as the loop knows it; a witness test and an eject, answered to `tested` and
   // `ejected` in poll()
   const ::zilloscope::SdCard &card() const { return this->card_state_; }
@@ -84,12 +89,13 @@ class SdImageStore : public ::zilloscope::ImageStore {
  protected:
   // What the loop asks the task to do, in order.
   struct Op {
-    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE, TEST, EJECT, ASSET } kind;
+    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE, TEST, EJECT, ASSET, FILES } kind;
     ::zilloscope::StoredImageInfo info;  // BEGIN; READ and REMOVE: its id
     size_t length = 0;                   // BEGIN, READ
     std::vector<uint8_t> data;           // APPEND
     uint32_t token = 0;                  // READ
     ::zilloscope::AssetRequest asset{};  // ASSET
+    std::function<void(::zilloscope::CardFiles &)> files;  // FILES
   };
   // What the task tells the loop.
   struct Event {
@@ -110,6 +116,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   void run_();
   void work_(Op &op);
   void read_assets_();  // one piece of the packs asked for
+  void step_files_();   // one step of the files' job
   void look_for_card_();
   bool mount_();
   void unmount_();
@@ -126,6 +133,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   esp_err_t mount_error_ = ESP_OK;  // the last failure to mount, told once (the task's only)
   std::unique_ptr<::zilloscope::FileImageStore> files_;
   ::zilloscope::AssetFiles assets_;
+  ::zilloscope::CardFiles card_files_;
+  uint64_t told_free_{0};  // the card's free bytes, as last told to the loop
   bool writing_ok_ = false;
   bool ejected_ = false;  // ejected, not taken out yet
   ::zilloscope::SdCard::State looked_state_ = ::zilloscope::SdCard::NONE;

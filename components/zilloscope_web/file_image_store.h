@@ -55,6 +55,9 @@ class FileImageStore : public ImageStore {
   void abort() override;
   bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override;
+  // Its file was removed by someone else (the card's files, zilloscope_sd/card_files.h): false if it was not an image.
+  bool forget(const std::string &id);
+  bool writing() const { return this->writing_ != nullptr; }
   uint64_t used() override { return this->used_; }
   uint64_t total() override { return this->capacity_; }
   bool available() override { return this->available_; }

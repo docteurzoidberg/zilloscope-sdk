@@ -46,6 +46,8 @@ class AssetFiles {
   // Asks for a pack, read after those asked for before; one already asked for is not asked twice.
   void ask(const AssetRequest &request);
   bool busy() const { return !this->asked_.empty(); }
+  // The file open now, "" for none: not to be removed meanwhile.
+  std::string reading() const { return this->file_ < 0 ? std::string() : asset_file(this->asked_.front()); }
   // One piece of work: a file opened, kAssetPiece bytes at most read, or a whole pack checked. True when a pack is
   // done: `out` has it, or why not.
   bool step(AssetRead &out);
