@@ -7,7 +7,8 @@
 // and ".." with it: a path never leaves the card.
 //
 // The display has its own folder on it, kOwnFolder. Its files are only read and removed here: their names are what they
-// are. Hidden altogether unless show_own().
+// are. Hidden altogether unless show_own(). Its packs of assets are apart, shown or not: those it expects are received,
+// read back before they are in their place, and those it no longer expects are removed.
 //
 // Every call is one short piece of work, so that the card's other users are served in between: a slice, a page of a
 // list. What may take long (a folder removed with all it has) is a job, a step at a time. A file received goes to a
@@ -23,6 +24,7 @@
 namespace zilloscope {
 
 class AssetFiles;      // zilloscope/asset_files.h
+struct AssetRequest;   // zilloscope/asset_loader.h
 class FileImageStore;  // zilloscope_web/file_image_store.h
 
 constexpr const char *kOwnFolder = "zilloscope";
@@ -42,6 +44,8 @@ enum class CardResult : uint8_t {
   IN_USE,      // read or written by the display just now
   NO_ROOM,
   TOO_LARGE,   // beyond kMaxCardFile
+  UNEXPECTED,  // not a pack of assets the display expects
+  DAMAGED,     // a pack that is not what its name says
   BAD_OFFSET,  // not where the partial file ends
   BUSY,        // a job is running
   FAILED,      // the card
@@ -64,29 +68,41 @@ struct CardUpload {
 };
 
 struct CardJob {
-  enum Kind : uint8_t { COUNT, REMOVE } kind{COUNT};
+  enum Kind : uint8_t { COUNT, REMOVE, CHECK } kind{COUNT};
   std::string path;
   bool running{false};
   CardResult result{CardResult::OK};  // once it is over
   uint32_t files{0}, folders{0};      // counted or removed so far, `path` included
-  uint64_t bytes{0};                  // COUNT: the files'
+  uint64_t bytes{0};                  // COUNT: the files'; CHECK: read so far
+};
+
+// A pack of assets the display expects on the card, and what the card has.
+struct CardPack {
+  std::string name, file;  // the file's name, in the folder of the packs
+  uint32_t digest{0};
+  uint64_t size{0};
+  bool there{false};  // a file of its name and size: CHECK reads it
 };
 
 class CardFiles {
  public:
-  ~CardFiles() { this->settle(); }
+  ~CardFiles() { this->close(); }
 
   // The card is in: its root is the folder `root`.
   void open(const std::string &root);
   // The card goes: nothing stays open, the job ends.
   void close();
   void show_own(bool show) { this->show_own_ = show; }
+  // The packs of assets the display expects on the card.
+  void expect_packs(const std::vector<AssetRequest> &packs);
 
   // What the owner of the card tells: its free bytes; whether the display uses a file now; and is told: a file of the
   // display's own folder removed. Paths as above.
   std::function<uint64_t()> room;
   std::function<bool(const std::string &path)> in_use;
   std::function<void(const std::string &path)> removed_own;
+  // A pack received, whole, in its place.
+  std::function<void()> pack_received;
 
   // Entries of a folder, `most` at most after the `from` first ones, as the card has them; `more`: others follow.
   CardResult list(const std::string &path, size_t from, size_t most, std::vector<CardEntry> &out, bool &more);
@@ -100,6 +116,7 @@ class CardFiles {
   // Receives a file: begin says from which byte (0, or where it was cut), write in order, end puts it in its place.
   CardResult upload_begin(const CardUpload &upload, uint64_t &offset);
   CardResult upload_write(const CardUpload &upload, uint64_t offset, const uint8_t *data, size_t length);
+  // For a pack of assets, end starts a job, CHECK: read back, and dropped if it is not the one expected.
   CardResult upload_end(const CardUpload &upload);
   CardResult upload_cancel(const CardUpload &upload);
   // Closes the file the last slice left open: at the end of a series of them. What was written is then on the card.
@@ -107,14 +124,17 @@ class CardFiles {
   // What was written is on the card, the file left open for the next slice: found again, a long file's end is far.
   CardResult sync();
 
-  // Counts what a file or a folder has, or removes it with all it has: one job at a time, by steps.
+  // The packs expected, and the other files among them, of no more use: another version's, a part never finished.
+  CardResult packs(std::vector<CardPack> &expected, std::vector<CardEntry> &others);
+
+  // Counts what a file or a folder has, removes it with all it has, or checks a pack: one job at a time, by steps.
   CardResult start(CardJob::Kind kind, const std::string &path);
   void step();
   void cancel();
   const CardJob &job() const { return this->job_; }
 
  private:
-  enum class Use : uint8_t { READ, REMOVE, CHANGE };
+  enum class Use : uint8_t { READ, REMOVE, CHANGE, RECEIVE };
   CardResult check_(const std::string &path, Use use) const;
   std::string real_(const std::string &path) const { return this->root_ + (path == "/" ? "" : path); }
   CardResult stat_(const std::string &path, CardEntry &out) const;
@@ -124,6 +144,9 @@ class CardFiles {
   void end_job_(CardResult result);
   void step_count_();
   void step_remove_();
+  void step_check_();
+  const CardPack *pack_(const std::string &path) const;  // the expected one of that path
+  CardResult place_(const std::string &partial, const std::string &path);
 
   std::string root_;  // empty: no card
   bool show_own_{false};
@@ -137,6 +160,12 @@ class CardFiles {
   std::vector<std::string> folders_;  // COUNT: still to look into; REMOVE: from the path down to where it is
   size_t from_{0};                    // COUNT: in the last of them
   std::vector<CardEntry> batch_;      // REMOVE: entries of the last one, still to remove
+  int checked_file_{-1};              // CHECK: its own, other calls come between its steps
+  std::string checked_partial_;       // to be put in its place, empty for a pack that is there
+  uint32_t checked_hash_{0};
+  bool checked_head_{false};          // its header says what is expected
+
+  std::vector<CardPack> packs_;
 };
 
 // Between the card's files and the display's own users of the card: a pack being read, an image being written are in use;

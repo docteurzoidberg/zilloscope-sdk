@@ -168,6 +168,7 @@ void setup_web() {
     g_sd_store->set_available(false);  // out until the page puts it in
     g_storage.add_volume("sd", g_sd_store.get(), true);
     g_card_files.room = [] { return g_web_sd_storage - std::min<uint64_t>(g_web_sd_storage, g_sd_store->used()); };
+    g_card_files.pack_received = [] { g_controller->card_assets_changed(); };
     zilloscope::share_card(
         g_card_files, g_sd_assets, [] { return g_sd_store.get(); },
         [](const std::string &) { g_storage.volumes_changed(); });
@@ -501,6 +502,7 @@ static void set_card_in(bool in) {
   if (in) {
     g_sd_assets.open(sd_folder() + "/" + zilloscope::kAssetFolder);
     g_card_files.open(g_web_sd_storage_dir);
+    g_card_files.expect_packs(g_controller->card_assets());
   } else {
     g_sd_assets.close();
     g_card_files.close();

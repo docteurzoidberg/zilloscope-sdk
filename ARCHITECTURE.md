@@ -95,7 +95,8 @@ its component, written by a script of its `art/` through `components/zilloscope/
 - **The card's other files** (`components/zilloscope_sd/card_files.h`): folders listed, files read, received by slices,
   renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
   the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it. Over HTTP by
-  `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`.
+  `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
+  assets sent, the only files received in the display's own folder: those it expects, read back first.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

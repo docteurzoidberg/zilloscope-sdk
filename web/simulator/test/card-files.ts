@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { CARD_FILES_URL, CardError, CardFiles, encodeCall, uploadToken } from '../../common/card-files.js';
 import { FileOp } from '../../common/protocol.js';
 import { Firmware } from '../server/firmware.js';
-import { deviceSettings, PROJECT, projectConfig, simulatorSettings } from '../server/project.js';
+import { deviceSettings, GENERATED, PROJECT, projectConfig, simulatorSettings } from '../server/project.js';
 
 process.env.ZS_WEB_PAGE = 'built';  // no Vite
 const { startWeb } = await import('../server/web.js');
@@ -96,6 +96,30 @@ try {
   await assert.rejects(files.upload('/zilloscope/a', new Blob(['a']), 1), refused('protected'));
   await assert.rejects(files.list('/../'), refused('bad_name'));
 
+  // The packs of assets the display expects on its card (`assets: sd`), made by the build
+  const { packs } = await files.packs();
+  for (const pack of packs) {
+    assert.equal(pack.there, false);
+    const file = readFileSync(join(GENERATED, 'assets', `${pack.name}-${pack.digest}.zsp`));
+    const altered = new Uint8Array(file);
+    altered[altered.length - 1] ^= 1;
+    await assert.rejects(files.sendPack(pack, new Blob([altered])), refused('damaged'));
+    const cutPack = new AbortController();
+    await files.sendPack(pack, new Blob([new Uint8Array(file)]),
+                         { signal: cutPack.signal, progress: (at, size) => { if (at && at < size) cutPack.abort(); } })
+      .catch(() => files.sendPack(pack, new Blob([new Uint8Array(file)])));
+    assert.deepEqual(readFileSync(join(card, pack.path)), file);
+    await files.check(pack.path);
+  }
+  assert.ok((await files.packs()).packs.every(({ there }) => there), 'every pack there');
+  await assert.rejects(files.upload('/zilloscope/assets/other-00000000.zsp', new Blob(['a']), 1), refused('unexpected'));
+  mkdirSync(join(card, 'zilloscope', 'assets'), { recursive: true });
+  writeFileSync(join(card, 'zilloscope', 'assets', 'old-00000001.zsp'), 'old');
+  const { others } = await files.packs();
+  assert.deepEqual(others, [{ path: '/zilloscope/assets/old-00000001.zsp', size: 3 }]);
+  await files.remove(others[0].path);
+  assert.deepEqual((await files.packs()).others, []);
+
   // Who may ask
   const call = encodeCall({ op: FileOp.REMOVE, path: '/empty' });
   const post = (headers: Record<string, string>) => fetch(base + CARD_FILES_URL, { method: 'POST', body: call, headers });
@@ -108,7 +132,7 @@ try {
   firmware.capability('sd', false);
   tick();
   await assert.rejects(files.list('/'), refused('no_card'));
-  console.log(`${PROJECT}: the card's files over HTTP, OK`);
+  console.log(`${PROJECT}: the card's files over HTTP, ${packs.length} pack(s) of assets sent, OK`);
 } finally {
   clearInterval(ticking);
   server.close();

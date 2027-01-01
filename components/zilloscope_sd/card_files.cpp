@@ -11,6 +11,8 @@
 #include <cstring>
 
 #include "../zilloscope/asset_files.h"
+#include "../zilloscope/bytes.h"
+#include "../zilloscope/hash.h"
 #include "../zilloscope_web/file_image_store.h"
 
 namespace zilloscope {
@@ -19,6 +21,8 @@ namespace {
 
 constexpr size_t kBatch = 64;          // entries read at once by a job
 constexpr size_t kRemovedAStep = 8;
+constexpr size_t kPackHead = 12;        // what a pack's digest does not cover (assets.h)
+constexpr size_t kMaxOthers = 200;
 constexpr uint64_t kSpare = 64 * 1024;  // left free: FAT's clusters, a folder that grows
 
 CardResult result_of(int error) {
@@ -104,6 +108,17 @@ CardEntry entry_of(const std::string &name, const struct stat &info) {
   return entry;
 }
 
+std::string packs_folder() { return std::string("/") + kOwnFolder + "/" + kAssetFolder; }
+
+bool ends_with(const std::string &text, const std::string &end) {
+  return text.size() > end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
+}
+
+// A file of the packs' folder that is one of its own: a pack, or a part of one.
+bool is_pack_file(const std::string &path) {
+  return parent_of(path) == packs_folder() && (ends_with(path, ".zsp") || ends_with(path, kPartialSuffix));
+}
+
 }  // namespace
 
 const char *card_result_name(CardResult result) {
@@ -119,6 +134,8 @@ const char *card_result_name(CardResult result) {
     case CardResult::IN_USE: return "in_use";
     case CardResult::NO_ROOM: return "no_room";
     case CardResult::TOO_LARGE: return "too_large";
+    case CardResult::UNEXPECTED: return "unexpected";
+    case CardResult::DAMAGED: return "damaged";
     case CardResult::BAD_OFFSET: return "bad_offset";
     case CardResult::BUSY: return "busy";
     case CardResult::FAILED: return "failed";
@@ -163,7 +180,13 @@ CardResult CardFiles::check_(const std::string &path, Use use) const {
     return use == Use::READ ? CardResult::OK : CardResult::PROTECTED;
   if (!is_own(path))
     return CardResult::OK;
-  if (!this->show_own_)
+  if (use == Use::RECEIVE) {
+    if (this->pack_(path) != nullptr)
+      return CardResult::OK;
+    return parent_of(path) == packs_folder() ? CardResult::UNEXPECTED : CardResult::PROTECTED;
+  }
+  const bool useless = use == Use::REMOVE && is_pack_file(path) && this->pack_(path) == nullptr;
+  if (!this->show_own_ && !useless)
     return use == Use::CHANGE ? CardResult::PROTECTED : CardResult::NOT_FOUND;
   if (use == Use::CHANGE)
     return CardResult::PROTECTED;
@@ -341,11 +364,16 @@ CardResult CardFiles::move(const std::string &from, const std::string &to) {
 // ---- a file received
 
 CardResult CardFiles::upload_check_(const CardUpload &upload, std::string &partial) const {
-  const CardResult allowed = this->check_(upload.path, Use::CHANGE);
+  const CardResult allowed = this->check_(upload.path, Use::RECEIVE);
   if (allowed != CardResult::OK)
     return allowed;
   if (upload.size > kMaxCardFile)
     return CardResult::TOO_LARGE;
+  const CardPack *pack = this->pack_(upload.path);
+  if (pack != nullptr && pack->size != upload.size)
+    return CardResult::UNEXPECTED;
+  if (pack != nullptr && this->job_.running && this->job_.kind == CardJob::CHECK && this->job_.path == upload.path)
+    return CardResult::BUSY;  // its part is being read
   char end[20];
   std::snprintf(end, sizeof end, ".%08x%s", unsigned(upload.token), kPartialSuffix);
   partial = upload.path + end;
@@ -359,6 +387,8 @@ CardResult CardFiles::upload_begin(const CardUpload &upload, uint64_t &offset) {
   if (allowed != CardResult::OK)
     return allowed;
   CardEntry entry;
+  if (this->pack_(upload.path) != nullptr)
+    ::mkdir(this->real_(packs_folder()).c_str(), 0775);  // there already, mostly
   if (this->stat_(parent_of(upload.path), entry) != CardResult::OK)
     return CardResult::NOT_FOUND;
   if (!entry.folder)
@@ -437,11 +467,25 @@ CardResult CardFiles::upload_end(const CardUpload &upload) {
       return CardResult::NOT_FILE;
     if (!upload.replace)
       return CardResult::EXISTS;
-    if (::unlink(this->real_(upload.path).c_str()) != 0)  // FAT does not rename over a file
-      return CardResult::FAILED;
   }
-  return ::rename(this->real_(partial).c_str(), this->real_(upload.path).c_str()) == 0 ? CardResult::OK
-                                                                                       : result_of(errno);
+  if (this->pack_(upload.path) == nullptr)
+    return this->place_(partial, upload.path);
+  if (this->job_.running)
+    return CardResult::BUSY;
+  this->job_ = CardJob();
+  this->job_.kind = CardJob::CHECK;
+  this->job_.path = upload.path;
+  this->job_.running = true;
+  this->checked_partial_ = partial;
+  return CardResult::OK;
+}
+
+// A file received whole, to its place: over the one that is there, which its caller has allowed.
+CardResult CardFiles::place_(const std::string &partial, const std::string &path) {
+  CardEntry entry;
+  if (this->stat_(path, entry) == CardResult::OK && ::unlink(this->real_(path).c_str()) != 0)
+    return CardResult::FAILED;  // FAT does not rename over a file
+  return ::rename(this->real_(partial).c_str(), this->real_(path).c_str()) == 0 ? CardResult::OK : result_of(errno);
 }
 
 CardResult CardFiles::upload_cancel(const CardUpload &upload) {
@@ -453,12 +497,115 @@ CardResult CardFiles::upload_cancel(const CardUpload &upload) {
   return ::unlink(this->real_(partial).c_str()) == 0 ? CardResult::OK : result_of(errno);
 }
 
+// ---- the packs of assets
+
+void CardFiles::expect_packs(const std::vector<AssetRequest> &packs) {
+  this->packs_.clear();
+  for (const AssetRequest &request : packs) {
+    CardPack pack;
+    pack.name = request.name;
+    pack.file = asset_file(request);
+    pack.digest = request.digest;
+    pack.size = request.size;
+    this->packs_.push_back(std::move(pack));
+  }
+}
+
+const CardPack *CardFiles::pack_(const std::string &path) const {
+  if (parent_of(path) == packs_folder())
+    for (const CardPack &pack : this->packs_)
+      if (pack.file == name_of(path))
+        return &pack;
+  return nullptr;
+}
+
+CardResult CardFiles::packs(std::vector<CardPack> &expected, std::vector<CardEntry> &others) {
+  if (this->root_.empty())
+    return CardResult::NO_CARD;
+  expected = this->packs_;
+  DIR *dir = opendir(this->real_(packs_folder()).c_str());
+  if (dir == nullptr)
+    return CardResult::OK;  // no pack came yet
+  while (struct dirent *entry = readdir(dir)) {
+    const std::string path = child_of(packs_folder(), entry->d_name);
+    struct stat info;
+    if (!is_pack_file(path) || ::stat(this->real_(path).c_str(), &info) != 0 || S_ISDIR(info.st_mode))
+      continue;
+    const CardEntry found = entry_of(entry->d_name, info);
+    bool used = false;
+    for (CardPack &pack : expected) {
+      if (pack.file == found.name)
+        pack.there = pack.size == found.size;
+      // Its part may be gone on with
+      used = used || pack.file == found.name || found.name.compare(0, pack.file.size() + 1, pack.file + ".") == 0;
+    }
+    if (!used && others.size() < kMaxOthers)
+      others.push_back(found);
+  }
+  closedir(dir);
+  return CardResult::OK;
+}
+
+// A piece of the pack read: its header first, then what its digest covers.
+void CardFiles::step_check_() {
+  const CardPack *pack = this->pack_(this->job_.path);
+  if (pack == nullptr)
+    return this->end_job_(CardResult::UNEXPECTED);
+  const std::string &path = this->checked_partial_.empty() ? this->job_.path : this->checked_partial_;
+  if (this->checked_file_ < 0) {
+    this->checked_file_ = ::open(this->real_(path).c_str(), O_RDONLY);
+    if (this->checked_file_ < 0)
+      return this->end_job_(result_of(errno));
+    this->checked_hash_ = kFnvOffset;
+    this->checked_head_ = false;
+    return;
+  }
+  if (this->job_.bytes < pack->size) {
+    std::vector<uint8_t> piece(size_t(std::min<uint64_t>(kAssetPiece, pack->size - this->job_.bytes)));
+    const ssize_t got = ::read(this->checked_file_, piece.data(), piece.size());
+    if (got < 0)
+      return this->end_job_(CardResult::FAILED);
+    size_t from = 0;
+    if (this->job_.bytes == 0) {
+      from = kPackHead;
+      this->checked_head_ = size_t(got) > kPackHead && std::memcmp(piece.data(), "ZSP1", 4) == 0 &&
+                            load_le32(piece.data() + 4) == pack->size && load_le32(piece.data() + 8) == pack->digest;
+    }
+    if (got > 0 && this->checked_head_) {
+      this->checked_hash_ = fnv1a(this->checked_hash_, piece.data() + from, size_t(got) - from);
+      this->job_.bytes += uint64_t(got);
+      return;
+    }
+  }
+  if (!this->checked_head_ || this->job_.bytes != pack->size || this->checked_hash_ != pack->digest) {
+    const std::string partial = this->checked_partial_;
+    this->end_job_(CardResult::DAMAGED);
+    if (!partial.empty())
+      ::unlink(this->real_(partial).c_str());
+    return;
+  }
+  if (this->checked_partial_.empty())
+    return this->end_job_(CardResult::OK);
+  if (this->in_use && this->in_use(this->job_.path))
+    return;  // the display reads the file there is: at a later step
+  const std::string partial = this->checked_partial_;
+  this->end_job_(CardResult::OK);  // closes it
+  this->settle();
+  this->job_.result = this->place_(partial, this->job_.path);
+  if (this->job_.result == CardResult::OK && this->pack_received)
+    this->pack_received();
+}
+
 // ---- the jobs
 
 CardResult CardFiles::start(CardJob::Kind kind, const std::string &path) {
   if (this->job_.running)
     return CardResult::BUSY;
-  const CardResult allowed = this->check_(path, kind == CardJob::REMOVE ? Use::REMOVE : Use::READ);
+  // A pack is checked whether the display's folder is shown or not
+  const CardResult allowed = kind != CardJob::CHECK ? this->check_(path, kind == CardJob::REMOVE ? Use::REMOVE : Use::READ)
+                             : this->root_.empty()  ? CardResult::NO_CARD
+                             : this->pack_(path) == nullptr ? CardResult::UNEXPECTED
+                                                            : CardResult::OK;
   if (allowed != CardResult::OK)
     return allowed;
   CardEntry entry;
@@ -472,6 +619,10 @@ CardResult CardFiles::start(CardJob::Kind kind, const std::string &path) {
   this->folders_.clear();
   this->batch_.clear();
   this->from_ = 0;
+  if (kind == CardJob::CHECK) {
+    this->job_.running = true;
+    return CardResult::OK;
+  }
   if (entry.folder) {
     this->job_.running = true;
     this->job_.folders = kind == CardJob::COUNT ? 1 : 0;
@@ -490,7 +641,9 @@ CardResult CardFiles::start(CardJob::Kind kind, const std::string &path) {
 void CardFiles::step() {
   if (!this->job_.running)
     return;
-  if (this->job_.kind == CardJob::COUNT)
+  if (this->job_.kind == CardJob::CHECK)
+    this->step_check_();
+  else if (this->job_.kind == CardJob::COUNT)
     this->step_count_();
   else
     this->step_remove_();
@@ -506,6 +659,10 @@ void CardFiles::end_job_(CardResult result) {
   this->job_.result = result;
   this->folders_.clear();
   this->batch_.clear();
+  if (this->checked_file_ >= 0)
+    ::close(this->checked_file_);
+  this->checked_file_ = -1;
+  this->checked_partial_.clear();
 }
 
 CardResult CardFiles::remove_file_(const std::string &path) {

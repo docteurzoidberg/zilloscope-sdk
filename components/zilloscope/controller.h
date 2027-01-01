@@ -169,6 +169,10 @@ class Controller {
   void asset_failed(const std::string &name, AssetFileState why = AssetFileState::UNREADABLE) {
     asset_loader_.failed(name, asset_step_(), why);
   }
+  // The packs a display is to find on its memory card: those the firmware has not. The same once it has read them.
+  std::vector<AssetRequest> card_assets() const;
+  // One of them has come to the card: what could not be read is asked for again, the effect shown without it starts.
+  void card_assets_changed() { asset_card_was_in_ = false; }
   // Why the effect shown has not its pack on the display; READY when it has it, or needs none.
   AssetFileState asset_missing() const { return asset_missing_; }
   // The effect asked for, its pack on its way from the card; empty for none.

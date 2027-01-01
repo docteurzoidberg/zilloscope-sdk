@@ -42,6 +42,14 @@ void Controller::draw_missing_asset_(uint64_t now_ms) {
   draw_missing_asset(effect_canvas_, asset_missing_, type, entry != nullptr ? entry->digest : 0, now_ms);
 }
 
+std::vector<AssetRequest> Controller::card_assets() const {
+  std::vector<AssetRequest> out;
+  for (const auto &entry : registry_.assets().entries())
+    if (asset_loader_.brought(entry.first))
+      out.push_back({entry.first, entry.second.digest, entry.second.size});
+  return out;
+}
+
 // The packs read ahead: each effect's in turn, when it still fits.
 void Controller::choose_preload_() {
   preload_.clear();

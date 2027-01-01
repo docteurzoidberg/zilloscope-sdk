@@ -38,6 +38,7 @@ SdImageStore::SdImageStore()
     uint64_t total = 0, free = 0;
     return this->card_ != nullptr && esp_vfs_fat_info(MOUNT, &total, &free) == ESP_OK ? free : uint64_t(0);
   };
+  this->card_files_.pack_received = [this] { this->tell_(new Event{Event::PACK}); };
   ::zilloscope::share_card(
       this->card_files_, this->assets_, [this] { return this->files_.get(); },
       [this](const std::string &id) {  // out of the loop's list
@@ -104,6 +105,10 @@ void SdImageStore::handle_(Event &event) {
     case Event::ASSET:
       if (this->asset_read)
         this->asset_read(std::move(event.asset));
+      break;
+    case Event::PACK:
+      if (this->pack_received)
+        this->pack_received();
       break;
     case Event::UNMOUNTED: {
       this->available_ = false;
@@ -247,6 +252,13 @@ bool SdImageStore::ask_asset(const ::zilloscope::AssetRequest &request) {
   return this->ask_(op);
 }
 
+void SdImageStore::expect_packs(std::vector<::zilloscope::AssetRequest> packs) {
+  auto *op = new Op{Op::FILES};
+  op->files = [packs](::zilloscope::CardFiles &files) { files.expect_packs(packs); };
+  if (!this->ask_(op))
+    ESP_LOGE(TAG, "The card's task does not know the packs expected");
+}
+
 bool SdImageStore::with_files(const std::function<void(::zilloscope::CardFiles &)> &work) {
   // `work` and what it refers to belong to the caller: the task takes its turn only if the caller still waits, and the
   // caller leaves only before that, or once it is done
@@ -337,7 +349,7 @@ void SdImageStore::step_files_() {
   if (!this->card_files_.job().running)
     return;
   this->card_files_.step();
-  if (!this->card_files_.job().running && this->card_files_.job().kind == ::zilloscope::CardJob::REMOVE)
+  if (!this->card_files_.job().running && this->card_files_.job().kind != ::zilloscope::CardJob::COUNT)
     this->tell_room_();
 }
 
@@ -632,6 +644,8 @@ void SdBinding::loop() {
     this->store_.ejected = [procedure](bool ok) { procedure->report_eject(ok); };
     controller->set_asset_preload(
         std::min(size_t(4 * 1024 * 1024), heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 4));
+    this->store_.expect_packs(controller->card_assets());
+    this->store_.pack_received = [controller] { controller->card_assets_changed(); };
     this->store_.asset_read = [controller](::zilloscope::AssetRead &&read) { take_asset(*controller, std::move(read)); };
   }
   for (const ::zilloscope::AssetRequest &request : this->parent_->controller()->asset_requests())

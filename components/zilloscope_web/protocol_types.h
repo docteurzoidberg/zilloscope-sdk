@@ -102,6 +102,9 @@ constexpr uint8_t kCount = 10;
 constexpr uint8_t kRemove = 11;
 constexpr uint8_t kJob = 12;
 constexpr uint8_t kStop = 13;
+constexpr uint8_t kPacks = 14;
+constexpr uint8_t kCheck = 15;
+constexpr uint8_t kLast = 15;
 }  // namespace files
 
 }  // namespace web_protocol

@@ -17,7 +17,10 @@
 //   WRITE   path, token, size, replace, offset, bytes   -> "offset": the next one
 //   END     path, token, size, replace    (the file in its place)
 //   CANCEL  path, token
-//   COUNT, REMOVE  path                   -> "job"; JOB: how it goes; STOP: ends it
+//   COUNT, REMOVE, CHECK  path            -> "job"; JOB: how it goes; STOP: ends it. CHECK: a pack of assets read
+//   PACKS                                 -> "packs":[{"name","digest","size","path","there"}], those the display expects on
+//                                            its card; "others":[{"path","size"}], the files of the packs' folder of no
+//                                            more use. END of a pack answers a "job" too, CHECK: it is read back first.
 //
 // Answered by JSON with "result" (card_result_name): status 200 when it is "ok", 409 otherwise; READ by the bytes. 400: not a
 // call; 500: the card's task does not answer. Requests of other sites' pages are refused before they come here (403).

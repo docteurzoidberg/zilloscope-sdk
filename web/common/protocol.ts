@@ -19,4 +19,4 @@ export const SetupType = { REQUEST: 48, PROCEDURE: 49, STATE: 50, BEGIN: 51, COM
 export const FEATURES: Record<string, readonly [number, number]> = { paint: [16, 20], home: [24, 29], storage: [32, 39], live: [40, 42], setup: [48, 55] };
 /* The calls of /zilloscope/files (common/card-files.ts), not messages of the channel */
 export const MAX_SLICE = 262144;
-export const FileOp = { INFO: 1, LIST: 2, READ: 3, FOLDER: 4, MOVE: 5, BEGIN: 6, WRITE: 7, END: 8, CANCEL: 9, COUNT: 10, REMOVE: 11, JOB: 12, STOP: 13 } as const;
+export const FileOp = { INFO: 1, LIST: 2, READ: 3, FOLDER: 4, MOVE: 5, BEGIN: 6, WRITE: 7, END: 8, CANCEL: 9, COUNT: 10, REMOVE: 11, JOB: 12, STOP: 13, PACKS: 14, CHECK: 15 } as const;

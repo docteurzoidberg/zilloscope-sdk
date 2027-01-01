@@ -2310,6 +2310,28 @@ void test_assets_read_ahead() {
 }
 
 // An effect without its pack: the unavailable screen and its reason, on a mirror that has not the pack either.
+// A pack sent to the card while its effect is shown without it: read at once, not at the next retry.
+void test_assets_sent() {
+  CardDevice d(1);
+  check(d.device->card_assets().size() == 3, "sent: the packs the firmware has not");
+  d.card(true);
+  d.run(kStartSteps);
+  for (std::string name = d.asked(); !name.empty(); name = d.asked()) {
+    d.device->asset_failed(name, AssetFileState::ABSENT);
+    d.run(2);
+  }
+  d.start("mosaid");
+  d.run(3);
+  if (d.asked() == "mosaid")
+    d.device->asset_failed("mosaid", AssetFileState::ABSENT);
+  d.run(3);
+  check(d.device->asset_missing() == AssetFileState::ABSENT && d.asked().empty(), "sent: not there yet");
+  d.device->card_assets_changed();
+  d.run(2);
+  check(d.asked() == "mosaid", "sent: read at once");
+  check(d.device->card_assets().size() == 3, "sent: the packs expected stay the same");
+}
+
 void test_assets_unavailable() {
   CardDevice d(0, false);
   d.run(kStartSteps);
@@ -2598,6 +2620,7 @@ int main() {
     test_assets_read_ahead();
     test_assets_changes_while_loading();
     test_assets_unavailable();
+  test_assets_sent();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

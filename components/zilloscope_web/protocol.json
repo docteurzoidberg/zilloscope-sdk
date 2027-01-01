@@ -81,7 +81,9 @@
       "COUNT": 10,
       "REMOVE": 11,
       "JOB": 12,
-      "STOP": 13
+      "STOP": 13,
+      "PACKS": 14,
+      "CHECK": 15
     }
   }
 }

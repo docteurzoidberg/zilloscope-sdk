@@ -12,8 +12,16 @@ export interface CardEntry {
   size: number;
   modified: number;  // seconds since 1970
 }
+/* A pack of assets the display expects on its card (`assets: sd`); there: a file of its name and size */
+export interface CardPack {
+  name: string;
+  digest: string;
+  size: number;
+  path: string;
+  there: boolean;
+}
 export interface CardJob {
-  kind: 'count' | 'remove';
+  kind: 'count' | 'remove' | 'check';
   path: string;
   running: boolean;
   result: string;
@@ -138,24 +146,31 @@ export class CardFiles {
       ({ offset } = await this.ask<{ offset: number }>({ op: FileOp.WRITE, ...call, offset }, data, signal));
       progress?.(offset, file.size);
     }
-    await this.ask({ op: FileOp.END, ...call }, undefined, signal);
+    await this.job({ op: FileOp.END, ...call });  // a pack of assets is read back before it is in its place
   }
   cancelUpload(path: string, size: number, token: number): Promise<unknown> {
     return this.ask({ op: FileOp.CANCEL, path, size, token });
   }
 
   private async job(call: CardCall, each?: (job: CardJob) => void): Promise<CardJob> {
-    let { job } = await this.ask<{ job: CardJob }>(call);
-    while (job.running) {
+    let { job } = await this.ask<{ job?: CardJob }>(call);
+    while (job?.running) {
       each?.(job);
       await new Promise((resolve) => setTimeout(resolve, 200));
-      ({ job } = await this.ask<{ job: CardJob }>({ op: FileOp.JOB }));
+      ({ job } = await this.ask<{ job?: CardJob }>({ op: FileOp.JOB }));
     }
-    if (job.result !== 'ok') throw new CardError(job.result, 200);
-    return job;
+    if (job && job.result !== 'ok') throw new CardError(job.result, 200);
+    return job as CardJob;
   }
   /* What a file or a folder has; a folder is counted or removed by the display, which tells how it goes */
   count(path: string, each?: (job: CardJob) => void): Promise<CardJob> { return this.job({ op: FileOp.COUNT, path }, each); }
   remove(path: string, each?: (job: CardJob) => void): Promise<CardJob> { return this.job({ op: FileOp.REMOVE, path }, each); }
+  /* The packs of assets the display expects, and the files among them it no longer does: to remove(), if wanted */
+  packs(): Promise<{ packs: CardPack[]; others: { path: string; size: number }[] }> { return this.ask({ op: FileOp.PACKS }); }
+  sendPack(pack: CardPack, bytes: Blob, transfer?: Transfer): Promise<void> {
+    return this.upload(pack.path, bytes, Number.parseInt(pack.digest, 16), true, transfer);
+  }
+  /* Reads a pack that is there: refused as "damaged" if it is not the one expected */
+  check(path: string, each?: (job: CardJob) => void): Promise<CardJob> { return this.job({ op: FileOp.CHECK, path }, each); }
   stop(): Promise<unknown> { return this.ask({ op: FileOp.STOP }); }
 }

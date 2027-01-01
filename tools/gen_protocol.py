@@ -72,7 +72,7 @@ def cpp(protocol: dict) -> str:
     lines += ["", "// The calls of /zilloscope/files (zilloscope_sd/card_http.h), not messages of the channel", "namespace files {",
               f"constexpr size_t kMaxSlice = {files['max_slice']};"]
     lines += [f"constexpr uint8_t k{camel(name)} = {number};" for name, number in files["ops"].items()]
-    lines += ["}  // namespace files"]
+    lines += [f"constexpr uint8_t kLast = {max(files['ops'].values())};", "}  // namespace files"]
     lines += ["", "}  // namespace web_protocol", "}  // namespace zilloscope", ""]
     return "\n".join(lines)
 

@@ -1,6 +1,6 @@
 // Native and WebAssembly tests of the memory card's files (components/zilloscope_sd/card_files.h): lists in pages,
 // accents, what FAT refuses and paths that would leave the card, the display's own folder hidden or read and removed
-// only, slices read, files received whole, cut and gone on with, cancelled, replaced, out of order or too large, folders
+// only, its packs of assets received when they are expected and read back first, slices read, files received whole, cut and gone on with, cancelled, replaced, out of order or too large, folders
 // counted and removed step by step, a file in use, the card taken out at any time. No file is left open.
 #include <dirent.h>
 #include <fcntl.h>
@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../components/zilloscope/asset_files.h"
+#include "../components/zilloscope/hash.h"
 #include "../components/zilloscope_sd/card_files.h"
 #include "../components/zilloscope_web/file_image_store.h"
 
@@ -353,6 +354,153 @@ void test_own(CardFiles &files) {
   rmdir((g_root + "/zilloscope").c_str());
 }
 
+// A pack of one section (the format: assets.h), and what the display expects of it.
+Bytes make_pack(const std::string &name, size_t length, uint8_t seed, AssetRequest &request) {
+  const size_t table = 16 + kAssetNameSize, start = table + kAssetNameSize + 8;
+  Bytes out(start + length);
+  const auto put32 = [&out](size_t at, uint32_t value) {
+    for (int i = 0; i < 4; i++)
+      out[at + i] = uint8_t(value >> (8 * i));
+  };
+  std::memcpy(out.data(), "ZSP1", 4);
+  put32(4, uint32_t(out.size()));
+  out[12] = 1;
+  std::memcpy(out.data() + 16, name.data(), name.size());
+  std::memcpy(out.data() + table, "data", 4);
+  put32(table + kAssetNameSize, uint32_t(start));
+  put32(table + kAssetNameSize + 4, uint32_t(length));
+  const Bytes data = sample(length, seed);
+  std::copy(data.begin(), data.end(), out.begin() + long(start));
+  const uint32_t digest = fnv1a(kFnvOffset, out.data() + 12, out.size() - 12);
+  put32(8, digest);
+  request = {name, digest, out.size()};
+  return out;
+}
+
+// What the packs' folder has, as the display tells it: "+" for a pack there, "-" for one missing, then the others.
+std::string packs_of(CardFiles &files) {
+  std::vector<CardPack> expected;
+  std::vector<CardEntry> others;
+  if (files.packs(expected, others) != CardResult::OK)
+    return "no_card";
+  std::string text;
+  for (const CardPack &pack : expected)
+    text += (pack.there ? "+" : "-") + pack.name + " ";
+  std::vector<std::string> names;
+  for (const CardEntry &other : others)
+    names.push_back(other.name);
+  std::sort(names.begin(), names.end());
+  for (const std::string &name : names)
+    text += name + " ";
+  return text;
+}
+
+CardResult send_pack(CardFiles &files, const CardUpload &upload, const Bytes &bytes) {
+  uint64_t offset = 0;
+  CardResult result = files.upload_begin(upload, offset);
+  if (result == CardResult::OK)
+    result = files.upload_write(upload, offset, bytes.data() + offset, bytes.size() - size_t(offset));
+  if (result == CardResult::OK)
+    result = files.upload_end(upload);
+  return result != CardResult::OK ? result : finish(files).result;
+}
+
+void test_packs() {
+  CardFiles files;
+  files.open(g_root);
+  mkdir((g_root + "/zilloscope").c_str(), 0775);
+  AssetRequest one, two, old;
+  const Bytes first = make_pack("one", 50000, 1, one), second = make_pack("two", 10, 2, two),
+              former = make_pack("one", 50000, 3, old);
+  AssetFiles packs([](size_t size) { return static_cast<uint8_t *>(std::malloc(size)); });
+  packs.open(g_root + "/zilloscope/assets");
+  int received = 0;
+  share_card(files, packs, [] { return nullptr; }, [](const std::string &) {});
+  files.pack_received = [&received] { received++; };
+  const std::string folder = "/zilloscope/assets/";
+  CardUpload upload{folder + asset_file(one), one.digest, one.size, true};
+  uint64_t offset;
+  expect("a pack, none expected", files.upload_begin(upload, offset), CardResult::UNEXPECTED);
+  files.expect_packs({one, two});
+  check(packs_of(files) == "-one -two ", "packs: none there");
+
+  // Received by pieces, cut, read back a step at a time, then in its place
+  expect("a pack", files.upload_begin(upload, offset), CardResult::OK);
+  expect("a pack, a slice", files.upload_write(upload, 0, first.data(), 20000), CardResult::OK);
+  files.settle();
+  check(packs_of(files) == "-one -two ", "a pack half there: its part is of use");
+  expect("a pack, again", files.upload_begin(upload, offset), CardResult::OK);
+  check(offset == 20000, "a pack gone on with");
+  expect("a pack, the rest", files.upload_write(upload, 20000, first.data() + 20000, first.size() - 20000), CardResult::OK);
+  expect("a pack, ended", files.upload_end(upload), CardResult::OK);
+  check(files.job().running && files.job().kind == CardJob::CHECK && !there(upload.path), "read back first");
+  expect("meanwhile, its part", files.upload_cancel(upload), CardResult::BUSY);
+  Bytes other;
+  files.step();
+  files.step();
+  put("/other", sample(3));
+  expect("meanwhile, another file", files.read("/other", 0, 3, other), CardResult::OK);
+  expect("a pack, read back", finish(files).result, CardResult::OK);
+  check(get(upload.path) == first && received == 1 && files.job().bytes == first.size(), "a pack in its place, told");
+  check(packs_of(files) == "+one -two ", "one there");
+  expect("checked", files.start(CardJob::CHECK, upload.path), CardResult::OK);
+  expect("checked: good", finish(files).result, CardResult::OK);
+
+  // Another content: never in its place
+  Bytes bad = first;
+  bad[30000] ^= 1;
+  expect("altered", send_pack(files, upload, bad), CardResult::DAMAGED);
+  expect("another version", send_pack(files, upload, former), CardResult::DAMAGED);
+  expect("not a pack", send_pack(files, upload, sample(first.size())), CardResult::DAMAGED);
+  check(get(upload.path) == first && received == 1 && packs_of(files) == "+one -two ", "the good one stays, nothing left");
+  upload.size--;
+  expect("another size", files.upload_begin(upload, offset), CardResult::UNEXPECTED);
+  upload.size++;
+  for (const char *path : {"/zilloscope/assets/one.zsp", "/zilloscope/assets/one-00000000.zsp", "/zilloscope/Assets/a"})
+    check(files.upload_begin({path, 1, one.size, true}, offset) != CardResult::OK, std::string("no other file: ") + path);
+
+  // The card's is damaged: told by a check, replaced once the display no longer reads it
+  put(upload.path, bad);
+  files.start(CardJob::CHECK, upload.path);
+  expect("damaged on the card", finish(files).result, CardResult::DAMAGED);
+  check(there(upload.path), "damaged on the card: left there");
+  packs.ask(one);
+  AssetRead read;
+  packs.step(read);
+  expect("replaced: begun", files.upload_begin(upload, offset), CardResult::OK);
+  files.upload_write(upload, 0, first.data(), first.size());
+  expect("replaced: ended", files.upload_end(upload), CardResult::OK);
+  for (int i = 0; i < 20; i++)
+    files.step();
+  check(files.job().running && get(upload.path) == bad, "replaced: not while it is read");
+  while (!packs.step(read)) {
+  }
+  expect("replaced", finish(files).result, CardResult::OK);
+  check(get(upload.path) == first, "replaced: the good one");
+
+  // What is of no more use: listed, removed, without the display's folder shown; the rest is not
+  expect("the second", send_pack(files, {folder + asset_file(two), 1, two.size, false}, second), CardResult::OK);
+  put(folder + asset_file(old), former);
+  put(folder + "gone-00000001.zsp.00000001.zspart", sample(3));
+  put(folder + "notes.txt", sample(3));
+  check(packs_of(files) == "+one +two gone-00000001.zsp.00000001.zspart " + asset_file(old) + " ", "others listed");
+  expect("another version removed", remove(files, folder + asset_file(old)), CardResult::OK);
+  expect("a part removed", remove(files, folder + "gone-00000001.zsp.00000001.zspart"), CardResult::OK);
+  expect("an expected one: not so", remove(files, upload.path), CardResult::NOT_FOUND);
+  expect("another file: not so", remove(files, folder + "notes.txt"), CardResult::NOT_FOUND);
+  check(packs_of(files) == "+one +two ", "others gone");
+
+  // The card taken out while a pack is read back
+  files.start(CardJob::CHECK, upload.path);
+  files.step();
+  files.close();
+  check(files.job().result == CardResult::NO_CARD && packs_of(files) == "no_card", "taken out meanwhile");
+  for (const std::string &path : {upload.path, folder + asset_file(two), folder + "notes.txt", std::string("/other")})
+    std::remove((g_root + path).c_str());
+  rmdir((g_root + "/zilloscope/assets").c_str());
+  rmdir((g_root + "/zilloscope").c_str());
+}
+
 }  // namespace
 
 int main() {
@@ -378,6 +526,7 @@ int main() {
     test_upload(files);
     test_jobs(files);
     test_own(files);
+    test_packs();
     check(names(files, "/").empty(), "nothing left");
     put("/last", sample(5));
     files.read("/last", 0, 1, bytes);

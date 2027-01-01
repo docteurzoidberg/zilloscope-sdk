@@ -76,6 +76,10 @@ class SdImageStore : public ::zilloscope::ImageStore {
   bool ask_asset(const ::zilloscope::AssetRequest &request);
   std::function<void(::zilloscope::AssetRead &&)> asset_read;
 
+  // The packs the display expects on the card, told once; `pack_received`, in poll(): one of them has come.
+  void expect_packs(std::vector<::zilloscope::AssetRequest> packs);
+  std::function<void()> pack_received;
+
   // Work on the card's files (card_files.h), done in the task, after what was asked before; a job it starts goes on
   // there, a step at a time. Waits for it: never from ESPHome's loop. False if it was not done, and will not be: the
   // task has too much to do, or has not come to it within kFilesWait.
@@ -102,7 +106,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   };
   // What the task tells the loop.
   struct Event {
-    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED, ASSET } kind;
+    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED, ASSET, PACK } kind;
     std::vector<::zilloscope::StoredImageInfo> images;  // MOUNTED
     uint64_t used = 0, total = 0;                       // MOUNTED, ROOM
     std::string id;                                     // LOST

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "../components/zilloscope/asset_files.h"
 #include "../components/zilloscope/bytes.h"
 #include "../components/zilloscope_sd/card_http.h"
 
@@ -108,7 +109,7 @@ void test_refused() {
   expect("nothing", send({}), 400, no);
   expect("too short", send(Bytes(10, 1)), 400, no);
   expect("no such call", send(encode(call_of(0, "/"))), 400, no);
-  expect("no such call, after the last", send(encode(call_of(op::kStop + 1, "/"))), 400, no);
+  expect("no such call, after the last", send(encode(call_of(op::kLast + 1, "/"))), 400, no);
   expect("bytes after a call without any", send(encode(call_of(op::kInfo, "/"), {1})), 400, no);
   expect("too long a path", send(encode(call_of(op::kInfo, "/" + std::string(kMaxCardPath, 'a')))), 400, no);
   expect("too long a slice", send(encode(call_of(op::kWrite, "/a"), Bytes(op::kMaxSlice + 1))), 400, no);
@@ -198,6 +199,16 @@ void test_whole() {
   g_answers = true;
 }
 
+// What the display expects, told to who would send it.
+void files_expect_a_pack() {
+  g_files.expect_packs({{"fighters", 0x0000abcd, 952188}});
+  expect("packs", send(encode(call_of(op::kPacks, ""))), 200,
+         "{\"result\":\"ok\",\"packs\":[{\"name\":\"fighters\",\"digest\":\"0000abcd\",\"size\":952188,"
+         "\"path\":\"/zilloscope/assets/fighters-0000abcd.zsp\",\"there\":false}],\"others\":[]}");
+  expect("check, not there", send(encode(call_of(op::kCheck, "/zilloscope/assets/fighters-0000abcd.zsp"))), 409,
+         "{\"result\":\"not_found\"}");
+}
+
 void test_calls() {
   expect("a folder", send(encode(call_of(op::kFolder, "/a \"b\""))), 409, "{\"result\":\"bad_name\"}");
   expect("a folder", send(encode(call_of(op::kFolder, "/été"))), 200, "{\"result\":\"ok\"}");
@@ -226,6 +237,7 @@ void test_calls() {
     while (g_files.job().running)
       g_files.step();
   }
+  files_expect_a_pack();
   expect("all removed", send(encode(call_of(op::kList, "/"))), 200, "{\"result\":\"ok\",\"entries\":[],\"more\":false}");
 }
 

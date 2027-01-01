@@ -1,7 +1,9 @@
 #include "card_http.h"
 
 #include <algorithm>
+#include <cstdio>
 
+#include "../zilloscope/asset_files.h"
 #include "../zilloscope/bytes.h"
 #include "../zilloscope_web/protocol.h"
 
@@ -21,7 +23,7 @@ std::string entry_fields(const CardEntry &entry) {
 }
 
 std::string job_json(const CardJob &job) {
-  return std::string(",\"job\":{\"kind\":\"") + (job.kind == CardJob::COUNT ? "count" : "remove") +
+  return std::string(",\"job\":{\"kind\":\"") + (job.kind == CardJob::COUNT ? "count" : job.kind == CardJob::REMOVE ? "remove" : "check") +
          "\",\"path\":" + web_json_string(job.path) + ",\"running\":" + (job.running ? "true" : "false") +
          ",\"result\":\"" + card_result_name(job.result) + "\"" + number("files", job.files) +
          number("folders", job.folders) + number("bytes", job.bytes) + "}";
@@ -61,7 +63,7 @@ bool CardExchange::parse_() {
   if (!in.ok())
     return false;
   const size_t body = this->total_ - (this->held_.size() - in.left());
-  if (call.op < op::kInfo || call.op > op::kStop || (call.op == op::kWrite ? body > op::kMaxSlice : body != 0)) {
+  if (call.op < op::kInfo || call.op > op::kLast || (call.op == op::kWrite ? body > op::kMaxSlice : body != 0)) {
     this->refused_ = true;
     return false;
   }
@@ -181,13 +183,42 @@ CardAnswer CardExchange::finish() {
           break;
         case op::kEnd:
           result = files.upload_end(upload);
+          if (result == CardResult::OK && files.job().running && files.job().kind == CardJob::CHECK &&
+              files.job().path == call.path)
+            more = job_json(files.job());
           break;
+        case op::kPacks: {
+          std::vector<CardPack> expected;
+          std::vector<CardEntry> others;
+          result = files.packs(expected, others);
+          const std::string folder = std::string("/") + kOwnFolder + "/" + kAssetFolder + "/";
+          more = ",\"packs\":[";
+          for (size_t i = 0; i < expected.size(); i++) {
+            char digest[9];
+            std::snprintf(digest, sizeof digest, "%08x", unsigned(expected[i].digest));
+            more += std::string(i ? "," : "") + "{\"name\":" + web_json_string(expected[i].name) + ",\"digest\":\"" + digest +
+                    "\"" + number("size", expected[i].size) + ",\"path\":" + web_json_string(folder + expected[i].file) +
+                    ",\"there\":" + (expected[i].there ? "true" : "false") + "}";
+          }
+          more += "],\"others\":[";
+          for (size_t i = 0; i < others.size(); i++)
+            more += std::string(i ? "," : "") + "{\"path\":" + web_json_string(folder + others[i].name) +
+                    number("size", others[i].size) + "}";
+          more += "]";
+          if (result != CardResult::OK)
+            more.clear();
+          break;
+        }
         case op::kCancel:
           result = files.upload_cancel(upload);
           break;
         case op::kCount:
         case op::kRemove:
-          result = files.start(call.op == op::kCount ? CardJob::COUNT : CardJob::REMOVE, call.path);
+        case op::kCheck:
+          result = files.start(call.op == op::kCount    ? CardJob::COUNT
+                               : call.op == op::kRemove ? CardJob::REMOVE
+                                                        : CardJob::CHECK,
+                               call.path);
           if (result == CardResult::OK)
             more = job_json(files.job());
           break;
