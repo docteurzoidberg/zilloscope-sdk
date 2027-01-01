@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { assetsFrom, parseAssetRequests, serveAssets, type AssetFetcher, type AssetModule } from './assets';
+import { assetsFolder, assetsFrom, parseAssetRequests, serveAssets, type AssetFetcher, type AssetModule } from './assets';
 
 function module(requests: string, memory = 64) {
   const calls: unknown[][] = [];
@@ -51,8 +51,18 @@ test('the packs of a folder: named by their digest; an answer that is not one', 
   });
   const request = { name: 'p', digest: '0000abcd', size: 2 };
   assert.deepEqual([...await assetsFrom('/a/')(request)], [1, 2]);
-  await assert.rejects(assetsFrom('/b/', '.zsp')(request), /HTTP 404/);
-  assert.deepEqual(asked, ['/a/p-0000abcd', '/b/p-0000abcd.zsp']);
+  await assert.rejects(assetsFrom('/b/')(request), /HTTP 404 \(\/b\/p-0000abcd\)/);
+  assert.deepEqual(asked, ['/a/p-0000abcd', '/b/p-0000abcd']);
+  // Beside the module, whoever serves it
+  assert.equal(assetsFolder('/zilloscope/mirror.js'), '/zilloscope/assets/');
+  assert.equal(assetsFolder('/local/zilloscope/megazillo.js?v=1a/b&abi=5'), '/local/zilloscope/assets/');
+  assert.equal(assetsFolder('http://pc:8123/megazillo.js'), 'http://pc:8123/assets/');
+});
+
+test('bytes at hand: given before anything else runs', () => {
+  const { m, calls } = module('p\t0000abcd\t4\n');
+  void serveAssets(m, () => new Uint8Array(4));
+  assert.deepEqual(calls, [['zsm_asset_bytes', 'p', 8, 4]]);
 });
 
 test('a pack that cannot be brought: the module is told, whatever the reason', async () => {

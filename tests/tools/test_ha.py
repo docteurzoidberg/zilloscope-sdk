@@ -72,6 +72,8 @@ class MountRoundTrip(unittest.TestCase):
                              {"a.txt": ha.sha256(b"one"), "bin/b": ha.sha256(b"two!")})
             self.assertEqual(method.listing(folder), [("a.txt", 3), ("bin/b", 4)])
             self.assertEqual(Path(method.where(folder)), mount / "addons" / "zilloscope_cast")
+            method.remove(folder, ["bin/b"])
+            self.assertEqual(method.listing(folder), [("a.txt", 3)])
 
     def test_put_is_whole_or_nothing(self):
         mount, source = Path(temporary_folder()), Path(temporary_folder())
@@ -141,6 +143,12 @@ class SshCommands(unittest.TestCase):
         self.assertIn("cat > /config/www/zilloscope/card.js" + ha.TEMPORARY, command)
         self.assertTrue(command.endswith(f"mv -f /config/www/zilloscope/card.js{ha.TEMPORARY} "
                                          f"/config/www/zilloscope/card.js"))
+
+    def test_remove_quotes_the_names(self):
+        method, calls = self.ssh()
+        method.remove(self.FOLDER, ["assets/a-1", "my file"])
+        self.assertEqual(calls[0][0][-1],
+                         "rm -- /config/www/zilloscope/assets/a-1 '/config/www/zilloscope/my file'")
 
     def test_listing_from_wc(self):
         method, _ = self.ssh("   12 ./card.js\n  300 ./sub/mod.js\n  312 total\n")

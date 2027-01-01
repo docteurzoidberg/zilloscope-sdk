@@ -280,6 +280,11 @@ export async function record(what: Recording, fps = 20, pictures = process.cwd()
 
   if (what.screen === 'offline' || what.screen === 'stream_remote') {
     r.mirror = await Mirror.load(pathToFileURL(WEB_MODULE).href);
+    r.mirror.assetFetcher = ({ name, digest }) => {
+      const pack = fw.asset(`${name}-${digest}`);
+      if (!pack) throw new Error('not one of the display');
+      return pack;
+    };
     for (const [key, value] of Object.entries(inputs)) r.mirror.input(key, value);
   }
   if (what.screen && (what.type || what.options)) {

@@ -6,7 +6,7 @@
    tab is shown (common/mirror-view.ts): not behind the paint tab. */
 import { LitElement, css, html, nothing } from 'lit';
 
-import { ASSETS_PATH, assetsFrom, type AssetState } from '../../../../common/assets.js';
+import type { AssetState } from '../../../../common/assets.js';
 import { fetchKeptIcon, iconResponse, keptIconPlace, keptIcons, keptIconUrl, type StorageAsk } from '../../../../common/kept-icons.js';
 import { StorageType } from '../../../../common/protocol.js';
 import type { Channel } from '../../channel';
@@ -87,7 +87,6 @@ export class HomeScreen extends LitElement {
         const etag = (init?.headers as Record<string, string> | undefined)?.['If-None-Match'] ?? '';
         return iconResponse(await fetchKeptIcon(this.storage, url, etag));
       };
-      mirror.assetFetcher = assetsFrom(ASSETS_PATH);
       await this.updateComplete;
       const canvas = this.renderRoot.querySelector('canvas');
       if (!canvas) throw new Error('no canvas');

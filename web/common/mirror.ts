@@ -6,7 +6,7 @@
 import type { LedSettings } from './display.js';
 import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
 import { argumentLines, clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
-import { serveAssets, type AssetFetcher, type AssetModule, type AssetRequest, type AssetState } from './assets.js';
+import { assetsFolder, assetsFrom, serveAssets, type AssetFetcher, type AssetModule, type AssetRequest, type AssetState } from './assets.js';
 import { HEADER, LiveType } from './protocol.js';
 import { serveIcons, type IconModule } from './remote-icons.js';
 
@@ -94,8 +94,8 @@ export class Mirror {
       this.m.ccall('zsm_icon_reload', null, ['string'], [url]);
   }
   onIcon?: (name: string, outcome: string) => void;
-  /* Brings the packs of assets the module has not (assets.ts); none: they are said missing, and the effects that read
-     them have no known frame (frameKnown). What each gave, for the page */
+  /* Brings the packs of assets the module has not (assets.ts): from beside the module that load() read, unless told
+     otherwise; none: the effects that read them have no known frame (frameKnown). What each gave, for the page */
   assetFetcher?: AssetFetcher;
   onAsset?: (request: AssetRequest, outcome: string) => void;
   private assetsComing = 0;
@@ -112,7 +112,9 @@ export class Mirror {
   /* The display's mirror module (an Emscripten ES module, <project>_web.mjs) at `url` */
   static async load(url: string, delayMs = 250): Promise<Mirror> {
     const factory = (await import(/* @vite-ignore */ url)).default as ModuleFactory;
-    return Mirror.create(factory, delayMs);
+    const mirror = await Mirror.create(factory, delayMs);
+    mirror.assetFetcher = assetsFrom(assetsFolder(url));
+    return mirror;
   }
 
   static async create(factory: ModuleFactory, delayMs = 250): Promise<Mirror> {
@@ -342,8 +344,10 @@ export class Mirror {
     const step = (this.m.ccall('zsm_tick_budget', 'number', ['number', 'number'], [epochMs, this.budget]) as number) >>> 0;
     // Before anything drawn: the module may be waiting for a pack to go on
     void serveAssets(this.m as unknown as AssetModule, this.assetFetcher && ((request) => {
+      const bytes = this.assetFetcher!(request);
+      if (bytes instanceof Uint8Array) return bytes;
       this.assetsComing++;
-      return this.assetFetcher!(request).finally(() => this.assetsComing--);
+      return bytes.finally(() => this.assetsComing--);
     }), (request, outcome) => this.onAsset?.(request, outcome));
     if (step !== target) {
       const spent = performance.now() - started;

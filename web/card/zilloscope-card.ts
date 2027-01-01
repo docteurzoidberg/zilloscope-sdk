@@ -275,6 +275,9 @@ class ZilloscopeCard extends HTMLElement {
         const address = relay ? relayIconUrl(relay, this.relay?.hello?.name, url) : undefined;
         return address ? fetch(address, init) : Promise.resolve(new Response('no relay: option relay', { status: 404 }));
       };
+      mirror.onAsset = ({ name }, outcome) => {
+        if (outcome !== 'ok') console.warn(`zilloscope-card: the pictures of ${name}: ${outcome}`);
+      };
       this.sources = mirror.inputs();
       this.screen!.classList.remove('empty');
       this.view!.show(mirror, { ...mirror.led, ...this.config!.led });
@@ -442,12 +445,16 @@ class ZilloscopeCard extends HTMLElement {
     const blind = this.blind;
     const shown = known || painted || relayed;
     if (blind && blind.hidden !== shown) blind.hidden = shown;
-    // What the placeholder says: an update (the device publishes nothing until it reboots), an effect that draws what
-    // the display senses (live), or the paint mode
-    const why = this.displayState === 'ota' ? 'ota' : this.modeType === 'effects' ? 'live' : 'paint';
+    // What the placeholder says: an update (the device publishes nothing until it reboots), an effect whose pictures
+    // did not come (common/assets.ts), one that draws what the display senses (live), or the paint mode (until the
+    // mirror, which draws the past, has left it)
+    const painting = this.modeType !== 'effects' || (blind?.dataset.why === 'paint' && !mirror.liveEffect);
+    const why = this.displayState === 'ota' ? 'ota' : (!shown && mirror.assetState) || (painting ? 'paint' : 'live');
     if (blind && blind.dataset.why !== why) {
       blind.dataset.why = why;
       blind.innerHTML = why === 'ota' ? 'update<small>the display installs a new firmware</small>'
+        : why === 'loading' ? 'loading<small>the pictures of the effect</small>'
+        : why === 'missing' ? 'no pictures<small>those of the effect did not load: copy the card\'s files to Home Assistant again</small>'
         : why === 'live' ? 'live<small>drawn from what the display senses</small>'
           : 'paint<small>drawn from the display\'s web page</small>';
     }

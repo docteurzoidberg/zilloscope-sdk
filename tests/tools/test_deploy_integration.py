@@ -8,38 +8,12 @@ import sys
 import unittest
 from pathlib import Path
 
-from helpers import temporary_folder
+from helpers import FakeHome, temporary_folder
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 
 import deploy_integration  # noqa: E402
 import zstool.ha  # noqa: E402
-
-
-class FakeHome:
-    """A copy method over a dict {path on Home Assistant: bytes}."""
-
-    automatic = True
-
-    def __init__(self, held=None):
-        self.held = dict(held or {})
-        self.put_calls = []
-
-    def where(self, folder):
-        return folder.absolute
-
-    def hashes(self, folder, names):
-        return {n: zstool.ha.sha256(self.held[f"{folder.path}/{n}"]) if f"{folder.path}/{n}" in self.held else None
-                for n in names}
-
-    def listing(self, folder):
-        prefix = folder.path + "/"
-        return [(k[len(prefix):], len(v)) for k, v in self.held.items() if k.startswith(prefix)]
-
-    def put(self, folder, source, names):
-        self.put_calls.append(list(names))
-        for name in names:
-            self.held[f"{folder.path}/{name}"] = (source / name).read_bytes()
 
 
 class Integration(unittest.TestCase):

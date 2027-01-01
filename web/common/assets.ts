@@ -11,16 +11,21 @@ export interface AssetRequest {
 /* What a page says of the pack of the effect shown (Mirror.assetState) */
 export type AssetState = '' | 'loading' | 'missing';
 
-export type AssetFetcher = (request: AssetRequest) => Promise<Uint8Array>;
+/* Bytes at hand are given at once, without a promise: a recording in virtual time does not wait */
+export type AssetFetcher = (request: AssetRequest) => Uint8Array | Promise<Uint8Array>;
 
-/* Where a display serves its packs: "<name>-<digest>" under this path, the same on the simulator */
-export const ASSETS_PATH = '/zilloscope/assets/';
+/* Where the packs of a mirror module are, whoever serves it (a display, the simulator, Home Assistant): in the folder
+   assets/ beside it, each under "<name>-<digest>" (asset_loader.h, asset_file_name) */
+export function assetsFolder(moduleUrl: string): string {
+  return `${moduleUrl.split(/[?#]/)[0].replace(/[^/]*$/, '')}assets/`;
+}
 
-/* Brings the packs from a folder of a web server, each under "<name>-<digest><suffix>" */
-export function assetsFrom(folder: string, suffix = ''): AssetFetcher {
+/* Brings the packs from such a folder */
+export function assetsFrom(folder: string): (request: AssetRequest) => Promise<Uint8Array> {
   return async ({ name, digest }) => {
-    const response = await fetch(`${folder}${name}-${digest}${suffix}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const url = `${folder}${name}-${digest}`;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status} (${url})`);
     return new Uint8Array(await response.arrayBuffer());
   };
 }
@@ -58,7 +63,8 @@ export async function serveAssets(m: AssetModule, fetcher: AssetFetcher | undefi
     let outcome: string;
     try {
       if (!fetcher) throw new Error('nowhere to ask');
-      outcome = deliverAsset(m, request, await fetcher(request));
+      const bytes = fetcher(request);
+      outcome = deliverAsset(m, request, bytes instanceof Uint8Array ? bytes : await bytes);
     } catch (error) {
       m.ccall('zsm_asset_failed', null, ['string'], [request.name]);
       outcome = `failed: ${error instanceof Error ? error.message : String(error)}`;

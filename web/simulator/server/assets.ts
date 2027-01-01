@@ -2,8 +2,9 @@
    does, on its own page's port (web.ts) and on the simulator's (main.ts). */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { ASSETS_PATH } from '../../common/assets.js';
 import type { Firmware } from './firmware.js';
+
+const ASSETS_PATH = '/zilloscope/assets/';  // beside the mirror module, as the mirrors look for them (assetsFolder)
 
 /* Answers a request for a pack; false: another request */
 export function serveAsset(req: IncomingMessage, res: ServerResponse, firmware: Firmware): boolean {

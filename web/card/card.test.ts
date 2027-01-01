@@ -243,10 +243,18 @@ test('a frame the mirror cannot know: a placeholder over a dark screen, or the f
   assert.equal(c.override(mirror), 'hold', 'drawn once');
   assert.equal(c.blind.hidden, false);
   assert.match(c.blind.textContent!, /live.*what the display senses/);
+  for (const [assetState, said] of [['loading', /loading.*pictures/], ['missing', /no pictures.*copy/]] as const) {
+    c.override({ ...mirror, assetState });
+    assert.match(c.blind.textContent!, said, 'an effect without its pictures');
+  }
   c.modeType = 'paint';
   c.override(mirror);
   assert.match(c.blind.textContent!, /paint/, 'the paint mode says so');
   c.modeType = 'effects';
+  c.override(mirror);
+  assert.match(c.blind.textContent!, /paint/, 'still, until the mirror has left it');
+  c.override({ ...mirror, liveEffect: true });
+  assert.match(c.blind.textContent!, /live/);
   c.simulator = {};  // a card with a simulator's test bench: the simulator sends the device's frames
   const sent = new Uint8Array([1, 2, 3, 4, 5, 6]);
   c.stream.push(sent);

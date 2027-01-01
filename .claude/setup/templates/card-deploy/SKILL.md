@@ -12,6 +12,7 @@ What Home Assistant serves under `/local/zilloscope/` (the folder `/config/www/z
 |---|---|---|---|
 | `zilloscope-card.js` | `web/card/zilloscope-card.ts` (Vite) | the dashboard resource `/local/zilloscope/zilloscope-card.js?v=<n>` | copy **and raise `<n>`** |
 | `<project>.js` | `build/wasm/<project>_web.mjs` (the mirror, WebAssembly inlined) | by the card: `<project>.js?v=<fingerprint of the device>&abi=<version of the calls>` | copy, nothing else |
+| `assets/<name>-<digest>` | `build/generated/<project>/assets/` (an effect's pack of pictures, `components/zilloscope/assets.h`) | by the mirror module, when the effect starts | copied with the module; its name changes with its content |
 
 The fingerprint changes with the YAML **and** with the code that draws (`registry.code_digest`): a module built again
 has a new address, the browser's cache does not hide it. Never `testbed.js` on Home Assistant.
@@ -33,7 +34,8 @@ cd {{paths.root}}
 
 The script builds each project's mirror (`tools/build_wasm.py <project> web`, log
 `{{paths.cache}}/deploy-card.log`), the card (`npm run card`), then copies only the files whose content differs from
-Home Assistant's. It shows each module's fingerprint. A line `zilloscope-card.js changed: raise the version…` calls
+Home Assistant's: the packs, the modules, then the card. With every display deployed, it also removes from `assets/` the
+packs no module asks for any more (never another file). It shows each module's fingerprint. A line `zilloscope-card.js changed: raise the version…` calls
 for step 2.
 
 <!-- if ha.copy == "smb" -->

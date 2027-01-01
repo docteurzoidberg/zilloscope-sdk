@@ -11,7 +11,7 @@ the add-on into /addons/zilloscope_cast/ (share "addons"). The method is ZS_HA_C
     auto        (or empty) the first that applies, in this order
 
 Every method answers the same calls: where (the folder as the user names it), hashes (SHA-256 of files there),
-put (copies files, creating folders), listing (files and sizes). manual answers none of them but where.
+put (copies files, creating folders), listing (files and sizes, of a folder that exists), remove (files). manual answers none of them but where.
 
 put writes each file under a temporary name (TEMPORARY appended), then renames it over the old one: a copy cut
 halfway leaves the old file whole, never a truncated one that Home Assistant would serve or build. The files go in
@@ -134,6 +134,10 @@ class _Files:
     def listing(self, folder: Folder) -> list:
         return sorted(self.walk(self.path(folder)))
 
+    def remove(self, folder: Folder, names) -> None:
+        for name in names:
+            self.unlink(self.path(folder, name))
+
 
 class _Local(_Files):
     """unc and mount: the files are reached by the system's own file functions."""
@@ -156,6 +160,9 @@ class _Local(_Files):
 
     def replace(self, path, target):
         os.replace(path, target)
+
+    def unlink(self, path):
+        Path(path).unlink()
 
     def parent(self, path):
         return str(Path(path).parent)
@@ -220,6 +227,9 @@ class Smb(_Files):
     def replace(self, path, target):
         self.client.replace(path, target)
 
+    def unlink(self, path):
+        self.client.remove(path)
+
     def parent(self, path):
         return path.rsplit("\\", 1)[0]
 
@@ -279,6 +289,9 @@ class Ssh:
                      f"chmod {oct((source / name).stat().st_mode & 0o777)[2:]} {partial} && "
                      f"mv -f {partial} {shlex.quote(target)}",
                      data=(source / name).read_bytes())
+
+    def remove(self, folder: Folder, names) -> None:
+        self.run("rm -- " + " ".join(shlex.quote(self.path(folder, name)) for name in names))
 
     def listing(self, folder: Folder) -> list:
         output = self.run(f"cd {shlex.quote(self.path(folder))} && find . -type f -exec wc -c {{}} +")
