@@ -4,6 +4,10 @@ type, brought by the project (registry.register_effect), with its name, seen by 
     zilloscope_effects:
       - fire: { name: feu, speed: 15 }
       - aquarium: { name: aquarium }
+      - fighters: { name: fighters, assets: sd }   # its pack of assets on the memory card, not in the firmware
+
+assets: (flash, the default, or sd) is an option of every effect with a pack of assets (registry.assets_place); sd
+needs the sd capability, and PSRAM on the device.
 """
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -28,12 +32,16 @@ def _effect_entry(value):
         {
             cv.GenerateID(CONF_ZILLOSCOPE_ID): cv.use_id(ZilloscopeComponent),
             cv.Required(CONF_NAME): item_name,
+            cv.Optional(registry.CONF_ASSETS): cv.string_strict,
         },
         extra=cv.ALLOW_EXTRA,
     )(options)
-    rest = {k: v for k, v in common.items() if k not in (CONF_ZILLOSCOPE_ID, CONF_NAME)}
+    rest = {k: v for k, v in common.items() if k not in (CONF_ZILLOSCOPE_ID, CONF_NAME, registry.CONF_ASSETS)}
     effect = registry.type_ref(registry.KIND_EFFECT)({"type": effect_type, **rest})
-    return {CONF_ZILLOSCOPE_ID: common[CONF_ZILLOSCOPE_ID], CONF_NAME: common[CONF_NAME], CONF_EFFECT: effect}
+    entry = {CONF_ZILLOSCOPE_ID: common[CONF_ZILLOSCOPE_ID], CONF_NAME: common[CONF_NAME], CONF_EFFECT: effect}
+    if registry.CONF_ASSETS in common:  # apart from the options: neither the effect nor the fingerprint knows it
+        entry[registry.CONF_ASSETS] = registry.assets_place(effect["type"], common[registry.CONF_ASSETS])
+    return entry
 
 
 CONFIG_SCHEMA = cv.ensure_list(_effect_entry)

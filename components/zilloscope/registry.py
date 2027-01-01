@@ -661,7 +661,8 @@ def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=N
     OPTIONAL} (a capability is an extension); icon: its icon on the display's Home Assistant dashboard, written as a
     plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome); assets: its pack of assets
     (assets.py), a .zsp file at the root of its component, written under the type's name: the core brings it to the
-    C++, which reads it with registry.assets().pack("<type>"). The option name `assets` is the core's."""
+    C++, which reads it with registry.assets().pack("<type>"). The option name `assets` is the core's: every effect
+    with a pack takes it in the YAML (assets_place)."""
     schema = schema or cv.Schema({})
     if "assets" in schema.schema:
         raise ValueError(f"effect type '{name}': the option name 'assets' is the core's")
@@ -947,9 +948,41 @@ def load_assets(infos):
     return list(loaded.values())
 
 
+CONF_ASSETS = "assets"
+ASSETS_IN_FLASH, ASSETS_ON_CARD = "flash", "sd"
+
+
+def assets_place(type_name, value):
+    """Validates the option assets: of an effect's line: where the bytes of its type's pack are, "flash" (in the
+    firmware, the default) or "sd" (on the display's memory card)."""
+    place = cv.one_of(ASSETS_IN_FLASH, ASSETS_ON_CARD, lower=True)(value)
+    if get(KIND_EFFECT, type_name).assets is None:
+        raise cv.Invalid(f"effect type '{type_name}' has no pack of assets: no option assets:")
+    return place
+
+
+def assets_on_card(full):
+    """The effect types whose pack is on the memory card (assets: sd). cv.Invalid without the sd capability, or when
+    two lines of a type do not say the same: a type has one pack."""
+    places = {}
+    for effect in full.get("zilloscope_effects", []):
+        type_name, place = effect["effect"]["type"], effect.get(CONF_ASSETS, ASSETS_IN_FLASH)
+        if places.setdefault(type_name, place) != place:
+            raise cv.Invalid(f"effect type '{type_name}': its lines share one pack of assets, 'assets: sd' is on some "
+                             "of them only: write it on all of them, or on none")
+    on_card = {type_name for type_name, place in places.items() if place == ASSETS_ON_CARD}
+    if on_card and "sd" not in full["zilloscope"].get("capabilities", {}):
+        raise cv.Invalid(f"effect type '{min(on_card)}': 'assets: sd' needs the sd capability (zilloscope: "
+                         "capabilities: sd: {})")
+    return on_card
+
+
 def loaded_assets(full):
-    """The packs of the types the display's YAML uses, in its order (the core's final validation calls it first)."""
-    return load_assets(get(ref["kind"], ref["type"]) for _, ref in _type_refs(full))
+    """The packs of the types the display's YAML uses, in its order, each with where its bytes are (the core's final
+    validation calls it first)."""
+    on_card = assets_on_card(full)
+    return [file._replace(on_card=file.name in on_card)
+            for file in load_assets(get(ref["kind"], ref["type"]) for _, ref in _type_refs(full))]
 
 
 # ---- the configuration of a display, as the device and its simulator apply it

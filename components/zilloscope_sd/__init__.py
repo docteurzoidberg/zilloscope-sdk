@@ -11,17 +11,26 @@ feature), the default one while the card is in. The card is never formatted. Dev
 
 Its setup assistant (sd_setup.h, the display page's Setup tab) checks the card (mounted, unreadable, its file system,
 size and free room), writes and reads a witness file, and ejects it. A check: nothing kept, so no calibration:.
+
+The packs of assets of the effects that say `assets: sd` are read from it into the PSRAM. Compiling writes them as they
+go on the card, in card/zilloscope/assets/ of the build folder.
 """
+import logging
+
 import esphome.codegen as cg
 from esphome.components.esp32 import add_idf_sdkconfig_option, include_builtin_idf_component
-from esphome.components.zilloscope import capability, zilloscope_ns
+from esphome.components.zilloscope import capability, registry, zilloscope_ns
 from esphome.components.zilloscope_web import ZilloscopeWebComponent
 import esphome.config_validation as cv
 from esphome import pins
+from esphome.core import CORE
+import esphome.final_validate as fv
 
 CODEOWNERS = []
 DEPENDENCIES = ["zilloscope", "zilloscope_web", "esp32"]
 AUTO_LOAD = capability.auto_load
+
+_LOGGER = logging.getLogger(__name__)
 
 CONF_ZILLOSCOPE_WEB_ID = "zilloscope_web_id"
 CONF_CLK_PIN = "clk_pin"
@@ -40,7 +49,18 @@ CONFIG_SCHEMA = capability.binding_schema(SdBinding, {
     cv.Required(CONF_D0_PIN): pins.internal_gpio_output_pin_number,
     cv.Optional(CONF_D3_PIN, default=-1): cv.Any(cv.int_range(min=-1, max=-1), pins.internal_gpio_input_pin_number),
 })
-FINAL_VALIDATE_SCHEMA = capability.final_validate("sd")
+
+
+def _final_validate(config):
+    capability.final_validate("sd")(config)
+    full = fv.full_config.get()
+    on_card = registry.assets_on_card(full)
+    if on_card and "psram" not in full:
+        raise cv.Invalid(f"effect type '{min(on_card)}': 'assets: sd' needs PSRAM (psram:), where its pack is loaded")
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 async def to_code(config):
@@ -61,3 +81,9 @@ async def to_code(config):
     add_idf_sdkconfig_option("CONFIG_LOG_DYNAMIC_LEVEL_CONTROL", True)
     add_idf_sdkconfig_option("CONFIG_LOG_TAG_LEVEL_IMPL_LINKED_LIST", True)
     add_idf_sdkconfig_option("CONFIG_LOG_TAG_LEVEL_IMPL_NONE", False)
+    # The packs the card must have, as they go on it: its own folder zilloscope/assets/
+    files = [file for file in registry.loaded_assets(CORE.config) if file.on_card]
+    folder = CORE.relative_build_path("card", "zilloscope", "assets")
+    registry.assets_module().write_files(folder, files)
+    for file in files:
+        _LOGGER.info("The memory card needs %s (%d bytes), written in %s", file.file_name, len(file.data), folder)

@@ -261,7 +261,7 @@ def generate(shared, out_root, check_device=False):
                             page_tabs(config), icons, assets,
                             registry.assets_module().source(lab_assets, "zilloscope_lab_assets") if lab_assets else "")
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
-    write_packs(out / "assets", [*identity.assets, *lab_assets])
+    registry.assets_module().write_files(out / "assets", [*identity.assets, *lab_assets])
     description = {
         "project": project,
         "source": str(source),
@@ -273,7 +273,9 @@ def generate(shared, out_root, check_device=False):
         "effects": [effect["name"] for effect in effects],
         "catalog": catalog.catalog(config, identity),
         # The packs of assets of its types (and of the test bench's others), in assets/<name>-<digest>.zsp beside.
-        "assets": [{"name": file.name, "digest": file.digest, "size": len(file.data)}
+        # sd: its bytes are on the memory card, not in the firmware (assets: sd).
+        "assets": [{"name": file.name, "digest": file.digest, "size": len(file.data),
+                    **({"sd": True} if file.on_card else {})}
                    for file in [*identity.assets, *lab_assets]],
         # The display's own web page (zilloscope_web), served by the simulator on its web_port; with the paint feature
         # when the paint extension is compiled (zilloscope_paint), the setup feature when a compiled extension has a
@@ -298,18 +300,6 @@ def write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_bytes() == data:
         return
     path.write_bytes(data)
-
-
-def write_packs(folder: Path, files) -> None:
-    """The packs of assets a display's mirrors ask for, by name and digest: those of this configuration only."""
-    wanted = {f"{file.name}-{file.digest}.zsp": file.data for file in files}
-    for path in folder.glob("*.zsp"):
-        if path.name not in wanted:
-            path.unlink()
-    for name, data in wanted.items():
-        folder.mkdir(exist_ok=True)
-        if not (folder / name).is_file():
-            (folder / name).write_bytes(data)
 
 
 def extension_tables(entities, services):

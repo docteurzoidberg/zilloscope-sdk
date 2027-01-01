@@ -481,6 +481,49 @@ class DisplayConfiguration(Registered):
         with self.assertRaisesRegex(cv.Invalid, "fire.zsp: no such file in"):
             registry.loaded_assets(self.full())
 
+    def test_a_pack_on_the_memory_card(self):
+        path = self.with_pack(name("fire"))
+        in_flash = registry.configuration(self.full(capabilities={"sd": {}}))
+        full = self.full(capabilities={"sd": {}})
+        full["zilloscope_effects"][0]["assets"] = "sd"
+        on_card = registry.configuration(full)
+        self.assertEqual([file.on_card for file in in_flash.assets + on_card.assets], [False, True])
+        # The same display for its mirrors: neither its fingerprint nor its calls know where the bytes are
+        self.assertEqual((on_card.fingerprint, on_card.calls), (in_flash.fingerprint, in_flash.calls))
+        # Its source expects the pack, and has not its bytes
+        text, size = assets.source(on_card.assets), len(path.read_bytes())
+        self.assertIn(f'expect("{name("fire")}", 0x{on_card.assets[0].digest}, {size});', text)
+        self.assertNotIn("kPack", text)
+        self.assertNotIn(".give(", text)
+        # The card's folder: its file, as the display looks for it, and no other pack
+        folder = path.parent / "card" / "assets"
+        folder.mkdir(parents=True)
+        (folder / "old-00000000.zsp").write_bytes(b"")
+        (folder / "notes.txt").write_bytes(b"")
+        assets.write_files(folder, on_card.assets)
+        self.assertEqual({file.name for file in folder.iterdir()},
+                         {f"{name('fire')}-{on_card.assets[0].digest}.zsp", "notes.txt"})
+        self.assertEqual((folder / on_card.assets[0].file_name).read_bytes(), path.read_bytes())
+
+    def test_refused_places_of_a_pack(self):
+        with self.assertRaisesRegex(cv.Invalid, "has no pack of assets"):
+            registry.assets_place(name("fire"), "sd")
+        self.with_pack(name("fire"))
+        self.assertEqual([registry.assets_place(name("fire"), place) for place in ("sd", "flash")], ["sd", "flash"])
+        with self.assertRaises(cv.Invalid):
+            registry.assets_place(name("fire"), "card")
+        full = self.full()
+        full["zilloscope_effects"][0]["assets"] = "sd"
+        with self.assertRaisesRegex(cv.Invalid, "'assets: sd' needs the sd capability"):
+            registry.loaded_assets(full)
+        full["zilloscope"]["capabilities"] = {"sd": {}}
+        second = {**full["zilloscope_effects"][0], "name": "second"}
+        full["zilloscope_effects"].append(second)
+        self.assertEqual(registry.assets_on_card(full), {name("fire")})
+        del second["assets"]
+        with self.assertRaisesRegex(cv.Invalid, "its lines share one pack of assets"):
+            registry.loaded_assets(full)
+
     def test_the_option_name_assets_is_the_cores(self):
         with self.assertRaisesRegex(ValueError, "the option name 'assets' is the core's"):
             registry.register_effect(name("glow"), "a::register", schema=cv.Schema({cv.Optional("assets"): cv.string}))

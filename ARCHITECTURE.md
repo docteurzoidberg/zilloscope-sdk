@@ -78,15 +78,17 @@ its component, written by a script of its `art/` through `components/zilloscope/
 `register_effect(assets="<type>.zsp")`, read in place by the C++ (`registry.assets().pack("<type>")`,
 `components/zilloscope/assets.h`). An effect is the only kind of type that can have one today.
 
-- **The device and the simulator** have the bytes, compiled in once. A pack's identity (its digest) is in the
-  fingerprint.
+- **The device and the simulator** have the bytes, compiled in once, unless the effect's line in the YAML says
+  `assets: sd` (the card, below). A pack's identity (its digest) is in the fingerprint, where its bytes are is not.
 - **The mirror modules have not**: they would be in the firmware twice. A mirror asks whoever serves it, when the
   effect starts, for `assets/<name>-<digest>` beside its module: the display, the simulator, or Home Assistant's
   folder of the card. It holds its frame until the pack is there, then draws the device's (`asset_loader.h`,
   `web/common/assets.ts`).
 - **A memory card can keep them as files**, `assets/<name>-<digest>.zsp` in the display's folder of the card, read whole
   into the PSRAM, a piece at a time, and checked (`asset_files.h`: the card's task on the device, the card's folder in
-  the simulator). No effect reads its pack from there yet.
+  the simulator). `assets: sd` on an effect leaves its bytes out of the firmware, which only expects the pack
+  (`registry.assets_on_card`), and compiling writes the files the card needs in `card/` of the build folder. Loading
+  them for the effect is not done yet: such an effect has no pictures for now.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

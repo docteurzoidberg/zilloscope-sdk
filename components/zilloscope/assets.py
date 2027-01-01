@@ -115,6 +115,12 @@ class AssetFile(NamedTuple):
     name: str
     digest: str
     data: bytes
+    on_card: bool = False  # its bytes are not in the firmware: the display reads them from its memory card
+
+    @property
+    def file_name(self):
+        """Its file on the card, and in the folders written to fill one (asset_files.h, asset_file)."""
+        return f"{self.name}-{self.digest}{SUFFIX}"
 
     def identity(self):
         """What the display's fingerprint says of it: not where its bytes are."""
@@ -135,21 +141,41 @@ def _load(path, _mtime, _size):
     return AssetFile(pack.name, pack.digest, data)
 
 
+def write_files(folder, files):
+    """Makes `folder` hold these packs, by name and digest, and no other one."""
+    folder = Path(folder)
+    wanted = {file.file_name: file.data for file in files}
+    for path in folder.glob(f"*{SUFFIX}"):
+        if path.name not in wanted:
+            path.unlink()
+    for name, data in wanted.items():
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / name
+        if not path.is_file() or path.read_bytes() != data:
+            path.write_bytes(data)
+
+
 def source(files, namespace="zilloscope_assets"):
     """C++ of the packs and of <namespace>::register_assets(Registry &): the same text for the device (a global of its
     main.cpp) and for the simulator and the mirrors (zilloscope_config.h). Without the bytes, only what the packs are, when
-    ZILLOSCOPE_ASSETS_APART is defined: a mirror that asks for them (asset_loader.h)."""
+    ZILLOSCOPE_ASSETS_APART is defined: a mirror that asks for them (asset_loader.h). A pack on the card (on_card) is
+    only expected, by all of them."""
     lines = ["// The packs of assets the display's types read (components/zilloscope/assets.py, assets.h).",
              f"namespace {namespace} {{"]
     calls = []
     for number, file in enumerate(files):
+        expected = f'  registry.assets().expect("{file.name}", 0x{file.digest}, {len(file.data)});'
+        if file.on_card:
+            lines.append(f"// {file.name}: {len(file.data)} bytes, on the memory card")
+            calls.append(expected)
+            continue
         lines.append("#ifndef ZILLOSCOPE_ASSETS_APART")
         lines.append(f"// {file.name}: {len(file.data)} bytes")
         lines.append(f"alignas(zilloscope::kAssetAlignment) inline constexpr uint8_t kPack{number}[] = {{")
         for start in range(0, len(file.data), 32):
             lines.append(",".join(map(str, file.data[start:start + 32])) + ",")
         lines += ["};", "#endif"]
-        calls.append(f'  registry.assets().expect("{file.name}", 0x{file.digest}, {len(file.data)});')
+        calls.append(expected)
         calls += ["#ifndef ZILLOSCOPE_ASSETS_APART",
                   f'  registry.assets().give("{file.name}", kPack{number}, sizeof(kPack{number}));', "#endif"]
     lines += ["inline void register_assets(zilloscope::Registry &registry) {", *calls, "}", f"}}  // namespace {namespace}"]
