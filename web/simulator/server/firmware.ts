@@ -315,6 +315,7 @@ export class Firmware {
 
   /* A call of /zilloscope/files (zilloscope_sd/card_http.h), its whole body; undefined: no card reader */
   cardFiles(body: Uint8Array): { status: number; json: boolean; body: Uint8Array } | undefined {
+    if (!('_zs_files' in this.wasm)) return undefined;  // a build from before it, under a server that runs on
     const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [body.length]) as number;
     this.wasm.HEAPU8.set(body, pointer);
     const status = this.wasm.ccall('zs_files', 'number', ['number'], [body.length]) as number;

@@ -187,6 +187,8 @@ def run(project: str, options) -> None:
         message = port_taken_message(p)
         if message:
             die(message)
+    if mdns is None and os.environ.get("ZS_MDNS"):
+        mdns = os.environ["ZS_MDNS"] != "0"
     container = toolchain.elsewhere()
     host_network = container and toolchain.host_network()
     note = ""
