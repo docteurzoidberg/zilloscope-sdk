@@ -34,10 +34,29 @@ static const char *const PREFIX = "/zilloscope/";
 static const char *const ASSETS_PREFIX = "/zilloscope/assets/";
 static const size_t QUEUE_LIMIT = 32;
 static const uint32_t HTTP_WAIT_MS = 500;
+static const size_t PACED_SLICE = 8192;
+static const uint32_t PACED_PAUSE_MS = 20;
 
 static void set_nodelay(int fd) {
   int one = 1;
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+}
+
+// A large answer (hundreds of KB, read from the flash), by slices with a pause after each. Sent at once, the network
+// takes the processor from the loop, whatever this task's priority: measured on Megazillo with a pack of 952 KB, a
+// render of 60 to 230 ms, the display frozen meanwhile. At this pace (3 s instead of 0.5) no render over 20 ms: no step
+// late with `fighters`, a few skipped with the heaviest effect (`getaway` by night). `response` has the headers; its
+// length is not announced (chunked encoding).
+static void send_paced(AsyncWebServerRequest *request, AsyncWebServerResponse *response) {
+  httpd_req_t *req = *request;
+  const char *data = response->get_content_data();
+  const size_t size = response->get_content_size();
+  for (size_t at = 0; at < size; at += PACED_SLICE) {
+    if (httpd_resp_send_chunk(req, data + at, std::min(PACED_SLICE, size - at)) != ESP_OK)
+      return;  // the reader has gone
+    delay(PACED_PAUSE_MS);
+  }
+  httpd_resp_send_chunk(req, nullptr, 0);
 }
 
 namespace {
@@ -308,10 +327,10 @@ void ZilloscopeWebComponent::send_asset_(AsyncWebServerRequest *request, const s
     request->send(request->beginResponse(404, "text/plain", std::string("not found")));
     return;
   }
-  // Sent at once (httpd_resp_send): `asset` holds the bytes meanwhile.
+  // `asset` holds the bytes until they are all sent
   auto *response = request->beginResponse(200, "application/octet-stream", asset.data, asset.size);
   response->addHeader("Cache-Control", "max-age=31536000, immutable");
-  request->send(response);
+  send_paced(request, response);
 }
 
 // The channel's fallback: one message in the body, the answers of the loop in the response (framed by send_).
@@ -373,7 +392,7 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
                                             ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");
     response->addHeader("Cache-Control", "no-cache");
-    request->send(response);
+    send_paced(request, response);
 #endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
   } else if (url == "/zilloscope/mirror.js") {
@@ -381,7 +400,7 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
         request->beginResponse(200, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE);
     response->addHeader("Content-Encoding", "gzip");
     response->addHeader("Cache-Control", "no-cache");
-    request->send(response);
+    send_paced(request, response);
 #endif
   } else {
     request->send(request->beginResponse(404, "text/plain", std::string("not found")));
