@@ -11,7 +11,8 @@
    common/live-cache.ts), then the messages as they come.
    An effect that reads a pack of assets (components/zilloscope/assets.h) is followed from its start; its mirror,
    built without the packs' bytes, gets them late, as a page that asks the display for them. With packs on the memory
-   card (`assets: sd`), the card is put in just before: the device reads them, and the effect starts once it has its own.
+   card (`assets: sd`), the card is put in just before: the device reads them, and the effect starts once it has its own;
+   then again without the card (nocard:<effect>): both draw the unavailable screen.
 
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.
 
@@ -64,13 +65,13 @@ interface Frame { hash: number; frame: Uint8Array }
 
 interface Result { compared: number; lines: string[]; mirrored: boolean; unknown: number }
 
-/* `mode`: a mode's name, stream, live:<effect> or assets:<effect> */
+/* `mode`: a mode's name, stream, live:<effect>, assets:<effect> or nocard:<effect> */
 async function replay(mode: string, durationMs: number): Promise<Result> {
   let seed = 12345;  // jitter: repeatable runs
   const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
   const liveEffect = mode.startsWith('live:') ? mode.slice(5) : undefined;
 
-  const assetsEffect = mode.startsWith('assets:') ? mode.slice(7) : undefined;
+  const assetsEffect = /^(assets|nocard):/.test(mode) ? mode.slice(7) : undefined;
 
   const device = await Firmware.load(SETTINGS);
   // Home Assistant's values the simulator starts with (its simulator.json's inputs), as the server gives them: the
@@ -116,7 +117,7 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
     t += 30 + Math.round(random() * 10);
     deviceTick();
   }
-  if (assetsEffect && CARD_PACKS.length) {
+  if (mode.startsWith('assets:') && CARD_PACKS.length) {
     device.capability('sd', true);
     for (let i = 0; i < 3; i++) {
       t += 33;
@@ -247,17 +248,20 @@ async function liveEffects(): Promise<string[]> {
   return found;
 }
 
-/* The effects of the display whose type has a pack of assets */
+/* The replays of the display's effects whose type has a pack of assets */
 function assetsEffects(): string[] {
   const { assets, catalog } = projectConfig();
-  return (catalog?.configured.effects ?? []).filter(({ type }) => assets?.some(({ name }) => name === type)).map(({ name }) => name);
+  return (catalog?.configured.effects ?? []).flatMap(({ type, name }) => {
+    const pack = assets?.find((asset) => asset.name === type);
+    return pack ? [`assets:${name}`, ...(pack.sd ? [`nocard:${name}`] : [])] : [];
+  });
 }
 
 const seconds = Number(process.argv[2] ?? 60);
 const asked = process.argv[3];
 const modes = asked && asked !== 'live' && asked !== 'assets' ? [asked] : asked ? [] : [...projectConfig().modes, 'stream'];
 if (!asked || asked === 'live') modes.push(...(await liveEffects()).map((effect) => `live:${effect}`));
-if (!asked || asked === 'assets') modes.push(...assetsEffects().map((effect) => `assets:${effect}`));
+if (!asked || asked === 'assets') modes.push(...assetsEffects());
 console.log(`${PROJECT}: ${modes.join(', ')}, ${seconds} s each`);
 let failed = false;
 for (const mode of modes) {

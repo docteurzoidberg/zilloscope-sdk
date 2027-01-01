@@ -5,7 +5,7 @@
 // which names the same fields:
 //
 //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-//    seed;live;clock;shift;utc_offset;capabilities;setup;item"
+//    seed;live;clock;shift;utc_offset;capabilities;setup;item;asset"
 //
 // at: the step from which it applies (every change applies from the start of a step); state: state_name(); ntype:
 // the shown notification's type, -1 without one; seed: hexadecimal; live: the stream has a live source; clock: the
@@ -15,7 +15,8 @@
 // (setup.h), "<extension>:<step>" with its step from 0, empty without one; item: Home Assistant's choice of an item
 // in the current mode (ItemChoice), "<item>:<from>:<since step>:<rotate 1|0>" in hexadecimal (from empty
 // for none), empty for none (the rotation from the
-// epoch).
+// epoch); asset: why the effect has not its pack of assets, an AssetFileState by its number (asset_loader.h), empty
+// when it has it, or needs none: it then shows its unavailable screen.
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -68,12 +69,13 @@ struct DisplayState {
   std::string setup_extension;   // the setup assistant running, empty without one (or from an older device)
   uint32_t setup_step{0};
   ItemChoice item;               // in the current mode; none from an older device
+  uint8_t asset{0};              // why the effect has not its pack, 0: it has
 };
 
 std::string encode_display_state(const DisplayState &state);
 // False if the text is not a display state of this version. The fields after the seed may be missing (a device
 // older than them): live and clock are then true, shift 0, utc_offset unknown, no capability, no setup, no item
-// chosen.
+// chosen, no pack missing.
 bool decode_display_state(const std::string &text, DisplayState &state);
 
 }  // namespace zilloscope

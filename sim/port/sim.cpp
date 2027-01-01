@@ -508,7 +508,7 @@ static void serve_card() {
     if (read.state == zilloscope::AssetFileState::READY)
       g_controller->asset_bytes(read.request.name, std::move(read.bytes), read.request.size, true);
     else
-      g_controller->asset_failed(read.request.name);
+      g_controller->asset_failed(read.request.name, read.state);
   }
   auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
   if (sd == nullptr)  // a display without the sd capability

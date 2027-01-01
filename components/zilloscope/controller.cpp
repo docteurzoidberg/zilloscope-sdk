@@ -466,6 +466,8 @@ void Controller::advance_effect_() {
   const CapabilityMask missing = effect_capabilities_.required & ~present_;
   if (missing != 0)
     effect_->render_unavailable(effect_canvas_, ctx, missing);
+  else if (asset_missing_ != AssetFileState::READY)
+    draw_missing_asset_(ctx.now_ms);
   else
     effect_->draw_step(effect_canvas_, ctx);
   if (timing_clock_ != nullptr)
@@ -1038,7 +1040,14 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
   effect_ = registry_.effects().make(effects_[index].type, effects_[index].params, registry_);
   effect_capabilities_ = effect_ ? effect_->capabilities() : EffectCapabilities();
   const AssetTable::Entry *assets = registry_.assets().find(effects_[index].type);
-  lacking_assets_ = assets != nullptr && assets->pack.empty() ? effects_[index].type : std::string();
+  const bool lacking = assets != nullptr && assets->pack.empty();
+  // A mirror needs no pack for the unavailable screen of a display that has not its own
+  lacking_assets_ = lacking && (!mirror_ || asset_missing_ == AssetFileState::READY) ? effects_[index].type : std::string();
+  if (!mirror_) {
+    asset_missing_ = AssetFileState::READY;
+    if (lacking)
+      asset_missing_ = missing_reason_();
+  }
   if (assets != nullptr && !assets->pack.empty())
     drop_assets_(effects_[index].type);  // the previous effect, gone, read another one
   live_following_ = false;  // a mirror follows a live effect from a snapshot of this very start
@@ -1056,6 +1065,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
 
 void Controller::clear_effect_() {
   changed_();
+  asset_missing_ = AssetFileState::READY;
   live_following_ = false;
   lacking_assets_.clear();
   effect_.reset();

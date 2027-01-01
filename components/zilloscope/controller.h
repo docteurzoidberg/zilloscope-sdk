@@ -163,9 +163,14 @@ class Controller {
   // effect's frames (frame_known()), and replays it from its start if they come.
   std::vector<AssetRequest> asset_requests() { return asset_loader_.requests(); }
   AssetResult asset_bytes(const std::string &name, AssetBytes bytes, size_t size, bool checked = false);
-  // The effect shown draws without its pack.
+  // The effect shown has not its pack. A display then draws the unavailable screen (asset_missing()), as its mirrors do;
+  // a mirror, alone in that case, cannot know the frame.
   bool lacks_assets() const { return effects_mode_() && !lacking_assets_.empty(); }
-  void asset_failed(const std::string &name) { asset_loader_.failed(name, asset_step_()); }
+  void asset_failed(const std::string &name, AssetFileState why = AssetFileState::UNREADABLE) {
+    asset_loader_.failed(name, asset_step_(), why);
+  }
+  // Why the effect shown has not its pack on the display; READY when it has it, or needs none.
+  AssetFileState asset_missing() const { return asset_missing_; }
   // The effect asked for, its pack on its way from the card; empty for none.
   std::string loading_effect() const {
     return loading_effect_ >= 0 ? effects_[size_t(loading_effect_)].name : std::string();
@@ -400,6 +405,8 @@ class Controller {
   void choose_preload_();
   void drop_assets_(const std::string &shown);  // all but those read ahead and this type's
   bool asset_card_in_() const;
+  void draw_missing_asset_(uint64_t now_ms);
+  AssetFileState missing_reason_() const;  // of the effect shown, which has not its pack
   bool has_assets_(int index) const;     // the effect's pack is there, or it has none
   bool awaits_assets_(int index) const;  // it is not, and may come from the card
   uint32_t asset_step_() const { return mirror_ ? tick_step_ : change_step_(); }
@@ -617,6 +624,7 @@ class Controller {
   bool replay_screen_{false}, replay_effect_{false};
   uint32_t tick_step_{0};         // the step asked for by the last tick, which a mirror may not have reached
   std::string lacking_assets_;    // the running effect's type, started without the bytes of its pack; else empty
+  AssetFileState asset_missing_{AssetFileState::READY};  // the display's; a mirror has it from the display state
   int loading_effect_{-1};        // asked for, started once its pack has come from the card
   std::vector<std::string> preload_;  // the types whose packs are read ahead, and kept
   size_t preload_next_{0};

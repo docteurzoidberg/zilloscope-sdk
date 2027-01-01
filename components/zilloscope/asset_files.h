@@ -17,16 +17,6 @@ namespace zilloscope {
 constexpr const char *kAssetFolder = "assets";  // in the folder the display has on the card
 constexpr size_t kAssetPiece = 16384;           // whole sectors of a card
 
-enum class AssetFileState : uint8_t {
-  READY,       // read and checked
-  NO_CARD,     // no card, or taken out meanwhile
-  ABSENT,      // no such file
-  UNREADABLE,  // the file is there, reading it failed
-  REFUSED,     // read, but not the pack asked for: AssetRead::refusal says why
-  NO_MEMORY,
-};
-const char *asset_file_state_name(AssetFileState state);  // "ready", "no_card"...
-
 // What became of a pack asked for.
 struct AssetRead {
   AssetRequest request;

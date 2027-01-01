@@ -9,18 +9,6 @@
 
 namespace zilloscope {
 
-const char *asset_file_state_name(AssetFileState state) {
-  switch (state) {
-    case AssetFileState::READY: return "ready";
-    case AssetFileState::NO_CARD: return "no_card";
-    case AssetFileState::ABSENT: return "absent";
-    case AssetFileState::UNREADABLE: return "unreadable";
-    case AssetFileState::REFUSED: return "refused";
-    case AssetFileState::NO_MEMORY: return "no_memory";
-  }
-  return "?";
-}
-
 std::string asset_file(const AssetRequest &request) { return asset_file_name(request.name, request.digest) + ".zsp"; }
 
 void AssetFiles::open(const std::string &folder) {

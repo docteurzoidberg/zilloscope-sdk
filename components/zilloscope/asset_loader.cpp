@@ -16,6 +16,18 @@ std::string asset_requests_text(const std::vector<AssetRequest> &requests) {
   return text;
 }
 
+const char *asset_file_state_name(AssetFileState state) {
+  switch (state) {
+    case AssetFileState::READY: return "ready";
+    case AssetFileState::NO_CARD: return "no_card";
+    case AssetFileState::ABSENT: return "absent";
+    case AssetFileState::UNREADABLE: return "unreadable";
+    case AssetFileState::REFUSED: return "refused";
+    case AssetFileState::NO_MEMORY: return "no_memory";
+  }
+  return "?";
+}
+
 std::string asset_file_name(const std::string &name, uint32_t digest) {
   char rest[12];
   std::snprintf(rest, sizeof rest, "-%08x", unsigned(digest));
@@ -79,19 +91,26 @@ AssetResult AssetLoader::deliver(const std::string &name, AssetBytes bytes, size
       held_[name] = std::move(bytes);
   }
   if (result != AssetResult::OK) {
-    failed(name, step);
+    failed(name, step, AssetFileState::REFUSED);
     return result;
   }
+  failures_.erase(name);
   wanted_.erase(it);
   return AssetResult::OK;
 }
 
-void AssetLoader::failed(const std::string &name, uint32_t step) {
+AssetFileState AssetLoader::failure(const std::string &name) const {
+  const auto it = failures_.find(name);
+  return it == failures_.end() ? AssetFileState::READY : it->second;
+}
+
+void AssetLoader::failed(const std::string &name, uint32_t step, AssetFileState why) {
   auto it = wanted_.find(name);
   if (it == wanted_.end())
     return;
   it->second.failed = true;
   it->second.failed_step = step;
+  failures_[name] = why;
 }
 
 ServedAsset AssetLoader::serve(const std::string &file) const {

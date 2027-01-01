@@ -90,7 +90,8 @@ its component, written by a script of its `art/` through `components/zilloscope/
   (`registry.assets_on_card`), and compiling writes the files the card needs in `card/` of the build folder.
 - **The controller loads them** (`components/zilloscope/controller_assets.cpp`): about 4 MB ahead once the card is in, the
   others when their effect is asked for. The effect shown goes on until the next one's pack is there; the mirrors see
-  an ordinary start. Without its pack an effect starts all the same, without pictures for now.
+  an ordinary start. Without its pack an effect shows the unavailable screen, which
+  says why and names the file (`unavailable.h`); the reason is in the display state, for the mirrors.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

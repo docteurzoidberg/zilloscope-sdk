@@ -75,6 +75,42 @@ void draw_unavailable(Canvas &canvas, CapabilityMask missing, uint64_t now_ms) {
   draw_missing_labels(canvas, canvas.width() / 2, top, missing, color);
 }
 
+void draw_missing_asset(Canvas &canvas, AssetFileState why, const std::string &name, uint32_t digest, uint64_t now_ms) {
+  canvas.clear();
+  const Rgb color = unavailable_color(now_ms);
+  const char *first = "NO", *second = "FILE";
+  if (why == AssetFileState::NO_CARD)
+    second = kCapabilityLabels[size_t(Capability::SD)];
+  else if (why == AssetFileState::NO_MEMORY)
+    second = "MEMORY";
+  else if (why != AssetFileState::ABSENT)
+    first = "BAD";
+  // On one line, twice as large when it fits; on two on a narrow display
+  const std::string whole = std::string(first) + " " + second;
+  const int room = canvas.width() - 2;
+  const bool one_line = text_width(kFont, whole.c_str()) <= room;
+  const int scale = one_line && text_width(kFont, whole.c_str(), 2) <= room && canvas.height() >= 6 * kFont.line_height ? 2 : 1;
+  std::string file = asset_file_name(name, digest) + ".zsp";
+  if (text_width(kFont, file.c_str()) > room)
+    file = name;
+
+  const int text_height = (one_line ? 1 : 2) * kFont.line_height * scale + 2 + kFont.line_height;
+  const int radius = std::min(int(canvas.width()), int(canvas.height())) / 8;
+  const bool icon = radius >= 4 && text_height + 2 * radius + 4 <= canvas.height() - 2;
+  const int x = canvas.width() / 2;
+  int top = (canvas.height() - text_height - (icon ? 2 * radius + 4 : 0)) / 2;
+  if (icon) {
+    draw_crossed_circle(canvas, x, top + radius, radius, color);
+    top += 2 * radius + 4;
+  }
+  for (const char *line : {one_line ? whole.c_str() : first, one_line ? nullptr : second})
+    if (line != nullptr) {
+      canvas.text(x, top, kFont, line, color, scale, Align::CENTER);
+      top += kFont.line_height * scale;
+    }
+  canvas.text(x, top + 2, kFont, file.c_str(), color, 1, Align::CENTER);
+}
+
 void Effect::render_unavailable(Canvas &canvas, const EffectContext &ctx, CapabilityMask missing) {
   draw_unavailable(canvas, missing, ctx.now_ms);
 }

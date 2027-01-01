@@ -445,6 +445,7 @@ void test_display_state() {
   s.item.from = 1;
   s.item.since_step = 4294967295u;
   s.item.rotate = false;
+  s.asset = 2;
   DisplayState d;
   const std::string text = encode_display_state(s);
   check(decode_display_state(text, d) && d.project == s.project && d.width == 192 && d.height == 64 &&
@@ -453,13 +454,17 @@ void test_display_state() {
             d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
             d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000 && d.utc_offset_known &&
             d.utc_offset == -300 && d.capabilities == 0x5a && d.setup_extension == "light" && d.setup_step == 2 &&
-            d.item == s.item,
+            d.item == s.item && d.asset == 2,
         "display state: every field back (" + text + ")");
   DisplayState unchosen = s;
   unchosen.item = ItemChoice();
   check(decode_display_state(encode_display_state(unchosen), d) && d.item == ItemChoice() &&
-            encode_display_state(unchosen).back() == ';',
+            encode_display_state(unchosen).find(";2:2;") == std::string::npos,
         "display state: no item chosen, an empty field");
+  DisplayState whole = s;
+  whole.asset = 0;
+  check(decode_display_state(encode_display_state(whole), d) && d.asset == 0 && encode_display_state(whole).back() == ';',
+        "display state: no pack missing, an empty field");
   DisplayState idle = s;
   idle.setup_extension.clear();
   check(decode_display_state(encode_display_state(idle), d) && d.setup_extension.empty() && d.setup_step == 0,
@@ -493,7 +498,10 @@ void test_display_state() {
   const std::string old = text.substr(0, text.find(";0;0;100000"));
   check(decode_display_state(old, d) && d.live && d.clock && d.shift == 0 && !d.utc_offset_known,
         "display state: an older device's");
-  const std::string before_item = text.substr(0, text.rfind(';'));
+  const std::string before_asset = text.substr(0, text.rfind(';'));
+  check(decode_display_state(before_asset, d) && d.item == s.item && d.asset == 0,
+        "display state: a device before the packs on a card, none missing");
+  const std::string before_item = before_asset.substr(0, before_asset.rfind(';'));
   check(decode_display_state(before_item, d) && d.setup_extension == "light" && d.item == ItemChoice(),
         "display state: a device before the items, none chosen");
   const std::string before_setup = before_item.substr(0, before_item.rfind(';'));
@@ -2184,7 +2192,7 @@ struct CardDevice {
   }
 
   // `preload`: how many packs are read ahead
-  explicit CardDevice(size_t preload) {
+  explicit CardDevice(size_t preload, bool mirror_has = true) {
     for (const char *type : kTypes) {
       std::vector<uint32_t> words(size() / 4);
       std::memcpy(words.data(), file.pack().data(), size());
@@ -2201,7 +2209,7 @@ struct CardDevice {
       registry.effects().add(kTypes[2], make<2>);
       for (const char *type : kTypes) {
         registry.assets().expect(type, packs[type][2], size());
-        if (i == 1)
+        if (i == 1 && mirror_has)
           registry.assets().give(type, data(type), size());
       }
       ControllerConfig config = make_config();
@@ -2225,8 +2233,7 @@ struct CardDevice {
       mirror->mirror(device->display_state(), device->notification_text());
       mirror->tick(step);
       compared++;
-      // Without its pack, the display draws what its mirror cannot
-      differences += !device->lacks_assets() && frame_hash(mirror->frame()) != frame_hash(device->frame());
+      differences += !mirror->frame_known() || frame_hash(mirror->frame()) != frame_hash(device->frame());
     }
   }
   void card(bool in) { device->set_capability_present(Capability::SD, in); }
@@ -2300,6 +2307,65 @@ void test_assets_read_ahead() {
   d.run(20);
   check(d.differences == 0, "card: the mirror draws the same (" + std::to_string(d.differences) + " of " +
                                 std::to_string(d.compared) + ")");
+}
+
+// An effect without its pack: the unavailable screen and its reason, on a mirror that has not the pack either.
+void test_assets_unavailable() {
+  CardDevice d(0, false);
+  d.run(kStartSteps);
+  d.start("mosaic");
+  d.run(3);
+  check(d.device->asset_missing() == AssetFileState::NO_CARD && d.mirror->asset_missing() == AssetFileState::NO_CARD,
+        "unavailable: no card");
+  const auto lit = [&d] {
+    int count = 0;
+    const uint8_t *p = d.device->frame().data();
+    for (int i = 0; i < g_width * g_height; i++)
+      count += p[3 * i] != 0;
+    return count;
+  };
+  check(lit() > 20, "unavailable: something said (" + std::to_string(lit()) + " lit)");
+  check(d.mirror->asset_requests().empty(), "unavailable: the mirror asks for nothing, the display has it not");
+
+  // The card in, without the file, then with another one, then the right one
+  const uint32_t no_card = d.device->display_state().size() != 0 ? frame_hash(d.device->frame()) : 0;
+  d.card(true);
+  d.run(2);
+  check(d.asked() == "mosaic" && d.device->asset_missing() == AssetFileState::NO_CARD, "unavailable: being read, as before");
+  d.device->asset_failed("mosaic", AssetFileState::ABSENT);
+  d.run(61 - 2);
+  check(d.device->asset_missing() == AssetFileState::ABSENT && frame_hash(d.device->frame()) != no_card,
+        "unavailable: no such file, said");
+  d.run(AssetLoader::kRetrySteps);
+  check(d.asked() == "mosaic", "unavailable: looked for again");
+  d.device->asset_failed("mosaic", AssetFileState::REFUSED);
+  d.run(2);
+  check(d.device->asset_missing() == AssetFileState::REFUSED, "unavailable: another file, said");
+  check(d.differences == 0, "unavailable: the same on the mirror (" + std::to_string(d.differences) + " of " +
+                                std::to_string(d.compared) + ")");
+
+  // A mirror that joins meanwhile draws it too
+  Controller late(make_config(), d.registries[1]);
+  configure(late);
+  for (const char *type : CardDevice::kTypes)
+    late.add_effect(type, type, {});
+  late.set_time(noon());
+  late.setup();
+  late.mirror(d.device->display_state(), "");
+  late.tick(d.step);
+  check(late.frame_known() && frame_hash(late.frame()) == frame_hash(d.device->frame()), "unavailable: a mirror that joins");
+
+  // Another effect, then the pack there: an ordinary start, which the mirror has to bring for itself
+  d.start("fill");
+  d.run(5);
+  check(d.device->asset_missing() == AssetFileState::READY, "unavailable: over with the effect");
+  d.start("mosaic");
+  d.run(AssetLoader::kRetrySteps + 5);
+  check(d.asked() == "mosaic" && d.bring("mosaic") == AssetResult::OK, "unavailable: there in the end");
+  check(d.differences == 0, "unavailable: still the same (" + std::to_string(d.differences) + ")");
+  d.run(1);
+  check(d.device->asset_missing() == AssetFileState::READY && !d.device->lacks_assets(), "unavailable: no more");
+  check(d.mirror->asset_requests().size() == 1, "unavailable: the mirror asks for the pack now");
 }
 
 void test_assets_changes_while_loading() {
@@ -2531,6 +2597,7 @@ int main() {
     test_assets_that_do_not_come();
     test_assets_read_ahead();
     test_assets_changes_while_loading();
+    test_assets_unavailable();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

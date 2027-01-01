@@ -34,14 +34,15 @@ bool Controller::known_(bool live_followed) const {
   // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen),
   // unless the mirror follows it from a snapshot of its state.
   const EffectCapabilities &uses = effect_capabilities_;
-  const bool live = effect_ && effects_mode_() && (uses.live & present_) != 0 && (uses.required & ~present_) == 0;
+  const bool live = effect_ && effects_mode_() && (uses.live & present_) != 0 && (uses.required & ~present_) == 0 &&
+                    asset_missing_ == AssetFileState::READY;
   return !live || live_followed;
 }
 
 bool Controller::live_drawn_() const {
   const EffectCapabilities &uses = effect_capabilities_;
   return effect_ && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY) &&
-         (uses.required & ~present_) == 0 && (uses.live & present_) != 0;
+         (uses.required & ~present_) == 0 && (uses.live & present_) != 0 && asset_missing_ == AssetFileState::READY;
 }
 
 bool Controller::live_followable() const { return !mirror_ && live_drawn_() && effect_->saves_state(); }
@@ -125,7 +126,7 @@ AssetResult Controller::asset_bytes(const std::string &name, AssetBytes bytes, s
 
 bool Controller::waits_for_assets_(uint32_t target) {
   bool wait = false;
-  if (replay_effect_ && effect_index_ >= 0 && effects_mode_()) {
+  if (replay_effect_ && effect_index_ >= 0 && effects_mode_() && asset_missing_ == AssetFileState::READY) {
     const Configured &entry = effects_[size_t(effect_index_)];
     wait = asset_loader_.want(entry.type, target) == AssetLoader::Want::WAITING && lacking_assets_ != entry.type;
     // The device has gone on to another effect, or started this one again: no need to wait for this start
@@ -174,6 +175,7 @@ std::string Controller::display_state() const {
   s.setup_extension = setup_.extension();
   s.setup_step = setup_.step();
   s.item = item_choice_;
+  s.asset = uint8_t(asset_missing_);
   return encode_display_state(s);
 }
 
@@ -271,6 +273,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   present_ = d.capabilities;
   setup_.follow(d.setup_extension, d.setup_step);
   item_choice_ = d.item;
+  asset_missing_ = AssetFileState(d.asset);
 
   State state = state_;
   for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)

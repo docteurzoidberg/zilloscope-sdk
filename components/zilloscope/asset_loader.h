@@ -46,6 +46,18 @@ struct ServedAsset {
 // name, so that a reader may keep it for ever.
 std::string asset_file_name(const std::string &name, uint32_t digest);
 
+// A pack kept in a file (asset_files.h): there, or why it is not. In the display state by its number: one is added at the
+// end.
+enum class AssetFileState : uint8_t {
+  READY,       // read and checked
+  NO_CARD,     // no card, or taken out meanwhile
+  ABSENT,      // no such file
+  UNREADABLE,  // the file is there, reading it failed
+  REFUSED,     // read, but not the pack asked for: AssetRead::refusal says why
+  NO_MEMORY,
+};
+const char *asset_file_state_name(AssetFileState state);  // "ready", "no_card"...
+
 class AssetLoader {
  public:
   enum class Want : uint8_t {
@@ -70,7 +82,9 @@ class AssetLoader {
   // The bytes of a pack asked for. Not OK: they are dropped, and the request has failed. `checked`: their digest has
   // been already (asset_files.h, in the card's task); reading them all again would hold the display's loop.
   AssetResult deliver(const std::string &name, AssetBytes bytes, size_t size, uint32_t step, bool checked = false);
-  void failed(const std::string &name, uint32_t step);
+  void failed(const std::string &name, uint32_t step, AssetFileState why = AssetFileState::UNREADABLE);
+  // Why it could not be brought the last time; READY when it never failed, or came since.
+  AssetFileState failure(const std::string &name) const;
   // Whether a pack's bytes are to be brought, or were: not those of the firmware's flash.
   bool brought(const std::string &name) const;
   // Drops the bytes brought for the other packs: no type may still read them.
@@ -85,6 +99,7 @@ class AssetLoader {
   };
   AssetTable &table_;
   std::map<std::string, Wanted> wanted_;
+  std::map<std::string, AssetFileState> failures_;
   std::map<std::string, std::shared_ptr<uint8_t[]>> held_;
   mutable std::mutex mutex_;  // what serve() reads, changed by the others
 };

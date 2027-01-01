@@ -33,6 +33,7 @@ enum Field : size_t {
   CAPABILITIES,
   SETUP,
   ITEM,
+  ASSET,
   COUNT,
 };
 constexpr char kVersion[] = "2";
@@ -110,6 +111,7 @@ std::string encode_display_state(const DisplayState &s) {
                   unsigned(s.item.since_step), s.item.rotate ? '1' : '0');
     field(item);
   }
+  field(s.asset != 0 ? std::to_string(s.asset) : std::string());
   return out;
 }
 
@@ -157,6 +159,7 @@ bool decode_display_state(const std::string &text, DisplayState &s) {
       s.item.rotate = parts[3] != "0";
     }
   }
+  s.asset = f.size() > ASSET ? uint8_t(number(f[ASSET])) : 0;
   return true;
 }
 

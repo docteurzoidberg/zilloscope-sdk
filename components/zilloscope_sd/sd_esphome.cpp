@@ -502,7 +502,7 @@ static void take_asset(::zilloscope::Controller &controller, ::zilloscope::Asset
     ESP_LOGI(TAG, "%s: %s", file.c_str(), ::zilloscope::asset_result_name(result));
     return;
   }
-  controller.asset_failed(read.request.name);
+  controller.asset_failed(read.request.name, read.state);
   ESP_LOGW(TAG, "%s: %s", file.c_str(),
            read.state == ::zilloscope::AssetFileState::REFUSED ? ::zilloscope::asset_result_name(read.refusal)
                                                                : ::zilloscope::asset_file_state_name(read.state));
@@ -540,7 +540,7 @@ void SdBinding::loop() {
   }
   for (const ::zilloscope::AssetRequest &request : this->parent_->controller()->asset_requests())
     if (!this->store_.ask_asset(request))
-      this->parent_->controller()->asset_failed(request.name);
+      this->parent_->controller()->asset_failed(request.name);  // asked for again later
   ::zilloscope::SdProcedure &procedure = this->extension_->procedure();
   procedure.set_card(this->store_.card());
   switch (procedure.take_request()) {
