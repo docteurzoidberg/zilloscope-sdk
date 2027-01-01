@@ -26,6 +26,11 @@ static constexpr TickType_t kLookEvery = pdMS_TO_TICKS(2000);
 static constexpr TickType_t kReadWait = pdMS_TO_TICKS(3000);
 static constexpr TickType_t kFilesWait = pdMS_TO_TICKS(5000);
 static constexpr TickType_t kReadPause = pdMS_TO_TICKS(20);
+// A file received at the network's own pace (640 KB/s) takes the processor from the loop, whatever this task's priority
+// and even if nothing is written: measured on Megazillo with `fighters`, one step in five to one in two late. Nothing is
+// read from the connection during a pause, and TCP holds the sender: at 200 KB/s, one step late in 900, or none.
+static constexpr size_t kReceivePiece = 4096;
+static constexpr TickType_t kReceivePause = pdMS_TO_TICKS(20);
 static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in pieces of 1000 bytes fits
 
 // ---- The loop's side
@@ -575,6 +580,15 @@ void SdImageStore::unmount_() {
 // ESPHome without it does not compile here, rather than leave the card open to any page.
 using Guard = web_server_base::internal::GuardMiddlewareHandler;
 static_assert(sizeof(Guard) > 0, "ESPHome's web server must check where a request comes from");
+
+void CardRoute::receive(const uint8_t *data, size_t length) {
+  this->exchange_.receive(data, length);
+  this->unpaused_ += length;
+  if (this->unpaused_ < kReceivePiece)
+    return;
+  this->unpaused_ = 0;
+  vTaskDelay(kReceivePause);
+}
 
 void CardRoute::answer(AsyncWebServerRequest *request) {
   const ::zilloscope::CardAnswer answer = this->exchange_.finish();

@@ -148,13 +148,16 @@ def main(argv) -> int:
     options = parser.parse_args(argv)
     if options.folder and not Path(options.folder).is_dir():
         raise SystemExit(f"{options.folder}: no such folder")
+    card = CardFiles(options.address)
     try:
-        complete = bring(CardFiles(options.address), candidates(ROOT, options.folder), load_assets(), options.dry_run,
+        complete = bring(card, candidates(ROOT, options.folder), load_assets(), options.dry_run,
                          options.check, options.remove_old, options.wait)
     except CardError as error:
         raise SystemExit(f"{options.address}: {REASONS.get(error.result, error.result)}") from None
     except CUT as error:
-        raise SystemExit(f"{options.address}: no answer ({getattr(error, 'reason', None) or error})") from None
+        raise SystemExit(f"{options.address}: no answer ({error})") from None
+    finally:
+        card.close()
     print("OK" if complete else "FAILED: packs missing" if not options.dry_run else "packs missing")
     return 0 if complete else 1
 

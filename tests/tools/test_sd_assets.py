@@ -37,7 +37,15 @@ class Display:
         self.job = None
         display = self
 
+        self.connections = 0
+
         class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"  # a connection is kept, as on the display
+
+            def setup(self):
+                super().setup()
+                display.connections += 1
+
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["content-length"]))
                 answer = display.answer(body) if self.path == card_files.URL else (404, {})
@@ -122,7 +130,7 @@ class SdAssets(unittest.TestCase):
     def bring(self, **options):
         card = card_files.CardFiles(self.display.address, timeout=5, pause=0.01)
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        with contextlib.closing(card), contextlib.redirect_stdout(out):
             complete = sd_assets.bring(card, sorted(self.folder.glob("*.zsp")), ASSETS, **options)
         return complete, out.getvalue()
 
@@ -139,6 +147,7 @@ class SdAssets(unittest.TestCase):
         complete, _ = self.bring()
         self.assertTrue(complete)
         self.assertEqual(self.held(), {file.file_name: file.data for file in (self.one, self.two)})
+        self.assertEqual(self.display.connections, 1)  # each new one makes the display's image stutter
         self.display.calls.clear()
         self.assertTrue(self.bring()[0])
         self.assertEqual(self.display.calls, ["PACKS"])  # nothing missing: nothing else asked

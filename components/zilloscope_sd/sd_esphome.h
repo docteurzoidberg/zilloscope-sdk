@@ -170,11 +170,12 @@ class CardRoute : public zilloscope_web_esphome::WebRoute {
           return store.with_files(work);
         }) {}
   void begin(size_t total) override { this->exchange_.begin(total); }
-  void receive(const uint8_t *data, size_t length) override { this->exchange_.receive(data, length); }
+  void receive(const uint8_t *data, size_t length) override;
   void answer(AsyncWebServerRequest *request) override;
 
  protected:
   ::zilloscope::CardExchange exchange_;
+  size_t unpaused_{0};  // bytes received since the last pause
 };
 
 class SdBinding : public CapabilityBinding {

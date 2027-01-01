@@ -96,7 +96,11 @@ The heaviest left: the Earth in low orbit, and the city of `getaway` by night, w
 
 `fighters`, measured the same way on 2027-01-01 in a run of 415 s (six matches, so each of its six places): 6.8 ms on
 average, 10.3 ms at worst, no step late out of 11 856. Its figures and its places are pictures baked beforehand: they
-cost flash (951 KB), not time.
+cost flash (951 KB), not time. Read from the PSRAM instead, its pack on the memory card (`assets: sd`): 7.0 ms on average,
+10.5 at worst, no step late out of 6 384.
+What the network brings in costs more than the effect: a file received at full speed (640 KB/s) makes one step in five to one
+in two late, a new connection ten times a second one in seven. Received at 200 KB/s over one kept connection: one step in
+900, or none (the same day, `fighters` shown).
 The first frame of `orrery` in low orbit takes 125 to 163 ms and makes 3 or 4 steps late: its tables are built then. That
 of `koi` took 78 ms, 29 now that it spreads this over its first three steps.
 

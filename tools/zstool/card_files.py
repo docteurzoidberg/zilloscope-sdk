@@ -5,8 +5,7 @@ import http.client
 import json
 import struct
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 
 from . import ROOT
 
@@ -15,8 +14,9 @@ _NUMBERS = json.loads((ROOT / "components/zilloscope_web/protocol.json").read_te
 OPS = _NUMBERS["ops"]
 MAX_SLICE = _NUMBERS["max_slice"]
 # The display restarts, its network is slow, its card's task has too much to do: the same call may pass later
-CUT = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
+CUT = (http.client.HTTPException, OSError)
 LATER = ("busy", "no_answer")
+AGAIN = ("PACKS", "JOB", "BEGIN", "CHECK")  # asked twice, they do no more than once
 
 
 class CardError(Exception):
@@ -39,23 +39,40 @@ def encode_call(op: int, path: str = "", to: str = "", token: int = 0, size: int
 class CardFiles:
     def __init__(self, address: str, timeout: float = 30, pause: float = 2, tries: int = 5):
         """`address`: the display's page, "megazillo.local" or "localhost:8783"."""
-        self.base = (address if "://" in address else f"http://{address}").rstrip("/")
+        self.host = urllib.parse.urlsplit(address if "://" in address else f"http://{address}").netloc
         self.timeout, self.pause, self.tries = timeout, pause, tries
+        self.connection = None  # kept from a call to the next: a new one each time makes the display's image stutter
 
     def ask(self, op: str, **fields) -> dict:
-        request = urllib.request.Request(self.base + URL, data=encode_call(OPS[op], **fields), method="POST",
-                                         headers={"Content-Type": "application/octet-stream"})
+        status, text = self._post(encode_call(OPS[op], **fields), op in AGAIN)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as answer:
-                return json.loads(answer.read())
-        except urllib.error.HTTPError as error:
-            with error:
-                text = error.read()
-            try:
-                result = json.loads(text)["result"]
-            except (ValueError, KeyError, TypeError):
-                result = {401: "password", 404: "no_card_files"}.get(error.code, f"http_{error.code}")
-            raise CardError(result) from None
+            answer = json.loads(text)
+            result = answer["result"]
+        except (ValueError, KeyError, TypeError):
+            result = {401: "password", 404: "no_card_files"}.get(status, f"http_{status}")
+        if status != 200:
+            raise CardError(result)
+        return answer
+
+    def _post(self, body: bytes, again: bool) -> tuple:
+        kept = self.connection is not None
+        if not kept:
+            self.connection = http.client.HTTPConnection(self.host, timeout=self.timeout)
+        try:
+            self.connection.request("POST", URL, body, {"Content-Type": "application/octet-stream"})
+            answer = self.connection.getresponse()
+            return answer.status, answer.read()
+        except CUT as error:
+            self.close()
+            # The display closes a connection kept too long, when it has others to serve
+            if kept and again and isinstance(error, (http.client.RemoteDisconnected, ConnectionError)):
+                return self._post(body, False)
+            raise
+
+    def close(self) -> None:
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
 
     def _job(self, op: str, **fields) -> None:
         """A call that the display goes on with by itself: until it is done."""
