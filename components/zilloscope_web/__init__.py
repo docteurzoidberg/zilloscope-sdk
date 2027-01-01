@@ -18,6 +18,7 @@ the tab creates <esp-app> in our page. Measured on the Zillominee (PLAN-WEB, W1 
 ESPHome's loop woken up for each message.
 """
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -154,6 +155,13 @@ def _progmem(name: str, data: bytes) -> None:
     cg.add_global(cg.RawStatement(f"extern const size_t {name}_SIZE = {len(data)};"))
 
 
+def _served(name: str, data: bytes) -> None:
+    """A file the display serves, compressed: <name>_GZ, its size, and the digest of its content for its ETag."""
+    _progmem(f"{name}_GZ", gzip.compress(data, 9, mtime=0))
+    digest = hashlib.sha256(data).hexdigest()[:16]
+    cg.add_global(cg.RawStatement(f'extern const char {name}_ETAG[] = "\\"{digest}\\"";'))
+
+
 def _esphome_v3_script() -> bytes:
     """The <script type=module> of the installed ESPHome's embedded v3 page (INDEX_GZ of server_index_v3.h)."""
     import esphome.components.web_server as web_server
@@ -245,11 +253,11 @@ async def to_code(config):
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT", True)
 
     page = (Path(__file__).parent / "page.html").read_bytes()
-    _progmem("ZILLOSCOPE_WEB_PAGE_GZ", gzip.compress(page, 9, mtime=0))
+    _served("ZILLOSCOPE_WEB_PAGE", page)
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
-        _progmem("ZILLOSCOPE_WEB_ESPHOME_JS_GZ", gzip.compress(_esphome_v3_script(), 9, mtime=0))
+        _served("ZILLOSCOPE_WEB_ESPHOME_JS", _esphome_v3_script())
     if config[CONF_MIRROR]:
         cg.add_define("USE_ZILLOSCOPE_WEB_MIRROR")
         cg.add(var.set_mirror(True))
-        _progmem("ZILLOSCOPE_WEB_MIRROR_GZ", gzip.compress(_mirror_module(core["project"]), 9, mtime=0))
+        _served("ZILLOSCOPE_WEB_MIRROR", _mirror_module(core["project"]))

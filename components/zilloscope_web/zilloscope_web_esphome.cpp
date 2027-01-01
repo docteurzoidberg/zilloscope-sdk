@@ -18,13 +18,16 @@
 // Written by __init__.py into main.cpp: our page, and the script of ESPHome's v3 interface (gzip).
 extern const uint8_t ZILLOSCOPE_WEB_PAGE_GZ[];
 extern const size_t ZILLOSCOPE_WEB_PAGE_GZ_SIZE;
+extern const char ZILLOSCOPE_WEB_PAGE_ETAG[];
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
 extern const uint8_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ[];
 extern const size_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE;
+extern const char ZILLOSCOPE_WEB_ESPHOME_JS_ETAG[];
 #endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
 extern const uint8_t ZILLOSCOPE_WEB_MIRROR_GZ[];
 extern const size_t ZILLOSCOPE_WEB_MIRROR_GZ_SIZE;
+extern const char ZILLOSCOPE_WEB_MIRROR_ETAG[];
 #endif
 
 namespace esphome::zilloscope_web_esphome {
@@ -57,6 +60,24 @@ static void send_paced(AsyncWebServerRequest *request, AsyncWebServerResponse *r
     delay(PACED_PAUSE_MS);
   }
   httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+// A file compiled into the firmware (gzip). The browser keeps it and asks at each use whether it has changed (`etag`, the
+// digest of its content): sent again only after an update of the firmware.
+static void send_file(AsyncWebServerRequest *request, const char *type, const uint8_t *data, size_t size,
+                      const char *etag) {
+  const auto known = request->get_header("If-None-Match");
+  const bool unchanged = known.has_value() && *known == etag;
+  auto *response = request->beginResponse(200, type, data, size);
+  response->addHeader("ETag", etag);
+  response->addHeader("Cache-Control", "no-cache");
+  if (unchanged) {
+    httpd_resp_set_status(*request, "304 Not Modified");
+    httpd_resp_send(*request, nullptr, 0);
+    return;
+  }
+  response->addHeader("Content-Encoding", "gzip");
+  send_paced(request, response);
 }
 
 namespace {
@@ -373,11 +394,7 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
   char buf[AsyncWebServerRequest::URL_BUF_SIZE];
   StringRef url = request->url_to(buf);
   if (url == "/") {
-    auto *response =
-        request->beginResponse(200, "text/html", ZILLOSCOPE_WEB_PAGE_GZ, ZILLOSCOPE_WEB_PAGE_GZ_SIZE);
-    response->addHeader("Content-Encoding", "gzip");
-    response->addHeader("Cache-Control", "no-cache");
-    request->send(response);
+    send_file(request, "text/html", ZILLOSCOPE_WEB_PAGE_GZ, ZILLOSCOPE_WEB_PAGE_GZ_SIZE, ZILLOSCOPE_WEB_PAGE_ETAG);
   } else if (url == "/favicon.ico") {
     request->send(request->beginResponse(204, "image/x-icon"));
   } else if (url == "/zilloscope/info") {
@@ -388,19 +405,13 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     this->handle_message_post_(request);
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
   } else if (url == "/zilloscope/esphome.js") {
-    auto *response = request->beginResponse(200, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ,
-                                            ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE);
-    response->addHeader("Content-Encoding", "gzip");
-    response->addHeader("Cache-Control", "no-cache");
-    send_paced(request, response);
+    send_file(request, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ, ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE,
+              ZILLOSCOPE_WEB_ESPHOME_JS_ETAG);
 #endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
   } else if (url == "/zilloscope/mirror.js") {
-    auto *response =
-        request->beginResponse(200, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE);
-    response->addHeader("Content-Encoding", "gzip");
-    response->addHeader("Cache-Control", "no-cache");
-    send_paced(request, response);
+    send_file(request, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE,
+              ZILLOSCOPE_WEB_MIRROR_ETAG);
 #endif
   } else {
     request->send(request->beginResponse(404, "text/plain", std::string("not found")));
