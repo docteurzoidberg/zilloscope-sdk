@@ -93,6 +93,10 @@ when one spits on the glass: up to 38 of 304 in those 10 s ("Heavy shapes" below
 2 683; one stop of the journey, Mercury with the Sun filling most of the display behind it, took 14.8 ms over 10 s and
 missed 20. Both were made lighter at identical pixels (items 10, 11 and 13 below, and the loops of the first stage).
 The heaviest left: the Earth in low orbit, and the city of `getaway` by night, which miss no step.
+
+`fighters`, measured the same way on 2027-01-01 in a run of 415 s (six matches, so each of its six places): 6.8 ms on
+average, 10.3 ms at worst, no step late out of 11 856. Its figures and its places are pictures baked beforehand: they
+cost flash (951 KB), not time.
 The first frame of `orrery` in low orbit takes 125 to 163 ms and makes 3 or 4 steps late: its tables are built then. That
 of `koi` took 78 ms, 29 now that it spreads this over its first three steps.
 
