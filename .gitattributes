@@ -17,5 +17,6 @@
 *.woff2 binary
 *.wasm binary
 *.bin binary
+*.zsp binary
 *.pdf binary
 *.mp4 binary

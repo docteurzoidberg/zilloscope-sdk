@@ -165,6 +165,9 @@ WITNESSES = [
     # The core's test display: its effects drawing compiled icons (icons.py, icon.h).
     ("testbed", "tests/esphome/devices/testbed.yaml", "tests/esphome/witness/icons.txt",
      "tests/esphome/witness/testbed-icons.witness"),
+    # Its effect reading a pack of assets (assets.py, assets.h).
+    ("testbed", "tests/esphome/devices/testbed.yaml", "tests/esphome/witness/assets.txt",
+     "tests/esphome/witness/testbed-assets.witness"),
     # Its tiles mode (tiles_mode.h): rotation, transitions, change animations.
     ("testbed", "tests/esphome/devices/testbed.yaml", "tests/esphome/witness/tiles.txt",
      "tests/esphome/witness/testbed-tiles.witness"),

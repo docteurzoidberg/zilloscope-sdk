@@ -729,6 +729,34 @@ void damaged_packs(const std::string &where, const std::vector<uint8_t> &data) {
     fail(where, "read from an odd address");
 }
 
+// The same pack expected by a display's table: its bytes given or not, and those of another one refused.
+void expected_pack(const std::string &where, const std::vector<uint8_t> &data, const AssetPack &pack) {
+  const std::string name = pack.name();
+  AssetTable table;
+  if (table.give(name, data.data(), data.size()) != AssetResult::UNEXPECTED || table.find(name) != nullptr)
+    fail(where, "given, and not expected");
+  if (!table.expect(name, pack.digest(), pack.size()) || table.expect(name, pack.digest() + 1, pack.size()))
+    fail(where, "expected twice");
+  if (table.find(name) == nullptr || table.find(name)->digest != pack.digest() || !table.pack(name).empty() ||
+      table.pack(name).section(pack.section_name(0)))
+    fail(where, "expected: not without its bytes");
+  if (table.give(name, data.data(), 3) != AssetResult::TRUNCATED || !table.pack(name).empty())
+    fail(where, "expected: a part of it taken");
+  if (table.give(name, data.data(), data.size()) != AssetResult::OK || table.pack(name).data() != data.data())
+    fail(where, "expected: its bytes refused");
+  for (const auto &other : {AssetTable::Entry{pack.digest() + 1, pack.size(), {}},
+                            AssetTable::Entry{pack.digest(), pack.size() + 4, {}}}) {
+    AssetTable another;
+    another.expect(name, other.digest, other.size);
+    if (another.give(name, data.data(), data.size()) != AssetResult::UNEXPECTED || !another.pack(name).empty())
+      fail(where, "expected: another version taken");
+  }
+  AssetTable renamed;
+  renamed.expect(name + "x", pack.digest(), pack.size());
+  if (renamed.give(name + "x", data.data(), data.size()) != AssetResult::UNEXPECTED || !renamed.pack("none").empty())
+    fail(where, "expected: another name taken");
+}
+
 void asset_vectors(const std::string &file) {
   std::ifstream in(file);
   if (!in) {
@@ -791,6 +819,7 @@ void asset_vectors(const std::string &file) {
     if (index != pack.section_count() || pack.section("") || pack.section("zzz") || pack.section("0"))
       fail(where, "sections it does not have");
     damaged_packs(where, data);
+    expected_pack(where, data, pack);
   }
   g_checked += count;
   std::printf("assets: %d vector(s)\n", count);

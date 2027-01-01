@@ -577,6 +577,7 @@ class TypeInfo:
     # Views: what it declares it can draw, for its mode platform to check (the tiles mode's: tiles_config.py).
     traits: dict = field(default_factory=dict)
     icon: str = ""  # effects: its icon in Home Assistant (mdi:...)
+    assets: object = None  # effects: the Path of its pack of assets (assets.py), or None
 
 
 _TYPES = {}
@@ -654,13 +655,19 @@ def register_view(mode_type, name, register, *, sizes=ANY_SIZE, schema=None, ext
                   _check_uses(extensions, f"view type '{name}'"), dict(traits or {})))
 
 
-def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=None, icon=""):
+def register_effect(name, register, *, sizes=ANY_SIZE, schema=None, extensions=None, icon="", assets=""):
     """An effect type, in a component of its own: the device compiles that component only when its YAML uses the effect
     (auto_load), the simulator every one of them (its test bench). extensions: the ones it uses, {name: REQUIRED or
     OPTIONAL} (a capability is an extension); icon: its icon on the display's Home Assistant dashboard, written as a
-    plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome)."""
-    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema or cv.Schema({}), (), _caller(),
-                  _check_uses(extensions, f"effect type '{name}'"), icon=cv.icon(icon) if icon else ""))
+    plain text (tools/zstool/dashboard.py reads it in the file, without ESPHome); assets: its pack of assets
+    (assets.py), a .zsp file at the root of its component, written under the type's name: the core brings it to the
+    C++, which reads it with registry.assets().pack("<type>"). The option name `assets` is the core's."""
+    schema = schema or cv.Schema({})
+    if "assets" in schema.schema:
+        raise ValueError(f"effect type '{name}': the option name 'assets' is the core's")
+    path = Path(sys._getframe(1).f_globals["__file__"]).resolve().parent / assets if assets else None
+    _add(TypeInfo(KIND_EFFECT, name, register, sizes, schema, (), _caller(),
+                  _check_uses(extensions, f"effect type '{name}'"), icon=cv.icon(icon) if icon else "", assets=path))
 
 
 def get(kind, name):
@@ -908,6 +915,43 @@ def loaded_icons(full):
     return loaded
 
 
+# ---- the packs of assets a display compiles in (assets.py): those of the types its YAML uses (register_effect)
+
+def assets_module():
+    """assets.py, as ESPHome loads it, or next to this file (the registry's unit tests)."""
+    try:
+        from esphome.components.zilloscope import assets
+    except ImportError:
+        import assets
+    return assets
+
+
+def load_assets(infos):
+    """The AssetFile of every one of these types that has a pack, each once; cv.Invalid when its file is missing, is
+    not a whole pack, or has another name than its type."""
+    assets = assets_module()
+    loaded = {}
+    for info in infos:
+        if info.assets is None or info.name in loaded:
+            continue
+        where = f"{info.kind} type '{info.name}': its assets {info.assets.name}"
+        try:
+            file = assets.load(info.assets)
+        except OSError as error:
+            raise cv.Invalid(f"{where}: no such file in {info.assets.parent}") from error
+        except assets.AssetError as error:
+            raise cv.Invalid(f"{where}: {error}") from error
+        if file.name != info.name:
+            raise cv.Invalid(f"{where}: the pack is named '{file.name}', not as the type")
+        loaded[info.name] = file
+    return list(loaded.values())
+
+
+def loaded_assets(full):
+    """The packs of the types the display's YAML uses, in its order (the core's final validation calls it first)."""
+    return load_assets(get(ref["kind"], ref["type"]) for _, ref in _type_refs(full))
+
+
 # ---- the configuration of a display, as the device and its simulator apply it
 
 def fnv1a(text):
@@ -931,6 +975,7 @@ class Configuration:
     fingerprint: str
     code: str = ""  # code_digest, part of the fingerprint
     icons: list = field(default_factory=list)  # the IconData compiled in (loaded_icons), their digest in the fingerprint
+    assets: list = field(default_factory=list)  # the packs compiled in (loaded_assets), their identity in the fingerprint
 
 
 def configuration(full):
@@ -998,8 +1043,12 @@ def configuration(full):
     icons = loaded_icons(full)
     if icons:
         fingerprinted.append({"icons": icons_module().digest(icons)})
+    # Its packs of assets, what they are and not where their bytes are: absent without any, as above.
+    assets = loaded_assets(full)
+    if assets:
+        fingerprinted.append({"assets": [file.identity() for file in assets]})
     text = json.dumps(fingerprinted, sort_keys=True)
-    return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code, icons)
+    return Configuration(project, settings, registers, calls, f"{fnv1a(text):08x}", code, icons, assets)
 
 
 LOGIC_SUFFIXES = (".c", ".cpp", ".h")

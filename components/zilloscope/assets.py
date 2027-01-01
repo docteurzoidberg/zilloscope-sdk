@@ -1,14 +1,16 @@
 """The packs of assets (assets.h, which describes their bytes): the heavy data of a type, its pictures, its sceneries,
-its tables, in one block the C++ reads in place. Written here, by the script that draws a type's assets, and read back
-here to be checked before it is compiled in. Neither ESPHome nor anything else than Python's standard library: a
+its tables, in one block the C++ reads in place. Written here, by the script that draws a type's assets, read back here
+to be checked, and compiled in (load, source). Neither ESPHome nor anything else than Python's standard library: a
 drawing script loads this file alone.
 
     data = assets.write("fighters", {"colors": bytes, "cells": bytes})
     pack = assets.read(data)        # AssetError if it is not a whole pack
     pack.name, pack.digest, pack.sections["colors"]
 """
+import functools
 import re
 import struct
+from pathlib import Path
 from typing import NamedTuple
 
 MAGIC = b"ZSP1"
@@ -101,3 +103,50 @@ def read(data):
     if _fnv1a(data[_DIGESTED_FROM:]) != digest:
         raise AssetError("altered", f"pack {name}: its bytes are not those of its digest")
     return Pack(name, f"{digest:08x}", sections)
+
+
+# ---- a display's packs, compiled in (registry.loaded_assets)
+
+SUFFIX = ".zsp"
+
+
+class AssetFile(NamedTuple):
+    name: str
+    digest: str
+    data: bytes
+
+    def identity(self):
+        """What the display's fingerprint says of it: not where its bytes are."""
+        return [self.name, self.digest, len(self.data)]
+
+
+def load(path):
+    """The AssetFile of a pack's file, every byte checked; OSError, or AssetError."""
+    path = Path(path)
+    stat = path.stat()
+    return _load(path, stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=None)
+def _load(path, _mtime, _size):
+    data = path.read_bytes()
+    pack = read(data)
+    return AssetFile(pack.name, pack.digest, data)
+
+
+def source(files, namespace="zilloscope_assets"):
+    """C++ of the packs and of <namespace>::register_assets(Registry &): the same text for the device (a global of its
+    main.cpp) and for the simulator and the mirrors (zilloscope_config.h)."""
+    lines = ["// The packs of assets the display's types read (components/zilloscope/assets.py, assets.h).",
+             f"namespace {namespace} {{"]
+    calls = []
+    for number, file in enumerate(files):
+        lines.append(f"// {file.name}: {len(file.data)} bytes")
+        lines.append(f"alignas(zilloscope::kAssetAlignment) inline constexpr uint8_t kPack{number}[] = {{")
+        for start in range(0, len(file.data), 32):
+            lines.append(",".join(map(str, file.data[start:start + 32])) + ",")
+        lines.append("};")
+        calls.append(f'  registry.assets().expect("{file.name}", 0x{file.digest}, {len(file.data)});')
+        calls.append(f'  registry.assets().give("{file.name}", kPack{number}, sizeof(kPack{number}));')
+    lines += ["inline void register_assets(zilloscope::Registry &registry) {", *calls, "}", f"}}  // namespace {namespace}"]
+    return "\n".join(lines) + "\n"

@@ -79,6 +79,20 @@ class EffectBenchTest(unittest.TestCase):
             self.assertEqual([path.name for path in src.glob("megazillo_*")], ["megazillo_effect_snow"])
             self.assertEqual(re.findall(r"megazillo::register_(\w+)\(registry\)", (src / "effects.inc").read_text()), ["snow"])
 
+    def test_stage_brings_the_packs_of_assets(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tree, src = Path(folder) / "tree", Path(folder) / "src"
+            (tree / "projects" / "x" / "esphome").mkdir(parents=True)
+            (tree / "components").symlink_to(ROOT / "components")
+            (tree / "projects" / "x" / "esphome" / "components").symlink_to(ROOT / "tests" / "esphome" / "components")
+            effect_bench.stage(tree, "x", src, 16, 8, [("mosaic", "mosaic", {})], 10)
+            inc = (src / "effects.inc").read_text()
+            self.assertIn('registry.assets().give("mosaic", kPack0, sizeof(kPack0));', inc)
+            self.assertIn("  zilloscope_assets::register_assets(registry);", inc)
+            self.assertTrue((src / "zilloscope" / "assets.cpp").is_file())
+            effect_bench.stage(tree, "x", src, 16, 8, [("ripple", "ripple", {})], 10)
+            self.assertNotIn("zilloscope_assets", (src / "effects.inc").read_text())
+
     def test_reading_results(self):
         text = "noise\nBENCH aurora 1f0fa037 900 7590.5 8291\nBENCH ghost unknown\nfeu 0a0b0c0d 3000 40.9 100\n"
         self.assertEqual(effect_bench.parse(text), {"aurora": ("1f0fa037", 900, 7590.5, 8291),

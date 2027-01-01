@@ -39,6 +39,7 @@ const char *asset_result_name(AssetResult result) {
     case AssetResult::CORRUPT: return "corrupt";
     case AssetResult::ALTERED: return "altered";
     case AssetResult::UNALIGNED: return "unaligned";
+    case AssetResult::UNEXPECTED: return "unexpected";
   }
   return "";
 }
@@ -103,6 +104,34 @@ AssetSection AssetPack::section(const char *name) const {
       high = middle;
   }
   return {};
+}
+
+bool AssetTable::expect(const std::string &name, uint32_t digest, size_t size) {
+  return entries_.emplace(name, Entry{digest, size, AssetPack()}).second;
+}
+
+AssetResult AssetTable::give(const std::string &name, const uint8_t *data, size_t size) {
+  AssetPack pack;
+  const AssetResult result = pack.open(data, size);
+  if (result != AssetResult::OK)
+    return result;
+  auto it = entries_.find(name);
+  if (it == entries_.end() || name != pack.name() || it->second.digest != pack.digest() ||
+      it->second.size != pack.size())
+    return AssetResult::UNEXPECTED;
+  it->second.pack = pack;
+  return AssetResult::OK;
+}
+
+const AssetTable::Entry *AssetTable::find(const std::string &name) const {
+  auto it = entries_.find(name);
+  return it == entries_.end() ? nullptr : &it->second;
+}
+
+const AssetPack &AssetTable::pack(const std::string &name) const {
+  static const AssetPack kNone;
+  const Entry *entry = find(name);
+  return entry == nullptr ? kNone : entry->pack;
 }
 
 }  // namespace zilloscope

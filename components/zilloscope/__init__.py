@@ -318,6 +318,7 @@ def _final_validate(config):
     for slot, ref in config[CONF_SCREENS].items():
         registry.check_size(ref, width, height, f"screens: {slot}")
     registry.loaded_icons(full)  # every icon named: its file there, at its type's size, within the limits
+    registry.loaded_assets(full)  # the pack of every type that has one: its file there, whole, of its name
     registry.check_kept_icons(full)  # an icon kept on the display: a storage that keeps it
 
     compiled = registry.compiled_extensions(full)
@@ -422,6 +423,10 @@ async def to_code(config):
     if identity.icons:
         cg.add_global(cg.RawStatement(registry.icons_module().source(identity.icons)))
         cg.add(cg.RawExpression(f"zilloscope_icons::register_icons({var}->registry())"))
+    # The packs of assets of its types (assets.py): their bytes, registered before any type is made too.
+    if identity.assets:
+        cg.add_global(cg.RawStatement(registry.assets_module().source(identity.assets)))
+        cg.add(cg.RawExpression(f"zilloscope_assets::register_assets({var}->registry())"))
     for slot, ref in config[CONF_SCREENS].items():
         registry.emit_register(var, ref["kind"], ref["type"])
         cg.add(var.set_screen(slot, ref["type"], registry.params_expression(ref["options"])))

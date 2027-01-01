@@ -1,0 +1,13 @@
+# Witness scenario of the test display (tests/esphome/devices/testbed.yaml): its effect that reads a pack of assets
+# compiled in (components/zilloscope/assets.h). tests/witness_test.cpp replays it and must give the image fingerprints
+# of testbed-assets.witness (commands: projects/megazillo/tests/witness/scenario.txt).
+
+section boot
+clock on
+settime 2026-11-26 08:00:00
+run 100
+section effects
+call mode name=effects
+call start_effect name=mosaic
+section mosaic
+run 50

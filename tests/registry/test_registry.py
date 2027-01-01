@@ -5,6 +5,7 @@ options, the configuration of a display and its fingerprint. tools/run_tests.py 
     ~/esphome/venv/bin/python -m unittest discover -s tests/registry
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,6 +15,7 @@ sys.path.insert(0, str(ROOT / "components" / "zilloscope"))
 
 import esphome.config_validation as cv  # noqa: E402
 
+import assets  # noqa: E402
 import catalog  # noqa: E402
 import registry  # noqa: E402
 
@@ -440,6 +442,48 @@ class DisplayConfiguration(Registered):
             ("add_mode", "time", "clock", {"size": "2", "view": name("face")}),
             ("add_effect", "fire", name("fire"), {"speed": "3"}),
         ])
+
+    def with_pack(self, pack_name, data=b"1234"):
+        """The effect type of the configuration, with a pack of assets of that name."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "fire.zsp"
+        path.write_bytes(assets.write(pack_name, {"cells": data}))
+        registry.get("effect", name("fire")).assets = path
+        return path
+
+    def test_packs_of_assets(self):
+        without = registry.configuration(self.full())
+        self.assertEqual(without.assets, [])
+        path = self.with_pack(name("fire"))
+        first = registry.configuration(self.full())
+        self.assertEqual([(file.name, file.data) for file in first.assets], [(name("fire"), path.read_bytes())])
+        self.assertNotEqual(first.fingerprint, without.fingerprint)
+        self.assertEqual(registry.configuration(self.full()).fingerprint, first.fingerprint)
+        # Other pictures: another fingerprint; neither a call nor an option of the effect changes with its pack
+        self.with_pack(name("fire"), b"1235")
+        self.assertNotEqual(registry.configuration(self.full()).fingerprint, first.fingerprint)
+        self.assertEqual(first.calls, without.calls)
+        # Its source: what the C++ expects of it, apart from its bytes
+        text = assets.source(first.assets)
+        self.assertIn(f'expect("{name("fire")}", 0x{first.assets[0].digest}, {len(path.read_bytes())});', text)
+        self.assertIn(",".join(map(str, path.read_bytes()[:32])) + ",\n", text)
+
+    def test_refused_packs_of_assets(self):
+        self.with_pack("water")
+        with self.assertRaisesRegex(cv.Invalid, "fire.zsp: the pack is named 'water', not as the type"):
+            registry.loaded_assets(self.full())
+        path = self.with_pack(name("fire"))
+        path.write_bytes(path.read_bytes()[:-1])
+        with self.assertRaisesRegex(cv.Invalid, "fire.zsp: truncated pack"):
+            registry.loaded_assets(self.full())
+        path.unlink()
+        with self.assertRaisesRegex(cv.Invalid, "fire.zsp: no such file in"):
+            registry.loaded_assets(self.full())
+
+    def test_the_option_name_assets_is_the_cores(self):
+        with self.assertRaisesRegex(ValueError, "the option name 'assets' is the core's"):
+            registry.register_effect(name("glow"), "a::register", schema=cv.Schema({cv.Optional("assets"): cv.string}))
 
     def test_settings(self):
         settings = registry.configuration(self.full()).settings

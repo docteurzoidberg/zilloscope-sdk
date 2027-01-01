@@ -5,7 +5,8 @@
 // initialiser, which a linker may drop. A type is created from its name and its options (params.h).
 //
 // The extensions (extension.h) are registered the same way, by name, each by the component that brings it; the
-// icons (icon.h) by the display's generated configuration, the ones its YAML uses, for the types to find by name.
+// icons (icon.h) and the packs of assets (assets.h) by the display's generated configuration, the ones its YAML uses,
+// for the types to find by name.
 //
 // The sizes a type accepts are checked by the ESPHome schema only (esphome config): the device, the simulator and the
 // mirrors are always given a configuration that passed it.
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "../zilloscope_gfx/icon.h"
+#include "assets.h"
 #include "effect.h"
 #include "extension.h"
 #include "mode.h"
@@ -78,6 +80,8 @@ class Registry {
   Factories<Extension> &extensions() { return extensions_; }
   IconTable &icons() { return icons_; }
   const IconTable &icons() const { return icons_; }
+  AssetTable &assets() { return assets_; }
+  const AssetTable &assets() const { return assets_; }
   // Views of a mode type: V declares `static constexpr const char *kViewKind` (e.g. "clock" for ClockView).
   template<class V> Factories<V> &views() {
     std::unique_ptr<FactoriesBase> &slot = views_[V::kViewKind];
@@ -93,6 +97,7 @@ class Registry {
   Factories<Effect> effects_;
   Factories<Extension> extensions_;
   IconTable icons_;
+  AssetTable assets_;
   std::map<std::string, std::unique_ptr<FactoriesBase>> views_;
 };
 

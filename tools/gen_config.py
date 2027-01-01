@@ -181,9 +181,9 @@ def settings_differences(main, settings):
     return differences
 
 
-def check(calls, project, fingerprint, settings, icons=""):
+def check(calls, project, fingerprint, settings, icons="", assets=""):
     """Exits with the differences if the device's calls are not the generated ones (order included), if it sets
-    other settings, if it would publish another project or fingerprint, or compile other icons."""
+    other settings, if it would publish another project or fingerprint, or compile other icons or packs of assets."""
     ours = [CALL.search(call.removeprefix("controller.")) for call in calls]
     ours = [f"{m.group(1)}({m.group(2)});" for m in ours]
     device = esphome_calls()
@@ -198,6 +198,10 @@ def check(calls, project, fingerprint, settings, icons=""):
     registered = "zilloscope_icons::register_icons(" in CORE.cpp_main_section
     if (icons and icons.strip() not in CORE.cpp_global_section) or registered != bool(icons):
         differences.append("its icons are not the simulator's")
+    # Its packs of assets (assets.source), the same way.
+    registered = "zilloscope_assets::register_assets(" in CORE.cpp_main_section
+    if (assets and assets.strip() not in CORE.cpp_global_section) or registered != bool(assets):
+        differences.append("its packs of assets are not the simulator's")
     if differences:
         sys.exit("check: the device's settings differ: " + "; ".join(differences))
     if device == ours:
@@ -219,10 +223,10 @@ def generate(shared, out_root, check_device=False):
 
     # The test bench offers every type of the display's components, used or not (catalog.py).
     registry.discover()
-    lab = catalog.lab_registers(config, registry.configuration(config))
-
     # The same calls, registrations and fingerprint as the ESPHome binding (registry.configuration).
     identity = registry.configuration(config)
+    lab = catalog.lab_registers(config, identity)
+    lab_assets = catalog.lab_assets(config, identity)
     project, settings, registers, fingerprint = (identity.project, identity.settings, identity.registers,
                                                  identity.fingerprint)
     # The implementations of the extensions the display compiles (extension.h): on the device each binding registers
@@ -247,12 +251,14 @@ def generate(shared, out_root, check_device=False):
     out = out_root / project
     out.mkdir(parents=True, exist_ok=True)
     source = shared.resolve().relative_to(ROOT) if shared.resolve().is_relative_to(ROOT) else shared
+    icons = registry.icons_module().source(identity.icons) if identity.icons else ""
+    assets = registry.assets_module().source(identity.assets) if identity.assets else ""
     if check_device:  # before writing: a failed check leaves the outputs as they were
-        check(calls, project, fingerprint, settings,
-              registry.icons_module().source(identity.icons) if identity.icons else "")
+        check(calls, project, fingerprint, settings, icons, assets)
     write_if_changed(out / "zilloscope_config.h",
                      header(project, source, settings, registers, calls, fingerprint, led, lab,
-                            page_tabs(config), registry.icons_module().source(identity.icons) if identity.icons else "")
+                            page_tabs(config), icons, assets,
+                            registry.assets_module().source(lab_assets, "zilloscope_lab_assets") if lab_assets else "")
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     description = {
         "project": project,
@@ -359,7 +365,8 @@ inline const std::vector<ExtensionService> &extension_services() {{
 """
 
 
-def header(project, source, settings, registers, calls, fingerprint, led, lab=(), tabs=(), icons=""):
+def header(project, source, settings, registers, calls, fingerprint, led, lab=(), tabs=(), icons="", assets="",
+           lab_assets=""):
     declarations = []
     for function in [*registers, *lab]:
         *namespace, name = function.split("::")
@@ -370,10 +377,15 @@ def header(project, source, settings, registers, calls, fingerprint, led, lab=()
     register_body = "\n".join(f"  {function}(registry);" for function in registers)
     if icons:  # the icons the YAML names (components/zilloscope/icons.py), as the device registers them
         register_body += "\n  zilloscope_icons::register_icons(registry);"
+    if assets:  # the packs of its types (components/zilloscope/assets.py), the same way
+        register_body += "\n  zilloscope_assets::register_assets(registry);"
     # The extensions' settings (registry.extension_settings), as the device's set_extension_param calls give them.
     extension_params = "".join(f"  config.extension_params[{cpp_string(name)}] = {cpp_params(params)};\n"
                                for name, params in settings.get("extensions", {}).items())
     lab_body = "\n".join(f"  {function}(registry);" for function in lab)
+    if lab_assets:
+        lab_body += "\n  zilloscope_lab_assets::register_assets(registry);"
+    data = "".join(text + "\n" for text in (icons, assets, lab_assets) if text)
     return f"""#pragma once
 // Generated by tools/gen_config.py from {source}. Do not edit.
 // The configuration of the display `{project}`, as its ESPHome binding applies it (zilloscope_esphome.cpp).
@@ -385,7 +397,7 @@ def header(project, source, settings, registers, calls, fingerprint, led, lab=()
 
 {chr(10).join(declarations)}
 
-{icons + chr(10) if icons else ""}namespace zilloscope_config {{
+{data}namespace zilloscope_config {{
 
 inline constexpr const char *kProject = {cpp_string(project)};
 inline constexpr const char *kFingerprint = {cpp_string(fingerprint)};

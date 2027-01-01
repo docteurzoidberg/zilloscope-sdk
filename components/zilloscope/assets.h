@@ -19,6 +19,8 @@
 // (AssetSection::array): every platform of the core is little-endian.
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <string>
 #include <type_traits>
 
 namespace zilloscope {
@@ -34,6 +36,7 @@ enum class AssetResult : uint8_t {
   CORRUPT,     // a size, a name or an offset that does not hold
   ALTERED,     // its digest is not its bytes'
   UNALIGNED,   // not at a multiple of kAssetAlignment in memory
+  UNEXPECTED,  // a whole pack, but not the one the display's configuration names (AssetTable)
 };
 const char *asset_result_name(AssetResult result);  // "ok", "not_a_pack", "truncated"...
 
@@ -77,6 +80,32 @@ class AssetPack {
   const uint8_t *entry_(size_t index) const;
   const uint8_t *data_{nullptr};
   size_t size_{0}, count_{0};
+};
+
+// The packs the types of a display read, by name: an effect's has the name of its type (registry.register_effect,
+// assets=). What a pack is (its digest, its size) is known from the configuration, apart from its bytes, which may be
+// in the firmware or not be there yet: only the first is in the display's fingerprint.
+class AssetTable {
+ public:
+  struct Entry {
+    uint32_t digest;
+    size_t size;
+    AssetPack pack;  // empty until its bytes are given
+  };
+
+  // False if a pack of that name is already expected: the first one stays.
+  bool expect(const std::string &name, uint32_t digest, size_t size);
+  // The bytes of an expected pack, which must outlive the table. Refused, the entry stays as it was: what open() says,
+  // or UNEXPECTED for another name, digest or size. Only the header is read: check() those that travelled.
+  AssetResult give(const std::string &name, const uint8_t *data, size_t size);
+  // nullptr if no pack of that name is expected.
+  const Entry *find(const std::string &name) const;
+  // An expected pack's view, empty when its bytes are not there: a type reads it when it is made, at its start.
+  const AssetPack &pack(const std::string &name) const;
+  const std::map<std::string, Entry> &entries() const { return entries_; }
+
+ private:
+  std::map<std::string, Entry> entries_;
 };
 
 }  // namespace zilloscope

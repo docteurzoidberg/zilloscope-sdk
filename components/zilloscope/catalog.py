@@ -81,6 +81,13 @@ def lab_registers(full, identity):
     return extra
 
 
+def lab_assets(full, identity):
+    """The packs of assets (registry.load_assets) of the available types the YAML does not use, for the test bench only
+    too."""
+    used = {file.name for file in identity.assets}
+    return [file for file in registry.load_assets(_available(full).values()) if file.name not in used]
+
+
 def catalog(full, identity):
     """The test bench's catalog (tools/gen_config.py, config.json): every available type that accepts the display's
     size (the YAML's and those of its components it does not use: lab_registers), with its options, and what the
