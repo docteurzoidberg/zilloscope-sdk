@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
 
 #include "../zilloscope_fx/cycles.h"
 #include "../zilloscope_fx/fx.h"
@@ -18,7 +19,7 @@ using fx::pen::round;
 
 namespace {
 
-constexpr Rgb kWhite{255, 255, 255}, kDark{16, 6, 28}, kShade{18, 8, 34};
+constexpr Rgb kWhite{255, 255, 255}, kDark{16, 6, 28};
 
 // A word in the 5 x 7 font with an edge; z: pixels a dot.
 void word(Pen &pen, const char *str, int x, int y, Rgb c, int z) {
@@ -55,10 +56,31 @@ void dust(Pen &pen, float x, float a, float k) {
     });
 }
 
+// By the option's name, the one on the display in lower case; -1 for any other word.
+int fighter_named(const std::string &wanted) {
+  for (int i = 0; i < kFighters; i++) {
+    std::string name = kFigures[i].name;
+    for (char &c : name)
+      c = char(c | 32);
+    if (wanted == name)
+      return i;
+  }
+  return -1;
+}
+
 }  // namespace
 
 FightersEffect::FightersEffect(const Params &params)
-    : bars_(param_bool(params, "bars", true)), combos_(param_bool(params, "combos", true)) {}
+    : bars_(param_bool(params, "bars", true)),
+      combos_(param_bool(params, "combos", true)),
+      place_(-1),
+      left_(fighter_named(param_text(params, "left"))),
+      right_(fighter_named(param_text(params, "right"))) {
+  const std::string wanted = param_text(params, "place");
+  for (int i = 0; i < kPlaces; i++)
+    if (wanted == kPlacesInTurn[i].name)
+      place_ = i;
+}
 
 void FightersEffect::start(Canvas &canvas, Rng &rng) {
   seed_ = rng.next();
@@ -121,12 +143,21 @@ void FightersEffect::health_(Pen &pen, float u) const {
     bar(float(left), left > 30 ? Rgb(255, 240, 130) : Rgb(255, 150, 110), left > 30 ? Rgb(250, 190, 30) : Rgb(236, 70, 40));
     const Figure &figure = kFigures[match_.who[side]];
     pen.outlined(figure.name, side ? 187 - Pen::text_width(figure.name) : 5, 9, figure.hue, {12, 6, 22});
+    int won = u > match_.over + 2.2f && match_.winner == side;  // a mark for each round won, two to win the match
+    for (int i = 0; i < round_; i++)
+      won += card_.winners[i] == side;
+    const int after = Pen::text_width(figure.name) + 4;
+    for (int i = 0; i < 2; i++) {
+      const int at = side ? 184 - after - i * 6 : 5 + after + i * 6;
+      pen.rect(at - 1, 9, 5, 5, {12, 6, 22});
+      pen.rect(at, 10, 3, 3, i < won ? Rgb(255, 214, 70) : Rgb(84, 62, 96));
+    }
   }
 }
 
 void FightersEffect::words_(Pen &pen, float t, float u, int winner_x) const {
   const auto big = [&](const char *str, float since, Rgb c) {
-    const int z = since < 0.1f ? 3 : 2;
+    const int z = since < 0.1f && fx::text_width(str, 3) < 180 ? 3 : 2;
     word(pen, str, 96 - fx::text_width(str, z) / 2, 27 - z * 7 / 2, c, z);
   };
   if (combos_)
@@ -146,7 +177,7 @@ void FightersEffect::words_(Pen &pen, float t, float u, int winner_x) const {
     }
   const float after = u - match_.over;
   if (t > 1 && t < 1.8f) {
-    big("READY", t - 1, kWhite);
+    big(round_ == 2 ? "LAST ROUND" : round_ ? "ROUND 2" : "ROUND 1", t - 1, kWhite);
   } else if (t >= 1.85f && t < 2.5f) {
     big("BRAWL!", t - 1.85f, {255, 206, 50});
   } else if (after > 0.75f && after < 2) {
@@ -160,12 +191,15 @@ void FightersEffect::words_(Pen &pen, float t, float u, int winner_x) const {
 }
 
 void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
-  const uint32_t number = uint32_t(now_ms / kMatchMs);
-  const float t = float(now_ms % kMatchMs) / 1000.0f;
-  if (number != number_) {
-    match_.plan(seed_, number);
-    number_ = number;
+  const uint32_t number = uint32_t(now_ms / kMatchMs), into = uint32_t(now_ms % kMatchMs);
+  const Card card = number == number_ ? card_ : card_of(seed_, number, left_, right_);
+  const int round_now = fx::min(int(into / card.round_ms()), card.rounds - 1);
+  if (number != number_ || round_now != round_) {
+    match_.plan(seed_, number, round_now, card);
+    number_ = number, round_ = round_now, card_ = card;
   }
+  const float t = float(into - uint32_t(round_now) * card.round_ms()) / 1000.0f, lasts = float(card.round_ms()) / 1000.0f;
+  const Place &place = kPlacesInTurn[place_ >= 0 ? place_ : int((number % kPlaces + seed_ % kPlaces) % kPlaces)];
   Pen pen(canvas.data());
   const float u = match_.held(t);
 
@@ -182,7 +216,8 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
   const int cam = fx::min(kRoam, fx::max(0, round(middle / 16 - 96) + shake));
   const auto on = [cam](float x) { return x - float(cam); };
 
-  draw_harbour(pen, canvas, now_ms, cam, since < 0.8f || u > match_.over);
+  const View view{pen, canvas, now_ms, cam, since < 0.8f || u > match_.over};
+  place.draw(view);
   for (const Shot &s : match_.specials) {
     const float v = u - s.from, in = fx::ease((v + kCast) / 0.2f), out = fx::ease((kFly + kStay - v) / 0.3f);
     if (v > -kCast && out > 0)
@@ -194,7 +229,7 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
     const float wide = (s.pose == Pose::DOWN ? 19.0f : 12.0f) - s.height * 0.25f;
     for (int j = -1; j <= 1; j++) {
       const int r = round(wide * (j ? 0.72f : 1.0f));
-      pen.veil(round(on(s.x)) - r, kGround + j, 2 * r, 1, kShade, 154);
+      pen.veil(round(on(s.x)) - r, kGround + j, 2 * r, 1, place.shade, 154);
     }
   }
   for (int side = 0; side < 2; side++) {
@@ -229,18 +264,18 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
       for (const Spark &k : match_.sparks)
         if (k.hit == Hit::BLOCK && k.at <= u && (k.way > 0) == (side == 1))
           fresh = u - k.at;
-      draw_guard(pen, match_.who[side], x, s.move == Move::GUARD_LOW, side ? -1 : 1, fx::clamp01(s.since / 0.07f), fx::clamp01(1 - fresh / 0.22f));
+      draw_guard(pen, canvas, match_.who[side], x, s.move == Move::GUARD_LOW, side ? -1 : 1, fx::clamp01(s.since / 0.07f), fx::clamp01(1 - fresh / 0.22f), now_ms);
     }
   }
 
   for (const Shot &s : match_.specials) {
     const float v = u - s.from;
     if (v >= -kCast && v <= kFly + kStay)
-      draw_special(pen, match_.who[s.side], v, on(s.x0), on(s.x1), s.way, now_ms);
+      draw_special(pen, canvas, match_.who[s.side], v, on(s.x0), on(s.x1), s.way, now_ms);
   }
   for (const Shot &s : match_.shots)
     if (u >= s.from && u < s.to)
-      draw_thrown(pen, match_.who[s.side], on(s.x0 + (s.x1 - s.x0) * fx::divide(u - s.from, s.to - s.from)), float(kGround) - 33 * kScale, s.way, now_ms);
+      draw_thrown(pen, canvas, match_.who[s.side], on(s.x0 + (s.x1 - s.x0) * fx::divide(u - s.from, s.to - s.from)), float(kGround) - 33 * kScale, s.way, now_ms);
   for (const Spark &s : match_.sparks) {
     const float age = (u - s.at) / (s.hit == Hit::KNOCK_OUT ? 0.5f : 0.26f);
     if (age < 0 || age >= 1)
@@ -249,12 +284,13 @@ void FightersEffect::render(Canvas &canvas, uint64_t now_ms, uint32_t, Rng &) {
     const float r = s.hit == Hit::KNOCK_OUT ? 13.0f : !block ? (s.stop > 0.1f ? 10.5f : 7.5f) : s.big ? 9.0f : 4.5f;
     draw_burst(pen, on(s.x), float(kGround) - s.high, age > 0 ? age : 0.15f, r, block ? Rgb(90, 180, 255) : Rgb(255, 176, 40), block ? 6 : 9);
   }
-  draw_harbour_front(pen, cam);
+  if (place.front != nullptr)
+    place.front(view);
 
   if (bars_)
     health_(pen, u);
   words_(pen, t, u, round(on(sides[match_.winner].x)));
-  const float shut = t < 0.4f ? 1 - t / 0.4f : (t - float(kMatchMs) / 1000.0f + 0.4f) / 0.4f;  // a shutter between two matches
+  const float shut = t < 0.4f ? 1 - t / 0.4f : (t - lasts + 0.4f) / 0.4f;  // a shutter between two rounds
   if (shut > 0) {
     const int h = round(32 * shut);
     pen.rect(0, 0, Pen::kWidth, h, {10, 6, 20});

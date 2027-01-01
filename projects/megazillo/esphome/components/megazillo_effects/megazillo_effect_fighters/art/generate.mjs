@@ -1,15 +1,16 @@
 // Bakes the figures and the places of the fighters effect: node art/generate.mjs, from the component's folder.
-// Writes fighters_sprites.h, fighters_sprites.cpp and fighters_places.cpp. A picture is a byte per run of a colour: the
+// Writes fighters_sprites.h, fighters_sprites.cpp and fighters_planes.cpp. pairs.txt: the poses that follow each other,
+// fighter by fighter, as list_pairs.cpp counts them in many matches. A picture is a byte per run of a colour: the
 // colour in the low 6 bits (0: nothing there), the length in the high 2 (1 to 3; 0: the next byte is the length).
 import fs from 'node:fs';
 import path from 'node:path';
-import { J, WHO, LIMP, mixed, figure } from './figures.mjs';
+import { J, WHO, LIMP, pose_of, mixed, figure } from './figures.mjs';
 import { PLACES } from './places.mjs';
 
 const out = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const SCALE = 0.78;
 const poses = Object.keys(J);
-const pairs = fs.readFileSync(path.join(out, 'art/pairs.txt'), 'utf8').trim().split('\n').map((p) => p.split('>'));
+const pairs = fs.readFileSync(path.join(out, 'art/pairs.txt'), 'utf8').trim().split('\n').map((p) => p.split(/[ >]/));
 const camel = (s) => s.replace(/^./, (c) => c.toUpperCase());
 const lines = (list, per = 24) => { const r = []; for (let i = 0; i < list.length; i += per) r.push('    ' + list.slice(i, i + per).join(', ') + ','); return r.join('\n'); };
 // As fx::word: red in the low byte.
@@ -44,8 +45,8 @@ WHO.forEach((who, w) => {
   const colours = new Map(), data = [], pictures = [], between = [];
   const colour = (r, g, b) => { const k = (r << 16) | (g << 8) | b; if (!colours.has(k)) colours.set(k, colours.size + 1); return colours.get(k); };
   const bake = (joints, limp) => { const p = cropped(figure(w, joints, pictures.length & 3, SCALE, limp)); pictures.push(`{${data.length}, ${p.w}, ${p.h}, ${p.ox}, ${p.oy}}`); data.push(...encode(p, colour)); };
-  for (const name of poses) bake(J[name], LIMP.includes(name));
-  for (const [from, to] of pairs) { between.push([poses.indexOf(from) * 256 + poses.indexOf(to), pictures.length]); bake(mixed(J[from], J[to], 0.5), LIMP.includes(to)); }
+  for (const name of poses) bake(pose_of(w, name), LIMP.includes(name));
+  for (const [, from, to] of pairs.filter((p) => +p[0] === w)) { between.push([poses.indexOf(from) * 256 + poses.indexOf(to), pictures.length]); bake(mixed(pose_of(w, from), pose_of(w, to), 0.5), LIMP.includes(to)); }
   if (colours.size > 63) throw new Error(`${who.name}: ${colours.size} colours`);
   between.sort((a, b) => a[0] - b[0]);
   const id = camel(who.name.toLowerCase());
@@ -94,10 +95,11 @@ extern const Figure kFigures[kFighters];
 }  // namespace megazillo
 `);
 
-cpp = note + '#include "fighters_places.h"\n\nnamespace megazillo {\nnamespace fighters {\n\nnamespace {\n'; let tail = '';
+cpp = note + '#include "fighters_planes.h"\n\nnamespace megazillo {\nnamespace fighters {\n\nnamespace {\n'; let tail = '';
 for (const [name, make] of Object.entries(PLACES)) {
   const planes = make(), list = [];
   planes.forEach((p, n) => {
+    for (let step = 2; new Set(p.a.reduce((l, a, k) => (a ? (l.push((p.d[k * 3] << 16) | (p.d[k * 3 + 1] << 8) | p.d[k * 3 + 2]), l) : l), [])).size > 255; step += 2) p.d = p.d.map((v) => Math.min(255, Math.round(v / step) * step));   // shades nobody can tell apart
     const colours = new Map(); let y0 = 64, y1 = -1;
     for (let y = 0; y < 52; y++) for (let x = 0; x < p.w; x++) if (p.a[y * p.w + x]) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const cells = [];
@@ -107,7 +109,8 @@ for (const [name, make] of Object.entries(PLACES)) {
     cpp += `\nconst uint32_t ${id}Colors[] = {\n${lines([0, ...colours.keys()].map((c) => word(c)), 12)}\n};\nconst uint8_t ${id}Cells[] = {\n${lines(cells)}\n};\n`;
     list.push(`    {${p.w}, ${y0}, ${y1 - y0 + 1}, ${Math.round(p.f * 256)}, ${full}, ${id}Colors, ${id}Cells},`); total += cells.length;
   });
-  tail += `\nconst Plane k${camel(name)}Planes[${planes.length}] = {\n${list.join('\n')}\n};\n`;
+  tail += `\nconst Plane k${camel(name)}Planes[] = {\n${list.join('\n')}\n};\n`;
 }
-fs.writeFileSync(path.join(out, 'fighters_places.cpp'), cpp + '\n}  // namespace\n' + tail + '\n}  // namespace fighters\n}  // namespace megazillo\n');
+fs.writeFileSync(path.join(out, 'fighters_planes.cpp'), cpp + '\n}  // namespace\n' + tail + '\n}  // namespace fighters\n}  // namespace megazillo\n');
+fs.writeFileSync(path.join(out, 'fighters_planes.h'), `#pragma once\n${note}#include "fighters_places.h"\n\nnamespace megazillo {\nnamespace fighters {\n\n${Object.entries(PLACES).map(([name, make]) => `extern const Plane k${camel(name)}Planes[${make().length}];`).join('\n')}\n\n}  // namespace fighters\n}  // namespace megazillo\n`);
 console.log('in the flash:', total, 'bytes');

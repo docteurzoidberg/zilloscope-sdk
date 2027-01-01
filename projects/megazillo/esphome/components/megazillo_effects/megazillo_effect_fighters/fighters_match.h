@@ -1,7 +1,8 @@
 #pragma once
-// A match that plays by itself. It is planned whole from its number and the seed (the movements of each side, the blows,
-// what is thrown), then every frame is read from the plan at its time: a mirror that joins late plans the current match
-// and nothing else. Times are in seconds from the start of the match, places in pixels of a quay 320 wide.
+// A match that plays by itself, in two or three rounds. Who wins each round is drawn first, so that a match always lasts
+// the same time. A round is planned whole from its number and the seed (the movements of each side, the blows, what is
+// thrown), then every frame is read from the plan at its time: a mirror that joins late plans the current round and
+// nothing else. Times are in seconds from the start of the round, places in pixels of a ground 320 wide.
 #include <cstdint>
 #include <vector>
 
@@ -10,7 +11,7 @@
 namespace megazillo {
 namespace fighters {
 
-constexpr uint32_t kMatchMs = 36000;
+constexpr uint32_t kMatchMs = 66000;  // two rounds, or three shorter ones: the first to win two
 constexpr float kScale = 0.78f;       // the moves are written for a body 60 pixels tall
 constexpr float kWorld = 320.0f;
 constexpr float kNever = 99.0f;
@@ -18,7 +19,7 @@ constexpr float kCast = 0.4f, kFly = 0.36f, kStay = 0.55f;  // a special move: g
 
 enum class Move : uint8_t {
   IDLE, WALK, BACK, DASH, HOP, JUMP, DUCK, GUARD, GUARD_LOW, JAB, KICK, LOW, UPPER, LEAP, THROW, SPECIAL_0, SPECIAL_1,
-  HURT, FLOAT, KNOCK, DROP, FALL, WIN,
+  SPECIAL_2, SPECIAL_3, SPECIAL_4, SPECIAL_5, HURT, FLOAT, KNOCK, DROP, FALL, WIN,
 };
 
 struct Segment {  // a movement of one side
@@ -56,9 +57,18 @@ struct Seen {  // a side at a time
   float x, height, since;  // since: the time into the movement
 };
 
+struct Card {  // what a match is made of
+  uint8_t who[2];
+  uint8_t rounds;     // 2 or 3
+  uint8_t winners[3];  // the side that takes each round
+  uint32_t round_ms() const { return kMatchMs / rounds; }
+};
+// left, right: a fighter asked for on a side, -1 for any. Never the same on both; all six come in three matches.
+Card card_of(uint32_t seed, uint32_t match, int left = -1, int right = -1);
+
 class Match {
  public:
-  void plan(uint32_t seed, uint32_t number);
+  void plan(uint32_t seed, uint32_t match, int round, const Card &card);
   Seen seen(int side, float t) const;
   // The time of the match shown at a time of the display: a blow holds the picture, the last one slows what follows.
   float held(float t) const;
@@ -83,6 +93,8 @@ class Match {
 
   float x_[2];
   int left_[2];
+  float early_, late_;  // the last blow falls between them, or soon after
+  int power_;           // of the blows, in 100ths
 };
 
 bool attacks(Move move);

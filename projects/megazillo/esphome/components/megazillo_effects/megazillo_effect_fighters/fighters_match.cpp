@@ -53,6 +53,10 @@ constexpr Animation kAnimations[] = {
     /* THROW */ {{{P::THR_A, 0.34f, 0.16f}, {P::THR_B, 0.36f, 0.05f}, {P::IDLE_0, 0.12f, 0.12f}}, 3, false, 0.38f, 0, 35, 9, 12},
     /* SPECIAL_0 */ {{{P::THR_A, kCast, 0.2f}, {P::CALL, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
     /* SPECIAL_1 */ {{{P::CALL, kCast, 0.2f}, {P::SLAM, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
+    /* SPECIAL_2 */ {{{P::SWING_A, kCast, 0.2f}, {P::SWING_B, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
+    /* SPECIAL_3 */ {{{P::CROUCH, kCast, 0.2f}, {P::SLAM, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
+    /* SPECIAL_4 */ {{{P::WHISTLE, kCast, 0.2f}, {P::SWING_B, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
+    /* SPECIAL_5 */ {{{P::GUARD, kCast, 0.2f}, {P::CALL, kFly + 0.35f, 0.06f}, {P::IDLE_0, 0.14f, 0.14f}}, 3, false, kCast, 0, 30, 15, 20},
     /* HURT */ {{{P::HURT_0, 0.18f, 0.03f}, {P::HURT_1, kLong, 0.12f}}, 2, false},
     /* FLOAT */ {{{P::HURT_0, 0.06f, 0.03f}, {P::AIR_0, kLong, 0.1f}}, 2, false, 0, 0, 0, 0, 0, 0, 0.66f, 27},
     /* KNOCK */ {{{P::HURT_0, 0.05f, 0.02f}, {P::AIR_0, 0.13f, 0.06f}, {P::AIR_1, 0.22f, 0.1f}, {P::DOWN, 0.24f, 0.05f}, {P::CROUCH, kLong, 0.12f}}, 5, false, 0, 0, 0, 0, 0, 0.03f, 0.4f, 12},
@@ -67,7 +71,8 @@ struct Temper {
   int8_t block, dodge, push;
   uint8_t force;
 };
-constexpr Temper kTempers[kFighters] = {{14, 32, 0, 94}, {40, 6, -8, 120}};
+constexpr Temper kTempers[kFighters] = {
+    {14, 32, 0, 94}, {40, 6, -8, 120}, {38, 8, -8, 116}, {18, 12, 20, 93}, {14, 14, 24, 88}, {14, 34, 0, 91}};
 
 // Each blow cuts the one before short. LEAP follows a launcher: the other side is still in the air.
 struct Combo {
@@ -105,7 +110,7 @@ Pose last_pose(const Segment &s) {
 
 }  // namespace
 
-bool attacks(Move move) { return move == Move::DASH || (move >= Move::JAB && move <= Move::SPECIAL_1); }
+bool attacks(Move move) { return move == Move::DASH || (move >= Move::JAB && move <= Move::SPECIAL_5); }
 
 // A new movement cuts the one before; a hole is a rest.
 void Match::put_(int side, Move move, float at, float lasts, float to, float skip, float height) {
@@ -143,20 +148,20 @@ float Match::go_(int side, float at, float to, float speed) {
 // False when it was the last one.
 bool Match::strike_(int side, float at, int force, float x, float high, float stop) {
   const int other = 1 - side;
-  force = fx::max(1, (force * kTempers[who[side]].force + 50) / 100);
+  force = fx::max(1, force * kTempers[who[side]].force / 100 * power_ / 100);
   int left = fx::max(0, left_[other] - force);
-  if (at > 26 && left > 0 && left <= left_[side] + 12)
-    left = fx::max(0, left - 9);
+  if (side == winner && at > late_)
+    left = at > late_ + 1.5f ? 0 : fx::max(0, left - 20);
+  else if ((side != winner || at < early_) && left < 8)  // not yet, or not this one: it hangs on
+    left = left_[other] > 8 ? 8 : fx::max(1, left_[other] - 1);
   left_[other] = left;
   health[other].push_back({at, int16_t(left)});
   sparks.push_back({at, x, high, left ? stop : 0.0f, left ? Hit::BLOW : Hit::KNOCK_OUT, int8_t(side ? -1 : 1), false});
   Chain &chain = chains.back();
   if (chain.count < 7)
     chain.hits[chain.count++] = at;
-  if (!left) {
+  if (!left)
     over = at;
-    winner = side;
-  }
   return left > 0;
 }
 
@@ -167,8 +172,34 @@ void Match::finish_(int side, float height) {
   stay_(side, Move::WIN, filled_(side), kLong);
 }
 
-void Match::plan(uint32_t seed, uint32_t number) {
-  Rng rng = fx::rng_of(seed, number, 3);
+Card card_of(uint32_t seed, uint32_t match, int left, int right) {
+  Card card;
+  Rng deal = fx::rng_of(seed, match / 3, 9);
+  uint8_t deck[kFighters];
+  for (int i = 0; i < kFighters; i++)
+    deck[i] = uint8_t(i);
+  for (int i = kFighters - 1; i > 0; i--) {
+    const int k = int(deal.below(uint32_t(i + 1)));
+    const uint8_t kept = deck[i];
+    deck[i] = deck[k], deck[k] = kept;
+  }
+  const uint8_t *pair = deck + match % 3 * 2;
+  if (left >= 0 && right == left)
+    right = -1;
+  card.who[0] = uint8_t(left >= 0 ? left : right >= 0 && pair[0] == right ? pair[1] : pair[0]);
+  card.who[1] = uint8_t(right >= 0 ? right : pair[1] != card.who[0] ? pair[1] : pair[0]);
+  Rng rng = fx::rng_of(seed, match, 5);
+  const uint8_t champion = uint8_t(rng.below(2)), other = uint8_t(1 - champion);
+  card.rounds = rng.below(100) < 45 ? 3 : 2;
+  const bool first = rng.below(2);  // in three rounds, the one who loses the match takes the first or the second
+  card.winners[0] = card.rounds == 3 && first ? other : champion;
+  card.winners[1] = card.rounds == 3 && !first ? other : champion;
+  card.winners[2] = champion;
+  return card;
+}
+
+void Match::plan(uint32_t seed, uint32_t match, int round, const Card &card) {
+  Rng rng = fx::rng_of(seed, match, 11, uint32_t(round));
   const auto draw = [&rng](int n) { return int(rng.below(uint32_t(n))); };
   for (int side = 0; side < 2; side++) {
     moves[side].clear();
@@ -177,8 +208,9 @@ void Match::plan(uint32_t seed, uint32_t number) {
     left_[side] = 100;
   }
   sparks.clear(), shots.clear(), specials.clear(), chains.clear();
-  over = kNever, winner = 0;
-  who[0] = uint8_t(draw(2)), who[1] = uint8_t(1 - who[0]);  // never the same on both sides
+  over = kNever, winner = card.winners[round];
+  who[0] = card.who[0], who[1] = card.who[1];
+  early_ = card.rounds == 2 ? 18.5f : 9.5f, late_ = card.rounds == 2 ? 21.5f : 12.5f, power_ = card.rounds == 2 ? 100 : 150;
   x_[0] = 50, x_[1] = 270;
   bool spent[2] = {false, false}, sure = false;  // sure: the answer to a blow that missed, it lands
   const float open = 40 * kScale + 6;
@@ -189,11 +221,13 @@ void Match::plan(uint32_t seed, uint32_t number) {
   int a = draw(2);
 
   for (int turns = 0; turns < 90 && over == kNever; turns++) {
+    if (t > late_)
+      a = winner;
     const int d = 1 - a;
     const Temper &guard = kTempers[who[d]];
     const int turn = 62 - kTempers[who[a]].push + guard.push;
     const float way = a ? -1.0f : 1.0f, gap = x_[1] - x_[0];
-    const bool late = t > 26, answer = sure;
+    const bool late = t > late_, answer = sure;
     sure = false;
     chains.push_back({uint8_t(a), 0, {}});
     const int dare = draw(100), far = draw(100);
@@ -201,9 +235,9 @@ void Match::plan(uint32_t seed, uint32_t number) {
     const int pace = draw(100);
     const auto toward = [&](float steps) { return bound(x_[d] + way * steps * kScale, kLow, kHigh); };
 
-    const bool special = !spent[a] && !answer && !late && t > 7 && dare < (left_[a] < 55 ? 70 : 28);
+    const bool special = !spent[a] && !answer && !late && t > (power_ > 100 ? 4.5f : 7.0f) && dare < (left_[a] < 55 ? 70 : 28);
     if (special || (gap > 64 * kScale && far < 32 && !answer)) {  // from afar
-      const Move move = !special ? Move::THROW : who[a] ? Move::SPECIAL_1 : Move::SPECIAL_0;
+      const Move move = !special ? Move::THROW : Move(int(Move::SPECIAL_0) + who[a]);
       const Animation &anim = animation(move);
       if (special) {
         spent[a] = true;
@@ -253,7 +287,7 @@ void Match::plan(uint32_t seed, uint32_t number) {
           left_[d] = fx::max(1, left_[d] - 4);
           health[d].push_back({hit, int16_t(left_[d])});
         }
-        put_(d, move == Move::SPECIAL_1 ? Move::GUARD_LOW : Move::GUARD, filled_(d), hit + 0.26f - filled_(d), toward(5));
+        put_(d, move == Move::SPECIAL_1 || move == Move::SPECIAL_3 ? Move::GUARD_LOW : Move::GUARD, filled_(d), hit + 0.26f - filled_(d), toward(5));
         sparks.push_back({hit, px - way * 6 * kScale, high, 0.05f, Hit::BLOCK, int8_t(way), false});
         t = hit + 0.26f;
       } else {  // over it, and straight at the one who threw

@@ -28,7 +28,11 @@ const RAMP = {   // dark to light, the shadows colder than the lights
   white: [[88, 90, 134], [142, 148, 186], [200, 206, 226], [236, 240, 248], [255, 255, 255]], hide: [[62, 24, 22], [108, 50, 26], [156, 84, 36], [198, 122, 58], [234, 170, 98]], copper: [[100, 28, 26], [166, 62, 32], [226, 110, 44], [255, 168, 84], [255, 232, 170]],
   coal: [[18, 16, 32], [34, 34, 54], [56, 56, 80], [86, 88, 114], [132, 136, 160]], ash: [[78, 70, 84], [124, 116, 128], [172, 166, 174], [212, 208, 212], [244, 242, 240]],
 };
-RAMP.oxide = [[46, 14, 28], [84, 24, 36], [128, 42, 44], [174, 72, 56], [218, 124, 88]];
+Object.assign(RAMP, {
+  oxide: [[46, 14, 28], [84, 24, 36], [128, 42, 44], [174, 72, 56], [218, 124, 88]], canvas: [[52, 58, 60], [88, 98, 90], [134, 144, 122], [184, 190, 158], [230, 232, 204]], glass: [[6, 26, 48], [10, 56, 84], [24, 108, 134], [92, 190, 200], [214, 255, 250]],
+  leaf: [[12, 42, 40], [22, 78, 54], [46, 124, 62], [104, 174, 74], [184, 222, 120]], straw: [[112, 66, 30], [166, 110, 44], [216, 166, 70], [244, 210, 118], [255, 242, 184]], orange: [[108, 30, 30], [168, 54, 24], [226, 92, 24], [255, 146, 54], [255, 206, 132]],
+  red: [[90, 10, 40], [146, 20, 46], [206, 42, 50], [246, 92, 70], [255, 170, 130]], plum: [[36, 14, 58], [68, 26, 96], [110, 46, 138], [162, 84, 184], [216, 148, 226]], cream: [[112, 78, 92], [170, 130, 124], [220, 186, 158], [246, 226, 194], [255, 250, 232]], rose: [[104, 24, 72], [160, 40, 96], [214, 76, 124], [246, 134, 160], [255, 200, 206]],
+});
 const LIGHT = [-0.38, -0.68, 0.62];
 class Body {
   constructor(S) { this.S = S; this.shapes = []; this.n = 0; this.dots = []; }
@@ -61,8 +65,50 @@ class Body {
 }
 const lit = (u, v, n, bias) => clamp((u * LIGHT[0] + v * LIGHT[1] + n * LIGHT[2] + 0.42) / 1.4 * 4.6 + bias, 0, 4);
 function joint(a, b, l0, l1, bend) { let dx = b[0] - a[0], dy = b[1] - a[1], d = Math.sqrt(dx * dx + dy * dy) || 1; const q = Math.min(d, l0 + l1 - 0.01), m = (l0 * l0 - l1 * l1 + q * q) / (2 * q), h = Math.sqrt(Math.max(0, l0 * l0 - m * m)); dx /= d; dy /= d; return [a[0] + dx * m - dy * h * bend, a[1] + dy * m + dx * h * bend]; }
-const WHO = [{ name: 'SQUALL', hue: [255, 214, 64] }, { name: 'KILN', hue: [255, 132, 60] }];
+const WHO = [{ name: 'SQUALL', hue: [255, 214, 64] }, { name: 'KILN', hue: [255, 132, 60] },
+  { name: 'BRINE', hue: [120, 226, 220] }, { name: 'THISTLE', hue: [176, 226, 100] }, { name: 'VOLTA', hue: [255, 150, 70] }, { name: 'MOTH', hue: [220, 160, 250] }];
+const WHITE = [255, 255, 255];
+// Four more on one common build: widths, colours, a head, what hangs behind and in front.
+const DARK = [26, 14, 44];
+const CAST = [
+  { // Brine: a deep-sea diver, brass helmet, lead boots, an air hose that trails
+    sh: 4.6, sb: -5.4, hips: 2.8, arm: [4.4, 3.6, 0.5], leg: [5.2, 4, 0.3], torso: [7.4, 5.8], foot: 3.4, hand: 3.7, ramp: { upper: 'canvas', fore: 'canvas', cuff: 'copper', hand: 'oxide', torso: 'canvas', hips: 'canvas', thigh: 'canvas', shin: 'canvas', boot: 'coal' },
+    behind(b, c) { let q = c.at(c.head, -5, 1); for (let i = 0; i < 5; i++) { const r = [q[0] - 3.6, q[1] + 1.2 + i * 1.5 + c.sway(i) * 0.5]; b.limb(q, r, 1.5, 1.5, 0, RAMP.oxide, i & 1 ? 0.6 : -0.4); q = r; } },
+    front(b, c) { b.part().limb(c.on(c.hip, -5, 3), c.on(c.hip, 5.8, 3), 1.8, 1.8, 0, RAMP.hide, -0.5); for (const f of [-2, 2, 5]) b.dot(c.on(c.hip, f, 3), 0, 0, 2, 2, [150, 150, 176]); b.part().limb(c.on(c.chest, -5.5, 4), c.on(c.chest, 5.5, 4), 2.6, 2.6, 0, RAMP.copper, -0.2); },
+    top(b, c) { b.part().ball(c.at(c.head, 0, 0.6), 6.9, 7, RAMP.copper, -0.45, c.up); b.part().ball(c.at(c.head, 3.2, 0), 3.5, 3.8, RAMP.glass, c.limp ? -1.4 : -0.2, c.up); b.dot(c.at(c.head, 3, 1.4), 0, 0, 1, 1, WHITE); b.dot(c.at(c.head, 0, 7), 0, 0, 2, 1, [255, 232, 170]); } },
+  { // Thistle: an old gardener, a hat wider than the shoulders, a long coat, a scarf of leaves
+    sh: 3, sb: -3.6, hips: 2, arm: [3, 2.4, 0.3], leg: [3.6, 2.7, 0.4], torso: [5, 4.2], foot: 2.7, hand: 2.9, ramp: { upper: 'leaf', fore: 'leaf', cuff: 'rose', hand: 'hide', torso: 'leaf', hips: 'leaf', thigh: 'hide', shin: 'hide', boot: 'rose' },
+    behind(b, c) { const s = c.on(c.chest, -3, 3); let q = s; for (let i = 0; i < 4; i++) { const r = [q[0] - 4, q[1] + 1.4 + i * 1.3 + c.sway(i) * 0.6]; b.limb(q, r, 1.1, 1, 0, RAMP.leaf, 0.4); b.ball([r[0], r[1] + (i & 1 ? -2 : 2)], 2, 1.3, i === 3 ? RAMP.rose : RAMP.leaf, 1); q = r; }
+      b.part().poly([c.on(c.hip, -4, 3), c.on(c.hip, 1, 2), [c.hip[0] - 3, c.hip[1] + 15], [c.hip[0] - 12 + c.sway(1), c.hip[1] + 14 + c.sway(2) * 0.4]], RAMP.leaf, (x) => 1.3 + 0.7 * S8(x * 26)); },
+    front(b, c) { b.part().poly([c.on(c.hip, -4, 2), c.on(c.hip, 4.4, 2), [c.hip[0] + 5 + c.sway(1) * 0.4, c.hip[1] + 10], [c.hip[0] - 8 + c.sway(2) * 0.4, c.hip[1] + 11]], RAMP.leaf, (x, y) => 2.7 + 0.8 * S8(x * 30) - (y - c.hip[1]) * 0.07); b.part().limb(c.on(c.hip, -4, 3), c.on(c.hip, 4.4, 3), 1.3, 1.3, 0, RAMP.straw); b.part().limb(c.on(c.chest, -3.6, 4), c.on(c.chest, 3.8, 3), 2, 1.8, 0, RAMP.rose); },
+    top(b, c) { b.part().ball(c.at(c.head, -3.6, -1.6), 2.5, 2.5, RAMP.ash, 0, c.up); b.part().ball(c.at(c.head, 0.9, -0.8), 4, 4.5, RAMP.skin, 0.2, c.up); b.ball(c.at(c.head, 4.6, -1), 1.2, 1, RAMP.skin, 0.6, c.up); b.dot(c.at(c.head, 3, 0), 0, 0, 1, 1, DARK); b.dot(c.at(c.head, 3, -3.4), 0, 0, 2, 1, [170, 60, 62]);
+      b.part().ball(c.at(c.head, -0.4, 4), 4.6, 4, RAMP.straw, 0.1, c.up); b.limb(c.at(c.head, -4, 3.4), c.at(c.head, 4, 3.4), 1, 1, 0, RAMP.rose); b.part().limb(c.at(c.head, -9.6, 1.8), c.at(c.head, 9.2, 2.8), 1.1, 1.1, 0.9, RAMP.straw, 0.2, 0.5); } },
+  { // Volta: keeps the trams running, a flame of hair, goggles, insulating gauntlets
+    sh: 3.8, sb: -4.2, hips: 2.3, arm: [3.4, 2.7, 0.9], leg: [4.3, 3.1, 0.8], torso: [5.8, 4.2], foot: 2.8, hand: 3.9, ramp: { upper: 'cream', fore: 'skin', cuff: 'coal', hand: 'coal', torso: 'cream', hips: 'orange', thigh: 'orange', shin: 'orange', boot: 'coal' },
+    behind(b, c) { const s = c.on(c.hip, -3, 2); b.part().poly([s, [s[0] - 9, s[1] + 2 + c.sway(1)], [s[0] - 12, s[1] + 7 + c.sway(2)], [s[0] - 5, s[1] + 8 + c.sway(1)], c.on(c.hip, 0, -1)], RAMP.orange, (x) => 2 + S8(x * 30)); },
+    front(b, c) { b.part().limb(c.on(c.hip, -4, 3.4), c.on(c.hip, 4.6, 3.4), 2, 2, 0, RAMP.orange, 0.3); b.part().limb(c.on(c.chest, -3, 4), c.on(c.hip, -2, 3), 0.9, 0.9, 0, RAMP.coal); b.part().limb(c.on(c.chest, 3.6, 3), c.on(c.hip, 3.4, 3), 0.9, 0.9, 0, RAMP.coal); b.dot(c.on(c.hip, 3.6, 3), 0, 0, 2, 2, [120, 230, 255]); },
+    top(b, c) { b.part().ball(c.at(c.head, 0.9, -0.5), 4.3, 4.8, RAMP.skin, 0.5, c.up); b.ball(c.at(c.head, 2.4, -3.2), 2.3, 2, RAMP.skin, 0.2, c.up); b.part(); for (const [f, u, l, k] of [[-3.6, 0, 7, -0.6], [-3, 2, 8, 0], [-1, 3.6, 8.4, 0.5], [1.4, 4, 7, 0.9]]) { const a = c.at(c.head, f, u); b.limb(a, [a[0] + (c.limp ? -2 : -4 + f * 0.4), a[1] - l + c.sway(f) * 0.35], 2.7, 0.8, 0, RAMP.red, k); } b.ball(c.at(c.head, -1.4, 2.4), 4.5, 3, RAMP.red, 0.3, c.up); b.part().limb(c.at(c.head, -3.8, 0.4), c.at(c.head, 3.8, 0.4), 1.2, 1.6, 0, RAMP.coal, 0.3); b.dot(c.at(c.head, 3.2, 0.5), 0, 0, 2, 1, [150, 240, 255]); b.dot(c.at(c.head, 3, -3.6), 0, 0, 2, 1, WHITE); } },
+  { // Moth: a dancer of the night, feathered antennae, a cape like two wings
+    sh: 3, sb: -3.4, hips: 2, arm: [2.9, 2.2, 0.4], leg: [3.7, 2.5, 0.7], torso: [4.8, 3.3], foot: 2.2, hand: 2.6, ramp: { upper: 'plum', fore: 'plum', cuff: 'cream', hand: 'cream', torso: 'plum', hips: 'plum', thigh: 'plum', shin: 'cream', boot: 'plum' },
+    behind(b, c) {   // two wings: a dark edge, a pale inside with its veins, an eye on each
+      const s = c.on(c.chest, -1.5, 3), w = c.sway(1), v = c.sway(2), grow = (pts, k) => { const X = pts.reduce((a, q) => a + q[0], 0) / pts.length, Y = pts.reduce((a, q) => a + q[1], 0) / pts.length; return pts.map(([x, y]) => [X + (x - X) * k, Y + (y - Y) * k]); };
+      const low = [[s[0] + 1, s[1] + 5], [s[0] - 10, s[1] + 9], [s[0] - 17 + v, s[1] + 17], [s[0] - 15 + w, s[1] + 25], [s[0] - 9, s[1] + 24 + v], [s[0] - 6, s[1] + 29 + w], [s[0] - 1, s[1] + 20]], high = [[s[0] + 2, s[1] - 1], [s[0] - 9, s[1] - 7 + w * 0.6], [s[0] - 23, s[1] - 9 + w], [s[0] - 22 + v * 0.5, s[1] - 1 + w], [s[0] - 19, s[1] + 7 + v], [s[0] - 10, s[1] + 12]];
+      for (const [pts, e, r] of [[low, [s[0] - 10 + v * 0.5, s[1] + 18], 2.6], [high, [s[0] - 15, s[1] - 0.5 + w * 0.7], 3]]) { b.part().poly(pts, RAMP.plum, () => 1.2); b.poly(grow(pts, 0.8), RAMP.rose, (x, y) => 2.6 + 1.1 * S8(Math.atan2(y - s[1], x - s[0]) * 410)); b.ball(e, r, r, RAMP.cream, 0.8); b.ball(e, r * 0.5, r * 0.5, RAMP.plum, -1); }
+    },
+    front(b, c) { b.part().limb(c.on(c.chest, -3.4, 4.4), c.on(c.chest, 3.6, 4), 2.2, 2, 0, RAMP.cream, 0.4); b.part().limb(c.on(c.hip, -3.2, 3), c.on(c.hip, 3.6, 3), 1.3, 1.3, 0, RAMP.rose, 0.3); },
+    top(b, c) { b.part().ball(c.at(c.head, 0.6, -0.3), 4.2, 4.9, RAMP.cream, 0.5, c.up); b.part().ball(c.at(c.head, -1.6, 1.4), 4.5, 4.6, RAMP.plum, 0.2, c.up); b.part(); for (const f of [-0.5, 2]) { const a = c.at(c.head, f, 4.4), m = [a[0] - 2 + f, a[1] - 5], e = [a[0] - 6 + f + c.sway(f) * 0.5, a[1] - 8]; b.limb(a, m, 0.9, 1.3, 0, RAMP.cream, 0.4); b.limb(m, e, 1.5, 0.7, 0, RAMP.cream, 0.6); } b.dot(c.at(c.head, 3, -0.4), 0, 0, 1, 2, c.limp ? [110, 46, 138] : [226, 50, 120]); } },
+];
+function common(spec, pose, wind, S, limp) {
+  const [hip, chest, head, hf, hb, ff, fb] = pose, b = new Body(S), un = Math.hypot(head[0] - chest[0], head[1] - chest[1]) || 1, up = [(head[0] - chest[0]) / un, (head[1] - chest[1]) / un], bn = Math.hypot(chest[0] - hip[0], chest[1] - hip[1]) || 1, sp = [(chest[0] - hip[0]) / bn, (chest[1] - hip[1]) / bn];
+  const c = { hip, chest, head, up, limp, at: (o, f, u) => [o[0] - up[1] * f + up[0] * u, o[1] + up[0] * f + up[1] * u], on: (o, f, u) => [o[0] - sp[1] * f + sp[0] * u, o[1] + sp[0] * f + sp[1] * u], sway: (i) => 2.2 * S8(wind * 64 + i * 46) }, R = (k) => RAMP[spec.ramp[k]];
+  const arm = (s, h, k) => { const e = joint(s, h, 10.3, 10.3, 1), g = (t) => [e[0] + (h[0] - e[0]) * t, e[1] + (h[1] - e[1]) * t], [r0, r1, m] = spec.arm; b.part().limb(s, e, r0, r1, m, R('upper'), k, 0.3); b.limb(e, g(0.8), r1, r1 * 0.85, m * 0.6, R('fore'), k); b.part().limb(g(0.55), g(0.85), r1 + 0.3, r1 + 0.5, 0, R('cuff'), k); b.part().ball(h, spec.hand, spec.hand * 0.94, R('hand'), k + 0.4); };
+  const leg = (h, f, k) => { const an = [f[0] - 0.5, f[1] - 3.2], kn = joint(h, an, 12.5, 12.5, -1), [r0, r1, m] = spec.leg, r = spec.foot, mid = [kn[0] + (an[0] - kn[0]) * 0.55, kn[1] + (an[1] - kn[1]) * 0.55]; b.part().limb(h, kn, r0, r1, m, R('thigh'), k); b.limb(kn, an, r1, r1 * 0.8, m * 0.8, R('shin'), k, 0.3); b.part().limb(mid, an, r1 + 0.3, r, 0, R('boot'), k); const dx = f[0] - kn[0], dy = f[1] - kn[1], n = Math.hypot(dx, dy) || 1, flat = f[1] > -4 && !limp, t = flat ? [1, 0.1] : [dy / n * 0.8 + 0.2 * dx / n, -dx / n * 0.8 + 0.2 * dy / n], o = flat ? [f[0] - 1.5, Math.min(f[1], 0) - r] : f; b.limb(o, [o[0] + t[0] * 5.2, o[1] + t[1] * 5.2], r, r * 0.78, 0, R('boot'), k - 0.3); };
+  b.part(); spec.behind(b, c); arm(c.on(chest, spec.sb, -0.4), hb, -1.1); leg(c.on(hip, -spec.hips, 0), fb, -1.1);
+  b.part().limb(c.on(chest, 0.2, -0.5), c.on(hip, 0, 1.5), spec.torso[0], spec.torso[1], 0, R('torso'), 0.1); b.part().ball(hip, spec.torso[1] + 0.5, spec.torso[1] - 0.2, R('hips'), 0.1, sp);
+  leg(c.on(hip, spec.hips, 0), ff, 0.1); spec.front(b, c); b.part().limb(c.on(chest, 1, 3), c.at(head, -0.2, -4), 2, 2, 0, spec === CAST[0] ? RAMP.copper : RAMP.skin, -1); spec.top(b, c); arm(c.on(chest, spec.sh, -0.4), hf, 0.2); return b.bake();
+}
 function figure(who, pose, wind, S, limp) {
+  if (who > 1) return common(CAST[who - 2], pose, wind, S, limp);
   const [hip, chest, head, hf, hb, ff, fb] = pose, b = new Body(S), R = RAMP, un = Math.hypot(head[0] - chest[0], head[1] - chest[1]) || 1, up = [(head[0] - chest[0]) / un, (head[1] - chest[1]) / un], at = (o, f, u) => [o[0] - up[1] * f + up[0] * u, o[1] + up[0] * f + up[1] * u];
   const bn = Math.hypot(chest[0] - hip[0], chest[1] - hip[1]) || 1, spine = [(chest[0] - hip[0]) / bn, (chest[1] - hip[1]) / bn], on = (o, f, u) => [o[0] - spine[1] * f + spine[0] * u, o[1] + spine[0] * f + spine[1] * u], sway = (i) => 2.2 * S8(wind * 64 + i * 46);
   const foot = (f, knee, r, ramp, bias) => { const dx = f[0] - knee[0], dy = f[1] - knee[1], n = Math.hypot(dx, dy) || 1, flat = f[1] > -4 && !limp, t = flat ? [1, 0.1] : [dy / n * 0.8 + 0.2 * dx / n, -dx / n * 0.8 + 0.2 * dy / n], o = flat ? [f[0] - 1.5, Math.min(f[1], 0) - r] : f; b.limb(o, [o[0] + t[0] * 5.4, o[1] + t[1] * 5.4], r, r * 0.78, 0, ramp, bias); };
@@ -95,5 +141,8 @@ function figure(who, pose, wind, S, limp) {
   }
   return b.bake();
 }
+// Brine guards with the head: other joints under the same name.
+const OWN = { 2: { guard: [[-5, -20], [3, -31], [12, -36], [6, -27], [2, -23], [10, 0], [-15, 0]], guardL: [[-6, -12], [3, -22], [12, -25], [6, -15], [2, -13], [10, 0], [-13, 0]] } };
+const pose_of = (who, name) => (OWN[who] && OWN[who][name]) || J[name];
 const LIMP = ['hurt0', 'air0', 'air1', 'down'];
-export { J, WHO, LIMP, mixed, figure };
+export { J, WHO, LIMP, pose_of, mixed, figure };

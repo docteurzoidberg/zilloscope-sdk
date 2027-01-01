@@ -20,15 +20,25 @@ class Fighters(unittest.TestCase):
     def test_options(self):
         """Every value of an option; none is needed: the C++ has the defaults."""
         self.assertEqual(self.fighters.schema({}), {})
-        for option in ("bars", "combos"):
-            for value in (True, False):
+        fighters = ("any", "squall", "kiln", "brine", "thistle", "volta", "moth")
+        for option, values in (("bars", (True, False)), ("combos", (True, False)), ("left", fighters), ("right", fighters),
+                               ("place", ("in_turn", "harbour", "glassworks", "market", "greenhouse", "observatory",
+                                          "aquarium"))):
+            for value in values:
                 with self.subTest(option=option, value=value):
                     self.assertEqual(self.fighters.schema({option: value}), {option: value})
 
     def test_options_refused(self):
-        for options in ({"bars": "sometimes"}, {"rounds": 3}):
+        for options in ({"bars": "sometimes"}, {"rounds": 3}, {"place": "moon"}, {"left": "nobody"},
+                        {"left": "moth", "right": "moth"}):
             with self.subTest(options=options), self.assertRaises(cv.Invalid):
                 self.fighters.schema(options)
+
+    def test_two_fighters(self):
+        """Anybody may be asked for on a side, or on both when they differ."""
+        for options in ({"left": "moth", "right": "kiln"}, {"left": "any", "right": "any"}, {"right": "volta"}):
+            with self.subTest(options=options):
+                self.assertEqual(self.fighters.schema(options), options)
 
 
 if __name__ == "__main__":

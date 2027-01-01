@@ -46,7 +46,7 @@ enum class Pose : uint8_t {
   WIN_2,
 };
 constexpr int kPoses = 35;
-constexpr int kFighters = 2;
+constexpr int kFighters = 6;
 
 struct Sprite {
   uint32_t data;     // where its runs begin

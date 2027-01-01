@@ -1,165 +1,878 @@
-air0>air1
-air0>hurt0
-air1>down
-call>dash0
-call>idle0
-call>slam
-call>thrA
-call>walk0
-crouch>call
-crouch>dash0
-crouch>hurt1
-crouch>idle0
-crouch>jump0
-crouch>lowB
-crouch>slam
-crouch>thrA
-crouch>walk0
-crouch>walk3
-crouch>whistle
-dash0>crouch
-dash0>dash1
-dash0>idle0
-dash0>jabA
-dash0>kickA
-dash1>crouch
-dash1>dash0
-dash1>idle0
-dash1>jabA
-dash1>kickA
-down>call
-down>crouch
-down>dash0
-down>guard
-down>thrA
-down>walk0
-down>whistle
-guard>call
-guard>crouch
-guard>dash0
-guard>guardL
-guard>idle0
-guard>thrA
-guard>walk0
-guard>whistle
-guardL>call
-guardL>dash0
-guardL>guard
-guardL>idle0
-guardL>thrA
-guardL>walk0
-hurt0>air0
-hurt0>hurt1
-hurt0>walk0
-hurt1>call
-hurt1>crouch
-hurt1>dash0
-hurt1>guard
-hurt1>hurt0
-hurt1>idle0
-hurt1>jabA
-hurt1>kickA
-hurt1>thrA
-hurt1>walk0
-hurt1>whistle
-idle0>call
-idle0>crouch
-idle0>dash0
-idle0>guard
-idle0>guardL
-idle0>hurt0
-idle0>hurt1
-idle0>idle1
-idle0>jabA
-idle0>kickA
-idle0>thrA
-idle0>walk0
-idle0>walk3
-idle0>whistle
-idle0>win0
-idle1>call
-idle1>crouch
-idle1>dash0
-idle1>guard
-idle1>guardL
-idle1>hurt0
-idle1>hurt1
-idle1>idle0
-idle1>jabA
-idle1>kickA
-idle1>thrA
-idle1>walk0
-idle1>whistle
-idle1>win0
-jabA>jabB
-jabB>crouch
-jabB>hurt1
-jabB>idle0
-jabB>jabA
-jabB>kickA
-jabB>upA
-jabB>walk0
-jabB>walk3
-jump0>crouch
-jump0>hurt1
-jump0>idle0
-jump0>jump1
-jump1>jump0
-jump1>kickB
-kickA>hurt1
-kickA>idle0
-kickA>kickB
-kickA>walk0
-kickB>crouch
-kickB>hurt1
-kickB>idle0
-kickB>jabA
-kickB>jump0
-kickB>kickA
-lowB>crouch
-lowB>hurt1
-lowB>idle0
-lowB>jabA
-lowB>kickA
-lowB>upA
-lowB>walk0
-lowB>walk3
-slam>dash0
-slam>idle0
-slam>thrA
-slam>walk0
-swingB>dash0
-swingB>idle0
-swingB>thrA
-thrA>call
-thrA>thrB
-thrB>dash0
-thrB>idle0
-upA>upB
-upB>crouch
-upB>idle0
-walk0>crouch
-walk0>hurt1
-walk0>idle0
-walk0>jabA
-walk0>kickA
-walk0>walk1
-walk1>crouch
-walk1>hurt1
-walk1>idle0
-walk1>jabA
-walk1>kickA
-walk1>walk2
-walk2>hurt1
-walk2>idle0
-walk2>jabA
-walk2>walk3
-walk3>crouch
-walk3>idle0
-walk3>jabA
-walk3>kickA
-walk3>walk0
-whistle>swingB
-win0>win1
-win1>win2
-win2>win1
+0 idle0>idle1
+0 idle0>walk0
+0 idle0>walk3
+0 idle0>jabA
+0 idle0>kickA
+0 idle0>crouch
+0 idle0>thrA
+0 idle0>guard
+0 idle0>hurt0
+0 idle0>hurt1
+0 idle0>dash0
+0 idle0>guardL
+0 idle0>win0
+0 idle1>idle0
+0 idle1>walk0
+0 idle1>jabA
+0 idle1>kickA
+0 idle1>crouch
+0 idle1>thrA
+0 idle1>guard
+0 idle1>hurt0
+0 idle1>hurt1
+0 idle1>dash0
+0 idle1>guardL
+0 idle1>win0
+0 walk0>idle0
+0 walk0>walk1
+0 walk0>jabA
+0 walk0>kickA
+0 walk0>crouch
+0 walk0>hurt1
+0 walk1>idle0
+0 walk1>walk2
+0 walk1>jabA
+0 walk1>kickA
+0 walk1>crouch
+0 walk1>hurt1
+0 walk2>idle0
+0 walk2>walk3
+0 walk2>jabA
+0 walk2>kickA
+0 walk2>crouch
+0 walk2>hurt1
+0 walk3>idle0
+0 walk3>walk0
+0 walk3>walk2
+0 walk3>jabA
+0 walk3>kickA
+0 walk3>crouch
+0 jabA>jabB
+0 jabB>idle0
+0 jabB>walk0
+0 jabB>jabA
+0 jabB>kickA
+0 jabB>crouch
+0 jabB>upA
+0 jabB>hurt1
+0 kickA>idle0
+0 kickA>walk0
+0 kickA>walk3
+0 kickA>kickB
+0 kickA>hurt1
+0 kickB>idle0
+0 kickB>jabA
+0 kickB>kickA
+0 kickB>crouch
+0 kickB>hurt1
+0 kickB>jump0
+0 crouch>idle0
+0 crouch>walk0
+0 crouch>walk3
+0 crouch>jabA
+0 crouch>lowB
+0 crouch>thrA
+0 crouch>hurt1
+0 crouch>jump0
+0 crouch>dash0
+0 lowB>idle0
+0 lowB>jabA
+0 lowB>kickA
+0 lowB>crouch
+0 lowB>upA
+0 lowB>hurt1
+0 upA>upB
+0 upB>idle0
+0 upB>crouch
+0 thrA>thrB
+0 thrA>call
+0 thrB>idle0
+0 thrB>dash0
+0 guard>idle0
+0 guard>walk0
+0 guard>thrA
+0 guard>dash0
+0 guard>guardL
+0 hurt0>walk0
+0 hurt0>hurt1
+0 hurt0>air0
+0 hurt0>dash0
+0 hurt1>idle0
+0 hurt1>walk0
+0 hurt1>jabA
+0 hurt1>kickA
+0 hurt1>crouch
+0 hurt1>thrA
+0 hurt1>hurt0
+0 hurt1>dash0
+0 jump0>idle0
+0 jump0>walk0
+0 jump0>crouch
+0 jump0>hurt1
+0 jump0>jump1
+0 jump1>kickB
+0 jump1>jump0
+0 air0>hurt0
+0 air0>air1
+0 air1>down
+0 down>walk0
+0 down>crouch
+0 down>thrA
+0 down>dash0
+0 dash0>idle0
+0 dash0>jabA
+0 dash0>kickA
+0 dash0>crouch
+0 dash0>dash1
+0 dash1>idle0
+0 dash1>jabA
+0 dash1>kickA
+0 dash1>crouch
+0 dash1>dash0
+0 call>idle0
+0 call>walk0
+0 call>thrA
+0 call>dash0
+0 guardL>idle0
+0 guardL>walk0
+0 guardL>thrA
+0 guardL>guard
+0 guardL>dash0
+0 win0>win1
+0 win1>win2
+0 win2>win1
+1 idle0>idle1
+1 idle0>walk0
+1 idle0>walk3
+1 idle0>jabA
+1 idle0>kickA
+1 idle0>crouch
+1 idle0>thrA
+1 idle0>guard
+1 idle0>hurt0
+1 idle0>hurt1
+1 idle0>dash0
+1 idle0>call
+1 idle0>guardL
+1 idle0>win0
+1 idle1>idle0
+1 idle1>walk0
+1 idle1>jabA
+1 idle1>kickA
+1 idle1>crouch
+1 idle1>thrA
+1 idle1>guard
+1 idle1>hurt0
+1 idle1>hurt1
+1 idle1>dash0
+1 idle1>call
+1 idle1>guardL
+1 idle1>win0
+1 walk0>idle0
+1 walk0>walk1
+1 walk0>jabA
+1 walk0>kickA
+1 walk0>crouch
+1 walk0>hurt1
+1 walk1>idle0
+1 walk1>walk2
+1 walk1>jabA
+1 walk1>kickA
+1 walk1>crouch
+1 walk1>hurt1
+1 walk2>idle0
+1 walk2>walk3
+1 walk2>jabA
+1 walk2>kickA
+1 walk2>crouch
+1 walk2>hurt1
+1 walk3>idle0
+1 walk3>walk0
+1 walk3>jabA
+1 walk3>kickA
+1 walk3>crouch
+1 jabA>jabB
+1 jabB>idle0
+1 jabB>walk0
+1 jabB>jabA
+1 jabB>kickA
+1 jabB>crouch
+1 jabB>upA
+1 jabB>hurt1
+1 jabB>dash0
+1 kickA>idle0
+1 kickA>walk0
+1 kickA>kickB
+1 kickB>idle0
+1 kickB>jabA
+1 kickB>kickA
+1 kickB>crouch
+1 kickB>hurt1
+1 kickB>jump0
+1 crouch>idle0
+1 crouch>walk0
+1 crouch>walk3
+1 crouch>lowB
+1 crouch>thrA
+1 crouch>hurt1
+1 crouch>jump0
+1 crouch>dash0
+1 crouch>call
+1 lowB>idle0
+1 lowB>jabA
+1 lowB>kickA
+1 lowB>crouch
+1 lowB>upA
+1 lowB>hurt1
+1 upA>upB
+1 upB>idle0
+1 upB>crouch
+1 thrA>thrB
+1 thrB>idle0
+1 thrB>walk0
+1 thrB>dash0
+1 guard>idle0
+1 guard>walk0
+1 guard>thrA
+1 guard>dash0
+1 guard>call
+1 guard>guardL
+1 hurt0>walk0
+1 hurt0>hurt1
+1 hurt0>air0
+1 hurt0>dash0
+1 hurt1>idle0
+1 hurt1>walk0
+1 hurt1>jabA
+1 hurt1>kickA
+1 hurt1>crouch
+1 hurt1>thrA
+1 hurt1>hurt0
+1 hurt1>dash0
+1 hurt1>call
+1 jump0>idle0
+1 jump0>crouch
+1 jump0>hurt1
+1 jump0>jump1
+1 jump1>kickB
+1 jump1>jump0
+1 air0>hurt0
+1 air0>air1
+1 air1>down
+1 down>walk0
+1 down>crouch
+1 down>thrA
+1 down>dash0
+1 down>call
+1 dash0>idle0
+1 dash0>jabA
+1 dash0>kickA
+1 dash0>crouch
+1 dash0>dash1
+1 dash1>idle0
+1 dash1>jabA
+1 dash1>kickA
+1 dash1>crouch
+1 dash1>dash0
+1 call>slam
+1 slam>idle0
+1 slam>walk0
+1 slam>thrA
+1 slam>dash0
+1 guardL>idle0
+1 guardL>walk0
+1 guardL>thrA
+1 guardL>guard
+1 guardL>dash0
+1 guardL>call
+1 win0>win1
+1 win1>win2
+1 win2>win1
+2 idle0>idle1
+2 idle0>walk0
+2 idle0>walk3
+2 idle0>jabA
+2 idle0>kickA
+2 idle0>crouch
+2 idle0>thrA
+2 idle0>guard
+2 idle0>hurt0
+2 idle0>hurt1
+2 idle0>dash0
+2 idle0>swingA
+2 idle0>guardL
+2 idle0>win0
+2 idle1>idle0
+2 idle1>walk0
+2 idle1>jabA
+2 idle1>kickA
+2 idle1>crouch
+2 idle1>thrA
+2 idle1>guard
+2 idle1>hurt0
+2 idle1>hurt1
+2 idle1>dash0
+2 idle1>swingA
+2 idle1>guardL
+2 idle1>win0
+2 walk0>idle0
+2 walk0>walk1
+2 walk0>jabA
+2 walk0>kickA
+2 walk0>crouch
+2 walk0>hurt1
+2 walk1>idle0
+2 walk1>walk2
+2 walk1>jabA
+2 walk1>kickA
+2 walk1>crouch
+2 walk1>hurt1
+2 walk2>idle0
+2 walk2>walk3
+2 walk2>jabA
+2 walk2>crouch
+2 walk2>hurt1
+2 walk3>idle0
+2 walk3>walk0
+2 walk3>jabA
+2 walk3>kickA
+2 walk3>crouch
+2 jabA>jabB
+2 jabB>idle0
+2 jabB>walk0
+2 jabB>jabA
+2 jabB>kickA
+2 jabB>crouch
+2 jabB>upA
+2 jabB>hurt1
+2 kickA>idle0
+2 kickA>walk0
+2 kickA>kickB
+2 kickA>hurt1
+2 kickB>idle0
+2 kickB>jabA
+2 kickB>kickA
+2 kickB>crouch
+2 kickB>hurt1
+2 kickB>jump0
+2 crouch>idle0
+2 crouch>walk0
+2 crouch>walk3
+2 crouch>jabA
+2 crouch>lowB
+2 crouch>thrA
+2 crouch>hurt1
+2 crouch>jump0
+2 crouch>dash0
+2 crouch>swingA
+2 lowB>idle0
+2 lowB>jabA
+2 lowB>kickA
+2 lowB>crouch
+2 lowB>upA
+2 lowB>hurt1
+2 upA>upB
+2 upB>idle0
+2 upB>crouch
+2 thrA>thrB
+2 thrB>idle0
+2 thrB>dash0
+2 guard>idle0
+2 guard>walk0
+2 guard>thrA
+2 guard>dash0
+2 guard>swingA
+2 guard>guardL
+2 hurt0>walk0
+2 hurt0>hurt1
+2 hurt0>air0
+2 hurt0>dash0
+2 hurt1>idle0
+2 hurt1>walk0
+2 hurt1>jabA
+2 hurt1>kickA
+2 hurt1>crouch
+2 hurt1>thrA
+2 hurt1>hurt0
+2 hurt1>dash0
+2 hurt1>swingA
+2 jump0>idle0
+2 jump0>crouch
+2 jump0>hurt1
+2 jump0>jump1
+2 jump1>kickB
+2 jump1>jump0
+2 air0>hurt0
+2 air0>air1
+2 air1>down
+2 down>walk0
+2 down>crouch
+2 down>thrA
+2 down>dash0
+2 down>swingA
+2 dash0>idle0
+2 dash0>jabA
+2 dash0>kickA
+2 dash0>crouch
+2 dash0>dash1
+2 dash1>idle0
+2 dash1>jabA
+2 dash1>kickA
+2 dash1>crouch
+2 dash1>dash0
+2 swingA>swingB
+2 swingB>idle0
+2 swingB>walk0
+2 swingB>thrA
+2 swingB>dash0
+2 guardL>idle0
+2 guardL>walk0
+2 guardL>thrA
+2 guardL>guard
+2 guardL>dash0
+2 guardL>swingA
+2 win0>win1
+2 win1>win2
+2 win2>win1
+3 idle0>idle1
+3 idle0>walk0
+3 idle0>walk3
+3 idle0>jabA
+3 idle0>kickA
+3 idle0>crouch
+3 idle0>thrA
+3 idle0>guard
+3 idle0>hurt0
+3 idle0>hurt1
+3 idle0>dash0
+3 idle0>guardL
+3 idle0>win0
+3 idle1>idle0
+3 idle1>walk0
+3 idle1>walk3
+3 idle1>jabA
+3 idle1>kickA
+3 idle1>crouch
+3 idle1>thrA
+3 idle1>guard
+3 idle1>hurt0
+3 idle1>hurt1
+3 idle1>dash0
+3 idle1>guardL
+3 idle1>win0
+3 walk0>idle0
+3 walk0>walk1
+3 walk0>jabA
+3 walk0>kickA
+3 walk0>crouch
+3 walk0>hurt1
+3 walk1>idle0
+3 walk1>walk2
+3 walk1>jabA
+3 walk1>kickA
+3 walk1>crouch
+3 walk1>hurt1
+3 walk2>idle0
+3 walk2>walk3
+3 walk2>jabA
+3 walk2>kickA
+3 walk2>crouch
+3 walk2>hurt1
+3 walk3>idle0
+3 walk3>walk0
+3 walk3>walk2
+3 walk3>jabA
+3 walk3>kickA
+3 walk3>crouch
+3 jabA>jabB
+3 jabB>idle0
+3 jabB>walk0
+3 jabB>jabA
+3 jabB>kickA
+3 jabB>crouch
+3 jabB>upA
+3 jabB>hurt1
+3 jabB>dash0
+3 kickA>idle0
+3 kickA>walk0
+3 kickA>walk3
+3 kickA>kickB
+3 kickB>idle0
+3 kickB>jabA
+3 kickB>kickA
+3 kickB>crouch
+3 kickB>hurt1
+3 kickB>jump0
+3 crouch>idle0
+3 crouch>walk0
+3 crouch>walk3
+3 crouch>lowB
+3 crouch>thrA
+3 crouch>hurt1
+3 crouch>jump0
+3 crouch>dash0
+3 crouch>slam
+3 lowB>idle0
+3 lowB>jabA
+3 lowB>kickA
+3 lowB>crouch
+3 lowB>upA
+3 lowB>hurt1
+3 upA>upB
+3 upB>idle0
+3 upB>crouch
+3 thrA>thrB
+3 thrB>idle0
+3 thrB>dash0
+3 guard>idle0
+3 guard>walk0
+3 guard>crouch
+3 guard>thrA
+3 guard>dash0
+3 guard>guardL
+3 hurt0>walk0
+3 hurt0>hurt1
+3 hurt0>air0
+3 hurt0>dash0
+3 hurt1>idle0
+3 hurt1>walk0
+3 hurt1>walk3
+3 hurt1>jabA
+3 hurt1>kickA
+3 hurt1>crouch
+3 hurt1>thrA
+3 hurt1>hurt0
+3 hurt1>dash0
+3 jump0>idle0
+3 jump0>crouch
+3 jump0>hurt1
+3 jump0>jump1
+3 jump1>kickB
+3 jump1>jump0
+3 air0>hurt0
+3 air0>air1
+3 air1>down
+3 down>walk0
+3 down>walk3
+3 down>crouch
+3 down>thrA
+3 down>dash0
+3 dash0>idle0
+3 dash0>jabA
+3 dash0>kickA
+3 dash0>crouch
+3 dash0>dash1
+3 dash1>idle0
+3 dash1>jabA
+3 dash1>kickA
+3 dash1>crouch
+3 dash1>dash0
+3 slam>idle0
+3 slam>walk0
+3 slam>thrA
+3 slam>dash0
+3 guardL>idle0
+3 guardL>walk0
+3 guardL>crouch
+3 guardL>thrA
+3 guardL>guard
+3 guardL>dash0
+3 win0>win1
+3 win1>win2
+3 win2>win1
+4 idle0>idle1
+4 idle0>walk0
+4 idle0>walk3
+4 idle0>jabA
+4 idle0>kickA
+4 idle0>crouch
+4 idle0>thrA
+4 idle0>guard
+4 idle0>hurt0
+4 idle0>hurt1
+4 idle0>dash0
+4 idle0>whistle
+4 idle0>guardL
+4 idle0>win0
+4 idle1>idle0
+4 idle1>walk0
+4 idle1>walk3
+4 idle1>jabA
+4 idle1>kickA
+4 idle1>crouch
+4 idle1>thrA
+4 idle1>guard
+4 idle1>hurt0
+4 idle1>hurt1
+4 idle1>dash0
+4 idle1>whistle
+4 idle1>guardL
+4 idle1>win0
+4 walk0>idle0
+4 walk0>walk1
+4 walk0>jabA
+4 walk0>kickA
+4 walk0>crouch
+4 walk0>hurt1
+4 walk1>idle0
+4 walk1>walk2
+4 walk1>jabA
+4 walk1>kickA
+4 walk1>crouch
+4 walk1>hurt1
+4 walk2>idle0
+4 walk2>walk3
+4 walk2>jabA
+4 walk2>kickA
+4 walk2>crouch
+4 walk2>hurt1
+4 walk3>idle0
+4 walk3>walk0
+4 walk3>walk2
+4 walk3>jabA
+4 walk3>kickA
+4 walk3>crouch
+4 jabA>jabB
+4 jabB>idle0
+4 jabB>walk0
+4 jabB>jabA
+4 jabB>kickA
+4 jabB>crouch
+4 jabB>upA
+4 jabB>hurt1
+4 kickA>idle0
+4 kickA>walk0
+4 kickA>walk3
+4 kickA>kickB
+4 kickA>dash0
+4 kickB>idle0
+4 kickB>jabA
+4 kickB>kickA
+4 kickB>crouch
+4 kickB>hurt1
+4 kickB>jump0
+4 crouch>idle0
+4 crouch>walk0
+4 crouch>walk3
+4 crouch>lowB
+4 crouch>thrA
+4 crouch>hurt1
+4 crouch>jump0
+4 crouch>dash0
+4 crouch>whistle
+4 lowB>idle0
+4 lowB>jabA
+4 lowB>kickA
+4 lowB>crouch
+4 lowB>upA
+4 lowB>hurt1
+4 upA>upB
+4 upB>idle0
+4 upB>crouch
+4 thrA>thrB
+4 thrB>idle0
+4 thrB>dash0
+4 guard>idle0
+4 guard>walk0
+4 guard>thrA
+4 guard>dash0
+4 guard>whistle
+4 guard>guardL
+4 hurt0>walk0
+4 hurt0>hurt1
+4 hurt0>air0
+4 hurt0>dash0
+4 hurt1>idle0
+4 hurt1>walk0
+4 hurt1>jabA
+4 hurt1>kickA
+4 hurt1>crouch
+4 hurt1>thrA
+4 hurt1>hurt0
+4 hurt1>dash0
+4 hurt1>whistle
+4 jump0>idle0
+4 jump0>crouch
+4 jump0>hurt1
+4 jump0>jump1
+4 jump1>kickB
+4 jump1>jump0
+4 air0>hurt0
+4 air0>air1
+4 air1>down
+4 down>walk0
+4 down>crouch
+4 down>thrA
+4 down>hurt1
+4 down>dash0
+4 down>whistle
+4 dash0>idle0
+4 dash0>jabA
+4 dash0>kickA
+4 dash0>crouch
+4 dash0>dash1
+4 dash1>idle0
+4 dash1>jabA
+4 dash1>kickA
+4 dash1>crouch
+4 dash1>dash0
+4 swingB>idle0
+4 swingB>walk0
+4 swingB>thrA
+4 swingB>dash0
+4 whistle>swingB
+4 guardL>idle0
+4 guardL>walk0
+4 guardL>thrA
+4 guardL>guard
+4 guardL>dash0
+4 guardL>whistle
+4 win0>win1
+4 win1>win2
+4 win2>win1
+5 idle0>idle1
+5 idle0>walk0
+5 idle0>walk3
+5 idle0>jabA
+5 idle0>kickA
+5 idle0>crouch
+5 idle0>thrA
+5 idle0>guard
+5 idle0>hurt0
+5 idle0>hurt1
+5 idle0>dash0
+5 idle0>guardL
+5 idle0>win0
+5 idle1>idle0
+5 idle1>walk0
+5 idle1>walk3
+5 idle1>jabA
+5 idle1>kickA
+5 idle1>crouch
+5 idle1>thrA
+5 idle1>guard
+5 idle1>hurt0
+5 idle1>hurt1
+5 idle1>dash0
+5 idle1>guardL
+5 idle1>win0
+5 walk0>idle0
+5 walk0>walk1
+5 walk0>jabA
+5 walk0>kickA
+5 walk0>crouch
+5 walk0>hurt1
+5 walk1>idle0
+5 walk1>walk2
+5 walk1>jabA
+5 walk1>kickA
+5 walk1>crouch
+5 walk1>hurt1
+5 walk2>idle0
+5 walk2>walk3
+5 walk2>jabA
+5 walk2>kickA
+5 walk2>crouch
+5 walk2>hurt1
+5 walk3>idle0
+5 walk3>walk0
+5 walk3>walk2
+5 walk3>jabA
+5 walk3>kickA
+5 walk3>crouch
+5 jabA>jabB
+5 jabB>idle0
+5 jabB>walk0
+5 jabB>jabA
+5 jabB>kickA
+5 jabB>crouch
+5 jabB>upA
+5 jabB>hurt1
+5 kickA>idle0
+5 kickA>walk0
+5 kickA>kickB
+5 kickA>hurt1
+5 kickB>idle0
+5 kickB>jabA
+5 kickB>kickA
+5 kickB>crouch
+5 kickB>hurt1
+5 kickB>jump0
+5 crouch>idle0
+5 crouch>walk0
+5 crouch>walk3
+5 crouch>jabA
+5 crouch>lowB
+5 crouch>thrA
+5 crouch>guard
+5 crouch>hurt1
+5 crouch>jump0
+5 crouch>dash0
+5 lowB>idle0
+5 lowB>jabA
+5 lowB>kickA
+5 lowB>crouch
+5 lowB>upA
+5 lowB>hurt1
+5 upA>upB
+5 upB>idle0
+5 upB>crouch
+5 thrA>thrB
+5 thrB>idle0
+5 thrB>dash0
+5 guard>idle0
+5 guard>walk0
+5 guard>thrA
+5 guard>dash0
+5 guard>call
+5 guard>guardL
+5 hurt0>walk0
+5 hurt0>hurt1
+5 hurt0>air0
+5 hurt0>dash0
+5 hurt1>idle0
+5 hurt1>walk0
+5 hurt1>jabA
+5 hurt1>kickA
+5 hurt1>crouch
+5 hurt1>thrA
+5 hurt1>guard
+5 hurt1>hurt0
+5 hurt1>dash0
+5 jump0>idle0
+5 jump0>walk0
+5 jump0>crouch
+5 jump0>hurt1
+5 jump0>jump1
+5 jump1>kickB
+5 jump1>jump0
+5 air0>hurt0
+5 air0>air1
+5 air1>down
+5 down>walk0
+5 down>crouch
+5 down>thrA
+5 down>guard
+5 down>dash0
+5 dash0>idle0
+5 dash0>jabA
+5 dash0>kickA
+5 dash0>crouch
+5 dash0>dash1
+5 dash1>idle0
+5 dash1>jabA
+5 dash1>kickA
+5 dash1>crouch
+5 dash1>dash0
+5 call>idle0
+5 call>walk0
+5 call>thrA
+5 call>dash0
+5 guardL>idle0
+5 guardL>walk0
+5 guardL>thrA
+5 guardL>guard
+5 guardL>dash0
+5 win0>win1
+5 win1>win2
+5 win2>win1
