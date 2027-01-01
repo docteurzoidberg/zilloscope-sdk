@@ -29,7 +29,7 @@ bool Controller::known_(bool live_followed) const {
   const Mode *mode = current_mode_();
   if (mode != nullptr && !mode->mirrored())
     return false;
-  if (mirror_ && effects_mode_() && !lacking_assets_.empty())
+  if (mirror_ && lacks_assets())
     return false;  // drawn without its pictures
   // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen),
   // unless the mirror follows it from a snapshot of its state.

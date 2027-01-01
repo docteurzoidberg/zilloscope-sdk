@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import type { AssetState } from './assets';
 import type { Mirror } from './mirror';
 import { MirrorView, type MirrorViewOptions } from './mirror-view';
 
 /* A mirror that renders `step` once, as Mirror does: the frame [step] */
 function stand_in() {
   return {
-    frameKnown: true, brightness: 200, step: 0, renderedStep: -1, frame: null as Uint8Array | null, renders: 0,
+    frameKnown: true, assetState: '' as AssetState, brightness: 200, step: 0, renderedStep: -1, frame: null as Uint8Array | null, renders: 0,
     render() {
       if (!this.step || this.step === this.renderedStep) return null;
       this.renders++;
@@ -65,6 +66,16 @@ test('the frame known or not (the paint mode), told when it changes', () => {
   mirror.frameKnown = true;
   view.frame();
   assert.deepEqual(told, [false, true]);
+});
+
+test('the effect\'s pack of assets, told when it changes, even while no step is rendered', () => {
+  const told: AssetState[] = [];
+  const { view, mirror } = setup({ assets: (state) => told.push(state) });
+  for (const state of ['', 'loading', 'loading', 'missing', ''] as AssetState[]) {
+    mirror.assetState = state;
+    view.frame();
+  }
+  assert.deepEqual(told, ['loading', 'missing', '']);
 });
 
 test('the loop: started once, stopped', () => {

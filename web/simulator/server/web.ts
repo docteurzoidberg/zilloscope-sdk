@@ -2,7 +2,7 @@
    HTTP fallback (POST /zilloscope/message) and the web channel's WebSocket at /ws, all on one port (the device uses
    80 and 81). The messages go through the simulated device's web channel (sim.cpp, zs_web), so the page draws on
    the simulator as on the display; the home feature adds itself, and the mirror module is served at
-   /zilloscope/mirror.js (as a device with mirror: true). ESPHome's own interface is not simulated (esphome_ui false).
+   /zilloscope/mirror.js (as a device with mirror: true), the packs of assets under /zilloscope/assets/ (assets.ts). ESPHome's own interface is not simulated (esphome_ui false).
    The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
    built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
 import { readFileSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { Client, MAX_MESSAGE } from '../../common/protocol.js';
+import { serveAsset } from './assets.js';
 import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
@@ -84,6 +85,8 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
       } catch {
         notFound(res);
       }
+    } else if (serveAsset(req, res, firmware())) {
+      // sent
     } else if (path === '/zilloscope/message' && req.method === 'POST') {
       // As the device's server: no body read without a content type, nor from a form
       const type = req.headers['content-type'] ?? '';

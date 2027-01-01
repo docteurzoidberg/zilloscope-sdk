@@ -31,6 +31,7 @@ namespace esphome::zilloscope_web_esphome {
 
 static const char *const TAG = "zilloscope_web";
 static const char *const PREFIX = "/zilloscope/";
+static const char *const ASSETS_PREFIX = "/zilloscope/assets/";
 static const size_t QUEUE_LIMIT = 32;
 static const uint32_t HTTP_WAIT_MS = 500;
 
@@ -158,6 +159,8 @@ void ZilloscopeWebComponent::enqueue_(Queued &&item) {
 }
 
 void ZilloscopeWebComponent::loop() {
+  if (this->served_ == nullptr)
+    this->served_ = this->parent_->controller();
 #if defined(USE_ZILLOSCOPE_WEB_STORAGE) || defined(USE_ZILLOSCOPE_SD)
   if (this->storage_attached_)
     if (::zilloscope::Controller *controller = this->parent_->controller())
@@ -296,6 +299,21 @@ void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
   request->send(response);
 }
 
+// A pack of assets, for a mirror that has not its bytes. Its name changes with its content: kept for ever.
+void ZilloscopeWebComponent::send_asset_(AsyncWebServerRequest *request, const std::string &file) {
+  ::zilloscope::Controller *controller = this->served_;
+  const ::zilloscope::ServedAsset asset =
+      controller != nullptr ? controller->served_asset(file) : ::zilloscope::ServedAsset();
+  if (!asset) {
+    request->send(request->beginResponse(404, "text/plain", std::string("not found")));
+    return;
+  }
+  // Sent at once (httpd_resp_send): `asset` holds the bytes meanwhile.
+  auto *response = request->beginResponse(200, "application/octet-stream", asset.data, asset.size);
+  response->addHeader("Cache-Control", "max-age=31536000, immutable");
+  request->send(response);
+}
+
 // The channel's fallback: one message in the body, the answers of the loop in the response (framed by send_).
 void ZilloscopeWebComponent::handle_message_post_(AsyncWebServerRequest *request) {
   if (this->body_too_long_ || this->body_.empty()) {
@@ -345,6 +363,8 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     request->send(request->beginResponse(204, "image/x-icon"));
   } else if (url == "/zilloscope/info") {
     this->send_info_(request);
+  } else if (strncmp(url.c_str(), ASSETS_PREFIX, strlen(ASSETS_PREFIX)) == 0) {
+    this->send_asset_(request, url.c_str() + strlen(ASSETS_PREFIX));
   } else if (url == "/zilloscope/message" && request->method() == HTTP_POST) {
     this->handle_message_post_(request);
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI

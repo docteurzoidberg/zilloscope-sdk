@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,18 @@ struct AssetRequest {
 // JavaScript).
 std::string asset_requests_text(const std::vector<AssetRequest> &requests);
 
+// A pack as a display's web server sends it to a mirror: its bytes stay there while this is held, even if the effect
+// that reads them leaves. False when there is none.
+struct ServedAsset {
+  const uint8_t *data{nullptr};
+  size_t size{0};
+  std::shared_ptr<const uint8_t[]> held;  // empty for a pack of the firmware's flash
+  explicit operator bool() const { return data != nullptr; }
+};
+// What a pack is called there, and in the files made beside a mirror module: "<name>-<digest>", another content another
+// name, so that a reader may keep it for ever.
+std::string asset_file_name(const std::string &name, uint32_t digest);
+
 class AssetLoader {
  public:
   enum class Want : uint8_t {
@@ -52,7 +65,8 @@ class AssetLoader {
   void failed(const std::string &name, uint32_t step);
   // Drops the bytes brought for the other packs: no type may still read them.
   void keep_only(const std::string &name);
-  size_t held() const { return held_.size(); }
+  // The pack of that file name (asset_file_name), if it is expected and its bytes are there. From any task.
+  ServedAsset serve(const std::string &file) const;
 
  private:
   struct Wanted {
@@ -61,7 +75,8 @@ class AssetLoader {
   };
   AssetTable &table_;
   std::map<std::string, Wanted> wanted_;
-  std::map<std::string, AssetBytes> held_;
+  std::map<std::string, std::shared_ptr<uint8_t[]>> held_;
+  mutable std::mutex mutex_;  // what serve() reads, changed by the others
 };
 
 }  // namespace zilloscope

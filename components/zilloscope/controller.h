@@ -162,7 +162,11 @@ class Controller {
   // effect's frames (frame_known()), and replays it from its start if they come.
   std::vector<AssetRequest> asset_requests() { return asset_loader_.requests(); }
   AssetResult asset_bytes(const std::string &name, AssetBytes bytes, size_t size);
+  // The effect shown draws without its pack.
+  bool lacks_assets() const { return effects_mode_() && !lacking_assets_.empty(); }
   void asset_failed(const std::string &name) { asset_loader_.failed(name, tick_step_); }
+  // A pack for the mirrors that have not its bytes, by its file name (asset_file_name); from the web server's task.
+  ServedAsset served_asset(const std::string &file) const { return asset_loader_.serve(file); }
   static constexpr uint32_t kAssetWaitSteps = 300;  // ~10 s
   // Every slot has a screen and there is a mode: the controller can run (it draws nothing otherwise).
   bool ready() const;

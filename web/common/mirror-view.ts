@@ -2,6 +2,7 @@
    display's page, the simulator's page. Its loop runs only while the canvas is on screen and the page shown (a hidden
    tab of the page, a card scrolled away, a kiosk's screen off): back on screen, the mirror catches up on its own.
    What the mirror cannot know (the paint mode's drawing, a stream's frames) comes from the place, through `override`. */
+import type { AssetState } from './assets.js';
 import { LedDisplay, type LedSettings } from './display.js';
 import type { Mirror } from './mirror.js';
 
@@ -19,6 +20,8 @@ export interface MirrorViewOptions {
   rendered?: (mirror: Mirror, pixels: Uint8Array) => void;
   /* The mirror knows the frame, or no longer does (the paint mode) */
   known?: (known: boolean) => void;
+  /* The effect's pack of assets: on its way, missing, or neither any more */
+  assets?: (state: AssetState) => void;
   /* Draw at the device's brightness (default); the simulator's page shows the frames as they are */
   brightness?: boolean;
 }
@@ -33,6 +36,7 @@ export class MirrorView {
   private visible = true;
   private observer?: IntersectionObserver;
   private known = true;
+  private assets: AssetState = '';
   private drawnStep = -1;  // the mirror's step this view drew last
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly options: MirrorViewOptions = {},
@@ -43,6 +47,7 @@ export class MirrorView {
     this.mirror = mirror;
     this.screen = screen ?? new LedDisplay(this.canvas, mirror.width, mirror.height, look);
     this.known = true;
+    this.assets = '';
     this.drawnStep = -1;
     return this.screen;
   }
@@ -84,6 +89,11 @@ export class MirrorView {
     if (known !== this.known) {
       this.known = known;
       this.options.known?.(known);
+    }
+    const assets = this.options.assets ? mirror.assetState : '';
+    if (assets !== this.assets) {
+      this.assets = assets;
+      this.options.assets?.(assets);
     }
     const other = this.options.override?.(mirror);
     if (other === 'hold') {

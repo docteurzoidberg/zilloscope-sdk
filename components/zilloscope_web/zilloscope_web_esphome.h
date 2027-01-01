@@ -3,7 +3,7 @@
 //
 // - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
 //   (POST /zilloscope/message), with esphome_ui the script of ESPHome's v3 interface, with mirror the display's
-//   mirror module (/zilloscope/mirror.js). The channel always has the home feature (home_feature.h) and the live
+//   mirror module (/zilloscope/mirror.js) and the packs of assets it asks for (/zilloscope/assets/<name>-<digest>). The channel always has the home feature (home_feature.h) and the live
 //   feature (live_feature.h). Our handler is added before web_server's (setup priority), so it is asked first for /.
 // - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
 //   with one handler, a WebSocket handler added to it would never be reached (PLAN-WEB, study W1).
@@ -11,6 +11,7 @@
 // hands them to the WebApi, which answers through the sender (async sends queued back on the WebSocket server).
 // Nagle is off on every socket: ESP-IDF writes a header and its payload in two sends, the second waited for the
 // client's delayed ACK (about 60 ms; PLAN-WEB, W1).
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -98,6 +99,7 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void enqueue_(Queued &&item);
   void send_(::zilloscope::WebClient client, ::zilloscope::WebClient except, std::vector<uint8_t> &&message);
   void send_info_(AsyncWebServerRequest *request);
+  void send_asset_(AsyncWebServerRequest *request, const std::string &file);
   void handle_message_post_(AsyncWebServerRequest *request);
   bool start_ws_();
   static esp_err_t ws_handler_(httpd_req_t *req);
@@ -133,6 +135,9 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   light::LightState *brightness_light_{nullptr};
 #endif
   httpd_handle_t ws_server_{nullptr};
+
+  // The controller once it is set up, given by the loop to the HTTP server's task (send_asset_).
+  std::atomic<::zilloscope::Controller *> served_{nullptr};
 
   std::mutex mutex_;
   std::vector<Queued> queue_;  // guarded by mutex_

@@ -8,7 +8,22 @@ export interface AssetRequest {
   size: number;    // in bytes
 }
 
+/* What a page says of the pack of the effect shown (Mirror.assetState) */
+export type AssetState = '' | 'loading' | 'missing';
+
 export type AssetFetcher = (request: AssetRequest) => Promise<Uint8Array>;
+
+/* Where a display serves its packs: "<name>-<digest>" under this path, the same on the simulator */
+export const ASSETS_PATH = '/zilloscope/assets/';
+
+/* Brings the packs from a folder of a web server, each under "<name>-<digest><suffix>" */
+export function assetsFrom(folder: string, suffix = ''): AssetFetcher {
+  return async ({ name, digest }) => {
+    const response = await fetch(`${folder}${name}-${digest}${suffix}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+}
 
 export function parseAssetRequests(text: string | undefined): AssetRequest[] {
   return (text ?? '').split('\n').filter(Boolean).map((line) => {

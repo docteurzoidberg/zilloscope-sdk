@@ -14,6 +14,12 @@ std::string asset_requests_text(const std::vector<AssetRequest> &requests) {
   return text;
 }
 
+std::string asset_file_name(const std::string &name, uint32_t digest) {
+  char rest[12];
+  std::snprintf(rest, sizeof rest, "-%08x", unsigned(digest));
+  return name + rest;
+}
+
 AssetLoader::Want AssetLoader::want(const std::string &name, uint32_t step) {
   const AssetTable::Entry *entry = table_.find(name);
   if (entry == nullptr || !entry->pack.empty())
@@ -47,13 +53,16 @@ AssetResult AssetLoader::deliver(const std::string &name, AssetBytes bytes, size
   AssetResult result = pack.open(bytes.get(), size);
   if (result == AssetResult::OK)
     result = pack.check();
-  if (result == AssetResult::OK)
+  if (result == AssetResult::OK) {
+    std::lock_guard<std::mutex> lock(mutex_);
     result = table_.give(name, bytes.get(), size);
+    if (result == AssetResult::OK)
+      held_[name] = std::move(bytes);
+  }
   if (result != AssetResult::OK) {
     failed(name, step);
     return result;
   }
-  held_[name] = std::move(bytes);
   wanted_.erase(it);
   return AssetResult::OK;
 }
@@ -66,7 +75,23 @@ void AssetLoader::failed(const std::string &name, uint32_t step) {
   it->second.failed_step = step;
 }
 
+ServedAsset AssetLoader::serve(const std::string &file) const {
+  ServedAsset served;
+  const std::string name = file.substr(0, file.rfind('-'));
+  std::lock_guard<std::mutex> lock(mutex_);
+  const AssetTable::Entry *entry = table_.find(name);
+  if (entry == nullptr || entry->pack.empty() || asset_file_name(name, entry->digest) != file)
+    return served;
+  served.data = entry->pack.data();
+  served.size = entry->pack.size();
+  auto held = held_.find(name);
+  if (held != held_.end())
+    served.held = held->second;
+  return served;
+}
+
 void AssetLoader::keep_only(const std::string &name) {
+  std::lock_guard<std::mutex> lock(mutex_);
   for (auto it = held_.begin(); it != held_.end();) {
     if (it->first == name) {
       ++it;

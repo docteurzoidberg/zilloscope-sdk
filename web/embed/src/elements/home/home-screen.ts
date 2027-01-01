@@ -2,9 +2,11 @@
    with zilloscope_web mirror: true, and by the simulator) fed with the state the home feature sends, as the Home
    Assistant card does with the device's display_state sensor (web/common/mirror.ts). In the paint mode the mirror
    cannot know the drawing: a link to the paint tab instead. Without a mirror: the mode and the effect in big. The
-   mirror draws only while the tab is shown (common/mirror-view.ts): not behind the paint tab. */
+   pictures of a heavy effect come from the display when it starts (common/assets.ts). The mirror draws only while the
+   tab is shown (common/mirror-view.ts): not behind the paint tab. */
 import { LitElement, css, html, nothing } from 'lit';
 
+import { ASSETS_PATH, assetsFrom, type AssetState } from '../../../../common/assets.js';
 import { fetchKeptIcon, iconResponse, keptIconPlace, keptIcons, keptIconUrl, type StorageAsk } from '../../../../common/kept-icons.js';
 import { StorageType } from '../../../../common/protocol.js';
 import type { Channel } from '../../channel';
@@ -25,6 +27,7 @@ export class HomeScreen extends LitElement {
     failed: { state: true },
     blind: { state: true },
     loading: { state: true },
+    assets: { state: true },
   };
 
   declare client: HomeClient;
@@ -37,6 +40,7 @@ export class HomeScreen extends LitElement {
   declare failed: string;
   declare blind: boolean;
   declare loading: boolean;
+  declare assets: AssetState;
   private mirror?: Mirror;
   private view?: MirrorView;
   private stop?: () => void;
@@ -47,6 +51,7 @@ export class HomeScreen extends LitElement {
     this.failed = '';
     this.blind = false;
     this.loading = false;
+    this.assets = '';
   }
 
   connectedCallback(): void {
@@ -82,10 +87,14 @@ export class HomeScreen extends LitElement {
         const etag = (init?.headers as Record<string, string> | undefined)?.['If-None-Match'] ?? '';
         return iconResponse(await fetchKeptIcon(this.storage, url, etag));
       };
+      mirror.assetFetcher = assetsFrom(ASSETS_PATH);
       await this.updateComplete;
       const canvas = this.renderRoot.querySelector('canvas');
       if (!canvas) throw new Error('no canvas');
-      this.view = new MirrorView(canvas, { known: (known) => { this.blind = !known; } });
+      this.view = new MirrorView(canvas, {
+        known: (known) => { this.blind = !known; },
+        assets: (state) => { this.assets = state; },
+      });
       this.view.show(mirror, mirror.led);
       this.mirror = mirror;
       this.feed();
@@ -140,12 +149,22 @@ export class HomeScreen extends LitElement {
         ${state?.effect && state.effect !== 'none' && state.mode === 'effects' ? html`<span class="label">effect</span><span class="value">${state.effect}</span>` : nothing}
         ${state && !state.on ? html`<span class="off">display off</span>` : nothing}
       </div>`}
-      ${live && this.blind ? html`<div class="blind">
-        <p>Drawn from the page: only the paint tab shows it.</p>
-        <button class="btn on" @click=${() => emit(this, 'open-tab', 'paint')}>${icons.pencil}Paint</button>
-      </div>` : nothing}
+      ${live && this.blind ? this.renderBlind() : nothing}
+      ${live && !this.blind && this.assets === 'loading' ? html`<p class="note">loading the effect's pictures...</p>` : nothing}
       ${this.loading ? html`<p class="note">loading the display's mirror...</p>` : nothing}
       ${this.failed ? html`<p class="note">${this.failed}</p>` : nothing}
+    </div>`;
+  }
+
+  /* Why the mirror cannot know the frame: an effect without its pictures, one that draws what the display senses, or
+     the paint mode */
+  private renderBlind() {
+    if (this.assets) return html`<div class="blind"><p>${this.assets === 'loading' ? 'Loading the effect\'s pictures...'
+      : 'The effect\'s pictures did not load: another try soon.'}</p></div>`;
+    if (this.mirror?.liveEffect) return html`<div class="blind"><p>Drawn from what the display senses.</p></div>`;
+    return html`<div class="blind">
+      <p>Drawn from the page: only the paint tab shows it.</p>
+      <button class="btn on" @click=${() => emit(this, 'open-tab', 'paint')}>${icons.pencil}Paint</button>
     </div>`;
   }
 

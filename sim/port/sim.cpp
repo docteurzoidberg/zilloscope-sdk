@@ -645,6 +645,15 @@ EMSCRIPTEN_KEEPALIVE int zs_service(const char *name, const char *args) {
   return g_controller->call(name, zilloscope::parse_arguments(args)) ? 1 : 0;
 }
 
+// A pack of assets of the display, by its file name (asset_file_name): its bytes, as the device serves them to the
+// mirrors (/zilloscope/assets/); null if it has none of that name. Then their number.
+zilloscope::ServedAsset g_asset;
+EMSCRIPTEN_KEEPALIVE const uint8_t *zs_asset(const char *file) {
+  g_asset = g_controller->served_asset(file);
+  return g_asset.data;
+}
+EMSCRIPTEN_KEEPALIVE uint32_t zs_asset_length() { return uint32_t(g_asset.size); }
+
 // The icons to download (remote_icons.h), each request once: "name\tgeneration\turl\tetag" lines; the server
 // fetches them and hands the bytes to zs_icon_bytes (in memory from _malloc), or says zs_icon_failed. Those on the
 // network: the icons it keeps are served here (zs_tick, storage_icons.h); one relative to Home Assistant only once

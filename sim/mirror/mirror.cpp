@@ -156,6 +156,8 @@ EMSCRIPTEN_KEEPALIVE const char *zsm_asset_requests() {
 EMSCRIPTEN_KEEPALIVE const char *zsm_asset_bytes(const char *name, uint8_t *data, int size) {
   return zilloscope::asset_result_name(g_controller->asset_bytes(name, zilloscope::AssetBytes(data), size_t(size)));
 }
+// 1: the effect is drawn without its pack (its frame is not known).
+EMSCRIPTEN_KEEPALIVE int zsm_asset_lacking() { return g_controller->lacks_assets() ? 1 : 0; }
 EMSCRIPTEN_KEEPALIVE void zsm_asset_failed(const char *name) { g_controller->asset_failed(name); }
 
 // The project's default LED look (JSON, <project>.simulator.json "led"), for the card.

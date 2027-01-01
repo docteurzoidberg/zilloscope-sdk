@@ -10,6 +10,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 import { type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { startApi } from './api.js';
+import { serveAsset } from './assets.js';
 import { startE131 } from './e131.js';
 import { BuiltinSources } from './e131-source.js';
 import { Firmware, ROOT } from './firmware.js';
@@ -97,6 +98,7 @@ httpServer.on('request', (req, res) => {
     res.end(readFileSync(WEB_MODULE));
     return;
   }
+  if (serveAsset(req, res, firmware)) return;
   if (req.url?.split('?')[0] === '/zilloscope/icon') {
     icons.serve(req, res);
     return;

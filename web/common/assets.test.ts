@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseAssetRequests, serveAssets, type AssetFetcher, type AssetModule } from './assets';
+import { assetsFrom, parseAssetRequests, serveAssets, type AssetFetcher, type AssetModule } from './assets';
 
 function module(requests: string, memory = 64) {
   const calls: unknown[][] = [];
@@ -41,6 +41,18 @@ test('a pack brought: written in the module\'s memory, which it keeps', async ()
   assert.deepEqual(asked, ['p-0000abcd']);
   assert.deepEqual(calls, [['zsm_asset_bytes', 'p', 8, 4]]);
   assert.deepEqual([...memory().subarray(8, 12)], [1, 2, 3, 4]);
+});
+
+test('the packs of a folder: named by their digest; an answer that is not one', async (t) => {
+  const asked: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    asked.push(url);
+    return url.startsWith('/a/') ? new Response(Uint8Array.of(1, 2)) : new Response(null, { status: 404 });
+  });
+  const request = { name: 'p', digest: '0000abcd', size: 2 };
+  assert.deepEqual([...await assetsFrom('/a/')(request)], [1, 2]);
+  await assert.rejects(assetsFrom('/b/', '.zsp')(request), /HTTP 404/);
+  assert.deepEqual(asked, ['/a/p-0000abcd', '/b/p-0000abcd.zsp']);
 });
 
 test('a pack that cannot be brought: the module is told, whatever the reason', async () => {

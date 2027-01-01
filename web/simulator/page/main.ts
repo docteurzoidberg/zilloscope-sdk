@@ -1,6 +1,7 @@
 /* Zilloscope simulator page: mirrors the simulated device with its own copy of the firmware (no frame travels:
    only the display state), shows it as LEDs behind the honeycomb grid and the smoked acrylic, and drives the device
    through the same services as Home Assistant. */
+import { ASSETS_PATH, assetsFrom } from '../../common/assets.js';
 import { Mirror } from '../../common/mirror.js';
 import { NO_CLOCK_SHIFT, type Description, type PageMessage, type ServerMessage, type Status } from '../shared/messages.js';
 import { LedDisplay } from '../../common/display.js';
@@ -96,6 +97,7 @@ function showStatus(status: Status): void {
   if (status.mode === 'stream') statusLine.textContent += ` · E1.31 ${status.e131_pps} packets/s`;
   if (offlineTest) statusLine.textContent += ' · offline test (mirror)';
   if (sync) statusLine.textContent += ` · ${sync}`;
+  if (mirror?.assetState) statusLine.textContent += ` · pictures of the effect: ${mirror.assetState}`;
   panel?.update(status);
 }
 
@@ -139,6 +141,8 @@ function connect(): void {
         m.iconFetcher = (input, init) =>
           fetch(`/zilloscope/icon?url=${encodeURIComponent(String(input))}`, init);
         m.onIcon = (name, outcome) => { if (outcome !== 'ok') console.warn(`icon ${name}: ${outcome}`); };
+        m.assetFetcher = assetsFrom(ASSETS_PATH);
+        m.onAsset = ({ name, size }, outcome) => console.info(`assets ${name} (${size} bytes): ${outcome}`);
         view.show(m, {}, display);
         (window as unknown as { zsMirror: Mirror }).zsMirror = m;  // for debugging from the console
         for (const [key, value] of Object.entries(message.inputs)) m.input(key, value);

@@ -2079,6 +2079,15 @@ void test_assets_brought() {
   p.run(60);
   check(p.compared == before + 60 && p.differences == 0, "assets: the device's frames once they came");
 
+  // Served in turn, by name and digest only
+  const std::string file = asset_file_name("mosaic", p.file.pack().digest());
+  check(!p.mirror->served_asset("mosaic") && !p.mirror->served_asset("") && !p.mirror->served_asset("mosaic-00000000") &&
+        !p.mirror->served_asset(asset_file_name("mosaid", p.other[2])), "assets: served only what it has");
+  const ServedAsset served = p.mirror->served_asset(file);
+  check(served && served.size == p.file.pack().size() && served.held != nullptr, "assets: served, held");
+  const ServedAsset compiled = p.device->served_asset(file);
+  check(compiled.data == p.file.pack().data() && compiled.held == nullptr, "assets: the device's served in place");
+
   // Another effect, whose pack replaces the first; back to the first, asked for again
   p.start("mosaid");
   p.run(5);
@@ -2086,6 +2095,8 @@ void test_assets_brought() {
   p.run(30);
   check(p.registries[1].assets().pack("mosaic").empty() && !p.registries[1].assets().pack("mosaid").empty(),
         "assets: only the running effect's pack kept");
+  check(!p.mirror->served_asset(file) && std::memcmp(served.data, p.file.pack().data(), served.size) == 0,
+        "assets: dropped, but whole until the last reader is done");
   p.start("fill");
   p.run(10);
   p.start("mosaid");
@@ -2117,6 +2128,10 @@ void test_assets_that_do_not_come() {
   check(p.bring("mosaic", 200) == AssetResult::ALTERED, "assets: altered bytes refused");
   p.run(3);
   check(p.mirror->step() == p.step && !p.mirror->frame_known(), "assets: refused, the mirror goes on, its frame unknown");
+  check(p.mirror->lacks_assets(), "assets: says what it lacks");
+  check(p.device->call("mode", {{"name", "time"}}), "assets: another mode");
+  p.run(5);
+  check(!p.mirror->lacks_assets() && p.mirror->frame_known(), "assets: nothing lacks in another mode");
   p.start("fill");
   const int other = p.compared;
   p.run(10);
@@ -2146,7 +2161,8 @@ void test_assets_that_do_not_come() {
   check(p.compared == answered + 10, "assets: known again");
 
   // Beneath another mode, the effect is not shown: nothing asked
-  p.device->call("mode", {{"name", "clock"}});
+  p.start("mosaic");
+  check(p.device->call("mode", {{"name", "time"}}), "assets: another mode");
   p.run(5);
   check(p.mirror->asset_requests().empty() && p.mirror->frame_known(), "assets: nothing for an effect not shown");
   check(p.differences == 0, "assets: no wrong frame (" + std::to_string(p.differences) + ")");

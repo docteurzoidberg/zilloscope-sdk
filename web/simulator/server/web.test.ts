@@ -30,6 +30,7 @@ const firmware = {
     }
     return [{ to: -1, except: client, data }];  // to every other client
   },
+  asset: (file: string) => file === 'mosaic-0000abcd' ? Uint8Array.of(90, 83, 80, 49) : undefined,
   webClosed: (client: number): WebMessage[] => { closed.push(client); return []; },
   webPending: (): WebMessage[] => [],
 } as unknown as Firmware;
@@ -75,6 +76,15 @@ test('the page, the info and nothing else', async () => {
   assert.deepEqual(await (await fetch(`http://${base}/zilloscope/info`)).json(), { name: 'test', port: 0, gallery: '' });
   assert.equal((await fetch(`http://${base}/zilloscope/mirror.js`)).status, 404, 'no mirror module built');
   assert.equal((await fetch(`http://${base}/@fs/etc/hostname`)).status, 404);
+});
+
+test('a pack of assets, kept for ever; another name or version: not found', async () => {
+  const pack = await fetch(`http://${base}/zilloscope/assets/mosaic-0000abcd`);
+  assert.equal(pack.status, 200);
+  assert.match(pack.headers.get('cache-control') ?? '', /max-age=31536000, immutable/);
+  assert.deepEqual([...new Uint8Array(await pack.arrayBuffer())], [90, 83, 80, 49]);
+  for (const other of ['mosaic-0000abce', 'mosaic', '', '../info'])
+    assert.equal((await fetch(`http://${base}/zilloscope/assets/${other.replace('/', '%2F')}`)).status, 404, other);
 });
 
 function open(): Promise<{ ws: WebSocket; messages: number[][] }> {

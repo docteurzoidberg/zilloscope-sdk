@@ -6,7 +6,7 @@
 import type { LedSettings } from './display.js';
 import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
 import { argumentLines, clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
-import { serveAssets, type AssetFetcher, type AssetModule, type AssetRequest } from './assets.js';
+import { serveAssets, type AssetFetcher, type AssetModule, type AssetRequest, type AssetState } from './assets.js';
 import { HEADER, LiveType } from './protocol.js';
 import { serveIcons, type IconModule } from './remote-icons.js';
 
@@ -98,6 +98,7 @@ export class Mirror {
      them have no known frame (frameKnown). What each gave, for the page */
   assetFetcher?: AssetFetcher;
   onAsset?: (request: AssetRequest, outcome: string) => void;
+  private assetsComing = 0;
 
   /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
      step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
@@ -303,6 +304,12 @@ export class Mirror {
     return (this.m.ccall('zsm_frame_known', 'number', [], []) as number) === 1;
   }
 
+  /* The effect's pack of assets: on its way (the frame stays meanwhile), or missing (the frame is not known) */
+  get assetState(): AssetState {
+    if (this.assetsComing > 0) return 'loading';
+    return (this.m.ccall('zsm_asset_lacking', 'number', [], []) as number) === 1 ? 'missing' : '';
+  }
+
   /* The last step rendered (-1 before the first) and its frame, valid until the next render: what the other views of
      a shared mirror draw (MirrorPool), the first view of a step having rendered it */
   get renderedStep(): number {
@@ -334,8 +341,10 @@ export class Mirror {
     const started = performance.now();
     const step = (this.m.ccall('zsm_tick_budget', 'number', ['number', 'number'], [epochMs, this.budget]) as number) >>> 0;
     // Before anything drawn: the module may be waiting for a pack to go on
-    void serveAssets(this.m as unknown as AssetModule, this.assetFetcher,
-      (request, outcome) => this.onAsset?.(request, outcome));
+    void serveAssets(this.m as unknown as AssetModule, this.assetFetcher && ((request) => {
+      this.assetsComing++;
+      return this.assetFetcher!(request).finally(() => this.assetsComing--);
+    }), (request, outcome) => this.onAsset?.(request, outcome));
     if (step !== target) {
       const spent = performance.now() - started;
       this.budget = Math.round(Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, this.budget * CATCH_UP_MS / Math.max(spent, 0.5))));

@@ -306,6 +306,13 @@ export class Firmware {
     return this.wasm.ccall('zs_web_info', 'string', ['string', 'number', 'string'], [name, wsPort, gallery]) as string;
   }
 
+  /* A pack of assets of the display ("<name>-<digest>"), as the device serves it to the mirrors; undefined: none */
+  asset(file: string): Uint8Array | undefined {
+    const pointer = this.wasm.ccall('zs_asset', 'number', ['string'], [file]) as number;
+    if (!pointer) return undefined;
+    return this.wasm.HEAPU8.slice(pointer, pointer + (this.wasm.ccall('zs_asset_length', 'number', [], []) as number));
+  }
+
   apiOpen(): number {
     return this.wasm.ccall('zs_api_open', 'number', [], []) as number;
   }
