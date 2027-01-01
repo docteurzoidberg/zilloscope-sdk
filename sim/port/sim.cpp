@@ -497,12 +497,19 @@ static void set_card_in(bool in) {
 // The sd setup assistant (sd_setup.h; on the device, the binding sd_esphome.h): the card volume's state, its witness
 // test in the volume's folder, an eject; and the packs read from it
 static void serve_card() {
+  for (const zilloscope::AssetRequest &request : g_controller->asset_requests())
+    g_sd_assets.ask(request);
   zilloscope::AssetRead read;
-  if (g_sd_assets.step(read))
+  if (g_sd_assets.step(read)) {
     g_log += "card: " + zilloscope::asset_file(read.request) + ": " +
              (read.state == zilloscope::AssetFileState::REFUSED ? zilloscope::asset_result_name(read.refusal)
                                                                 : zilloscope::asset_file_state_name(read.state)) +
              "\n";
+    if (read.state == zilloscope::AssetFileState::READY)
+      g_controller->asset_bytes(read.request.name, std::move(read.bytes), read.request.size, true);
+    else
+      g_controller->asset_failed(read.request.name);
+  }
   auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
   if (sd == nullptr)  // a display without the sd capability
     return;
@@ -670,11 +677,6 @@ EMSCRIPTEN_KEEPALIVE const uint8_t *zs_asset(const char *file) {
   return g_asset.data;
 }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_asset_length() { return uint32_t(g_asset.size); }
-
-// Reads a pack from the simulated card; what became of it goes to the log.
-EMSCRIPTEN_KEEPALIVE void zs_card_asset(const char *name, uint32_t digest, uint32_t size) {
-  g_sd_assets.ask({name, digest, size});
-}
 
 // The icons to download (remote_icons.h), each request once: "name\tgeneration\turl\tetag" lines; the server
 // fetches them and hands the bytes to zs_icon_bytes (in memory from _malloc), or says zs_icon_failed. Those on the

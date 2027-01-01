@@ -494,6 +494,20 @@ void SdImageStore::unmount_() {
 
 // ---- The binding
 
+// A pack the card's task has read, or why it could not.
+static void take_asset(::zilloscope::Controller &controller, ::zilloscope::AssetRead &&read) {
+  const std::string file = ::zilloscope::asset_file(read.request);
+  if (read.state == ::zilloscope::AssetFileState::READY) {
+    const auto result = controller.asset_bytes(read.request.name, std::move(read.bytes), read.request.size, true);
+    ESP_LOGI(TAG, "%s: %s", file.c_str(), ::zilloscope::asset_result_name(result));
+    return;
+  }
+  controller.asset_failed(read.request.name);
+  ESP_LOGW(TAG, "%s: %s", file.c_str(),
+           read.state == ::zilloscope::AssetFileState::REFUSED ? ::zilloscope::asset_result_name(read.refusal)
+                                                               : ::zilloscope::asset_file_state_name(read.state));
+}
+
 void SdBinding::setup() {
   this->store_.changed = [this] {
     this->set_present_(this->store_.available());
@@ -520,7 +534,13 @@ void SdBinding::loop() {
     ::zilloscope::SdProcedure *procedure = &this->extension_->procedure();
     this->store_.tested = [procedure](const ::zilloscope::SdWitness &witness) { procedure->report_test(witness); };
     this->store_.ejected = [procedure](bool ok) { procedure->report_eject(ok); };
+    controller->set_asset_preload(
+        std::min(size_t(4 * 1024 * 1024), heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 4));
+    this->store_.asset_read = [controller](::zilloscope::AssetRead &&read) { take_asset(*controller, std::move(read)); };
   }
+  for (const ::zilloscope::AssetRequest &request : this->parent_->controller()->asset_requests())
+    if (!this->store_.ask_asset(request))
+      this->parent_->controller()->asset_failed(request.name);
   ::zilloscope::SdProcedure &procedure = this->extension_->procedure();
   procedure.set_card(this->store_.card());
   switch (procedure.take_request()) {

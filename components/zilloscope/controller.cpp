@@ -657,6 +657,7 @@ void Controller::run_step_(uint32_t step) {
     advance_capabilities_();
     advance_lifecycle_();
     advance_stream_();
+    advance_assets_();
   }
   advance_effect_();
   if (live_recorder_ && live_followable())
@@ -1013,12 +1014,22 @@ void Controller::enter_mode_(const std::string &name) {
   changed_();
   publish_("mode", mode_);
   emit_(EventKind::MODE, mode_);
-  if (effects_mode_() && (restart || !effect_))
-    start_effect_(effect_index_ >= 0 ? effect_index_ : last_effect_index_);
+  if (effects_mode_() && (restart || !effect_)) {
+    start_effect_(loading_effect_ >= 0 ? loading_effect_ : effect_index_ >= 0 ? effect_index_ : last_effect_index_);
+    if (loading_effect_ >= 0)
+      clear_effect_();  // nothing to show until its pack is there: not the effect of the last time
+  }
   publish_("effect", effect());
 }
 
-void Controller::start_effect_(int index) { start_effect_at_(index, change_step_()); }
+void Controller::start_effect_(int index) {
+  if (effects_.empty())
+    return;
+  index = (index % int(effects_.size()) + int(effects_.size())) % int(effects_.size());
+  loading_effect_ = awaits_assets_(index) ? index : -1;  // started by advance_assets_()
+  if (loading_effect_ < 0)
+    start_effect_at_(index, change_step_());
+}
 
 void Controller::start_effect_at_(int index, uint32_t since_step) {
   if (effects_.empty())
@@ -1029,7 +1040,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
   const AssetTable::Entry *assets = registry_.assets().find(effects_[index].type);
   lacking_assets_ = assets != nullptr && assets->pack.empty() ? effects_[index].type : std::string();
   if (assets != nullptr && !assets->pack.empty())
-    asset_loader_.keep_only(effects_[index].type);  // the previous effect, gone, read another one
+    drop_assets_(effects_[index].type);  // the previous effect, gone, read another one
   live_following_ = false;  // a mirror follows a live effect from a snapshot of this very start
   effect_index_ = effect_ ? index : -1;
   changed_();
@@ -1043,13 +1054,18 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
   publish_("effect", effect());
 }
 
-void Controller::stop_effect_() {
+void Controller::clear_effect_() {
   changed_();
   live_following_ = false;
   lacking_assets_.clear();
   effect_.reset();
   effect_capabilities_ = EffectCapabilities();
   effect_index_ = -1;
+}
+
+void Controller::stop_effect_() {
+  loading_effect_ = -1;
+  clear_effect_();
   publish_("effect", effect());
 }
 
@@ -1170,7 +1186,7 @@ bool Controller::service_stop_effect_(const ServiceArgs &) {
 bool Controller::step_effect_(int step) {
   if (!effects_mode_())
     return false;
-  const int current = effect_index_ >= 0 ? effect_index_ : last_effect_index_;
+  const int current = loading_effect_ >= 0 ? loading_effect_ : effect_index_ >= 0 ? effect_index_ : last_effect_index_;
   start_effect_(current + step);
   return true;
 }

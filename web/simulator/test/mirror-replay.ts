@@ -10,7 +10,8 @@
    the effect started, with what the server keeps for a page that connects (the last snapshot and the values since,
    common/live-cache.ts), then the messages as they come.
    An effect that reads a pack of assets (components/zilloscope/assets.h) is followed from its start; its mirror,
-   built without the packs' bytes, gets them late, as a page that asks the display for them.
+   built without the packs' bytes, gets them late, as a page that asks the display for them. With packs on the memory
+   card (`assets: sd`), the card is put in just before: the device reads them, and the effect starts once it has its own.
 
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.
 
@@ -23,7 +24,7 @@
    Exit code 1 if a step differs; the first ones are listed with the box of the differing pixels. */
 import { pathToFileURL } from 'node:url';
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -51,6 +52,13 @@ const SETTINGS = (() => {
   if (settings.web_sd_storage_dir !== undefined) settings.web_sd_storage_dir = empty();
   return settings;
 })();
+
+const CARD_PACKS = (projectConfig().assets ?? []).filter(({ sd }) => sd).map(({ name, digest }) => `${name}-${digest}.zsp`);
+if (CARD_PACKS.length && SETTINGS.web_sd_storage_dir !== undefined) {
+  const folder = join(SETTINGS.web_sd_storage_dir, 'assets');
+  mkdirSync(folder);
+  for (const file of CARD_PACKS) copyFileSync(join(GENERATED, 'assets', file), join(folder, file));
+}
 
 interface Frame { hash: number; frame: Uint8Array }
 
@@ -107,6 +115,13 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   while (t < bootEnd) {
     t += 30 + Math.round(random() * 10);
     deviceTick();
+  }
+  if (assetsEffect && CARD_PACKS.length) {
+    device.capability('sd', true);
+    for (let i = 0; i < 3; i++) {
+      t += 33;
+      deviceTick();
+    }
   }
   // The mode under test (stream: held by start_stream, no source, the waiting screen).
   const ok = mode === 'stream' ? device.service('start_stream', {})

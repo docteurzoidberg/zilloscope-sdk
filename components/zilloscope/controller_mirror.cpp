@@ -116,8 +116,8 @@ bool Controller::apply_live_snapshot_(uint32_t s) {
 
 // ---- the packs of assets a mirror has not
 
-AssetResult Controller::asset_bytes(const std::string &name, AssetBytes bytes, size_t size) {
-  const AssetResult result = asset_loader_.deliver(name, std::move(bytes), size, tick_step_);
+AssetResult Controller::asset_bytes(const std::string &name, AssetBytes bytes, size_t size, bool checked) {
+  const AssetResult result = asset_loader_.deliver(name, std::move(bytes), size, asset_step_(), checked);
   if (mirror_ && result == AssetResult::OK && lacking_assets_ == name)
     replay_effect_ = true;  // it started without them
   return result;

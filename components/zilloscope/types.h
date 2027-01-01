@@ -80,6 +80,9 @@ struct ControllerConfig {
   uint32_t ha_grace_ms{300000};
   // The capabilities the display enables (capabilities.h), from its YAML: only these can be present.
   CapabilityMask capabilities{0};
+  // How much of the packs of assets on the memory card is read ahead (controller_assets.cpp); the device's binding gives
+  // less when its memory is small.
+  size_t asset_preload{4 * 1024 * 1024};
   // The extensions' settings, by extension (registry.py, register_extension's settings): each gets its own when the
   // controller creates it (extension.h), none when absent.
   std::map<std::string, Params> extension_params;

@@ -1,6 +1,8 @@
 #include "asset_loader.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <iterator>
 
 namespace zilloscope {
 
@@ -45,13 +47,30 @@ std::vector<AssetRequest> AssetLoader::requests() {
   return out;
 }
 
-AssetResult AssetLoader::deliver(const std::string &name, AssetBytes bytes, size_t size, uint32_t step) {
+bool AssetLoader::busy() const {
+  for (const auto &wanted : wanted_)
+    if (!wanted.second.failed)
+      return true;
+  return false;
+}
+
+bool AssetLoader::failing(const std::string &name, uint32_t step) const {
+  const auto it = wanted_.find(name);
+  return it != wanted_.end() && it->second.failed && step - it->second.failed_step < kRetrySteps;
+}
+
+void AssetLoader::retry() {
+  for (auto it = wanted_.begin(); it != wanted_.end();)
+    it = it->second.failed ? wanted_.erase(it) : std::next(it);
+}
+
+AssetResult AssetLoader::deliver(const std::string &name, AssetBytes bytes, size_t size, uint32_t step, bool checked) {
   auto it = wanted_.find(name);
   if (it == wanted_.end())
     return AssetResult::UNEXPECTED;  // not asked for, or there already
   AssetPack pack;
   AssetResult result = pack.open(bytes.get(), size);
-  if (result == AssetResult::OK)
+  if (result == AssetResult::OK && !checked)
     result = pack.check();
   if (result == AssetResult::OK) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -90,10 +109,15 @@ ServedAsset AssetLoader::serve(const std::string &file) const {
   return served;
 }
 
-void AssetLoader::keep_only(const std::string &name) {
+bool AssetLoader::brought(const std::string &name) const {
+  const AssetTable::Entry *entry = table_.find(name);
+  return entry != nullptr && (entry->pack.empty() || held_.count(name) != 0);
+}
+
+void AssetLoader::keep_only(const std::vector<std::string> &names) {
   std::lock_guard<std::mutex> lock(mutex_);
   for (auto it = held_.begin(); it != held_.end();) {
-    if (it->first == name) {
+    if (std::find(names.begin(), names.end(), it->first) != names.end()) {
       ++it;
       continue;
     }

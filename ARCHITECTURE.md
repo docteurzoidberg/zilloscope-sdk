@@ -87,8 +87,10 @@ its component, written by a script of its `art/` through `components/zilloscope/
 - **A memory card can keep them as files**, `assets/<name>-<digest>.zsp` in the display's folder of the card, read whole
   into the PSRAM, a piece at a time, and checked (`asset_files.h`: the card's task on the device, the card's folder in
   the simulator). `assets: sd` on an effect leaves its bytes out of the firmware, which only expects the pack
-  (`registry.assets_on_card`), and compiling writes the files the card needs in `card/` of the build folder. Loading
-  them for the effect is not done yet: such an effect has no pictures for now.
+  (`registry.assets_on_card`), and compiling writes the files the card needs in `card/` of the build folder.
+- **The controller loads them** (`components/zilloscope/controller_assets.cpp`): about 4 MB ahead once the card is in, the
+  others when their effect is asked for. The effect shown goes on until the next one's pack is there; the mirrors see
+  an ordinary start. Without its pack an effect starts all the same, without pictures for now.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

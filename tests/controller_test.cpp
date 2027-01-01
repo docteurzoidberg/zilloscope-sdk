@@ -2168,6 +2168,222 @@ void test_assets_that_do_not_come() {
   check(p.differences == 0, "assets: no wrong frame (" + std::to_string(p.differences) + ")");
 }
 
+// A display whose three effects read a pack each, on its memory card, and a mirror beside it that has the packs: the
+// display's requests are answered by hand, in any order and as late as wanted.
+struct CardDevice {
+  static constexpr const char *kTypes[] = {"mosaic", "mosaid", "mosaie"};
+  AssetFile file{ZS_TESTS_DIR "/esphome/components/zilloscope_test_effect_mosaic/mosaic.zsp"};
+  std::map<std::string, std::vector<uint32_t>> packs;
+  Registry registries[2];
+  std::unique_ptr<Controller> device, mirror;
+  uint32_t step{kStart};
+  int compared{0}, differences{0};
+
+  template<int kIndex> static std::unique_ptr<Effect> make(const Params &, Registry &types) {
+    return std::unique_ptr<Effect>(new MosaicEffect(types.assets().pack(kTypes[kIndex])));
+  }
+
+  // `preload`: how many packs are read ahead
+  explicit CardDevice(size_t preload) {
+    for (const char *type : kTypes) {
+      std::vector<uint32_t> words(size() / 4);
+      std::memcpy(words.data(), file.pack().data(), size());
+      uint8_t *bytes = reinterpret_cast<uint8_t *>(words.data());
+      bytes[16 + 5] = uint8_t(type[5]);
+      words[2] = fnv1a(kFnvOffset, bytes + 12, size() - 12);
+      packs[type] = std::move(words);
+    }
+    for (int i = 0; i < 2; i++) {
+      Registry &registry = registries[i];
+      register_all(registry);
+      registry.effects().add(kTypes[0], make<0>);
+      registry.effects().add(kTypes[1], make<1>);
+      registry.effects().add(kTypes[2], make<2>);
+      for (const char *type : kTypes) {
+        registry.assets().expect(type, packs[type][2], size());
+        if (i == 1)
+          registry.assets().give(type, data(type), size());
+      }
+      ControllerConfig config = make_config();
+      config.capabilities = capability_bit(Capability::SD);
+      config.asset_preload = preload * size();
+      auto &controller = i == 0 ? device : mirror;
+      controller.reset(new Controller(config, registry));
+      configure(*controller);
+      for (const char *type : kTypes)
+        controller->add_effect(type, type, {});
+      controller->set_time(noon());
+      controller->setup();
+    }
+    mirror->set_mirror_mode();
+  }
+  size_t size() const { return file.pack().size(); }
+  const uint8_t *data(const std::string &name) { return reinterpret_cast<const uint8_t *>(packs[name].data()); }
+  void run(uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++) {
+      device->tick(++step);
+      mirror->mirror(device->display_state(), device->notification_text());
+      mirror->tick(step);
+      compared++;
+      // Without its pack, the display draws what its mirror cannot
+      differences += !device->lacks_assets() && frame_hash(mirror->frame()) != frame_hash(device->frame());
+    }
+  }
+  void card(bool in) { device->set_capability_present(Capability::SD, in); }
+  void start(const char *effect) { device->call("start_effect", {{"name", effect}}); }
+  // The names asked for since the last time
+  std::string asked() {
+    std::string names;
+    for (const AssetRequest &request : device->asset_requests())
+      names += (names.empty() ? "" : " ") + request.name;
+    return names;
+  }
+  AssetResult bring(const std::string &name) {
+    AssetBytes bytes(static_cast<uint8_t *>(std::malloc(size())));
+    std::memcpy(bytes.get(), data(name), size());
+    return device->asset_bytes(name, std::move(bytes), size(), true);
+  }
+  bool has(const char *name) const { return !registries[0].assets().pack(name).empty(); }
+};
+constexpr const char *CardDevice::kTypes[];
+
+void test_assets_read_ahead() {
+  CardDevice d(2);
+  d.run(5);
+  check(d.asked().empty(), "card: nothing asked for without a card");
+  d.card(true);
+  d.run(3);
+  check(d.asked() == "mosaic", "card: the first effect's pack read ahead, while the display starts");
+  d.run(20);
+  check(d.asked().empty(), "card: one pack at a time");
+  check(d.bring("mosaic") == AssetResult::OK, "card: read");
+  d.run(1);
+  check(d.asked() == "mosaid" && d.bring("mosaid") == AssetResult::OK, "card: then the second");
+  d.run(kStartSteps);
+  check(d.asked().empty(), "card: not the third, beyond what is read ahead");
+
+  d.start("mosaic");
+  check(d.device->effect() == "mosaic" && !d.device->lacks_assets(), "card: read ahead, started at once");
+  d.run(20);
+
+  // The third one: the effect shown goes on meanwhile
+  d.start("mosaie");
+  d.run(1);
+  check(d.device->effect() == "mosaic" && d.device->loading_effect() == "mosaie" && d.asked() == "mosaie",
+        "card: the effect shown stays while the next one's pack is read");
+  d.run(30);
+  check(d.device->effect() == "mosaic", "card: and goes on");
+  check(d.bring("mosaie") == AssetResult::OK, "card: the third pack");
+  d.run(1);
+  check(d.device->effect() == "mosaie" && d.device->loading_effect().empty() && !d.device->lacks_assets(),
+        "card: started once its pack is there");
+  d.run(30);
+  d.start("mosaid");
+  d.run(5);
+  check(d.device->effect() == "mosaid" && d.has("mosaic") && d.has("mosaid") && !d.has("mosaie"),
+        "card: what is read ahead stays, the other pack goes with its effect");
+
+  // Taken out: what is in memory still serves, what is not starts without
+  d.card(false);
+  d.run(3);
+  d.start("mosaic");
+  check(d.device->effect() == "mosaic" && !d.device->lacks_assets(), "card: taken out, a pack in memory still serves");
+  d.start("mosaie");
+  d.run(2);
+  check(d.device->effect() == "mosaie" && d.device->lacks_assets() && d.asked().empty(),
+        "card: taken out, an effect starts without its pack");
+  d.card(true);
+  d.run(2);
+  check(d.asked() == "mosaie" && d.bring("mosaie") == AssetResult::OK, "card: back, asked for at once");
+  d.run(1);
+  check(!d.device->lacks_assets() && d.device->effect() == "mosaie", "card: the effect starts again with it");
+  d.run(20);
+  check(d.differences == 0, "card: the mirror draws the same (" + std::to_string(d.differences) + " of " +
+                                std::to_string(d.compared) + ")");
+}
+
+void test_assets_changes_while_loading() {
+  CardDevice d(0);
+  d.card(true);
+  d.run(kStartSteps);
+  d.device->call("mode", {{"name", "effects"}});
+  d.start("fill");
+  d.run(10);
+  check(d.asked().empty(), "card: nothing read ahead without room for it");
+
+  // Another effect asked for before the first one's pack is there
+  d.start("mosaic");
+  d.run(2);
+  check(d.asked() == "mosaic", "card: asked for with its effect");
+  d.device->call("next_effect", {});
+  check(d.device->loading_effect() == "mosaid", "card: the next effect is that after the one on its way");
+  d.device->call("next_effect", {});
+  d.run(5);
+  check(d.device->effect() == "fill" && d.asked().empty(), "card: one read at a time, whatever is asked for");
+  d.bring("mosaic");
+  d.run(2);
+  check(d.device->effect() == "fill" && d.asked() == "mosaie", "card: the last effect asked for, not those before");
+  check(!d.has("mosaic"), "card: a pack no longer wanted is dropped before another is read");
+  d.bring("mosaie");
+  d.run(5);
+  check(d.device->effect() == "mosaie", "card: the last one starts");
+
+  // An effect without a pack, or the stop, cancels the wait
+  d.start("mosaic");
+  d.run(2);
+  d.start("fill");
+  check(d.device->effect() == "fill" && d.device->loading_effect().empty(), "card: an effect without a pack does not wait");
+  check(d.asked() == "mosaic" && d.bring("mosaic") == AssetResult::OK, "card: come too late");
+  d.run(5);
+  check(d.device->effect() == "fill", "card: and changes nothing");
+  d.start("mosaid");
+  d.device->call("stop_effect", {});
+  d.run(5);
+  check(d.device->effect() == kNoEffect && d.asked().empty(), "card: stopped, nothing read");
+
+  // From another mode: the effects mode at once, black until the pack is there, never the effect of the last time
+  d.start("fill");
+  d.run(5);
+  d.device->call("mode", {{"name", "time"}});
+  d.run(5);
+  d.start("mosaid");
+  d.run(1);
+  check(d.device->mode() == "effects" && d.device->effect() == kNoEffect && d.asked() == "mosaid",
+        "card: the effects mode entered, its effect on its way");
+  d.device->call("mode", {{"name", "time"}});
+  d.bring("mosaid");
+  d.run(5);
+  check(d.device->mode() == "time" && d.device->effect() == kNoEffect, "card: left meanwhile, nothing starts");
+  d.device->call("mode", {{"name", "effects"}});
+  check(d.device->effect() == "mosaid" && !d.device->lacks_assets(), "card: back, the effect asked for, at once");
+  d.run(10);
+
+  // Not readable: without its pack, asked for again after a while
+  d.start("mosaie");
+  d.run(1);
+  check(d.asked() == "mosaie", "card: another one");
+  d.device->asset_failed("mosaie");
+  d.run(1);
+  check(d.device->effect() == "mosaie" && d.device->lacks_assets(), "card: not readable, started without");
+  d.run(AssetLoader::kRetrySteps - 10);
+  check(d.asked().empty(), "card: not asked for again at once");
+  d.run(20);
+  check(d.asked() == "mosaie" && d.device->effect() == "mosaie", "card: then again, the effect going on");
+  d.bring("mosaie");
+  d.run(10);
+  check(!d.device->lacks_assets(), "card: readable in the end");
+
+  // Taken out while it is read
+  d.start("mosaic");
+  d.run(1);
+  check(d.asked() == "mosaic", "card: a last one");
+  d.card(false);
+  d.run(2);
+  check(d.device->effect() == "mosaic" && d.device->lacks_assets(), "card: taken out, no longer waited for");
+  check(d.differences == 0, "card: the same on the mirror (" + std::to_string(d.differences) + " of " +
+                                std::to_string(d.compared) + ")");
+}
+
 void test_remote_icons() {
   Device d(false);
   Controller &c = d.controller;
@@ -2313,6 +2529,8 @@ int main() {
     test_remote_icons();
     test_assets_brought();
     test_assets_that_do_not_come();
+    test_assets_read_ahead();
+    test_assets_changes_while_loading();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

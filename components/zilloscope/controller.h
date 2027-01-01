@@ -157,14 +157,20 @@ class Controller {
   void icon_failed(const std::string &name, uint32_t generation) { remote_icons_.failed(name, generation); }
   const RemoteIcons &remote_icons() const { return remote_icons_; }
   // The packs of assets whose bytes are not there (asset_loader.h): what the platform brings (each request given once),
-  // and what it hands back. A mirror that reaches the start of an effect without its pack keeps its frame until the
+  // and what it hands back; `checked`, their digest checked already. A display has them on its memory card
+  // (controller_assets.cpp). A mirror that reaches the start of an effect without its pack keeps its frame until the
   // bytes come, then catches up; beyond kAssetWaitSteps, or when they cannot be brought, it goes on without knowing the
   // effect's frames (frame_known()), and replays it from its start if they come.
   std::vector<AssetRequest> asset_requests() { return asset_loader_.requests(); }
-  AssetResult asset_bytes(const std::string &name, AssetBytes bytes, size_t size);
+  AssetResult asset_bytes(const std::string &name, AssetBytes bytes, size_t size, bool checked = false);
   // The effect shown draws without its pack.
   bool lacks_assets() const { return effects_mode_() && !lacking_assets_.empty(); }
-  void asset_failed(const std::string &name) { asset_loader_.failed(name, tick_step_); }
+  void asset_failed(const std::string &name) { asset_loader_.failed(name, asset_step_()); }
+  // The effect asked for, its pack on its way from the card; empty for none.
+  std::string loading_effect() const {
+    return loading_effect_ >= 0 ? effects_[size_t(loading_effect_)].name : std::string();
+  }
+  void set_asset_preload(size_t bytes) { config_.asset_preload = bytes; }
   // A pack for the mirrors that have not its bytes, by its file name (asset_file_name); from the web server's task.
   ServedAsset served_asset(const std::string &file) const { return asset_loader_.serve(file); }
   static constexpr uint32_t kAssetWaitSteps = 300;  // ~10 s
@@ -389,6 +395,14 @@ class Controller {
   bool live_drawn_() const;
   // Whether a mirror can know the frame: live_followed, whether it follows the live effect (live_state()).
   bool known_(bool live_followed) const;
+  // The packs on the memory card (controller_assets.cpp)
+  void advance_assets_();
+  void choose_preload_();
+  void drop_assets_(const std::string &shown);  // all but those read ahead and this type's
+  bool asset_card_in_() const;
+  bool has_assets_(int index) const;     // the effect's pack is there, or it has none
+  bool awaits_assets_(int index) const;  // it is not, and may come from the card
+  uint32_t asset_step_() const { return mirror_ ? tick_step_ : change_step_(); }
   // Mirror: whether the effect about to start waits for its pack of assets, at the step asked for.
   bool waits_for_assets_(uint32_t target);
   // Mirror, before running step s: loads the snapshot taken at step s - 1 (or earlier: going back there).
@@ -456,6 +470,7 @@ class Controller {
 
   void start_effect_(int index);
   void start_effect_at_(int index, uint32_t since_step);
+  void clear_effect_();
   void stop_effect_();
   void push_notification_(int type, const std::string &text, uint32_t timeout_ms);
   void show_next_notification_();
@@ -602,6 +617,10 @@ class Controller {
   bool replay_screen_{false}, replay_effect_{false};
   uint32_t tick_step_{0};         // the step asked for by the last tick, which a mirror may not have reached
   std::string lacking_assets_;    // the running effect's type, started without the bytes of its pack; else empty
+  int loading_effect_{-1};        // asked for, started once its pack has come from the card
+  std::vector<std::string> preload_;  // the types whose packs are read ahead, and kept
+  size_t preload_next_{0};
+  bool asset_card_was_in_{false};
   bool asset_waiting_{false};     // held for a pack, since a step asked for
   uint32_t asset_waiting_since_{0};
   // Display states received ahead of their step (the mirror shows the past), applied when it is reached.
