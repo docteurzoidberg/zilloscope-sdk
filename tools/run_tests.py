@@ -63,7 +63,7 @@ the one played, in each style);
 its llamas (every visit within its time, no llama that jumps from a step to the next, the baby's three laps around its
 mother, a frame drawn alone the same as the one played, in each style);
 the tests that a component brings in its own tests/ folder, C++ (<name>_test.cpp) or Python (test_*.py);
-the core's contracts (tests/contracts_test.cpp: the text of a value by a format,
+the core's contracts (tests/contracts_test.cpp: the text of a value by a format, a pack of assets,
 tests/format/vectors.txt), natively and built to WebAssembly in build/wasm/ (Emscripten, run by Node); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
 witnesses after a deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel
 client against the same shared messages, the messages it exchanges with the cards and its gallery's list

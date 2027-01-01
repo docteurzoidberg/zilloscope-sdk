@@ -9,6 +9,7 @@
 //   tests/image-decoding/icons.txt    an icon read from an image (components/zilloscope_gfx/remote_icon.h)
 //   tests/media-position/vectors.txt  a media player's position (components/zilloscope_mode_media/media_position.h)
 //   tests/flights/vectors.txt         the flights contract (components/zilloscope_mode_flights/flights_contract.h)
+//   tests/assets/vectors.txt          a pack of assets (components/zilloscope/assets.h)
 //
 //   zs_contracts_test <tests folder>
 #include <cstdio>
@@ -21,6 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "../components/zilloscope/assets.h"
+#include "../components/zilloscope/bytes.h"
 #include "../components/zilloscope/value_format.h"
 #include "../components/zilloscope_fonts/fonts.h"
 #include "../components/zilloscope_gfx/angle.h"
@@ -694,6 +697,105 @@ void media_position_vectors(const std::string &file) {
   std::printf("media position: %d vector(s)\n", count);
 }
 
+// What reading bytes as a pack of assets gives: open(), then check() on what it opened.
+AssetResult read_pack(const std::vector<uint8_t> &data, AssetPack &pack) {
+  const AssetResult result = pack.open(data.data(), data.size());
+  return result == AssetResult::OK ? pack.check() : result;
+}
+
+std::vector<uint8_t> hex_bytes(const std::string &word) {
+  std::vector<uint8_t> out;
+  if (word != "-")
+    for (size_t i = 0; i + 1 < word.size(); i += 2)
+      out.push_back(uint8_t(std::stoi(word.substr(i, 2), nullptr, 16)));
+  return out;
+}
+
+// A whole pack, damaged in every simple way: none may be taken for a pack, nor read past its end (--sanitize).
+void damaged_packs(const std::string &where, const std::vector<uint8_t> &data) {
+  AssetPack pack;
+  for (size_t length = 0; length < data.size(); length++)
+    if (read_pack(std::vector<uint8_t>(data.begin(), data.begin() + length), pack) != AssetResult::TRUNCATED)
+      fail(where, "its first " + std::to_string(length) + " bytes are not truncated");
+  for (size_t i = 0; i < data.size(); i++) {
+    std::vector<uint8_t> changed = data;
+    changed[i] ^= 0x01;
+    if (read_pack(changed, pack) == AssetResult::OK)
+      fail(where, "byte " + std::to_string(i) + " changed, and still read");
+  }
+  std::vector<uint8_t> moved(data.size() + 1);
+  std::copy(data.begin(), data.end(), moved.begin() + 1);
+  if (pack.open(moved.data() + 1, data.size()) != AssetResult::UNALIGNED || !pack.empty())
+    fail(where, "read from an odd address");
+}
+
+void asset_vectors(const std::string &file) {
+  std::ifstream in(file);
+  if (!in) {
+    fail(file, "cannot be read");
+    return;
+  }
+  std::string line;
+  int number = 0, count = 0;
+  while (std::getline(in, line)) {
+    number++;
+    if (line.empty() || line[0] == '#')
+      continue;
+    const std::string where = file + ":" + std::to_string(number);
+    std::istringstream words(line);
+    std::string kind, bytes, expected;
+    words >> kind >> bytes >> expected;
+    const std::vector<uint8_t> data = hex_bytes(bytes);
+    AssetPack pack;
+    const AssetResult result = read_pack(data, pack);
+    count++;
+    if (kind == "refused") {
+      if (asset_result_name(result) != expected)
+        fail(where, std::string(asset_result_name(result)) + ", expected " + expected);
+      if (result != AssetResult::ALTERED && (!pack.empty() || pack.section_count() != 0 || pack.section("first")))
+        fail(where, "refused, and still open");
+      continue;
+    }
+    if (kind != "pack" || result != AssetResult::OK) {
+      fail(where, kind != "pack" ? "unknown line" : asset_result_name(result));
+      continue;
+    }
+    std::string digest, section;
+    words >> digest;
+    char got[9];
+    std::snprintf(got, sizeof got, "%08x", unsigned(pack.digest()));
+    if (pack.name() != expected || got != digest)
+      fail(where, std::string(pack.name()) + " " + got + ", expected " + expected + " " + digest);
+    size_t index = 0;
+    for (; words >> section; index++) {
+      const size_t at = section.find('@'), equal = section.find('=');
+      const std::string name = section.substr(0, at);
+      const AssetSection found = pack.section(name.c_str());
+      if (index >= pack.section_count() || pack.section_name(index) != name || !found ||
+          pack.section(index).data != found.data) {
+        fail(where, "section " + name + " not found");
+        continue;
+      }
+      const std::string place = std::to_string(found.data - pack.data()) + "+" + std::to_string(found.size);
+      if (place != section.substr(at + 1, equal - at - 1) ||
+          std::vector<uint8_t>(found.data, found.data + found.size) != hex_bytes(section.substr(equal + 1)))
+        fail(where, "section " + name + " at " + place + ", expected " + section);
+      // Its numbers read in place, and not when they are not whole
+      const uint32_t *values = found.array<uint32_t>();
+      if ((values != nullptr) != (found.size % 4 == 0))
+        fail(where, "section " + name + ": numbers that are not whole");
+      for (size_t i = 0; values != nullptr && i < found.count<uint32_t>(); i++)
+        if (values[i] != load_le32(found.data + i * 4))
+          fail(where, "section " + name + ": another number read in place");
+    }
+    if (index != pack.section_count() || pack.section("") || pack.section("zzz") || pack.section("0"))
+      fail(where, "sections it does not have");
+    damaged_packs(where, data);
+  }
+  g_checked += count;
+  std::printf("assets: %d vector(s)\n", count);
+}
+
 // A word of the flights vectors' expected values: - when empty, a '-' as \x2d, the rest as make_vectors.py escapes.
 std::string flights_word(const std::string &text) {
   if (text.empty())
@@ -854,6 +956,7 @@ int main(int argc, char **argv) {
   icon_image_vectors(tests);
   media_position_vectors(tests + "/media-position/vectors.txt");
   flights_vectors(tests + "/flights/vectors.txt");
+  asset_vectors(tests + "/assets/vectors.txt");
   simulator_arguments();
   std::printf("contracts: %d vector(s), %d failure(s)\n", g_checked, g_failures);
   return g_failures == 0 ? 0 : 1;
