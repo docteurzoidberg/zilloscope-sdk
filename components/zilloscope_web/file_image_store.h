@@ -55,8 +55,8 @@ class FileImageStore : public ImageStore {
   void abort() override;
   bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override;
-  size_t used() override { return this->used_; }
-  size_t total() override { return this->capacity_; }
+  uint64_t used() override { return this->used_; }
+  uint64_t total() override { return this->capacity_; }
   bool available() override { return this->available_; }
   // A volume that can be taken out (the simulator's memory card): out, it forgets what it was writing and lists
   // nothing; back in, it reads its folder again (open()).

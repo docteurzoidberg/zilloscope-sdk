@@ -266,8 +266,8 @@ struct Card : zilloscope::ImageStore {
   void abort() override { this->memory.abort(); }
   bool read(const std::string &id, size_t length, Bytes &out) override { return this->memory.read(id, length, out); }
   bool remove(const std::string &id) override { return this->memory.remove(id); }
-  size_t used() override { return this->memory.used(); }
-  size_t total() override { return this->memory.total(); }
+  uint64_t used() override { return this->memory.used(); }
+  uint64_t total() override { return this->memory.total(); }
   bool available() override { return this->in; }
   // Read later, as the device's card is (its own task): the reads wait for flush()
   bool later = false;

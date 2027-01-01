@@ -190,8 +190,8 @@ class PartitionStore : public FileImageStore {
  public:
   explicit PartitionStore(const std::string &folder) : FileImageStore(folder, 0) {}
   size_t partition_used = 0, partition_total = 2000;
-  size_t used() override { return this->partition_used; }
-  size_t total() override { return this->partition_total; }
+  uint64_t used() override { return this->partition_used; }
+  uint64_t total() override { return this->partition_total; }
 
  protected:
   bool has_room_(size_t bytes, size_t) const override {

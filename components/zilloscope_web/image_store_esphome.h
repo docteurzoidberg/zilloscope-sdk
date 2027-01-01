@@ -20,8 +20,8 @@ class LittleFsImageStore : public ::zilloscope::FileImageStore {
   bool mount(const char *label);
   bool commit() override;
   bool remove(const std::string &id) override;
-  size_t used() override { return this->used_; }
-  size_t total() override { return this->total_; }
+  uint64_t used() override { return this->used_; }
+  uint64_t total() override { return this->total_; }
 
  protected:
   bool has_room_(size_t bytes, size_t replaced) const override;

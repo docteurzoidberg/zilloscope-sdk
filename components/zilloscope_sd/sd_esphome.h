@@ -62,8 +62,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   // Waits for the task (at most 3 s): only for the HTTP fallback, whose answer is due on return.
   bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override;
-  size_t used() override { return this->used_; }
-  size_t total() override { return this->total_; }
+  uint64_t used() override { return this->used_; }
+  uint64_t total() override { return this->total_; }
   bool available() override { return this->available_; }
   bool reads_later() const override { return true; }
   bool read_later(const std::string &id, size_t length, std::function<void(const uint8_t *pixels)> done) override;
@@ -135,7 +135,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   // The loop's
   bool available_ = false;
   ::zilloscope::ImageIndex index_;
-  size_t used_ = 0, total_ = 0;
+  uint64_t used_ = 0, total_ = 0;  // a card may hold more than 4 GB
   ::zilloscope::SdCard card_state_;
   bool writing_ = false;
   ::zilloscope::StoredImageInfo writing_info_;  // its length: the pixels'

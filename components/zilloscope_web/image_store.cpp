@@ -16,7 +16,7 @@ std::vector<StoredImageInfo> MemoryImageStore::list() {
   return out;
 }
 
-size_t MemoryImageStore::used() {
+uint64_t MemoryImageStore::used() {
   size_t used = 0;
   for (const auto &entry : this->images_)
     used += entry.second.pixels.size();

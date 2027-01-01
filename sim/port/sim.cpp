@@ -512,7 +512,7 @@ static void serve_card() {
     card.state = zilloscope::SdCard::MOUNTED;
     card.file_system = "FAT32 (imitated)";
     card.total = g_web_sd_storage;
-    card.free = g_web_sd_storage - std::min(g_web_sd_storage, g_sd_store->used());
+    card.free = g_web_sd_storage - std::min<uint64_t>(g_web_sd_storage, g_sd_store->used());
   } else if (g_sd_ejected) {
     card.state = zilloscope::SdCard::EJECTED;
   }

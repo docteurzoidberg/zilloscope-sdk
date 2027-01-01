@@ -38,8 +38,8 @@ class ImageStore {
   virtual bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) = 0;
   virtual bool remove(const std::string &id) = 0;
   // Bytes used and in all (0 in all: unknown).
-  virtual size_t used() = 0;
-  virtual size_t total() = 0;
+  virtual uint64_t used() = 0;
+  virtual uint64_t total() = 0;
   // False while it cannot be used (a memory card taken out): its images are not listed, nothing is written.
   virtual bool available() { return true; }
   // A store whose reading would make its caller wait (a memory card, read in a task of its own): read_later() gives
@@ -63,8 +63,8 @@ class MemoryImageStore : public ImageStore {
   void abort() override;
   bool read(const std::string &id, size_t length, std::vector<uint8_t> &out) override;
   bool remove(const std::string &id) override { return this->images_.erase(id) != 0; }
-  size_t used() override;
-  size_t total() override { return this->capacity_; }
+  uint64_t used() override;
+  uint64_t total() override { return this->capacity_; }
 
  private:
   struct Image {

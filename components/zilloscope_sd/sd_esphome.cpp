@@ -67,8 +67,8 @@ void SdImageStore::handle_(Event &event) {
     case Event::MOUNTED:
       this->available_ = true;
       this->index_.assign(std::move(event.images));
-      this->used_ = size_t(event.used);
-      this->total_ = size_t(event.total);
+      this->used_ = event.used;
+      this->total_ = event.total;
       this->card_state_.state = ::zilloscope::SdCard::MOUNTED;
       this->card_state_.file_system = event.file_system;
       this->card_state_.total = event.total;
@@ -104,8 +104,8 @@ void SdImageStore::handle_(Event &event) {
       break;
     }
     case Event::ROOM:
-      this->used_ = size_t(event.used);
-      this->total_ = size_t(event.total);
+      this->used_ = event.used;
+      this->total_ = event.total;
       this->card_state_.total = event.total;
       this->card_state_.free = event.total - event.used;
       break;
@@ -130,7 +130,8 @@ bool SdImageStore::exists(const std::string &id) { return this->index_.exists(id
 
 bool SdImageStore::begin(const ::zilloscope::StoredImageInfo &info, size_t length) {
   this->abort();
-  if (!this->available_ || this->used_ + ::zilloscope::zsi_header_size(info) + length + 32768 > this->total_)  // FAT's clusters
+  const uint64_t needed = ::zilloscope::zsi_header_size(info) + length + 32768;  // 32768: FAT's clusters
+  if (!this->available_ || this->used_ + needed > this->total_)
     return false;
   auto *op = new Op{Op::BEGIN};
   op->info = info;
@@ -167,7 +168,7 @@ bool SdImageStore::commit() {
   // In the list at once: the task writes it; if it cannot, LOST takes it out
   ::zilloscope::StoredImageInfo replaced;
   if (this->index_.put(this->writing_info_, &replaced))
-    this->used_ -= std::min(this->used_, ::zilloscope::zsi_file_size(replaced));
+    this->used_ -= std::min<uint64_t>(this->used_, ::zilloscope::zsi_file_size(replaced));
   this->used_ += ::zilloscope::zsi_file_size(this->writing_info_);
   return true;
 }
@@ -240,7 +241,7 @@ bool SdImageStore::remove(const std::string &id) {
     return false;
   ::zilloscope::StoredImageInfo removed;
   this->index_.erase(id, &removed);
-  this->used_ -= std::min(this->used_, ::zilloscope::zsi_file_size(removed));
+  this->used_ -= std::min<uint64_t>(this->used_, ::zilloscope::zsi_file_size(removed));
   return true;
 }
 
