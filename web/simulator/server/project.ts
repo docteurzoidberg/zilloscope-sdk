@@ -6,7 +6,7 @@
    with (inputs). Environment variables (ZS_PORT, ZS_API_PORT, ZS_MDNS) override it. */
 import type { LedSettings } from '../../common/display.js';
 import { DENIED_FILES } from './access.js';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -136,4 +136,15 @@ export function deviceSettings(config: ProjectConfig, settings: SimulatorSetting
     out.web_sd_storage_dir = SD_STORAGE_DIR;
   }
   return out;
+}
+
+/* The folder of a simulated card given the packs of assets its display expects on it (`assets: sd`), for the tests and the
+   recordings; false when it expects none */
+export function fillCard(folder: string): boolean {
+  const packs = (projectConfig().assets ?? []).filter(({ sd }) => sd);
+  const assets = join(folder, 'zilloscope', 'assets');
+  if (packs.length) mkdirSync(assets, { recursive: true });
+  for (const { name, digest } of packs)
+    copyFileSync(join(GENERATED, 'assets', `${name}-${digest}.zsp`), join(assets, `${name}-${digest}.zsp`));
+  return packs.length > 0;
 }

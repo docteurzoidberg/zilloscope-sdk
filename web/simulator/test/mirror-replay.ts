@@ -25,7 +25,7 @@
    Exit code 1 if a step differs; the first ones are listed with the box of the differing pixels. */
 import { pathToFileURL } from 'node:url';
 
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -33,7 +33,7 @@ import { LiveCache } from '../../common/live-cache.js';
 import { Mirror } from '../../common/mirror.js';
 import { Firmware } from '../server/firmware.js';
 import { NO_SENSED, type Sensed } from '../shared/messages.js';
-import { deviceSettings, GENERATED, PROJECT, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
+import { deviceSettings, fillCard, GENERATED, PROJECT, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 
 const DELAY_MS = 250;  // the page's presentation delay
 const LATENCY_MS = 3;  // device event -> page
@@ -54,12 +54,7 @@ const SETTINGS = (() => {
   return settings;
 })();
 
-const CARD_PACKS = (projectConfig().assets ?? []).filter(({ sd }) => sd).map(({ name, digest }) => `${name}-${digest}.zsp`);
-if (CARD_PACKS.length && SETTINGS.web_sd_storage_dir !== undefined) {
-  const folder = join(SETTINGS.web_sd_storage_dir, 'zilloscope', 'assets');
-  mkdirSync(folder, { recursive: true });
-  for (const file of CARD_PACKS) copyFileSync(join(GENERATED, 'assets', file), join(folder, file));
-}
+const CARD_PACKS = SETTINGS.web_sd_storage_dir !== undefined && fillCard(SETTINGS.web_sd_storage_dir);
 
 interface Frame { hash: number; frame: Uint8Array }
 
@@ -117,7 +112,7 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
     t += 30 + Math.round(random() * 10);
     deviceTick();
   }
-  if (mode.startsWith('assets:') && CARD_PACKS.length) {
+  if (mode.startsWith('assets:') && CARD_PACKS) {
     device.capability('sd', true);
     for (let i = 0; i < 3; i++) {
       t += 33;

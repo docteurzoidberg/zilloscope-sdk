@@ -7,8 +7,10 @@
    e.g. '{"effect_type":"matrix","options":{"style":"glyphs"}}'; an effect that senses motion (marbles) with `motion`,
    one that listens (vu_meter) with `sound`; other values of Home Assistant, covers included, with `inputs`.
    OUTPUT.bin: width, height and fps (3 x uint32 LE), then the frames; OUTPUT.bin.json: the project's LED look. */
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { resolveLook, type LedLook } from '../../common/display.js';
@@ -16,7 +18,7 @@ import { Mirror } from '../../common/mirror.js';
 import { e131Packet, LIGHTS_PER_UNIVERSE, makePattern } from '../server/e131-packets.js';
 import { Firmware } from '../server/firmware.js';
 import { OTA_MS, OTA_REBOOT_MS, SimulatedOta } from '../server/ota.js';
-import { deviceSettings, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
+import { deviceSettings, fillCard, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 import { NO_SENSED } from '../shared/messages.js';
 
 /* What to record: one of the first group, with its type and options where it has some */
@@ -245,11 +247,18 @@ async function givePictures(fw: Firmware, pictures: string): Promise<void> {
   if (failed.length) throw new Error(`pictures of ${pictures}: ${failed.join(', ')}`);
 }
 
+let card: string | undefined;  // the recordings' own folder of a memory card, never the simulator's
+process.on('exit', () => { if (card) rmSync(card, { recursive: true, force: true }); });
+
 /* `pictures`: the folder of the pictures named by `what.inputs` */
 export async function record(what: Recording, fps = 20, pictures = process.cwd()): Promise<Frames> {
   const config = projectConfig();
   const settings = simulatorSettings();
-  const fw = await Firmware.load(deviceSettings(config, settings));
+  const device = deviceSettings(config, settings);
+  card ??= mkdtempSync(join(tmpdir(), 'zs-record-'));
+  device.web_sd_storage_dir = card;
+  const fw = await Firmware.load(device);
+  if (fillCard(card)) fw.capability('sd', true);  // the effects whose pictures are on the card
   const known = fw.describe().inputs;
   for (const key of Object.keys(what.inputs ?? {}))
     if (!known.includes(key)) throw new Error(`the display has no input ${key}: ${known.join(', ')}`);
