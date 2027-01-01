@@ -145,6 +145,15 @@ void CardFiles::settle() {
   this->file_path_.clear();
 }
 
+CardResult CardFiles::sync() {
+  if (this->root_.empty())
+    return CardResult::NO_CARD;
+  if (this->file_ < 0 || !this->writing_ || ::fsync(this->file_) == 0)
+    return CardResult::OK;
+  this->settle();
+  return CardResult::FAILED;
+}
+
 CardResult CardFiles::check_(const std::string &path, Use use) const {
   if (this->root_.empty())
     return CardResult::NO_CARD;

@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 
 #include "driver/gpio.h"
@@ -23,6 +24,8 @@ static const char *const MOUNT = "/sd";
 static const char *const FOLDER = "/sd/zilloscope";
 static constexpr TickType_t kLookEvery = pdMS_TO_TICKS(2000);
 static constexpr TickType_t kReadWait = pdMS_TO_TICKS(3000);
+static constexpr TickType_t kFilesWait = pdMS_TO_TICKS(5000);
+static constexpr TickType_t kReadPause = pdMS_TO_TICKS(20);
 static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in pieces of 1000 bytes fits
 
 // ---- The loop's side
@@ -244,10 +247,37 @@ bool SdImageStore::ask_asset(const ::zilloscope::AssetRequest &request) {
   return this->ask_(op);
 }
 
-bool SdImageStore::with_files(std::function<void(::zilloscope::CardFiles &)> work) {
+bool SdImageStore::with_files(const std::function<void(::zilloscope::CardFiles &)> &work) {
+  // `work` and what it refers to belong to the caller: the task takes its turn only if the caller still waits, and the
+  // caller leaves only before that, or once it is done
+  enum : int { WAITING, TAKEN, LEFT };
+  struct Turn {
+    std::atomic<int> state{WAITING};
+    SemaphoreHandle_t done{xSemaphoreCreateBinary()};
+    ~Turn() {
+      if (this->done != nullptr)
+        vSemaphoreDelete(this->done);
+    }
+  };
+  auto turn = std::make_shared<Turn>();
+  if (turn->done == nullptr)
+    return false;
   auto *op = new Op{Op::FILES};
-  op->files = std::move(work);
-  return this->ask_(op);
+  op->files = [turn, &work](::zilloscope::CardFiles &files) {
+    int waiting = WAITING;
+    if (!turn->state.compare_exchange_strong(waiting, TAKEN))
+      return;
+    work(files);
+    xSemaphoreGive(turn->done);
+  };
+  if (!this->ask_(op))
+    return false;
+  if (xSemaphoreTake(turn->done, kFilesWait) == pdTRUE)
+    return true;
+  int waiting = WAITING;
+  if (turn->state.compare_exchange_strong(waiting, LEFT))
+    return false;
+  return xSemaphoreTake(turn->done, portMAX_DELAY) == pdTRUE;  // being done
 }
 
 bool SdImageStore::remove(const std::string &id) {
@@ -525,6 +555,37 @@ void SdImageStore::unmount_() {
   if (this->card_ != nullptr)
     esp_vfs_fat_sdcard_unmount(MOUNT, this->card_);
   this->card_ = nullptr;
+}
+
+// ---- The card's files over HTTP
+
+// The guard of ESPHome's server, which refuses other sites' pages and asks for the password before a body is read: an
+// ESPHome without it does not compile here, rather than leave the card open to any page.
+using Guard = web_server_base::internal::GuardMiddlewareHandler;
+static_assert(sizeof(Guard) > 0, "ESPHome's web server must check where a request comes from");
+
+void CardRoute::answer(AsyncWebServerRequest *request) {
+  const ::zilloscope::CardAnswer answer = this->exchange_.finish();
+  if (!answer.bytes) {
+    request->send(request->beginResponse(answer.status, "application/json", answer.json));
+    return;
+  }
+  // By pieces with a pause after each, as every large answer (zilloscope_web_esphome.cpp, send_paced): the display
+  // draws meanwhile
+  httpd_req_t *req = *request;
+  httpd_resp_set_type(req, "application/octet-stream");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  std::vector<uint8_t> piece;
+  for (;;) {
+    if (!this->exchange_.read(piece)) {  // the card went: the answer stays cut, the client sees it
+      httpd_sess_trigger_close(req->handle, httpd_req_to_sockfd(req));
+      return;
+    }
+    if (httpd_resp_send_chunk(req, reinterpret_cast<const char *>(piece.data()), piece.size()) != ESP_OK ||
+        piece.empty())  // the reader has gone; or the end, which an empty chunk tells
+      return;
+    vTaskDelay(kReadPause);
+  }
 }
 
 // ---- The binding

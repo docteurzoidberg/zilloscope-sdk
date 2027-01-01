@@ -66,13 +66,16 @@ const api = await startApi(
   () => firmware,
 );
 
+/* The browser pages let in (access.ts): the simulator's own, and those listed */
+const allowed = originCheck([...(process.env.ZS_SIM_ORIGINS ?? '').split(','), ...(settings.origins ?? [])]);
+
 /* The display's own web page (zilloscope_web), on its own port as on the device */
 const WEB_PORT = Number(process.env.ZS_WEB_PORT ?? settings.web_port ?? PORT + 10);
 if (config.web)
   startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: [...config.web.features, ...(process.env.ZS_WEB_STORAGE ?? config.web.storage ? ['storage'] : [])],
     // The add-on's gallery: the YAML's, or another (ZS_GALLERY_URL, empty for none)
     gallery: process.env.ZS_GALLERY_URL ?? config.web.gallery ?? '',
-    mirror: WEB_MODULE, log: (line) => console.log(line) }, () => firmware);
+    mirror: WEB_MODULE, log: (line) => console.log(line), allowed }, () => firmware);
 
 const httpServer = createHttpServer();
 const vite = await createViteServer({
@@ -109,7 +112,6 @@ httpServer.on('request', (req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 /* /ws drives the simulator (restart, test bench, OTA, sources): only for its own page, Home Assistant's (the card's
    test bench) and the tools; a page of another site, which a browser would let open it, is refused */
-const allowed = originCheck([...(process.env.ZS_SIM_ORIGINS ?? '').split(','), ...(settings.origins ?? [])]);
 httpServer.on('upgrade', (req, socket, head) => {
   if (req.url !== '/ws') return;
   if (!allowed(req.headers.origin, req.headers.host)) {

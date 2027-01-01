@@ -3,7 +3,7 @@
   simulator.py list | status | all stop
   simulator.py <project> [sim|web] build
   simulator.py <project> run [--watch] [--mdns|--no-mdns] | stop | restart | status | logs [n]
-  simulator.py <project> test [config|native|mirror|all] [seconds]
+  simulator.py <project> test [config|native|mirror|files|all] [seconds]
 sim = the simulated device (<project>_sim), web = the mirror (<project>_web); one server runs the device and
 serves the page with the mirror, so run, stop and status take no part.
 Instances run detached (they outlive the Claude session): pid and log in web/simulator/.state/<project>/; with
@@ -266,8 +266,8 @@ def status(project: str) -> None:
 def test(project: str, args) -> None:
     what = args[0] if args else "all"
     seconds = args[1] if len(args) > 1 else "60"
-    if what not in ("config", "native", "mirror", "all"):
-        die(f"unknown test: {what} (config, native, mirror, all)")
+    if what not in ("config", "native", "mirror", "files", "all"):
+        die(f"unknown test: {what} (config, native, mirror, files, all)")
     failed = False
 
     def check(name, command, keep, show_on_failure, **options):
@@ -294,6 +294,11 @@ def test(project: str, args) -> None:
                                    environment)
         check(f"{project}.mirror.log", mirror, r"differ|each", lambda lines: lines[-20:], cwd=ROOT / "web",
               env=environment)
+    if what in ("files", "all"):  # the memory card's, over HTTP
+        environment = {**os.environ, "ZS_PROJECT": project}
+        files = toolchain.command([npx(), "tsx", "simulator/test/card-files.ts"], ROOT / "web", environment)
+        check(f"{project}.files.log", files, r"card's files", lambda lines: [line[:300] for line in lines[-20:]],
+              cwd=ROOT / "web", env=environment)
     if failed:
         die(f"FAILED (logs in {CACHE})")
     print("OK")

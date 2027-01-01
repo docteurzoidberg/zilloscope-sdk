@@ -18,6 +18,7 @@
 // in the task) or eject it: unmounted, then only probed (never mounted) until it no longer answers, taken out.
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <freertos/semphr.h>
 #include <freertos/task.h>
 
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include "../zilloscope_web/file_image_store.h"
 #include "../zilloscope_web/zilloscope_web_esphome.h"
 #include "card_files.h"
+#include "card_http.h"
 #include "sd_extension.h"
 
 
@@ -75,8 +77,9 @@ class SdImageStore : public ::zilloscope::ImageStore {
   std::function<void(::zilloscope::AssetRead &&)> asset_read;
 
   // Work on the card's files (card_files.h), done in the task, after what was asked before; a job it starts goes on
-  // there, a step at a time. False if the task has too much to do, or does not run. From any task.
-  bool with_files(std::function<void(::zilloscope::CardFiles &)> work);
+  // there, a step at a time. Waits for it: never from ESPHome's loop. False if it was not done, and will not be: the
+  // task has too much to do, or has not come to it within kFilesWait.
+  bool with_files(const std::function<void(::zilloscope::CardFiles &)> &work);
 
   // The setup assistant's: the card as the loop knows it; a witness test and an eject, answered to `tested` and
   // `ejected` in poll()
@@ -155,11 +158,29 @@ class SdImageStore : public ::zilloscope::ImageStore {
 
 // zilloscope_sd: the card's binding. The sd capability present while a card is mounted; its images, the "sd" volume
 // of the display's page (zilloscope_web).
+// The card's files over HTTP (card_http.h), on the task of the page's server.
+class CardRoute : public zilloscope_web_esphome::WebRoute {
+ public:
+  explicit CardRoute(SdImageStore &store)
+      : exchange_([&store](const std::function<void(::zilloscope::CardFiles &)> &work) {
+          return store.with_files(work);
+        }) {}
+  void begin(size_t total) override { this->exchange_.begin(total); }
+  void receive(const uint8_t *data, size_t length) override { this->exchange_.receive(data, length); }
+  void answer(AsyncWebServerRequest *request) override;
+
+ protected:
+  ::zilloscope::CardExchange exchange_;
+};
+
 class SdBinding : public CapabilityBinding {
  public:
   SdBinding() : CapabilityBinding(::zilloscope::Capability::SD) {}
   void set_pins(int clk, int cmd, int d0, int d3) { this->pins_ = SdPins{clk, cmd, d0, d3}; }
-  void set_web(zilloscope_web_esphome::ZilloscopeWebComponent *web) { this->web_ = web; }
+  void set_web(zilloscope_web_esphome::ZilloscopeWebComponent *web) {
+    this->web_ = web;
+    web->set_route(::zilloscope::kCardFilesUrl, &this->route_);
+  }
   SdImageStore *store() { return &this->store_; }
   void setup() override;
   void loop() override;
@@ -168,6 +189,7 @@ class SdBinding : public CapabilityBinding {
  protected:
   SdPins pins_{};
   SdImageStore store_;
+  CardRoute route_{store_};
   zilloscope_web_esphome::ZilloscopeWebComponent *web_ = nullptr;
   ::zilloscope::SdExtension *extension_ = nullptr;
 };

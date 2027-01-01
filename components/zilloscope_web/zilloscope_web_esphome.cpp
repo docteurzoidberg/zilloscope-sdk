@@ -312,6 +312,18 @@ bool ZilloscopeWebComponent::canHandle(AsyncWebServerRequest *request) const {
 
 void ZilloscopeWebComponent::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index,
                                         size_t total) {
+#ifdef USE_ZILLOSCOPE_SD
+  if (index == 0) {
+    char buf[AsyncWebServerRequest::URL_BUF_SIZE];
+    this->body_routed_ = this->route_ != nullptr && request->url_to(buf) == this->route_url_;
+    if (this->body_routed_)
+      this->route_->begin(total);
+  }
+  if (this->body_routed_) {
+    this->route_->receive(data, len);
+    return;
+  }
+#endif
   if (index == 0) {
     this->body_.clear();
     this->body_too_long_ = total > ::zilloscope::kWebMaxMessage;
@@ -403,6 +415,12 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     this->send_asset_(request, url.c_str() + strlen(ASSETS_PREFIX));
   } else if (url == "/zilloscope/message" && request->method() == HTTP_POST) {
     this->handle_message_post_(request);
+#ifdef USE_ZILLOSCOPE_SD
+  } else if (this->route_ != nullptr && url == this->route_url_ && request->method() == HTTP_POST) {
+    if (static_cast<httpd_req_t *>(*request)->content_len == 0)  // none came: forget the last one's, cut maybe
+      this->route_->begin(0);
+    this->route_->answer(request);
+#endif
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
   } else if (url == "/zilloscope/esphome.js") {
     send_file(request, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ, ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE,

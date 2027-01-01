@@ -86,5 +86,23 @@ constexpr uint8_t kReset = 55;
 constexpr uint8_t kFirst = 48, kLast = 55;
 }  // namespace setup
 
+// The calls of /zilloscope/files (zilloscope_sd/card_http.h), not messages of the channel
+namespace files {
+constexpr size_t kMaxSlice = 262144;
+constexpr uint8_t kInfo = 1;
+constexpr uint8_t kList = 2;
+constexpr uint8_t kRead = 3;
+constexpr uint8_t kFolder = 4;
+constexpr uint8_t kMove = 5;
+constexpr uint8_t kBegin = 6;
+constexpr uint8_t kWrite = 7;
+constexpr uint8_t kEnd = 8;
+constexpr uint8_t kCancel = 9;
+constexpr uint8_t kCount = 10;
+constexpr uint8_t kRemove = 11;
+constexpr uint8_t kJob = 12;
+constexpr uint8_t kStop = 13;
+}  // namespace files
+
 }  // namespace web_protocol
 }  // namespace zilloscope

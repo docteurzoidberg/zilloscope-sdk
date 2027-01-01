@@ -1,0 +1,3 @@
+# A call of /zilloscope/files as the client writes it and the display reads it (components/zilloscope_sd/card_http.h):
+# WRITE, replace, token 0x89ABCDEF, size 300000, offset 262144, length 5, /été/a.bin, /b, then 3 bytes.
+0701efcdab89e093040000000400050000000c002fc3a974c3a92f612e62696e02002f620102ff

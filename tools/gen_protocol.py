@@ -68,6 +68,11 @@ def cpp(protocol: dict) -> str:
         lines += ["", f"// The {feature} feature: types {first} to {last}", f"namespace {feature} {{"]
         lines += [f"constexpr uint8_t k{camel(name)} = {number};" for name, number in types.items()]
         lines += [f"constexpr uint8_t kFirst = {first}, kLast = {last};", f"}}  // namespace {feature}"]
+    files = protocol["files"]
+    lines += ["", "// The calls of /zilloscope/files (zilloscope_sd/card_http.h), not messages of the channel", "namespace files {",
+              f"constexpr size_t kMaxSlice = {files['max_slice']};"]
+    lines += [f"constexpr uint8_t k{camel(name)} = {number};" for name, number in files["ops"].items()]
+    lines += ["}  // namespace files"]
     lines += ["", "}  // namespace web_protocol", "}  // namespace zilloscope", ""]
     return "\n".join(lines)
 
@@ -96,6 +101,9 @@ def typescript(protocol: dict) -> str:
     lines.append("export const FEATURES: Record<string, readonly [number, number]> = { "
                  + ", ".join(f"{feature}: [{first}, {last}]" for feature, (first, last) in ranges(protocol).items())
                  + " };")
+    lines.append("/* The calls of /zilloscope/files (common/card-files.ts), not messages of the channel */")
+    lines.append(f"export const MAX_SLICE = {protocol['files']['max_slice']};")
+    lines.append(f"export const FileOp = {ts_object(protocol['files']['ops'])};")
     return "\n".join(lines) + "\n"
 
 

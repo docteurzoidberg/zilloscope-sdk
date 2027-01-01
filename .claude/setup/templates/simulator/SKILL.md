@@ -20,7 +20,7 @@ cd {{paths.root}}
 {{python}} tools/simulator.py <project> [sim|web] build  # gen_config --check, then WebAssembly (sim = device, web = mirror)
 {{python}} tools/simulator.py <project> run [--watch] [--mdns|--no-mdns]
 {{python}} tools/simulator.py <project> stop | restart | status | logs [n]
-{{python}} tools/simulator.py <project> test [config|native|mirror|all] [seconds]
+{{python}} tools/simulator.py <project> test [config|native|mirror|files|all] [seconds]
 {{python}} tools/simulator.py all stop
 ```
 

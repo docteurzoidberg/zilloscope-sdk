@@ -64,7 +64,8 @@ its llamas (every visit within its time, no llama that jumps from a step to the 
 mother, a frame drawn alone the same as the one played, in each style);
 the tests that a component brings in its own tests/ folder, C++ (<name>_test.cpp) or Python (test_*.py);
 the core's contracts (tests/contracts_test.cpp: the text of a value by a format, a pack of assets,
-tests/format/vectors.txt) the packs of assets read from a card's files (tests/asset_files_test.cpp) and the card's files themselves (tests/card_files_test.cpp), natively and built to WebAssembly in build/wasm/ (Emscripten, run by Node); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
+tests/format/vectors.txt) the packs of assets read from a card's files (tests/asset_files_test.cpp) and the card's files themselves (tests/card_files_test.cpp,
+over HTTP tests/card_http_test.cpp), natively and built to WebAssembly in build/wasm/ (Emscripten, run by Node); the pixel witnesses and the late mirror of each project (--record-witness rewrites the
 witnesses after a deliberate change). Then the add-on's Rust tests (cargo test in addon/: the relay, its web channel
 client against the same shared messages, the messages it exchanges with the cards and its gallery's list
 (tests/relay-card/vectors.txt), the same arbitration scenarios; the cast; then clippy and cargo fmt --check), the
@@ -254,14 +255,15 @@ def wasm_contracts() -> None:
     build = toolchain.build_dir(ROOT / "build" / "wasm")
     run([emcmake, "cmake", "-S", ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Release"],
         quiet=True, env=environment)
-    run(["cmake", "--build", build, "--target", "zs_contracts_test", "zs_asset_files_test", "zs_card_files_test"],
+    run(["cmake", "--build", build, "--target", "zs_contracts_test", "zs_asset_files_test", "zs_card_files_test",
+         "zs_card_http_test"],
         quiet=True, env=environment)
     node = environment.get("EMSDK_NODE") or shutil.which("node", path=environment.get("PATH")) or "node"
     result = quiet("contracts, WebAssembly", [node, build / "zs_contracts_test.js", ROOT / "tests"], ROOT)
     print("contracts, WebAssembly: " + result.stdout.strip().splitlines()[-1].removeprefix("contracts: "), flush=True)
-    for name in ("asset files", "card files"):
+    for name, *arguments in (("asset files",), ("card files",), ("card http", ROOT / "tests" / "card-files" / "call.txt")):
         program = build / f"zs_{name.replace(' ', '_')}_test.js"
-        result = quiet(f"{name}, WebAssembly", [node, program], ROOT)
+        result = quiet(f"{name}, WebAssembly", [node, program, *arguments], ROOT)
         print(f"{name}, WebAssembly: " + result.stdout.strip().splitlines()[-1].removeprefix(f"{name}: "), flush=True)
 
 

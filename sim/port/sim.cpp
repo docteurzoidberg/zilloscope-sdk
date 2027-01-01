@@ -26,6 +26,7 @@
 #include "zilloscope_config.h"
 #include "zilloscope/asset_files.h"
 #include "zilloscope_sd/card_files.h"
+#include "zilloscope_sd/card_http.h"
 #include "zilloscope_sd/sd_extension.h"
 #include "zilloscope_speaker/speaker_extension.h"
 #include "zilloscope_paint/paint_feature.h"
@@ -837,6 +838,36 @@ EMSCRIPTEN_KEEPALIVE const char *zs_web_info(const char *name, int ws_port, cons
   g_json = zilloscope::web_info_json(g_web, info);
   return g_json.c_str();
 }
+
+// A call of /zilloscope/files (card_http.h), its body in zs_api_buffer: the answer's status, then its bytes, which are
+// JSON unless zs_files_bytes(). 0: a display without a card reader.
+static std::vector<uint8_t> g_files_out;
+static bool g_files_bytes = false;
+EMSCRIPTEN_KEEPALIVE int zs_files(uint32_t length) {
+  g_files_out.clear();
+  g_files_bytes = false;
+  if (!g_sd_store)
+    return 0;
+  zilloscope::CardExchange exchange([](const std::function<void(zilloscope::CardFiles &)> &work) {
+    work(g_card_files);
+    return true;
+  });
+  exchange.begin(length);
+  exchange.receive(g_api_buffer.data(), length);
+  zilloscope::CardAnswer answer = exchange.finish();
+  g_files_bytes = answer.bytes;
+  g_files_out.assign(answer.json.begin(), answer.json.end());
+  if (answer.bytes) {
+    g_files_out.clear();
+    std::vector<uint8_t> piece;
+    while (exchange.read(piece) && !piece.empty())
+      g_files_out.insert(g_files_out.end(), piece.begin(), piece.end());
+  }
+  return answer.status;
+}
+EMSCRIPTEN_KEEPALIVE int zs_files_bytes() { return g_files_bytes ? 1 : 0; }
+EMSCRIPTEN_KEEPALIVE const uint8_t *zs_files_output() { return g_files_out.data(); }
+EMSCRIPTEN_KEEPALIVE uint32_t zs_files_output_length() { return uint32_t(g_files_out.size()); }
 
 EMSCRIPTEN_KEEPALIVE uint8_t *zs_api_buffer(uint32_t length) {
   g_api_buffer.resize(length);

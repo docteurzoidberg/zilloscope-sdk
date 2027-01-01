@@ -94,7 +94,8 @@ its component, written by a script of its `art/` through `components/zilloscope/
   says why and names the file (`unavailable.h`); the reason is in the display state, for the mirrors.
 - **The card's other files** (`components/zilloscope_sd/card_files.h`): folders listed, files read, received by slices,
   renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
-  the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it.
+  the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it. Over HTTP by
+  `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

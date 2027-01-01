@@ -313,6 +313,18 @@ export class Firmware {
     return this.wasm.HEAPU8.slice(pointer, pointer + (this.wasm.ccall('zs_asset_length', 'number', [], []) as number));
   }
 
+  /* A call of /zilloscope/files (zilloscope_sd/card_http.h), its whole body; undefined: no card reader */
+  cardFiles(body: Uint8Array): { status: number; json: boolean; body: Uint8Array } | undefined {
+    const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [body.length]) as number;
+    this.wasm.HEAPU8.set(body, pointer);
+    const status = this.wasm.ccall('zs_files', 'number', ['number'], [body.length]) as number;
+    if (!status) return undefined;
+    const start = this.wasm.ccall('zs_files_output', 'number', [], []) as number;
+    const length = this.wasm.ccall('zs_files_output_length', 'number', [], []) as number;
+    return { status, json: !this.wasm.ccall('zs_files_bytes', 'number', [], []),
+             body: this.wasm.HEAPU8.slice(start, start + length) };
+  }
+
   apiOpen(): number {
     return this.wasm.ccall('zs_api_open', 'number', [], []) as number;
   }

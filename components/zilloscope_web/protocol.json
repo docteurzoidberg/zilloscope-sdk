@@ -1,5 +1,5 @@
 {
-  "comment": "The numbers of the web channel (protocol.h), the one source of them: tools/gen_protocol.py writes protocol_types.h (the device), web/common/protocol.ts (the page, the simulator) and addon/relay/src/protocol.rs (the relay) from it; tests/tools/test_protocol.py checks that they are up to date. A feature owns the types from its lowest to its highest, the range its HELLO entry gives.",
+  "comment": "The numbers of the web channel (protocol.h), the one source of them: tools/gen_protocol.py writes protocol_types.h (the device), web/common/protocol.ts (the page, the simulator) and addon/relay/src/protocol.rs (the relay) from it; tests/tools/test_protocol.py checks that they are up to date. A feature owns the types from its lowest to its highest, the range its HELLO entry gives. files: the calls of /zilloscope/files, the memory card's (components/zilloscope_sd/card_http.h), not messages of the channel.",
   "version": 2,
   "header": 3,
   "max_message": 1024,
@@ -64,6 +64,24 @@
       "NEXT": 53,
       "CANCEL": 54,
       "RESET": 55
+    }
+  },
+  "files": {
+    "max_slice": 262144,
+    "ops": {
+      "INFO": 1,
+      "LIST": 2,
+      "READ": 3,
+      "FOLDER": 4,
+      "MOVE": 5,
+      "BEGIN": 6,
+      "WRITE": 7,
+      "END": 8,
+      "CANCEL": 9,
+      "COUNT": 10,
+      "REMOVE": 11,
+      "JOB": 12,
+      "STOP": 13
     }
   }
 }

@@ -104,6 +104,8 @@ class CardFiles {
   CardResult upload_cancel(const CardUpload &upload);
   // Closes the file the last slice left open: at the end of a series of them. What was written is then on the card.
   void settle();
+  // What was written is on the card, the file left open for the next slice: found again, a long file's end is far.
+  CardResult sync();
 
   // Counts what a file or a folder has, or removes it with all it has: one job at a time, by steps.
   CardResult start(CardJob::Kind kind, const std::string &path);
