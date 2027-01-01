@@ -6,6 +6,7 @@
 
    Exit code 1 if a check fails. */
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,8 @@ import { join } from 'node:path';
 import { CARD_FILES_URL, CardError, CardFiles, encodeCall, uploadToken } from '../../common/card-files.js';
 import { FileOp } from '../../common/protocol.js';
 import { Firmware } from '../server/firmware.js';
-import { deviceSettings, GENERATED, PROJECT, projectConfig, simulatorSettings } from '../server/project.js';
+import { python } from '../tools/local-env.js';
+import { deviceSettings, GENERATED, PROJECT, projectConfig, ROOT, simulatorSettings } from '../server/project.js';
 
 process.env.ZS_WEB_PAGE = 'built';  // no Vite
 const { startWeb } = await import('../server/web.js');
@@ -112,6 +114,12 @@ try {
     await files.check(pack.path);
   }
   assert.ok((await files.packs()).packs.every(({ there }) => there), 'every pack there');
+  if (packs.length) {  // an empty card, and the one command that fills it
+    for (const { path } of packs) rmSync(join(card, path));
+    const tool = spawn(python(), [join(ROOT, 'tools', 'sd_assets.py'), base.slice('http://'.length)], { stdio: 'inherit' });
+    assert.equal(await new Promise((resolve) => tool.on('close', resolve)), 0, 'tools/sd_assets.py');
+    assert.ok((await files.packs()).packs.every(({ there }) => there), 'every pack brought by the tool');
+  }
   await assert.rejects(files.upload('/zilloscope/assets/other-00000000.zsp', new Blob(['a']), 1), refused('unexpected'));
   mkdirSync(join(card, 'zilloscope', 'assets'), { recursive: true });
   writeFileSync(join(card, 'zilloscope', 'assets', 'old-00000001.zsp'), 'old');

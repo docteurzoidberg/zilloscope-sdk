@@ -259,7 +259,8 @@ mirrors ask the display for it. Drawings in letters, palettes and small tables s
 - **Without its bytes the effect draws black, and never reads them**: every mirror starts so, and is built anew once
   the pack is there. Bound every index by the sections' sizes.
 - It costs flash, not time; `fighters` has 951 KB of it. Say its size when you propose such an effect, and
-  check that the firmware still fits.
+  check that the firmware still fits. On a display with a memory card, `assets: sd` on the effect's line keeps the pack on
+  the card instead: the `sd-assets` skill.
 - A mirror waits for the pack when the effect starts (6 s for 951 KB on a slow connection): the lighter, the sooner
   it shows.
 - Example: `tests/esphome/components/zilloscope_test_effect_mosaic/`, with its tests.

@@ -155,7 +155,8 @@ components/     ESPHome core: controller, modes (clock, weather, effects), fonts
                 graphics kit, binding
 sim/  web/      simulator (WebAssembly + Node server), page, HA card, mirror
 tools/          Python tools: machine check, builds, simulators, tests, fonts,
-                new display, copy of the card and of the add-on to HA, /setup
+                new display, copy of the card and of the add-on to HA, effects'
+                pictures to a display's memory card, /setup
 addon/          Home Assistant add-on "Zilloscope Cast": E1.31 relay, DLNA casting
 integrations/   Home Assistant integrations: zilloscope-flights (aircraft nearby)
 tests/          native tests, tests of the tools, the core's test display

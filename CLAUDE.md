@@ -89,6 +89,9 @@ can have its own `CLAUDE.md` (Megazillo has one).
 - `new-icon` (`.claude/skills/new-icon/`, in git, not produced by `/setup`): load it before drawing, changing or
   checking an icon of the tiles mode: one style for every icon, the shared kit `tools/icons/kit.py`, a module per
   icon, the GIFs in `projects/<name>/assets/icons/`, checked by `tests/icons/`.
+- `sd-assets` (`.claude/skills/sd-assets/`, in git, not produced by `/setup`): load it after a firmware update of a display
+  with a memory card, or to put an effect's assets on the card (`assets: sd`): what the display lacks is sent over the
+  network by `tools/sd_assets.py`.
 - `components/zilloscope_fx/README.md` and `components/zilloscope_gfx/README.md`: what the two drawing kits offer,
   function by function. Look there before writing a function of maths or of drawing; one added to a kit gets its row.
 - `components/zilloscope_fx/PERFORMANCE.md`: the core's sheet on fast effects (what costs on the ESP32, the ways to
