@@ -2,13 +2,14 @@
 // The memory card (the sd capability, capabilities.h): ESPHome has no component for it, so this one drives it with the
 // ESP-IDF's SDMMC host (1 line) and FAT, mounted at /sd. The images of the web channel's "sd" volume
 // (storage_feature.h) are .zsi files in /sd/zilloscope, the device's and the simulator's format
-// (zilloscope_web/file_image_store.h).
+// (zilloscope_web/file_image_store.h). The packs of assets are .zsp files in /sd/zilloscope/assets
+// (zilloscope/asset_files.h), read into the PSRAM.
 //
 // Every access to the card happens in a task of its own: a write or a read takes tens of milliseconds, which ESPHome's
 // loop, where the display draws its steps, must not wait for. The loop's side (SdImageStore's ImageStore calls) keeps
 // the list of the images and the card's room in memory, queues the writes (begin, append, commit, remove) and asks
 // for reads (read_later); poll(), in the loop, takes what the task did. A write the task could not finish takes its
-// image out of the list afterwards.
+// image out of the list afterwards. A pack is read a piece at a time, the other requests served in between.
 //
 // No card-detect pin: the task looks for the card every 2 s, mounts it when it comes, unmounts it when it no longer
 // answers. Never formatted: a card that cannot be mounted stays out.
@@ -30,6 +31,7 @@
 #include "esp_err.h"
 #include "sd_protocol_types.h"  // sdmmc_card_t
 
+#include "../zilloscope/asset_files.h"
 #include "../zilloscope/capability_esphome.h"
 #include "../zilloscope_web/file_image_store.h"
 #include "../zilloscope_web/zilloscope_web_esphome.h"
@@ -44,6 +46,7 @@ struct SdPins {
 
 class SdImageStore : public ::zilloscope::ImageStore {
  public:
+  SdImageStore();
   // Starts the task (on the other core than ESPHome's loop when there is one).
   bool start(const SdPins &pins);
   // In ESPHome's loop: what the task did; `changed` called when the card came, went, or lost an image.
@@ -65,6 +68,11 @@ class SdImageStore : public ::zilloscope::ImageStore {
   bool reads_later() const override { return true; }
   bool read_later(const std::string &id, size_t length, std::function<void(const uint8_t *pixels)> done) override;
 
+  // A pack of assets, read into the PSRAM and checked in the task, then given to `asset_read` in poll(), or why it
+  // could not be (NO_CARD when none is in). False if the task has too much to do: to be asked again.
+  bool ask_asset(const ::zilloscope::AssetRequest &request);
+  std::function<void(::zilloscope::AssetRead &&)> asset_read;
+
   // The setup assistant's: the card as the loop knows it; a witness test and an eject, answered to `tested` and
   // `ejected` in poll()
   const ::zilloscope::SdCard &card() const { return this->card_state_; }
@@ -76,15 +84,16 @@ class SdImageStore : public ::zilloscope::ImageStore {
  protected:
   // What the loop asks the task to do, in order.
   struct Op {
-    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE, TEST, EJECT } kind;
+    enum Kind { BEGIN, APPEND, COMMIT, ABORT, READ, REMOVE, TEST, EJECT, ASSET } kind;
     ::zilloscope::StoredImageInfo info;  // BEGIN; READ and REMOVE: its id
     size_t length = 0;                   // BEGIN, READ
     std::vector<uint8_t> data;           // APPEND
     uint32_t token = 0;                  // READ
+    ::zilloscope::AssetRequest asset{};  // ASSET
   };
   // What the task tells the loop.
   struct Event {
-    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED } kind;
+    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED, ASSET } kind;
     std::vector<::zilloscope::StoredImageInfo> images;  // MOUNTED
     uint64_t used = 0, total = 0;                       // MOUNTED, ROOM
     std::string id;                                     // LOST
@@ -94,11 +103,13 @@ class SdImageStore : public ::zilloscope::ImageStore {
     std::string file_system;                            // MOUNTED
     ::zilloscope::SdCard::State state = ::zilloscope::SdCard::NONE;  // LOOKED: no card mounted, and why
     ::zilloscope::SdWitness witness;                    // TESTED
+    ::zilloscope::AssetRead asset;                      // ASSET
   };
 
   static void task_(void *self);
   void run_();
   void work_(Op &op);
+  void read_assets_();  // one piece of the packs asked for
   void look_for_card_();
   bool mount_();
   void unmount_();
@@ -114,6 +125,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   sdmmc_card_t *card_ = nullptr;
   esp_err_t mount_error_ = ESP_OK;  // the last failure to mount, told once (the task's only)
   std::unique_ptr<::zilloscope::FileImageStore> files_;
+  ::zilloscope::AssetFiles assets_;
   bool writing_ok_ = false;
   bool ejected_ = false;  // ejected, not taken out yet
   ::zilloscope::SdCard::State looked_state_ = ::zilloscope::SdCard::NONE;

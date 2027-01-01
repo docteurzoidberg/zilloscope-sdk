@@ -64,7 +64,7 @@ if(NOT EMSCRIPTEN)
   # Native tests of the shared code (tools/run_tests.py).
   foreach(test e131 controller stream_mode live_effects web_protocol home_feature live_feature setup_feature
                motion_setup mic_setup light_setup rtc_setup speaker_setup sd_setup
-               storage_feature file_image_store settings_store paint paint_mode gfx brick_game rock_game life contracts tiles media flights image_decoder)
+               storage_feature file_image_store asset_files settings_store paint paint_mode gfx brick_game rock_game life contracts tiles media flights image_decoder)
     add_executable(zs_${test}_test tests/${test}_test.cpp)
     target_link_libraries(zs_${test}_test PRIVATE zs_projects zs_logic)
     target_include_directories(zs_${test}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -87,6 +87,7 @@ if(NOT EMSCRIPTEN)
   add_test(NAME setup_feature COMMAND zs_setup_feature_test ${ZS_CHANNEL})
   add_test(NAME storage_feature COMMAND zs_storage_feature_test ${ZS_CHANNEL})
   add_test(NAME file_image_store COMMAND zs_file_image_store_test)
+  add_test(NAME asset_files COMMAND zs_asset_files_test)
   add_test(NAME settings_store COMMAND zs_settings_store_test)
   add_test(NAME motion_setup COMMAND zs_motion_setup_test)
   add_test(NAME mic_setup COMMAND zs_mic_setup_test)
@@ -150,12 +151,15 @@ if(NOT EMSCRIPTEN)
 endif()
 
 if(EMSCRIPTEN)
-  # The core's contracts in WebAssembly (tests/contracts_test.cpp), run by Node with the host's files
-  # (tools/run_tests.py): Emscripten's compiler must give what the device's does.
-  add_executable(zs_contracts_test tests/contracts_test.cpp)
-  target_link_libraries(zs_contracts_test PRIVATE zs_logic)
-  target_compile_options(zs_contracts_test PRIVATE -Wall -ffp-contract=off)
-  target_link_options(zs_contracts_test PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1)
+  # The core's contracts (tests/contracts_test.cpp) and its packs in files (tests/asset_files_test.cpp) in WebAssembly,
+  # run by Node with the host's files as the simulator is (tools/run_tests.py): Emscripten's compiler must give what the
+  # device's does.
+  foreach(test contracts asset_files)
+    add_executable(zs_${test}_test tests/${test}_test.cpp)
+    target_link_libraries(zs_${test}_test PRIVATE zs_logic)
+    target_compile_options(zs_${test}_test PRIVATE -Wall -ffp-contract=off)
+    target_link_options(zs_${test}_test PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1)
+  endforeach()
 
   # For every project whose configuration was generated (tools/gen_config.py, run by tools/build_wasm.py): its
   # simulated device for the Node server (<project>_sim.mjs) and its mirror for browsers (<project>_web.mjs).

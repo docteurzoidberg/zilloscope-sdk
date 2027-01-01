@@ -84,6 +84,9 @@ its component, written by a script of its `art/` through `components/zilloscope/
   effect starts, for `assets/<name>-<digest>` beside its module: the display, the simulator, or Home Assistant's
   folder of the card. It holds its frame until the pack is there, then draws the device's (`asset_loader.h`,
   `web/common/assets.ts`).
+- **A memory card can keep them as files**, `assets/<name>-<digest>.zsp` in the display's folder of the card, read whole
+  into the PSRAM, a piece at a time, and checked (`asset_files.h`: the card's task on the device, the card's folder in
+  the simulator). No effect reads its pack from there yet.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

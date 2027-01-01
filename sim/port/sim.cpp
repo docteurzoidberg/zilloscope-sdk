@@ -23,6 +23,7 @@
 #include "zilloscope/hash.h"
 #include "zilloscope_rtc/rtc_extension.h"
 #include "zilloscope_config.h"
+#include "zilloscope/asset_files.h"
 #include "zilloscope_sd/sd_extension.h"
 #include "zilloscope_speaker/speaker_extension.h"
 #include "zilloscope_paint/paint_feature.h"
@@ -105,6 +106,8 @@ std::unique_ptr<zilloscope::FileImageStore> g_store;
 size_t g_web_sd_storage = 0;
 std::string g_web_sd_storage_dir;
 std::unique_ptr<zilloscope::FileImageStore> g_sd_store;
+// The packs of assets on that card (asset_files.h), read as the device's task does: a piece of work a tick
+zilloscope::AssetFiles g_sd_assets([](size_t size) { return static_cast<uint8_t *>(std::malloc(size)); });
 // Ejected by the sd setup assistant (sd_setup.h): out until the page takes the card out and puts it back
 bool g_sd_ejected = false;
 zilloscope::StorageFeature g_storage;
@@ -481,9 +484,25 @@ static void serve_rtc_chip() {
   }
 }
 
+// Puts the card in or takes it out, for its images and its packs.
+static void set_card_in(bool in) {
+  g_sd_store->set_available(in);
+  if (in)
+    g_sd_assets.open(g_web_sd_storage_dir + "/" + zilloscope::kAssetFolder);
+  else
+    g_sd_assets.close();
+  g_storage.volumes_changed();
+}
+
 // The sd setup assistant (sd_setup.h; on the device, the binding sd_esphome.h): the card volume's state, its witness
-// test in the volume's folder, an eject
+// test in the volume's folder, an eject; and the packs read from it
 static void serve_card() {
+  zilloscope::AssetRead read;
+  if (g_sd_assets.step(read))
+    g_log += "card: " + zilloscope::asset_file(read.request) + ": " +
+             (read.state == zilloscope::AssetFileState::REFUSED ? zilloscope::asset_result_name(read.refusal)
+                                                                : zilloscope::asset_file_state_name(read.state)) +
+             "\n";
   auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
   if (sd == nullptr)  // a display without the sd capability
     return;
@@ -509,9 +528,8 @@ static void serve_card() {
     case zilloscope::SdRequest::EJECT:
       if (card.state == zilloscope::SdCard::MOUNTED) {
         g_sd_ejected = true;
-        g_sd_store->set_available(false);
+        set_card_in(false);
         g_controller->set_capability_present(zilloscope::Capability::SD, false);
-        g_storage.volumes_changed();
       }
       procedure.report_eject(card.state == zilloscope::SdCard::MOUNTED);
       break;
@@ -593,8 +611,7 @@ EMSCRIPTEN_KEEPALIVE int zs_capability(const char *name, int present) {
       g_sd_ejected = false;
     const bool in = present != 0 && !g_sd_ejected;
     g_controller->set_capability_present(capability, in);
-    g_sd_store->set_available(in);
-    g_storage.volumes_changed();
+    set_card_in(in);
   }
   return 1;
 }
@@ -653,6 +670,11 @@ EMSCRIPTEN_KEEPALIVE const uint8_t *zs_asset(const char *file) {
   return g_asset.data;
 }
 EMSCRIPTEN_KEEPALIVE uint32_t zs_asset_length() { return uint32_t(g_asset.size); }
+
+// Reads a pack from the simulated card; what became of it goes to the log.
+EMSCRIPTEN_KEEPALIVE void zs_card_asset(const char *name, uint32_t digest, uint32_t size) {
+  g_sd_assets.ask({name, digest, size});
+}
 
 // The icons to download (remote_icons.h), each request once: "name\tgeneration\turl\tetag" lines; the server
 // fetches them and hands the bytes to zs_icon_bytes (in memory from _malloc), or says zs_icon_failed. Those on the

@@ -313,6 +313,11 @@ export class Firmware {
     return this.wasm.HEAPU8.slice(pointer, pointer + (this.wasm.ccall('zs_asset_length', 'number', [], []) as number));
   }
 
+  /* Reads a pack of assets from the simulated card (its folder assets/); what became of it goes to the log */
+  cardAsset(name: string, digest: number, size: number): void {
+    this.wasm.ccall('zs_card_asset', null, ['string', 'number', 'number'], [name, digest, size]);
+  }
+
   apiOpen(): number {
     return this.wasm.ccall('zs_api_open', 'number', [], []) as number;
   }
