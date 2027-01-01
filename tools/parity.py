@@ -44,7 +44,7 @@ def outputs(projects, addon: bool) -> list:
         files += [f"build/generated/{project}/config.json", f"build/generated/{project}/zilloscope_config.h",
                   f"build/wasm/{project}_sim.mjs", f"build/wasm/{project}_sim.wasm", f"build/wasm/{project}_web.mjs"]
     card = ROOT / "build" / "card"
-    files += sorted(f"build/card/{file.name}" for file in card.iterdir() if file.is_file()) if card.is_dir() else []
+    files += sorted(str(file.relative_to(ROOT)) for file in card.rglob("*") if file.is_file()) if card.is_dir() else []
     if addon:
         stage = ROOT / "build" / "addon" / "zilloscope_cast"
         files += sorted(str(file.relative_to(ROOT)) for file in stage.rglob("*") if file.is_file())

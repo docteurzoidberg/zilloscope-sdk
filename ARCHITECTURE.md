@@ -71,11 +71,28 @@ Examples to copy, from the simplest:
 
 Docs: `dev/custom/component-extension` (and `component-effect`, `component-mode`, `component-screen` for the types).
 
+## Packs of assets
+
+The heavy data of a type (an effect's pictures, its sceneries, its tables) is a **pack of assets**: one `.zsp` file in
+its component, written by a script of its `art/` through `components/zilloscope/assets.py`, declared with
+`register_effect(assets="<type>.zsp")`, read in place by the C++ (`registry.assets().pack("<type>")`,
+`components/zilloscope/assets.h`). An effect is the only kind of type that can have one today.
+
+- **The device and the simulator** have the bytes, compiled in once. A pack's identity (its digest) is in the
+  fingerprint.
+- **The mirror modules have not**: they would be in the firmware twice. A mirror asks whoever serves it, when the
+  effect starts, for `assets/<name>-<digest>` beside its module: the display, the simulator, or Home Assistant's
+  folder of the card. It holds its frame until the pack is there, then draws the device's (`asset_loader.h`,
+  `web/common/assets.ts`).
+
+The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
+
 ## Where a new thing goes
 
 | A new… | Goes in | Load first |
 |---|---|---|
 | effect | a component of its own in its project, `projects/<name>/esphome/components/<name>_effects/<name>_effect_<type>/`: its code, its options, its icon, its tests | skill `new-effect`, `components/zilloscope_fx/PERFORMANCE.md` |
+| pictures or tables of an effect, too heavy for its C++ | its pack of assets (above) | skill `new-effect`, `components/zilloscope/assets.h` |
 | screen, view of a mode | a component of its own in its project, `projects/<name>/esphome/components/<name>_screens/<name>_screen_<slot>/` or `<name>_views/<name>_view_<name of the view>/`: its code, its options, its tests | `dev/custom/component-screen`, `components/zilloscope_fx/PERFORMANCE.md` |
 | mode platform | a component of the core, `zilloscope_mode_<name>`, its view drawn by each project | `dev/custom/component-mode` |
 | entity, service, setting, tab | an extension (above) | `dev/custom/component-extension` |

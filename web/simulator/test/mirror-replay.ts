@@ -9,8 +9,8 @@
    to and fro, now and then a tap if the effect takes them, a sound that comes and goes), the mirror joins 12 s after
    the effect started, with what the server keeps for a page that connects (the last snapshot and the values since,
    common/live-cache.ts), then the messages as they come.
-   An effect that reads a pack of assets (components/zilloscope/assets.h) is followed from its start; a mirror built
-   without the packs' bytes (CMake's ZS_ASSETS_APART) gets them late, as a page that asks the display for them.
+   An effect that reads a pack of assets (components/zilloscope/assets.h) is followed from its start; its mirror,
+   built without the packs' bytes, gets them late, as a page that asks the display for them.
 
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.
 

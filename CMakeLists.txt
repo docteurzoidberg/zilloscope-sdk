@@ -157,8 +157,6 @@ if(EMSCRIPTEN)
   target_compile_options(zs_contracts_test PRIVATE -Wall -ffp-contract=off)
   target_link_options(zs_contracts_test PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1)
 
-  option(ZS_ASSETS_APART "The mirrors without the bytes of their packs of assets: they ask for them" OFF)
-
   # For every project whose configuration was generated (tools/gen_config.py, run by tools/build_wasm.py): its
   # simulated device for the Node server (<project>_sim.mjs) and its mirror for browsers (<project>_web.mjs).
   file(GLOB ZS_API_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sim/api/*.cpp)
@@ -190,11 +188,10 @@ if(EMSCRIPTEN)
       "-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPU8']"
     )
     # Browser mirror: one self-contained ES module (WebAssembly inlined), loaded by the page and the HA card. 2 MB,
-    # one instance per card: measured after every mode and effect, Zillominee uses 108 KB, Megazillo 273 KB. It grows
-    # for the packs of assets it holds (one at a time, components/zilloscope/asset_loader.h), up to 32 MB.
-    if(ZS_ASSETS_APART)
-      target_compile_definitions(${project}_web PRIVATE ZILLOSCOPE_ASSETS_APART)
-    endif()
+    # one instance per card: measured after every mode and effect, Zillominee uses 108 KB, Megazillo 273 KB. Without
+    # the bytes of its packs of assets, which would be in the firmware twice: it asks whoever serves it for them
+    # (components/zilloscope/asset_loader.h), and its memory grows for the one it holds, up to 32 MB.
+    target_compile_definitions(${project}_web PRIVATE ZILLOSCOPE_ASSETS_APART)
     target_link_options(${project}_web PRIVATE
       --no-entry
       -sMODULARIZE=1

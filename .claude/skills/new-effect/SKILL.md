@@ -163,6 +163,7 @@ to take it to another project, or to remove it, is to move or remove this folder
 | `__init__.py` | the description of the effect and of each option (its docstring), its declaration: type, size, icon, options, extensions |
 | `<type>.h`, `<type>.cpp` | the class and `register_<type>` |
 | `<type>_<part>.h`, `.cpp` | the parts of a large effect: its game, its scenery, its drawings in letters (`<type>_art.h`) |
+| `<type>.zsp`, `art/` | its pack of assets, when it has heavy data (below), and the script that writes it |
 | `tests/<name>_test.cpp` | its native tests (section 6) |
 | `tests/test_options.py` | the tests of its options, when they have a rule of their own or many values |
 
@@ -244,6 +245,24 @@ of `render`: `ctx.has(Capability::MOTION)`, `ctx.sensed` (the values taken at th
 required one, the core shows its unavailable screen (`render_unavailable`). An effect that draws such values is
 *live*: its mirrors follow it from snapshots (`EffectCapabilities::live`). Docs: `dev/custom/component-effect`, and
 `dev/custom/component-extension` for what an extension is (`ARCHITECTURE.md`: the extensions' rule).
+
+**An effect with heavy data** (pictures or sceneries baked beforehand, large tables): a **pack of assets**, never a C++
+array. The card's mirror module is in the firmware too: an array would be there twice, a pack is there once, and the
+mirrors ask the display for it. Drawings in letters, palettes and small tables stay in the C++.
+- A script in `art/` writes `<type>.zsp` at the root of the component: `assets.write("<type>", {"<section>": bytes})`
+  of `components/zilloscope/assets.py` (from another language, run `assets.py`: its header says how). The pack has the
+  effect type's name. The `.zsp` is in git, and written again by the script alone.
+- `registry.register_effect(..., assets="<type>.zsp")`. The option name `assets` is the core's.
+- The factory gives the pack to the effect: `add("<type>", [](const Params &, Registry &types) {...
+  types.assets().pack("<type>") ...})`. Read in place, without a copy: `pack.section("<section>").array<uint32_t>()`
+  and `.count<uint32_t>()`, or `.data` and `.size`.
+- **Without its bytes the effect draws black, and never reads them**: every mirror starts so, and is built anew once
+  the pack is there. Bound every index by the sections' sizes.
+- It costs flash, not time; `fighters` has 951 KB of it. Say its size when you propose such an effect, and
+  check that the firmware still fits.
+- A mirror waits for the pack when the effect starts (6 s for 951 KB on a slow connection): the lighter, the sooner
+  it shows.
+- Example: `tests/esphome/components/zilloscope_test_effect_mosaic/`, with its tests.
 
 **The YAML entry**: in the project's shared YAML (`projects/<p>/esphome/devices/<p>.yaml`, which the hardware YAML
 includes), under `zilloscope_effects:`, one line per variant: `- <type>: { name: <entity name>, <options> }`, with a
