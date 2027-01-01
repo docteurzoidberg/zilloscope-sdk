@@ -4,13 +4,17 @@
 #include <cmath>
 #include <functional>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <map>
 #include <string>
 #include <vector>
 
+#include "asset_file.h"
 #include "test_project.h"
 #include "../components/zilloscope/core_entities.h"
+#include "../components/zilloscope/hash.h"
 #include "../components/zilloscope/settings_store.h"
 #include "../components/zilloscope/setup_screen.h"
 #include "../components/zilloscope_rtc/rtc_extension.h"
@@ -21,6 +25,7 @@
 #include "../components/zilloscope_speaker/speaker_extension.h"
 #include "../components/zilloscope_mic/mic_extension.h"
 #include "esphome/components/zilloscope_test_extension/test_extension.h"
+#include "esphome/components/zilloscope_test_effect_mosaic/mosaic.h"
 
 using namespace zilloscope;
 using namespace zilloscope_test;
@@ -1978,6 +1983,175 @@ const uint8_t kWhiteGif[] = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0x80, 0, 
 // Remote icons (remote_icons.h): registered with the compiled ones, asked for at the start, at the entry of a mode
 // that shows them and when their reloading input changes (not at its first value); a delivery of an older request
 // dropped; a failed decoding keeps the image held.
+// A device whose two effects read a pack of assets each ("mosaic" and "mosaid", the same pictures under another name),
+// and a mirror that has not their bytes: it asks for them, holds its frame, then draws what the device drew.
+struct AssetPair {
+  static std::vector<uint32_t> renamed(const AssetPack &pack) {  // the last letter of its name, its digest with it
+    std::vector<uint32_t> words(pack.size() / 4);
+    std::memcpy(words.data(), pack.data(), pack.size());
+    uint8_t *bytes = reinterpret_cast<uint8_t *>(words.data());
+    bytes[16 + 5] = 'd';
+    words[2] = fnv1a(kFnvOffset, bytes + 12, pack.size() - 12);
+    return words;
+  }
+
+  AssetFile file{ZS_TESTS_DIR "/esphome/components/zilloscope_test_effect_mosaic/mosaic.zsp"};
+  std::vector<uint32_t> other{renamed(file.pack())};
+  Registry registries[2];
+  std::unique_ptr<Controller> device, mirror;
+  uint32_t step{kStart};
+  std::map<uint32_t, uint32_t> frames;  // the device's, by step
+  int compared{0}, differences{0};
+
+  AssetPair() {
+    AssetPack second;
+    second.open(reinterpret_cast<const uint8_t *>(other.data()), file.pack().size());
+    for (int i = 0; i < 2; i++) {
+      Registry &registry = registries[i];
+      register_all(registry);
+      register_mosaic(registry);
+      registry.effects().add("mosaid", [](const Params &, Registry &types) {
+        return std::unique_ptr<Effect>(new MosaicEffect(types.assets().pack("mosaid")));
+      });
+      for (const AssetPack *pack : {&file.pack(), static_cast<const AssetPack *>(&second)}) {
+        registry.assets().expect(pack->name(), pack->digest(), pack->size());
+        if (i == 0)
+          registry.assets().give(pack->name(), pack->data(), pack->size());
+      }
+      auto &controller = i == 0 ? device : mirror;
+      controller.reset(new Controller(make_config(), registry));
+      configure(*controller);
+      for (const char *name : {"mosaic", "mosaid"})
+        controller->add_effect(name, name, {});
+      controller->set_time(noon());
+      controller->setup();
+    }
+    mirror->set_mirror_mode();
+    run(kStartSteps);
+    device->call("mode", {{"name", "effects"}});
+    device->call("start_effect", {{"name", "fill"}});
+    run(20);
+  }
+  void run(uint32_t steps) {
+    for (uint32_t i = 0; i < steps; i++) {
+      device->tick(++step);
+      frames[step] = frame_hash(device->frame());
+      mirror->mirror(device->display_state(), device->notification_text());
+      mirror->tick(step);
+      if (mirror->step() != step || !mirror->frame_known())
+        continue;
+      compared++;
+      differences += frame_hash(mirror->frame()) != frames[step];
+    }
+  }
+  void start(const char *effect) { device->call("start_effect", {{"name", effect}}); }
+  AssetResult bring(const std::string &name, int altered = -1) {
+    const uint8_t *from = name == "mosaic" ? file.pack().data() : reinterpret_cast<const uint8_t *>(other.data());
+    const size_t size = file.pack().size();
+    AssetBytes bytes(static_cast<uint8_t *>(std::malloc(size)));
+    std::memcpy(bytes.get(), from, size);
+    if (altered >= 0)
+      bytes[size_t(altered)] ^= 1;
+    return mirror->asset_bytes(name, std::move(bytes), size);
+  }
+};
+
+void test_assets_brought() {
+  AssetPair p;
+  check(p.mirror->asset_requests().empty(), "assets: nothing asked for before an effect needs it");
+  check(p.bring("mosaic") == AssetResult::UNEXPECTED, "assets: bytes nobody asked for");
+
+  // Late: held on the last frame, then caught up
+  p.start("mosaic");
+  p.run(1);
+  const uint32_t held = p.mirror->step();
+  const uint32_t frame = frame_hash(p.mirror->frame());
+  const std::vector<AssetRequest> asked = p.mirror->asset_requests();
+  check(asked.size() == 1 && asked[0].name == "mosaic" && asked[0].digest == p.file.pack().digest() &&
+        asked[0].size == p.file.pack().size(), "assets: asked for when its effect starts");
+  check(asset_requests_text(asked).substr(0, 7) == "mosaic\t" && asset_requests_text(asked).back() == '\n',
+        "assets: a request as text");
+  p.run(40);
+  check(p.mirror->asset_requests().empty(), "assets: asked for once");
+  check(p.mirror->step() == held && frame_hash(p.mirror->frame()) == frame, "assets: the frame held while it waits");
+  check(p.bring("mosaic") == AssetResult::OK, "assets: its bytes taken");
+  const int before = p.compared;
+  p.run(60);
+  check(p.compared == before + 60 && p.differences == 0, "assets: the device's frames once they came");
+
+  // Another effect, whose pack replaces the first; back to the first, asked for again
+  p.start("mosaid");
+  p.run(5);
+  check(p.mirror->asset_requests().size() == 1 && p.bring("mosaid") == AssetResult::OK, "assets: the second pack");
+  p.run(30);
+  check(p.registries[1].assets().pack("mosaic").empty() && !p.registries[1].assets().pack("mosaid").empty(),
+        "assets: only the running effect's pack kept");
+  p.start("fill");
+  p.run(10);
+  p.start("mosaid");
+  const int again = p.compared;
+  p.run(10);
+  check(p.compared == again + 10 && p.mirror->asset_requests().empty(), "assets: still there after an effect without any");
+
+  // The device goes on to another effect while the mirror waits: it does not
+  p.start("mosaic");
+  p.run(20);
+  check(p.mirror->step() != p.step && p.mirror->asset_requests().size() == 1, "assets: waiting again");
+  p.start("fill");
+  const int left = p.compared;
+  p.run(20);
+  check(p.compared >= left + 19, "assets: another effect does not wait for the last one's pack");
+  check(p.bring("mosaic") == AssetResult::OK, "assets: come too late, kept for the next time");
+  p.start("mosaic");
+  p.run(10);
+  check(p.mirror->step() == p.step && p.mirror->frame_known(), "assets: there the next time");
+  check(p.differences == 0, "assets: never another frame than the device's (" + std::to_string(p.differences) + ")");
+}
+
+void test_assets_that_do_not_come() {
+  // Refused bytes, then a failure: the effect goes on without a known frame, and is replayed once they come
+  AssetPair p;
+  p.start("mosaic");
+  p.run(3);
+  p.mirror->asset_requests();
+  check(p.bring("mosaic", 200) == AssetResult::ALTERED, "assets: altered bytes refused");
+  p.run(3);
+  check(p.mirror->step() == p.step && !p.mirror->frame_known(), "assets: refused, the mirror goes on, its frame unknown");
+  p.start("fill");
+  const int other = p.compared;
+  p.run(10);
+  check(p.compared >= other + 9, "assets: a failure does not stop the other effects");
+  p.start("mosaic");
+  p.run(AssetLoader::kRetrySteps + 5);
+  check(p.mirror->asset_requests().size() == 1, "assets: asked again after a while");
+  p.mirror->asset_failed("mosaic");
+  p.run(AssetLoader::kRetrySteps - 5);
+  check(p.mirror->asset_requests().empty(), "assets: not asked again at once");
+  p.run(10);
+  check(p.mirror->asset_requests().size() == 1 && p.bring("mosaic") == AssetResult::OK, "assets: brought in the end");
+  const int late = p.compared;
+  p.run(30);
+  check(p.compared == late + 30, "assets: the effect replayed from its start");
+
+  // Nobody answers: held for a time, not for ever
+  p.start("mosaid");
+  p.run(Controller::kAssetWaitSteps);
+  check(p.mirror->step() != p.step, "assets: still held");
+  p.run(5);
+  check(p.mirror->step() == p.step && !p.mirror->frame_known(), "assets: no longer held");
+  p.mirror->asset_requests();
+  check(p.bring("mosaid") == AssetResult::OK, "assets: an answer after all");
+  const int answered = p.compared;
+  p.run(10);
+  check(p.compared == answered + 10, "assets: known again");
+
+  // Beneath another mode, the effect is not shown: nothing asked
+  p.device->call("mode", {{"name", "clock"}});
+  p.run(5);
+  check(p.mirror->asset_requests().empty() && p.mirror->frame_known(), "assets: nothing for an effect not shown");
+  check(p.differences == 0, "assets: no wrong frame (" + std::to_string(p.differences) + ")");
+}
+
 void test_remote_icons() {
   Device d(false);
   Controller &c = d.controller;
@@ -2121,6 +2295,8 @@ int main() {
     test_extensions();
     test_setup();
     test_remote_icons();
+    test_assets_brought();
+    test_assets_that_do_not_come();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

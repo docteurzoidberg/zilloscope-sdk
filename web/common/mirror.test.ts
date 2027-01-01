@@ -14,7 +14,7 @@ let reached: number | undefined;
 const budgets: number[] = [];
 const times: number[][] = [];
 
-function module(abi?: number) {
+function module(abi?: number, extra: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const m: Record<string, unknown> = {
     HEAPU8: new Uint8Array(0),
@@ -29,7 +29,7 @@ function module(abi?: number) {
         return reached;
       }
       return ({ zsm_abi: abi, zsm_init: 1, zsm_width: 35, zsm_height: 25, zsm_step_ms: 33, zsm_frame_known: 1,
-                zsm_frame_hash: 0, zsm_frame: 0, zsm_live: 1 } as Record<string, unknown>)[name];
+                zsm_frame_hash: 0, zsm_frame: 0, zsm_live: 1, ...extra } as Record<string, unknown>)[name];
     },
   };
   if (abi !== undefined) m._zsm_abi = () => abi;
@@ -89,6 +89,22 @@ test('far behind: a part of the steps at each frame, nothing drawn until the ste
   assert.ok(frames >= 1 && frames < 1000 / 30, `over a few frames (${frames})`);
   assert.ok(budgets.every((b) => b >= 30 && b <= 1820), 'bounded');
   reached = undefined;
+});
+
+test('a module that waits for a pack: asked for although no step is reached, its frame a copy', async () => {
+  const { factory, calls } = module(MIRROR_ABI, { zsm_asset_requests: 'p\t0000abcd\t4\n' });
+  const mirror = await Mirror.create(factory, 0);
+  const asked: string[] = [];
+  mirror.assetFetcher = async ({ name }) => { asked.push(name); throw new Error('no'); };
+  const at = Math.floor(1_764_900_000_000 / 33) * 33;
+  step = 5;  // held far behind
+  assert.equal(mirror.render(at), null);
+  await new Promise(setImmediate);
+  assert.deepEqual(asked, ['p']);
+  assert.ok(calls.includes('zsm_asset_failed'));
+  step = Math.floor((at + 33) / 33) >>> 0;
+  assert.equal(mirror.render(at + 33)?.length, 35 * 25 * 3);
+  assert.equal(mirror.frame?.length, 35 * 25 * 3, 'whole, whatever becomes of the module\'s memory');
 });
 
 test('a viewer\'s clock ahead of the device\'s: one late state ignored, a series followed up to 10 s', async () => {

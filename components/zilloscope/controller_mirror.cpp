@@ -29,6 +29,8 @@ bool Controller::known_(bool live_followed) const {
   const Mode *mode = current_mode_();
   if (mode != nullptr && !mode->mirrored())
     return false;
+  if (mirror_ && effects_mode_() && !lacking_assets_.empty())
+    return false;  // drawn without its pictures
   // An effect drawing its capabilities' values, while it has them all (missing one, it draws its unavailable screen),
   // unless the mirror follows it from a snapshot of its state.
   const EffectCapabilities &uses = effect_capabilities_;
@@ -112,6 +114,32 @@ bool Controller::apply_live_snapshot_(uint32_t s) {
   return false;
 }
 
+// ---- the packs of assets a mirror has not
+
+AssetResult Controller::asset_bytes(const std::string &name, AssetBytes bytes, size_t size) {
+  const AssetResult result = asset_loader_.deliver(name, std::move(bytes), size, tick_step_);
+  if (mirror_ && result == AssetResult::OK && lacking_assets_ == name)
+    replay_effect_ = true;  // it started without them
+  return result;
+}
+
+bool Controller::waits_for_assets_(uint32_t target) {
+  bool wait = false;
+  if (replay_effect_ && effect_index_ >= 0 && effects_mode_()) {
+    const Configured &entry = effects_[size_t(effect_index_)];
+    wait = asset_loader_.want(entry.type, target) == AssetLoader::Want::WAITING && lacking_assets_ != entry.type;
+    // The device has gone on to another effect, or started this one again: no need to wait for this start
+    for (const PendingState &next : pending_)
+      if (target - next.state.at < 0x80000000u &&
+          (next.state.effect != entry.name || next.state.effect_since != effect_since_))
+        wait = false;
+  }
+  if (wait && !asset_waiting_)
+    asset_waiting_since_ = target;
+  asset_waiting_ = wait;
+  return wait && target - asset_waiting_since_ <= kAssetWaitSteps;
+}
+
 // ---- display state and mirror
 
 // A mirror of a device that publishes nothing: the offline screen over the scenes that go on beneath
@@ -183,6 +211,9 @@ bool Controller::mirror(const std::string &display_state, const std::string &not
 // Mirror: runs the steps up to `step`, applying each received display state at its own step; at most step_budget_
 // of them, the next tick going on from there.
 void Controller::mirror_tick_(uint32_t step) {
+  tick_step_ = step;
+  if (!lacking_assets_.empty() && effects_mode_())
+    asset_loader_.want(lacking_assets_, step);  // asked again from time to time
   uint32_t gap = step - step_;
   if (gap == 0 || gap > 0x80000000u)
     return;
@@ -202,6 +233,8 @@ void Controller::mirror_tick_(uint32_t step) {
       apply_mirror_(pending_.front());
       pending_.pop_front();
     }
+    if (waits_for_assets_(step))
+      break;  // held: the frame stays
     if (replay_screen_ || replay_effect_) {
       rewind_(s);  // the steps from the scenes' start up to s, run by this loop
       continue;
@@ -257,6 +290,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   const uint32_t effect_since = d.effect_since;
   if (d.effect == kNoEffect) {
     live_following_ = false;
+    lacking_assets_.clear();
     effect_.reset();
     effect_capabilities_ = EffectCapabilities();
     effect_index_ = -1;

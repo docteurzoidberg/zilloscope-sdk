@@ -72,6 +72,7 @@ if(NOT EMSCRIPTEN)
     target_compile_options(zs_${test}_test PRIVATE -Wall -Wextra -Wno-unused-parameter ${ZS_WERROR_FLAG} -ffp-contract=off
                            -fno-rtti)
   endforeach()
+  target_compile_definitions(zs_controller_test PRIVATE ZS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
   # Each with its arguments: the list tools/run_tests.py runs (it reads it with ctest --show-only=json-v1).
   enable_testing()
   set(ZS_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -156,6 +157,8 @@ if(EMSCRIPTEN)
   target_compile_options(zs_contracts_test PRIVATE -Wall -ffp-contract=off)
   target_link_options(zs_contracts_test PRIVATE -sENVIRONMENT=node -sNODERAWFS=1 -sEXIT_RUNTIME=1)
 
+  option(ZS_ASSETS_APART "The mirrors without the bytes of their packs of assets: they ask for them" OFF)
+
   # For every project whose configuration was generated (tools/gen_config.py, run by tools/build_wasm.py): its
   # simulated device for the Node server (<project>_sim.mjs) and its mirror for browsers (<project>_web.mjs).
   file(GLOB ZS_API_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sim/api/*.cpp)
@@ -187,7 +190,11 @@ if(EMSCRIPTEN)
       "-sEXPORTED_RUNTIME_METHODS=['ccall','UTF8ToString','HEAPU8']"
     )
     # Browser mirror: one self-contained ES module (WebAssembly inlined), loaded by the page and the HA card. 2 MB,
-    # one instance per card: measured after every mode and effect, Zillominee uses 108 KB, Megazillo 273 KB.
+    # one instance per card: measured after every mode and effect, Zillominee uses 108 KB, Megazillo 273 KB. It grows
+    # for the packs of assets it holds (one at a time, components/zilloscope/asset_loader.h), up to 32 MB.
+    if(ZS_ASSETS_APART)
+      target_compile_definitions(${project}_web PRIVATE ZILLOSCOPE_ASSETS_APART)
+    endif()
     target_link_options(${project}_web PRIVATE
       --no-entry
       -sMODULARIZE=1
@@ -195,8 +202,9 @@ if(EMSCRIPTEN)
       -sENVIRONMENT=web
       -sSINGLE_FILE=1
       -sFILESYSTEM=0
-      -sALLOW_MEMORY_GROWTH=0
+      -sALLOW_MEMORY_GROWTH=1
       -sINITIAL_MEMORY=2097152
+      -sMAXIMUM_MEMORY=33554432
       -sSTACK_SIZE=65536
       "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
       "-sEXPORTED_RUNTIME_METHODS=['ccall','HEAPU8']"

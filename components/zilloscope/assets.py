@@ -137,18 +137,21 @@ def _load(path, _mtime, _size):
 
 def source(files, namespace="zilloscope_assets"):
     """C++ of the packs and of <namespace>::register_assets(Registry &): the same text for the device (a global of its
-    main.cpp) and for the simulator and the mirrors (zilloscope_config.h)."""
+    main.cpp) and for the simulator and the mirrors (zilloscope_config.h). Without the bytes, only what the packs are, when
+    ZILLOSCOPE_ASSETS_APART is defined: a mirror that asks for them (asset_loader.h)."""
     lines = ["// The packs of assets the display's types read (components/zilloscope/assets.py, assets.h).",
              f"namespace {namespace} {{"]
     calls = []
     for number, file in enumerate(files):
+        lines.append("#ifndef ZILLOSCOPE_ASSETS_APART")
         lines.append(f"// {file.name}: {len(file.data)} bytes")
         lines.append(f"alignas(zilloscope::kAssetAlignment) inline constexpr uint8_t kPack{number}[] = {{")
         for start in range(0, len(file.data), 32):
             lines.append(",".join(map(str, file.data[start:start + 32])) + ",")
-        lines.append("};")
+        lines += ["};", "#endif"]
         calls.append(f'  registry.assets().expect("{file.name}", 0x{file.digest}, {len(file.data)});')
-        calls.append(f'  registry.assets().give("{file.name}", kPack{number}, sizeof(kPack{number}));')
+        calls += ["#ifndef ZILLOSCOPE_ASSETS_APART",
+                  f'  registry.assets().give("{file.name}", kPack{number}, sizeof(kPack{number}));', "#endif"]
     lines += ["inline void register_assets(zilloscope::Registry &registry) {", *calls, "}", f"}}  // namespace {namespace}"]
     return "\n".join(lines) + "\n"
 

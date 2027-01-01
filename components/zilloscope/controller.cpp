@@ -1026,6 +1026,10 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
   index = (index % int(effects_.size()) + int(effects_.size())) % int(effects_.size());
   effect_ = registry_.effects().make(effects_[index].type, effects_[index].params, registry_);
   effect_capabilities_ = effect_ ? effect_->capabilities() : EffectCapabilities();
+  const AssetTable::Entry *assets = registry_.assets().find(effects_[index].type);
+  lacking_assets_ = assets != nullptr && assets->pack.empty() ? effects_[index].type : std::string();
+  if (assets != nullptr && !assets->pack.empty())
+    asset_loader_.keep_only(effects_[index].type);  // the previous effect, gone, read another one
   live_following_ = false;  // a mirror follows a live effect from a snapshot of this very start
   effect_index_ = effect_ ? index : -1;
   changed_();
@@ -1042,6 +1046,7 @@ void Controller::start_effect_at_(int index, uint32_t since_step) {
 void Controller::stop_effect_() {
   changed_();
   live_following_ = false;
+  lacking_assets_.clear();
   effect_.reset();
   effect_capabilities_ = EffectCapabilities();
   effect_index_ = -1;

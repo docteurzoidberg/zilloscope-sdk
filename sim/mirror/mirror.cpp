@@ -34,7 +34,8 @@ extern "C" {
 // The version of these calls, as web/common/mirror.ts makes them (its MIRROR_ABI): raised when a call is added,
 // removed or changed, so that a card copied without the new modules refuses them with a message instead of failing
 // at each frame. A module older than this export is of version 1.
-EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 4; }  // 2: zsm_tick_budget; 3: zsm_live, zsm_live_effect; 4: zsm_set_time's offset
+EMSCRIPTEN_KEEPALIVE int zsm_abi() { return 5; }
+// 2: zsm_tick_budget; 3: zsm_live, zsm_live_effect; 4: zsm_set_time's offset; 5: zsm_asset_*
 
 // 0 if the compiled configuration is refused (a registration missing on the C++ side).
 EMSCRIPTEN_KEEPALIVE int zsm_init() {
@@ -143,6 +144,19 @@ EMSCRIPTEN_KEEPALIVE void zsm_icon_failed(const char *name, uint32_t generation)
 // The icons of an address asked again, conditionally: one the display keeps (storage:, sd:) sent anew, which the
 // display reloads at once (storage_icons.h) and the page learns from its ITEMS.
 EMSCRIPTEN_KEEPALIVE void zsm_icon_reload(const char *url) { g_controller->reload_icon_url(url); }
+
+// The packs of assets the module has not (asset_loader.h), each request once: "name\tdigest\tsize" lines. The bytes are
+// handed to zsm_asset_bytes, in memory from _malloc that is the module's from then on, or zsm_asset_failed says they
+// could not be brought.
+EMSCRIPTEN_KEEPALIVE const char *zsm_asset_requests() {
+  g_text = zilloscope::asset_requests_text(g_controller->asset_requests());
+  return g_text.c_str();
+}
+// "ok", or why the bytes are refused (asset_result_name).
+EMSCRIPTEN_KEEPALIVE const char *zsm_asset_bytes(const char *name, uint8_t *data, int size) {
+  return zilloscope::asset_result_name(g_controller->asset_bytes(name, zilloscope::AssetBytes(data), size_t(size)));
+}
+EMSCRIPTEN_KEEPALIVE void zsm_asset_failed(const char *name) { g_controller->asset_failed(name); }
 
 // The project's default LED look (JSON, <project>.simulator.json "led"), for the card.
 EMSCRIPTEN_KEEPALIVE const char *zsm_led() { return zilloscope_config::kLedLook; }

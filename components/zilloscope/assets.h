@@ -98,6 +98,8 @@ class AssetTable {
   // The bytes of an expected pack, which must outlive the table. Refused, the entry stays as it was: what open() says,
   // or UNEXPECTED for another name, digest or size. Only the header is read: check() those that travelled.
   AssetResult give(const std::string &name, const uint8_t *data, size_t size);
+  // Expected still, its bytes gone: their owner drops them.
+  void take_back(const std::string &name);
   // nullptr if no pack of that name is expected.
   const Entry *find(const std::string &name) const;
   // An expected pack's view, empty when its bytes are not there: a type reads it when it is made, at its start.

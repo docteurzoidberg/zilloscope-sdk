@@ -123,6 +123,12 @@ AssetResult AssetTable::give(const std::string &name, const uint8_t *data, size_
   return AssetResult::OK;
 }
 
+void AssetTable::take_back(const std::string &name) {
+  auto it = entries_.find(name);
+  if (it != entries_.end())
+    it->second.pack = AssetPack();
+}
+
 const AssetTable::Entry *AssetTable::find(const std::string &name) const {
   auto it = entries_.find(name);
   return it == entries_.end() ? nullptr : &it->second;

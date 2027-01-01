@@ -6,6 +6,7 @@
 import type { LedSettings } from './display.js';
 import { displayFields, Field, utcOffset, wallTime } from './display-state.js';
 import { argumentLines, clockShiftAt, NO_CLOCK_SHIFT, type ClockShift } from '../simulator/shared/messages.js';
+import { serveAssets, type AssetFetcher, type AssetModule, type AssetRequest } from './assets.js';
 import { HEADER, LiveType } from './protocol.js';
 import { serveIcons, type IconModule } from './remote-icons.js';
 
@@ -14,7 +15,8 @@ type ModuleFactory = () => Promise<unknown>;
 /* The version of the calls this code makes to a mirror module (sim/mirror/mirror.cpp, zsm_abi): raised with them. A
    module older than zsm_abi is of version 1. The card puts it in the module's address too: a card of another version
    reads its own module, not the browser's copy of another one. */
-export const MIRROR_ABI = 4;  // 2: zsm_tick_budget; 3: zsm_live, zsm_live_effect; 4: zsm_set_time's offset
+export const MIRROR_ABI = 5;
+// 2: zsm_tick_budget; 3: zsm_live, zsm_live_effect; 4: zsm_set_time's offset; 5: zsm_asset_*
 
 /* The display named by a "2;" display state: the module to load and the configuration it must be built from */
 export interface DisplayHeader {
@@ -92,6 +94,10 @@ export class Mirror {
       this.m.ccall('zsm_icon_reload', null, ['string'], [url]);
   }
   onIcon?: (name: string, outcome: string) => void;
+  /* Brings the packs of assets the module has not (assets.ts); none: they are said missing, and the effects that read
+     them have no known frame (frameKnown). What each gave, for the page */
+  assetFetcher?: AssetFetcher;
+  onAsset?: (request: AssetRequest, outcome: string) => void;
 
   /* delayMs: the mirror shows the device's past by this much, so that a state change always arrives before the
      step it applies to is drawn (page on the same PC: 250 ms; Home Assistant card: 500 ms, the state going through HA) */
@@ -327,6 +333,9 @@ export class Mirror {
     ]);
     const started = performance.now();
     const step = (this.m.ccall('zsm_tick_budget', 'number', ['number', 'number'], [epochMs, this.budget]) as number) >>> 0;
+    // Before anything drawn: the module may be waiting for a pack to go on
+    void serveAssets(this.m as unknown as AssetModule, this.assetFetcher,
+      (request, outcome) => this.onAsset?.(request, outcome));
     if (step !== target) {
       const spent = performance.now() - started;
       this.budget = Math.round(Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, this.budget * CATCH_UP_MS / Math.max(spent, 0.5))));
@@ -343,7 +352,9 @@ export class Mirror {
     if (this.frameKnown) this.hashes.set(step, (this.m.ccall('zsm_frame_hash', 'number', [], []) as number) >>> 0);
     if (this.hashes.size > 256) this.hashes.delete(this.hashes.keys().next().value as number);
     const pointer = this.m.ccall('zsm_frame', 'number', [], []) as number;
-    this.lastFrame = this.m.HEAPU8.subarray(pointer, pointer + this.width * this.height * 3);
+    // A copy: the module's memory may grow before the frame is drawn, and a view of it would then be empty
+    this.lastFrame ??= new Uint8Array(this.width * this.height * 3);
+    this.lastFrame.set(this.m.HEAPU8.subarray(pointer, pointer + this.lastFrame.length));
     return this.lastFrame;
   }
 
@@ -361,7 +372,7 @@ export class Mirror {
 
 /* Mirrors shared by the views that show the same device through the same module with the same delay (Home Assistant
    cards on one or several dashboards): the mirror is deterministic, so fed the same display states and inputs it draws
-   the same frames, and one instance (2 MB of WebAssembly memory, its steps run once) serves them all. A view that
+   the same frames, and one instance (2 MB of WebAssembly memory and a pack of assets, its steps run once) serves them all. A view that
    changes its mirror (a simulator's test bench: definitions, a shifted clock) keeps one of its own. */
 export class MirrorPool {
   private readonly entries = new Map<string, { mirror: Promise<Mirror>; users: number }>();

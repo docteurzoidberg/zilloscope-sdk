@@ -9,17 +9,21 @@
    to and fro, now and then a tap if the effect takes them, a sound that comes and goes), the mirror joins 12 s after
    the effect started, with what the server keeps for a page that connects (the last snapshot and the values since,
    common/live-cache.ts), then the messages as they come.
+   An effect that reads a pack of assets (components/zilloscope/assets.h) is followed from its start; a mirror built
+   without the packs' bytes (CMake's ZS_ASSETS_APART) gets them late, as a page that asks the display for them.
+
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.
 
-   npm run test:mirror                     # every mode of the display, stream (no source), each live effect: 60 s each
+   npm run test:mirror                     # every mode of the display, stream (no source), each live effect, each with assets: 60 s each
    npx tsx simulator/test/mirror-replay.ts 300 effects   # 300 s, one mode
    npx tsx simulator/test/mirror-replay.ts 60 live       # the live effects only
+   npx tsx simulator/test/mirror-replay.ts 60 assets     # the effects that read a pack of assets only
    ZS_PROJECT=zillominee npm run test:mirror              # the display, when several are built (project.ts)
 
    Exit code 1 if a step differs; the first ones are listed with the box of the differing pixels. */
 import { pathToFileURL } from 'node:url';
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,10 +31,11 @@ import { LiveCache } from '../../common/live-cache.js';
 import { Mirror } from '../../common/mirror.js';
 import { Firmware } from '../server/firmware.js';
 import { NO_SENSED, type Sensed } from '../shared/messages.js';
-import { deviceSettings, PROJECT, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
+import { deviceSettings, GENERATED, PROJECT, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 
 const DELAY_MS = 250;  // the page's presentation delay
 const LATENCY_MS = 3;  // device event -> page
+const ASSETS_MS = 1500;  // a pack asked for -> its bytes
 const REPORTED = 8;    // differing steps listed per mode
 
 // Its storage empty, in folders of its own: the replay does not depend on the files sent to the simulator (the icons
@@ -51,11 +56,13 @@ interface Frame { hash: number; frame: Uint8Array }
 
 interface Result { compared: number; lines: string[]; mirrored: boolean; unknown: number }
 
-/* `mode`: a mode's name, stream, or live:<effect> */
+/* `mode`: a mode's name, stream, live:<effect> or assets:<effect> */
 async function replay(mode: string, durationMs: number): Promise<Result> {
   let seed = 12345;  // jitter: repeatable runs
   const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
   const liveEffect = mode.startsWith('live:') ? mode.slice(5) : undefined;
+
+  const assetsEffect = mode.startsWith('assets:') ? mode.slice(7) : undefined;
 
   const device = await Firmware.load(SETTINGS);
   // Home Assistant's values the simulator starts with (its simulator.json's inputs), as the server gives them: the
@@ -103,7 +110,8 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   }
   // The mode under test (stream: held by start_stream, no source, the waiting screen).
   const ok = mode === 'stream' ? device.service('start_stream', {})
-    : liveEffect ? device.service('start_effect', { name: liveEffect }) : device.service('mode', { name: mode });
+    : liveEffect ?? assetsEffect ? device.service('start_effect', { name: (liveEffect ?? assetsEffect)! })
+    : device.service('mode', { name: mode });
   if (!ok) throw new Error(`the device refused ${mode}`);
   // A first tap: taken by the effect, or by the display, which may start the next effect (on_tap of the motion
   // capability). Then the effect under test starts again, and no other tap comes.
@@ -135,6 +143,13 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   // draw without it (each shows one from when it arrives there; tests/controller_test.cpp and the contracts' icons.txt
   // check what they draw then).
   mirror.iconFetcher = async () => new Response(null, { status: 404 });
+  // The packs of assets, late; in virtual time, as the rest
+  const coming: Array<{ at: number; arrive: () => void }> = [];
+  mirror.assetFetcher = ({ name, digest }) => new Promise((resolve) => {
+    const bytes = new Uint8Array(readFileSync(join(GENERATED, 'assets', `${name}-${digest}.zsp`)));
+    coming.push({ at: t + ASSETS_MS, arrive: () => resolve(bytes) });
+  });
+  mirror.onAsset = ({ name, size }, outcome) => console.log(`  ${name}: ${size} bytes brought to the mirror, ${outcome}`);
   const display = device.display();
   mirror.setState(display.state, display.text);
   for (const [key, value] of Object.entries(inputs)) mirror.input(key, value);
@@ -165,6 +180,10 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
     }
     while (liveDelivered < liveMessages.length && liveMessages[liveDelivered].at + LATENCY_MS <= t)
       mirror.live(liveMessages[liveDelivered++].message);
+    while (coming.length && coming[0].at <= t) {
+      coming.shift()!.arrive();
+      await new Promise(setImmediate);  // handed to the module
+    }
     const frame = mirror.render(t);
     if (frame && !mirror.frameKnown && t >= knownFrom) unknown++;
     if (frame && mirror.frameKnown) {  // the paint mode's frames are the device's alone
@@ -213,10 +232,17 @@ async function liveEffects(): Promise<string[]> {
   return found;
 }
 
+/* The effects of the display whose type has a pack of assets */
+function assetsEffects(): string[] {
+  const { assets, catalog } = projectConfig();
+  return (catalog?.configured.effects ?? []).filter(({ type }) => assets?.some(({ name }) => name === type)).map(({ name }) => name);
+}
+
 const seconds = Number(process.argv[2] ?? 60);
 const asked = process.argv[3];
-const modes = asked && asked !== 'live' ? [asked] : asked ? [] : [...projectConfig().modes, 'stream'];
+const modes = asked && asked !== 'live' && asked !== 'assets' ? [asked] : asked ? [] : [...projectConfig().modes, 'stream'];
 if (!asked || asked === 'live') modes.push(...(await liveEffects()).map((effect) => `live:${effect}`));
+if (!asked || asked === 'assets') modes.push(...assetsEffects().map((effect) => `assets:${effect}`));
 console.log(`${PROJECT}: ${modes.join(', ')}, ${seconds} s each`);
 let failed = false;
 for (const mode of modes) {

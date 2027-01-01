@@ -11,7 +11,8 @@ written next to the YAML). The result goes to build/generated/<project>/:
   functions), compiled into the simulator and the mirrors of the project;
 - config.json: what the Node server needs (size, names and icons of the entities, fingerprint, the catalog of
   the page's test bench: the compiled types and their options, catalog.catalog; and with zilloscope_web, the
-  features of the display's web page).
+  features of the display's web page);
+- assets/<name>-<digest>.zsp: the packs of assets of its types (assets.py), for the mirrors to ask for.
 
 The fingerprint identifies the configuration and the version of the code that draws it (registry.code_digest): a
 mirror built from another YAML or from other sources than the device's can tell.
@@ -260,6 +261,7 @@ def generate(shared, out_root, check_device=False):
                             page_tabs(config), icons, assets,
                             registry.assets_module().source(lab_assets, "zilloscope_lab_assets") if lab_assets else "")
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
+    write_packs(out / "assets", [*identity.assets, *lab_assets])
     description = {
         "project": project,
         "source": str(source),
@@ -270,6 +272,9 @@ def generate(shared, out_root, check_device=False):
         "modes": [mode["name"] for mode in modes],
         "effects": [effect["name"] for effect in effects],
         "catalog": catalog.catalog(config, identity),
+        # The packs of assets of its types (and of the test bench's others), in assets/<name>-<digest>.zsp beside.
+        "assets": [{"name": file.name, "digest": file.digest, "size": len(file.data)}
+                   for file in [*identity.assets, *lab_assets]],
         # The display's own web page (zilloscope_web), served by the simulator on its web_port; with the paint feature
         # when the paint extension is compiled (zilloscope_paint), the setup feature when a compiled extension has a
         # setup assistant, as the device adds them.
@@ -293,6 +298,18 @@ def write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_bytes() == data:
         return
     path.write_bytes(data)
+
+
+def write_packs(folder: Path, files) -> None:
+    """The packs of assets a display's mirrors ask for, by name and digest: those of this configuration only."""
+    wanted = {f"{file.name}-{file.digest}.zsp": file.data for file in files}
+    for path in folder.glob("*.zsp"):
+        if path.name not in wanted:
+            path.unlink()
+    for name, data in wanted.items():
+        folder.mkdir(exist_ok=True)
+        if not (folder / name).is_file():
+            (folder / name).write_bytes(data)
 
 
 def extension_tables(entities, services):

@@ -19,6 +19,7 @@
 
 #include "../zilloscope_gfx/canvas.h"
 #include "../zilloscope_gfx/rng.h"
+#include "asset_loader.h"
 #include "display_state.h"
 #include "e131_arbiter.h"
 #include "effect.h"
@@ -155,6 +156,14 @@ class Controller {
   void icon_not_modified(const std::string &name, uint32_t generation) { remote_icons_.not_modified(name, generation); }
   void icon_failed(const std::string &name, uint32_t generation) { remote_icons_.failed(name, generation); }
   const RemoteIcons &remote_icons() const { return remote_icons_; }
+  // The packs of assets whose bytes are not there (asset_loader.h): what the platform brings (each request given once),
+  // and what it hands back. A mirror that reaches the start of an effect without its pack keeps its frame until the
+  // bytes come, then catches up; beyond kAssetWaitSteps, or when they cannot be brought, it goes on without knowing the
+  // effect's frames (frame_known()), and replays it from its start if they come.
+  std::vector<AssetRequest> asset_requests() { return asset_loader_.requests(); }
+  AssetResult asset_bytes(const std::string &name, AssetBytes bytes, size_t size);
+  void asset_failed(const std::string &name) { asset_loader_.failed(name, tick_step_); }
+  static constexpr uint32_t kAssetWaitSteps = 300;  // ~10 s
   // Every slot has a screen and there is a mode: the controller can run (it draws nothing otherwise).
   bool ready() const;
   // The Home Assistant values the modes read (the binding subscribes to them).
@@ -325,7 +334,7 @@ class Controller {
   const Canvas &canvas() const { return canvas_; }
   // False on a mirror while the device shows a mode that is not mirrored (Mode::mirrored, the paint mode), an effect
   // drawing values of its capabilities (EffectCapabilities::live) that the mirror does not follow (live_state()), or
-  // updates (OTA): frame() is not what the device shows, the card and the simulator page show a placeholder instead.
+  // updates (OTA), or an effect whose pack of assets did not come: frame() is not what the device shows, the card and the simulator page show a placeholder instead.
   bool frame_known() const;
   // False while the controller shows a mode that is not mirrored, a live effect or an update: its mirrors cannot know
   // the frame (the simulator then sends its frames to its page, as for the stream mode).
@@ -376,6 +385,8 @@ class Controller {
   bool live_drawn_() const;
   // Whether a mirror can know the frame: live_followed, whether it follows the live effect (live_state()).
   bool known_(bool live_followed) const;
+  // Mirror: whether the effect about to start waits for its pack of assets, at the step asked for.
+  bool waits_for_assets_(uint32_t target);
   // Mirror, before running step s: loads the snapshot taken at step s - 1 (or earlier: going back there).
   bool apply_live_snapshot_(uint32_t s);
   void advance_capabilities_();
@@ -460,6 +471,7 @@ class Controller {
   ControllerConfig config_;
   Registry &registry_;
   RemoteIcons remote_icons_{registry_.icons()};
+  AssetLoader asset_loader_{registry_.assets()};
   std::vector<IconRequest> icon_requests_;  // asked, not taken yet (icon_requests)
   std::vector<IconRequest> waiting_icons_;  // relative to Home Assistant, its address unknown (network_icon_requests)
   std::vector<PictureWant> picture_wants_;  // the mode shown's, at each step (advance_icons_)
@@ -584,6 +596,10 @@ class Controller {
   uint32_t revision_{0};
   // Mirror: what the last display state restarted, replayed on the next tick.
   bool replay_screen_{false}, replay_effect_{false};
+  uint32_t tick_step_{0};         // the step asked for by the last tick, which a mirror may not have reached
+  std::string lacking_assets_;    // the running effect's type, started without the bytes of its pack; else empty
+  bool asset_waiting_{false};     // held for a pack, since a step asked for
+  uint32_t asset_waiting_since_{0};
   // Display states received ahead of their step (the mirror shows the past), applied when it is reached.
   struct PendingState {
     DisplayState state;

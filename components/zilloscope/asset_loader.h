@@ -1,0 +1,67 @@
+#pragma once
+// The packs of assets a display expects without having their bytes (assets.h, AssetTable): a mirror asks the display
+// for them. As for the downloaded icons (remote_icons.h), no platform here: a type that is about to start wants its
+// pack, the platform takes the requests (each given once), brings the bytes its own way and hands them back; they are
+// checked whole, then the table has them. One that could not be brought is asked again after kRetrySteps.
+//
+// Only the pack of the type that runs is kept (keep_only): one of several megabytes is not held beside another.
+#include <cstdint>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "assets.h"
+
+namespace zilloscope {
+
+// The bytes of a pack brought, from malloc (or heap_caps_malloc: aligned, freed the same way).
+struct FreeAssetBytes {
+  void operator()(uint8_t *bytes) const { std::free(bytes); }
+};
+using AssetBytes = std::unique_ptr<uint8_t[], FreeAssetBytes>;
+
+struct AssetRequest {
+  std::string name;
+  uint32_t digest;
+  size_t size;
+};
+
+// Requests as text, one a line: "name\tdigest\tsize", the digest in 8 hexadecimal digits (a module gives them so to its
+// JavaScript).
+std::string asset_requests_text(const std::vector<AssetRequest> &requests);
+
+class AssetLoader {
+ public:
+  enum class Want : uint8_t {
+    READY,    // its bytes are there, or it has no pack
+    WAITING,  // asked for
+    FAILED,   // could not be brought: asked again later
+  };
+  static constexpr uint32_t kRetrySteps = 300;  // ~10 s
+
+  explicit AssetLoader(AssetTable &table) : table_(table) {}
+
+  // A type wants its pack at a step: asked for if its bytes are not there.
+  Want want(const std::string &name, uint32_t step);
+  // The requests not given yet, each once.
+  std::vector<AssetRequest> requests();
+  // The bytes of a pack asked for. Not OK: they are dropped, and the request has failed.
+  AssetResult deliver(const std::string &name, AssetBytes bytes, size_t size, uint32_t step);
+  void failed(const std::string &name, uint32_t step);
+  // Drops the bytes brought for the other packs: no type may still read them.
+  void keep_only(const std::string &name);
+  size_t held() const { return held_.size(); }
+
+ private:
+  struct Wanted {
+    bool given{false}, failed{false};
+    uint32_t failed_step{0};
+  };
+  AssetTable &table_;
+  std::map<std::string, Wanted> wanted_;
+  std::map<std::string, AssetBytes> held_;
+};
+
+}  // namespace zilloscope
