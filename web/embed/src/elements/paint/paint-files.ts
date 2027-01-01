@@ -8,7 +8,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { emit } from '../../events';
 import { icons } from '../../icons';
 import { theme } from '../../style';
-import { volumeLabel, type DeviceVolume, type StoredImage } from '../../paint/stores';
+import { sizeText, volumeLabel, type DeviceVolume, type StoredImage } from '../../paint/stores';
 
 export interface StoreTab {
   id: string;
@@ -16,7 +16,6 @@ export interface StoreTab {
   title: string;
 }
 
-const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`;
 
 export class PaintFiles extends LitElement {
   static properties = {
@@ -95,7 +94,7 @@ export class PaintFiles extends LitElement {
     if (!room.total) return nothing;
     return html`<p class="room" title=${title}>
       <span class="bar"><span style=${`width: ${Math.min(100, (100 * room.used) / room.total).toFixed(1)}%`}></span></span>
-      ${label}${kb(room.used)} of ${kb(room.total)}</p>`;
+      ${label}${sizeText(room.used)} of ${sizeText(room.total)}</p>`;
   }
 
   private picture(image: StoredImage) {
@@ -109,6 +108,8 @@ export class PaintFiles extends LitElement {
 
   render() {
     const current = this.stores.find((s) => s.id === this.store);
+    const several = (this.volumes?.length ?? 0) > 1;
+    const target = this.volumes?.find((v) => v.default);
     return html`<aside class="panel"><span class="title">${current?.title ?? 'Images'}</span>
       <button class="close" title="Close" aria-label="Close" @click=${() => emit(this, 'files-closed')}>${icons.close}</button>
       <div class="scroll">
@@ -121,9 +122,9 @@ export class PaintFiles extends LitElement {
             <input type="file" accept="image/*" hidden @change=${this.picked}></label>
           <button class="btn" title="Download the drawing as PNG" @click=${() => emit(this, 'image-export')}>${icons.export}Export</button>
         </div>
-        ${this.volumes && this.volumes.length > 1
-          ? this.volumes.map((v) => this.roomLine(v, `${volumeLabel(v.name)}${v.default ? ' (Save goes here)' : ''}`,
-            `${volumeLabel(v.name)}: `))
+        ${several
+          ? html`${target ? html`<p class="target">Save and Import go to: <b>${volumeLabel(target.name)}</b></p>` : nothing}
+            ${this.volumes!.map((v) => this.roomLine(v, `Room used: ${volumeLabel(v.name)}`, `${volumeLabel(v.name)}: `))}`
           : this.room?.total ? this.roomLine(this.room, 'Room used on the display', '') : nothing}
         ${this.loading ? html`<p class="empty">loading...</p>`
           : this.images.length ? nothing : html`<p class="empty">No image yet: save the drawing, or import a picture.</p>`}
@@ -137,7 +138,8 @@ export class PaintFiles extends LitElement {
             emit(this, 'image-show', image);
           }}>
           ${this.picture(image)}
-          <span>${image.name}${image.volume === 'sd' ? html` <span class="tag" title="On the SD card">SD</span>` : nothing}</span>
+          <span>${image.name}${several && image.volume ? html` <span class="tag" title=${`Kept on: ${volumeLabel(image.volume)}`}>${image.volume === 'sd'
+            ? 'SD' : volumeLabel(image.volume)}</span>` : nothing}</span>
           <button class="del" title="Delete" aria-label="Delete" @click=${(e: Event) => this.deleteClicked(image, e)}>${icons.trash}</button>
         </li>`)}</ul>
       </div>
@@ -156,6 +158,7 @@ export class PaintFiles extends LitElement {
     .actions .btn { font-size: 11px; padding: 4px 8px; }
     .empty { color: var(--dim); font-weight: 400; }
     .tag { font-size: 9px; padding: 0 3px; border: 1px solid var(--dim); border-radius: 3px; color: var(--dim); }
+    .target { margin: 0 0 12px; font-size: 11px; font-weight: 400; }
     .room { display: flex; align-items: center; gap: 8px; margin: -4px 0 12px; font-size: 11px; font-weight: 400; color: var(--dim); }
     .bar { flex: 1; height: 8px; background: var(--field); border: 2px solid var(--dark); }
     .bar span { display: block; height: 100%; background: var(--on); }

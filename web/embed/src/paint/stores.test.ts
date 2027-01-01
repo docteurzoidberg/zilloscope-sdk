@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { AddonStore, DeviceStore, MAX_NAME, StorageType, imageName, imageStores, type StorageChannel } from './stores';
+import { AddonStore, DeviceStore, MAX_NAME, StorageType, imageName, imageStores, sizeText, type StorageChannel } from './stores';
 
 /* A fake add-on: records the requests, answers as gallery.rs */
 function fakeAddon() {
@@ -221,4 +221,9 @@ test('the display store with two volumes: each image\'s volume, each volume\'s r
   assert.deepEqual([...sent[1].payload], [3, ...new TextEncoder().encode('3e8'), 2, ...new TextEncoder().encode('sd')]);
   await store.remove(images[1]);
   assert.deepEqual([...sent.at(-1)!.payload], [3, ...new TextEncoder().encode('3e8'), 5, ...new TextEncoder().encode('flash')]);
+});
+
+test('a size in the unit that keeps it short', () => {
+  assert.deepEqual([0, 24_576, 1_047_552, 1_048_064, 4_194_304, 3_670_016, 157_286_400, 15_914_926_080].map(sizeText),
+    ['0 KB', '24 KB', '1023 KB', '1 MB', '4 MB', '3.5 MB', '150 MB', '14.8 GB']);
 });

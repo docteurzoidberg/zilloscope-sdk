@@ -153,6 +153,17 @@ export interface DeviceVolume extends DeviceRoom {
   default: boolean;
 }
 
+/* A number of bytes in the unit that keeps it short: 24 KB, 3.5 MB, 14.8 GB */
+export function sizeText(bytes: number): string {
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024, unit = 0;
+  while (unit < units.length - 1 && value >= 1023.5) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 || value >= 100 ? Math.round(value) : Number(value.toFixed(1))} ${units[unit]}`;
+}
+
 /* What the drawer calls a volume */
 export function volumeLabel(name: string): string {
   return name === 'sd' ? 'SD card' : name === 'flash' ? 'Flash' : name;
