@@ -112,6 +112,8 @@ class CardFiles {
   std::function<uint64_t()> room;
   std::function<bool(const std::string &path)> in_use;
   std::function<void(const std::string &path)> removed_own;
+  // A file's time as stat() gives it -> seconds since 1970, where the two differ (FAT keeps the local time).
+  std::function<uint32_t(uint32_t time)> epoch_of;
   // A pack received, whole, in its place.
   std::function<void()> pack_received;
   // How far the file being received is: at its start, at each slice, as a pack is read back, at its end. A sender that
@@ -150,6 +152,10 @@ class CardFiles {
  private:
   enum class Use : uint8_t { READ, REMOVE, CHANGE, RECEIVE };
   CardResult check_(const std::string &path, Use use) const;
+  void set_time_(CardEntry &entry) const {
+    if (entry.modified != 0 && this->epoch_of)
+      entry.modified = this->epoch_of(entry.modified);
+  }
   std::string real_(const std::string &path) const { return this->root_ + (path == "/" ? "" : path); }
   CardResult stat_(const std::string &path, CardEntry &out) const;
   bool exact_(const std::string &path) const;

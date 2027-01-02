@@ -140,6 +140,14 @@ void test_folders(CardFiles &files) {
   expect("accents: a file", files.info("/Été à la mer/plage n°1 😀.txt", entry), CardResult::OK);
   check(entry.name == "plage n°1 😀.txt" && !entry.folder && entry.size == 5 && entry.modified > 1600000000,
         "accents: what it is");
+  const uint32_t told = entry.modified;
+  files.epoch_of = [](uint32_t time) { return time - 3600; };
+  expect("a local time", files.info("/Été à la mer/plage n°1 😀.txt", entry), CardResult::OK);
+  std::vector<CardEntry> listed;
+  bool more;
+  expect("local times", files.list("/Été à la mer", 0, 5, listed, more), CardResult::OK);
+  check(entry.modified == told - 3600 && listed.size() == 1 && listed[0].modified == told - 3600, "local times: converted");
+  files.epoch_of = nullptr;
   expect("the root", files.info("/", entry), CardResult::OK);
   check(entry.folder, "the root: a folder");
   expect("a list, of a file", [&] {

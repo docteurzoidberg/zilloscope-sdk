@@ -220,6 +220,7 @@ CardResult CardFiles::stat_(const std::string &path, CardEntry &out) const {
   if (::stat(this->real_(path).c_str(), &info) != 0)
     return result_of(errno);
   out = entry_of(name_of(path), info);
+  this->set_time_(out);
   return CardResult::OK;
 }
 
@@ -273,6 +274,7 @@ CardResult CardFiles::list(const std::string &path, size_t from, size_t most, st
     struct stat info;
     if (::stat(this->real_(child_of(path, name)).c_str(), &info) == 0) {
       out.push_back(entry_of(name, info));
+      this->set_time_(out.back());
     } else {  // told all the same, or the pages would not follow each other
       out.emplace_back();
       out.back().name = name;

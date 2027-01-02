@@ -14,6 +14,7 @@
 #include "esp_vfs_fat.h"
 #include "ff.h"
 #include "esphome/core/log.h"
+#include "esphome/core/time.h"
 #include "sdmmc_cmd.h"
 #include "soc/soc_caps.h"
 
@@ -47,6 +48,12 @@ SdImageStore::SdImageStore()
   this->card_files_.room = [this] {
     uint64_t total = 0, free = 0;
     return this->card_ != nullptr && esp_vfs_fat_info(MOUNT, &total, &free) == ESP_OK ? free : uint64_t(0);
+  };
+  // ESPHome's localtime_r() follows the time zone, libc's mktime() does not: the local time FAT keeps is read as UTC
+  this->card_files_.epoch_of = [](uint32_t time) {
+    ESPTime local = ESPTime::from_epoch_utc(time_t(time));
+    local.recalc_timestamp_local();
+    return local.timestamp > 0 ? uint32_t(local.timestamp) : 0;
   };
   this->card_files_.pack_received = [this] { this->tell_(new Event{Event::PACK}); };
   this->card_files_.transfer = [this](const ::zilloscope::Transfer &transfer) { this->tell_transfer_(transfer); };
