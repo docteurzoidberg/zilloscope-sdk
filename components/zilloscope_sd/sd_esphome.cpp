@@ -28,7 +28,9 @@ static constexpr TickType_t kFilesWait = pdMS_TO_TICKS(5000);
 static constexpr TickType_t kReadPause = pdMS_TO_TICKS(20);
 // A file received at the network's own pace (640 KB/s) takes the processor from the loop, whatever this task's priority
 // and even if nothing is written: measured on Megazillo with `fighters`, one step in five to one in two late. Nothing is
-// read from the connection during a pause, and TCP holds the sender: at 200 KB/s, one step late in 900, or none.
+// read from the connection during a pause, and TCP holds the sender: at 200 KB/s, one step late in 900, or none. The
+// heaviest effects stay late even so (getaway_night): a long file stops the effect and has a screen (transfer.h), without
+// any pause. Nor is there one in the other modes, until the display is late (SdBinding::pace_).
 static constexpr size_t kReceivePiece = 4096;
 static constexpr TickType_t kReceivePause = pdMS_TO_TICKS(20);
 static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in pieces of 1000 bytes fits
@@ -44,6 +46,7 @@ SdImageStore::SdImageStore()
     return this->card_ != nullptr && esp_vfs_fat_info(MOUNT, &total, &free) == ESP_OK ? free : uint64_t(0);
   };
   this->card_files_.pack_received = [this] { this->tell_(new Event{Event::PACK}); };
+  this->card_files_.transfer = [this](const ::zilloscope::Transfer &transfer) { this->tell_transfer_(transfer); };
   ::zilloscope::share_card(
       this->card_files_, this->assets_, [this] { return this->files_.get(); },
       [this](const std::string &id) {  // out of the loop's list
@@ -114,6 +117,10 @@ void SdImageStore::handle_(Event &event) {
     case Event::PACK:
       if (this->pack_received)
         this->pack_received();
+      break;
+    case Event::TRANSFER:
+      if (this->transfer)
+        this->transfer(event.transfer);
       break;
     case Event::UNMOUNTED: {
       this->available_ = false;
@@ -574,6 +581,19 @@ void SdImageStore::unmount_() {
   this->card_ = nullptr;
 }
 
+void SdImageStore::tell_transfer_(const ::zilloscope::Transfer &transfer) {
+  const auto percent = [](const ::zilloscope::Transfer &t) { return t.size == 0 ? 100 : t.done * 100 / t.size; };
+  const ::zilloscope::Transfer &told = this->told_transfer_;
+  if (transfer.phase == told.phase && transfer.name == told.name && transfer.size == told.size &&
+      percent(transfer) == percent(told) && xTaskGetTickCount() - this->told_transfer_at_ < pdMS_TO_TICKS(1000))
+    return;
+  this->told_transfer_ = transfer;
+  this->told_transfer_at_ = xTaskGetTickCount();
+  auto *event = new Event{Event::TRANSFER};
+  event->transfer = transfer;
+  this->tell_(event);
+}
+
 // ---- The card's files over HTTP
 
 // The guard of ESPHome's server, which refuses other sites' pages and asks for the password before a body is read: an
@@ -584,7 +604,7 @@ static_assert(sizeof(Guard) > 0, "ESPHome's web server must check where a reques
 void CardRoute::receive(const uint8_t *data, size_t length) {
   this->exchange_.receive(data, length);
   this->unpaused_ += length;
-  if (this->unpaused_ < kReceivePiece)
+  if (this->unpaused_ < kReceivePiece || this->full_speed_)
     return;
   this->unpaused_ = 0;
   vTaskDelay(kReceivePause);
@@ -660,11 +680,13 @@ void SdBinding::loop() {
         std::min(size_t(4 * 1024 * 1024), heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 4));
     this->store_.expect_packs(controller->card_assets());
     this->store_.pack_received = [controller] { controller->card_assets_changed(); };
+    this->store_.transfer = [controller](const ::zilloscope::Transfer &transfer) { controller->card_transfer(transfer); };
     this->store_.asset_read = [controller](::zilloscope::AssetRead &&read) { take_asset(*controller, std::move(read)); };
   }
   for (const ::zilloscope::AssetRequest &request : this->parent_->controller()->asset_requests())
     if (!this->store_.ask_asset(request))
       this->parent_->controller()->asset_failed(request.name);  // asked for again later
+  this->pace_();
   ::zilloscope::SdProcedure &procedure = this->extension_->procedure();
   procedure.set_card(this->store_.card());
   switch (procedure.take_request()) {
@@ -679,6 +701,19 @@ void SdBinding::loop() {
     default:
       break;
   }
+}
+
+// How fast a file is received: slowly where it would make the display late, which is seen for what the modes draw.
+void SdBinding::pace_() {
+  const ::zilloscope::Controller &controller = *this->parent_->controller();
+  const uint32_t late = this->parent_->late_steps();
+  if (!controller.transfer_running())
+    this->transfer_slow_ = false;
+  else if (late != this->late_seen_ && !controller.shown_transfer().shown)
+    this->transfer_slow_ = true;
+  this->late_seen_ = late;
+  this->route_.set_full_speed(controller.transfer_at_full_speed() &&
+                              (controller.shown_transfer().shown || !this->transfer_slow_));
 }
 
 void SdBinding::dump_config() {

@@ -7,7 +7,7 @@
    e.g. '{"effect_type":"matrix","options":{"style":"glyphs"}}'; an effect that senses motion (marbles) with `motion`,
    one that listens (vu_meter) with `sound`; other values of Home Assistant, covers included, with `inputs`.
    OUTPUT.bin: width, height and fps (3 x uint32 LE), then the frames; OUTPUT.bin.json: the project's LED look. */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,8 +18,9 @@ import { Mirror } from '../../common/mirror.js';
 import { e131Packet, LIGHTS_PER_UNIVERSE, makePattern } from '../server/e131-packets.js';
 import { Firmware } from '../server/firmware.js';
 import { OTA_MS, OTA_REBOOT_MS, SimulatedOta } from '../server/ota.js';
-import { deviceSettings, fillCard, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
+import { deviceSettings, fillCard, GENERATED, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 import { NO_SENSED } from '../shared/messages.js';
+import { CardSender } from './card-sender.js';
 
 /* What to record: one of the first group, with its type and options where it has some */
 export interface Recording {
@@ -27,8 +28,8 @@ export interface Recording {
   mode?: string;         // a mode of the YAML
   effect?: string;       // an effect of the YAML, by its name
   effect_type?: string;  // an effect type, with `options` (the test bench's effect "lab")
-  /* A screen slot alone: splash, waiting, ota, stream_waiting, stream_remote, offline or notification; `type` and
-     `options` replace the configured screen */
+  /* A screen slot alone: splash, waiting, ota, stream_waiting, stream_remote, offline, transfer or notification; `type`
+     and `options` replace the configured screen */
   screen?: string;
   view?: string;         // a mode of the YAML, shown with its view `type` (default: the configured one) and `options`
   notify?: { type: number; content: string };  // over the default mode, or the notification screen given above
@@ -369,6 +370,20 @@ export async function record(what: Recording, fps = 20, pictures = process.cwd()
         r.mirror!.setOffline(true, 'SINCE 12:24');
         r.run(ms, true);
         break;
+      case 'transfer': {  // the card in, without the packs: the first of them comes; else any file
+        const pack = (config.assets ?? []).find(({ sd }) => sd);
+        const bytes = pack && new Uint8Array(readFileSync(join(GENERATED, 'assets', `${pack.name}-${pack.digest}.zsp`)));
+        const mode = config.catalog?.configured.modes.find(({ type }) => type === 'effects');
+        if (!mode || !fw.capability('sd', true)) throw new Error('no effects mode, or no memory card');
+        r.boot();
+        r.service('mode', { name: mode.name });
+        r.run(SETTLE_MS);
+        const sender = pack ? new CardSender(fw, `/zilloscope/assets/${pack.name}-${pack.digest}.zsp`, bytes!.length, bytes)
+          : new CardSender(fw, '/summer.zip', 2_400_000);
+        r.run(100);
+        r.run(ms, true, (elapsed) => sender.to(elapsed / (ms * 0.75)));
+        break;
+      }
       default:
         throw new Error(`unknown slot ${what.screen}`);
     }

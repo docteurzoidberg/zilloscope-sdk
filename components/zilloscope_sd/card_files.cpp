@@ -151,8 +151,11 @@ void CardFiles::open(const std::string &root) {
 void CardFiles::close() {
   this->settle();
   this->root_.clear();
+  const bool received = !this->checked_partial_.empty();
   if (this->job_.running)
     this->end_job_(CardResult::NO_CARD);
+  if (received)
+    this->tell_check_();
 }
 
 void CardFiles::settle() {
@@ -411,7 +414,26 @@ CardResult CardFiles::upload_begin(const CardUpload &upload, uint64_t &offset) {
   const int file = ::open(this->real_(partial).c_str(), O_WRONLY | O_CREAT, 0664);
   if (file < 0)
     return result_of(errno);
-  return ::close(file) == 0 ? CardResult::OK : CardResult::FAILED;
+  if (::close(file) != 0)
+    return CardResult::FAILED;
+  this->tell_(upload.path, upload.size, offset, TransferPhase::RECEIVING);
+  return CardResult::OK;
+}
+
+void CardFiles::tell_(const std::string &path, uint64_t size, uint64_t done, TransferPhase phase) const {
+  if (!this->transfer)
+    return;
+  const CardPack *pack = this->pack_(path);
+  this->transfer(Transfer{pack != nullptr ? pack->name : name_of(path), size, done, phase});
+}
+
+void CardFiles::tell_check_() const {
+  const TransferPhase phase = this->job_.running                     ? TransferPhase::CHECKING
+                              : this->job_.result == CardResult::OK ? TransferPhase::DONE
+                                                                     : TransferPhase::FAILED;
+  const CardPack *pack = this->pack_(this->job_.path);
+  const uint64_t size = pack != nullptr ? pack->size : 0;
+  this->tell_(this->job_.path, size, size, phase);
 }
 
 CardResult CardFiles::upload_write(const CardUpload &upload, uint64_t offset, const uint8_t *data, size_t length) {
@@ -442,11 +464,13 @@ CardResult CardFiles::upload_write(const CardUpload &upload, uint64_t offset, co
     if (count <= 0) {
       const int error = errno;
       this->settle();  // the next slice sees where the file really ends
+      this->tell_(upload.path, upload.size, this->position_ + put, TransferPhase::FAILED);
       return count == 0 || error == ENOSPC ? CardResult::NO_ROOM : CardResult::FAILED;
     }
     put += size_t(count);
   }
   this->position_ += length;
+  this->tell_(upload.path, upload.size, this->position_, TransferPhase::RECEIVING);
   return CardResult::OK;
 }
 
@@ -468,8 +492,11 @@ CardResult CardFiles::upload_end(const CardUpload &upload) {
     if (!upload.replace)
       return CardResult::EXISTS;
   }
-  if (this->pack_(upload.path) == nullptr)
-    return this->place_(partial, upload.path);
+  if (this->pack_(upload.path) == nullptr) {
+    const CardResult placed = this->place_(partial, upload.path);
+    this->tell_(upload.path, upload.size, upload.size, placed == CardResult::OK ? TransferPhase::DONE : TransferPhase::FAILED);
+    return placed;
+  }
   if (this->job_.running)
     return CardResult::BUSY;
   this->job_ = CardJob();
@@ -477,6 +504,7 @@ CardResult CardFiles::upload_end(const CardUpload &upload) {
   this->job_.path = upload.path;
   this->job_.running = true;
   this->checked_partial_ = partial;
+  this->tell_check_();
   return CardResult::OK;
 }
 
@@ -494,7 +522,10 @@ CardResult CardFiles::upload_cancel(const CardUpload &upload) {
   if (allowed != CardResult::OK)
     return allowed;
   this->settle();
-  return ::unlink(this->real_(partial).c_str()) == 0 ? CardResult::OK : result_of(errno);
+  if (::unlink(this->real_(partial).c_str()) != 0)
+    return result_of(errno);
+  this->tell_(upload.path, upload.size, 0, TransferPhase::FAILED);
+  return CardResult::OK;
 }
 
 // ---- the packs of assets
@@ -641,17 +672,25 @@ CardResult CardFiles::start(CardJob::Kind kind, const std::string &path) {
 void CardFiles::step() {
   if (!this->job_.running)
     return;
-  if (this->job_.kind == CardJob::CHECK)
+  if (this->job_.kind == CardJob::CHECK) {
+    const bool received = !this->checked_partial_.empty();
     this->step_check_();
-  else if (this->job_.kind == CardJob::COUNT)
+    if (received)
+      this->tell_check_();
+  } else if (this->job_.kind == CardJob::COUNT) {
     this->step_count_();
-  else
+  } else {
     this->step_remove_();
+  }
 }
 
 void CardFiles::cancel() {
+  const bool received = !this->checked_partial_.empty();
+  const std::string path = this->job_.path;
   if (this->job_.running)
     this->end_job_(CardResult::OK);
+  if (received)
+    this->tell_(path, 0, 0, TransferPhase::FAILED);
 }
 
 void CardFiles::end_job_(CardResult result) {

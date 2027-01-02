@@ -98,6 +98,9 @@ its component, written by a script of its `art/` through `components/zilloscope/
   `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).
+- **A long file takes the screen in the effects mode** (`components/zilloscope/transfer.h`): the project's `transfer` screen,
+  optional, instead of the effect, which starts again after it. An effect and a reception at full speed do not fit together
+  on the ESP32.
 
 The example to copy: `tests/esphome/components/zilloscope_test_effect_mosaic/`; a large one: Megazillo's `fighters`.
 

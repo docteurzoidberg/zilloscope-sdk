@@ -13,10 +13,12 @@
    built without the packs' bytes, gets them late, as a page that asks the display for them. With packs on the memory
    card (`assets: sd`), the card is put in just before: the device reads them, and the effect starts once it has its own;
    then again without the card (nocard:<effect>): both draw the unavailable screen.
+   transfer: files sent to the memory card in the effects mode, which take the screen (components/zilloscope/transfer.h),
+   one in two cut on its way, a notification over one of them.
 
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.
 
-   npm run test:mirror                     # every mode of the display, stream (no source), each live effect, each with assets: 60 s each
+   npm run test:mirror                     # every mode of the display, stream (no source), each live effect, each with assets, transfer: 60 s each
    npx tsx simulator/test/mirror-replay.ts 300 effects   # 300 s, one mode
    npx tsx simulator/test/mirror-replay.ts 60 live       # the live effects only
    npx tsx simulator/test/mirror-replay.ts 60 assets     # the effects that read a pack of assets only
@@ -33,6 +35,7 @@ import { LiveCache } from '../../common/live-cache.js';
 import { Mirror } from '../../common/mirror.js';
 import { Firmware } from '../server/firmware.js';
 import { NO_SENSED, type Sensed } from '../shared/messages.js';
+import { CardSender } from '../tools/card-sender.js';
 import { deviceSettings, fillCard, GENERATED, PROJECT, projectConfig, simulatorSettings, startInputs, WEB_MODULE } from '../server/project.js';
 
 const DELAY_MS = 250;  // the page's presentation delay
@@ -60,7 +63,7 @@ interface Frame { hash: number; frame: Uint8Array }
 
 interface Result { compared: number; lines: string[]; mirrored: boolean; unknown: number }
 
-/* `mode`: a mode's name, stream, live:<effect>, assets:<effect> or nocard:<effect> */
+/* `mode`: a mode's name, stream, live:<effect>, assets:<effect>, nocard:<effect> or transfer */
 async function replay(mode: string, durationMs: number): Promise<Result> {
   let seed = 12345;  // jitter: repeatable runs
   const random = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
@@ -79,11 +82,23 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   const live = new LiveCache();  // what the server keeps for a page that connects
   if (liveEffect) for (const name of device.describe().capabilities) device.capability(name, true);
   const sensed: Sensed = { ...NO_SENSED, acceleration: [0, 1, 0] };
+  let sending = false;
   let taps = false;  // whether the live effect takes the taps
   let t = Date.now();
   let last = t;
+  let sender: CardSender | undefined;
+  let sendingSince = 0, sends = 0, notified = false;
+  const sendFiles = (): void => {  // every 14 s, 900 KB in 5 s; one in two stops half-way, and is not heard of again
+    if (!sender || t - sendingSince >= 14_000) {
+      sender = new CardSender(device, `/replay-${++sends}.bin`, 900 * 1024);
+      sendingSince = t;
+    }
+    sender.to(Math.min(sends % 2 ? 1 : 0.5, (t - sendingSince) / 5000));
+    if (sends === 3 && !notified && t - sendingSince > 1000) notified = device.service('notify', { type: '2', content: 'HELLO' });
+  };
   // As the server: the time of the step start, then the step.
   const deviceTick = (): void => {
+    if (sending) sendFiles();
     if (liveEffect) {  // tilted to and fro, now and then a tap; 14 s of sound, then 6 s of quiet
       sensed.acceleration = [Math.sin(t / 1300) * 0.8, 0.6 + 0.3 * Math.cos(t / 2100), 0.2];
       if (taps && random() < 0.01) sensed.taps++;
@@ -112,7 +127,7 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
     t += 30 + Math.round(random() * 10);
     deviceTick();
   }
-  if (mode.startsWith('assets:') && CARD_PACKS) {
+  if ((mode.startsWith('assets:') && CARD_PACKS) || mode === 'transfer') {
     device.capability('sd', true);
     for (let i = 0; i < 3; i++) {
       t += 33;
@@ -122,7 +137,7 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   // The mode under test (stream: held by start_stream, no source, the waiting screen).
   const ok = mode === 'stream' ? device.service('start_stream', {})
     : liveEffect ?? assetsEffect ? device.service('start_effect', { name: (liveEffect ?? assetsEffect)! })
-    : device.service('mode', { name: mode });
+    : device.service('mode', { name: mode === 'transfer' ? effectsMode()! : mode });
   if (!ok) throw new Error(`the device refused ${mode}`);
   // A first tap: taken by the effect, or by the display, which may start the next effect (on_tap of the motion
   // capability). Then the effect under test starts again, and no other tap comes.
@@ -168,6 +183,7 @@ async function replay(mode: string, durationMs: number): Promise<Result> {
   for (const message of live.messages()) mirror.live(message);
   liveMessages.length = 0;
 
+  sending = mode === 'transfer';
   const mirrorFrames = new Map<number, Frame>();
   const end = t + durationMs;
   let nextDevice = t + 33;
@@ -243,6 +259,13 @@ async function liveEffects(): Promise<string[]> {
   return found;
 }
 
+/* The effects mode of a display with a transfer screen */
+function effectsMode(): string | undefined {
+  const configured = projectConfig().catalog?.configured;
+  return configured?.screens.some(({ slot }) => slot === 'transfer')
+    ? configured.modes.find(({ type }) => type === 'effects')?.name : undefined;
+}
+
 /* The replays of the display's effects whose type has a pack of assets */
 function assetsEffects(): string[] {
   const { assets, catalog } = projectConfig();
@@ -257,6 +280,7 @@ const asked = process.argv[3];
 const modes = asked && asked !== 'live' && asked !== 'assets' ? [asked] : asked ? [] : [...projectConfig().modes, 'stream'];
 if (!asked || asked === 'live') modes.push(...(await liveEffects()).map((effect) => `live:${effect}`));
 if (!asked || asked === 'assets') modes.push(...assetsEffects());
+if (!asked && effectsMode()) modes.push('transfer');
 console.log(`${PROJECT}: ${modes.join(', ')}, ${seconds} s each`);
 let failed = false;
 for (const mode of modes) {

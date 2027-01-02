@@ -103,6 +103,11 @@ class Tables(unittest.TestCase):
     def test_slots(self):
         self.assertEqual(python_list("SLOTS"), cpp_strings("screen.cpp", "kSlotNames"))
 
+    def test_optional_slots(self):
+        source = (CORE / "screen.h").read_text()
+        body = re.search(r"slot_optional\(Slot slot\) \{ return ([^;]+);", source).group(1)
+        self.assertEqual(list(python_list("OPTIONAL_SLOTS")), [name.lower() for name in re.findall(r"Slot::(\w+)", body)])
+
     def test_notification_types(self):
         self.assertEqual(python_list("NOTIFICATION_TYPES"), cpp_strings("types.h", "kNotificationTypeNames"))
 

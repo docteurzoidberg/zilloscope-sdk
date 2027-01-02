@@ -352,6 +352,8 @@ void ZilloscopeComponent::loop() {
     return;
   if (this->effect_timing_)
     this->report_effect_timing_(step);
+  if (step - this->last_step_ > 1)
+    this->late_steps_++;
   this->last_step_ = step;
   this->update_time_();
   this->update_capabilities_();

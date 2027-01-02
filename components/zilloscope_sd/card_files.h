@@ -21,6 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "../zilloscope/transfer.h"
+
 namespace zilloscope {
 
 class AssetFiles;      // zilloscope/asset_files.h
@@ -103,6 +105,9 @@ class CardFiles {
   std::function<void(const std::string &path)> removed_own;
   // A pack received, whole, in its place.
   std::function<void()> pack_received;
+  // How far the file being received is: at its start, at each slice, as a pack is read back, at its end. A sender that
+  // goes away says nothing.
+  std::function<void(const Transfer &)> transfer;
 
   // Entries of a folder, `most` at most after the `from` first ones, as the card has them; `more`: others follow.
   CardResult list(const std::string &path, size_t from, size_t most, std::vector<CardEntry> &out, bool &more);
@@ -146,6 +151,8 @@ class CardFiles {
   void step_remove_();
   void step_check_();
   const CardPack *pack_(const std::string &path) const;  // the expected one of that path
+  void tell_(const std::string &path, uint64_t size, uint64_t done, TransferPhase phase) const;
+  void tell_check_() const;  // of the pack received, read back
   CardResult place_(const std::string &partial, const std::string &path);
 
   std::string root_;  // empty: no card

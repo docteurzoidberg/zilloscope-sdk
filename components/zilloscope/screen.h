@@ -1,6 +1,7 @@
 #pragma once
 // Screens: what the controller shows outside the modes, one per slot. Each project brings all of them, drawn for its
-// resolution: the core has none, and the configuration is refused if a slot is missing (zilloscope/__init__.py).
+// resolution: the core has none, and the configuration is refused if a slot is missing (zilloscope/__init__.py), but
+// for the optional ones (slot_optional): what they show is then not shown.
 //
 // Determinism: splash and waiting screens may keep a state: they are created again at their state's start step, with a
 // generator seeded from (seed, slot, start step), and a mirror joining late replays them. The other screens are
@@ -14,20 +15,25 @@
 
 namespace zilloscope {
 
-enum class Slot : uint8_t { SPLASH, WAITING, OTA, STREAM_WAITING, STREAM_REMOTE, OFFLINE, COUNT };
-// "splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"; the notification slot is "notification".
+enum class Slot : uint8_t { SPLASH, WAITING, OTA, STREAM_WAITING, STREAM_REMOTE, OFFLINE, TRANSFER, COUNT };
+// "splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline", "transfer"; the notification slot is
+// "notification".
 const char *slot_name(Slot slot);
 bool slot_from_name(const std::string &name, Slot &slot);
+// The transfer screen: for a display with a memory card (transfer.h).
+constexpr bool slot_optional(Slot slot) { return slot == Slot::TRANSFER; }
 constexpr const char *kNotificationSlot = "notification";
 
 struct ScreenContext {
-  uint64_t elapsed_ms;  // splash, waiting: since the screen started; others: the step's time (step x kStepMs)
+  uint64_t elapsed_ms;  // splash, waiting, transfer: since the screen started; others: the step's time (step x kStepMs)
   uint32_t dt_ms;       // kStepMs
   const WallClock &clock;
   Rng &rng;             // see above
   const char *status;   // waiting: "STARTING" or "SYNCING TIME"; offline: "SINCE 14:32" or ""; ota: "", "DONE" or
-                        // "ERROR"; else ""
-  float progress{0};    // ota: 0 to 1
+                        // "ERROR"; transfer: the same, and "CHECKING" between the two; else ""
+  float progress{0};    // ota, transfer: 0 to 1
+  const char *name{""};    // transfer: the file's name, UTF-8, kMaxTransferLabel bytes at most
+  uint32_t kilobytes{0};  // transfer: its size
 };
 
 class Screen {

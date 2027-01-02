@@ -158,7 +158,9 @@ def button_service(key):
     return service if service in {declared.name for declared in CORE_SERVICES} else None
 
 # Same names and order as Slot (screen.h, kSlotNames), and the notification slot (tests/tools/test_core_tables.py).
-SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline"]
+SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline", "transfer"]
+# Those a configuration may leave out (slot_optional, screen.h): what they show is then not shown.
+OPTIONAL_SLOTS = ("transfer",)  # a file received on the memory card
 NOTIFICATION_SLOT = "notification"
 
 # Namespace of the binding. Not "zilloscope": the shared code owns ::zilloscope, and main.cpp has
@@ -193,7 +195,8 @@ def item_name(value):
 
 SCREENS_SCHEMA = cv.Schema(
     {
-        **{cv.Required(slot): registry.type_ref(registry.KIND_SCREEN, slot=slot) for slot in SLOTS},
+        **{(cv.Optional if slot in OPTIONAL_SLOTS else cv.Required)(slot): registry.type_ref(registry.KIND_SCREEN, slot=slot)
+           for slot in SLOTS},
         cv.Required(NOTIFICATION_SLOT): registry.type_ref(registry.KIND_NOTIFICATION),
     }
 )
@@ -210,7 +213,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_WIDTH): cv.int_range(min=1, max=1024),
             cv.Required(CONF_HEIGHT): cv.int_range(min=1, max=1024),
             cv.Optional(CONF_TIME_ID): cv.use_id(time.RealTimeClock),
-            # Every slot, all required: a missing screen refuses the configuration.
+            # Every slot, all required but OPTIONAL_SLOTS: a missing screen refuses the configuration.
             cv.Required(CONF_SCREENS): SCREENS_SCHEMA,
             # Optional hardware functions, enabled at build time, each with its options (declared by its extension,
             # zilloscope_<capability>; registry.capabilities_schema): an effect that requires one, or an option that

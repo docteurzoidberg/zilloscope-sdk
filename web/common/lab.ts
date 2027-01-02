@@ -20,6 +20,7 @@ const SLOT_HOW: Record<string, string> = {
   stream_waiting: 'Modes: stream (no source)',
   stream_remote: 'Modes: stream with a source, then Tests: hide the relayed frames',
   offline: 'Tests: offline',
+  transfer: 'a file sent to the memory card, in the effects mode',
 };
 
 function targets(catalog: Catalog): Target[] {

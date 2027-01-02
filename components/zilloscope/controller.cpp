@@ -232,6 +232,8 @@ bool Controller::ready() const {
     return false;
   for (size_t i = 0; i < size_t(Slot::COUNT); i++) {
     const bool stateful = Slot(i) == Slot::SPLASH || Slot(i) == Slot::WAITING;
+    if (slot_optional(Slot(i)) && screen_types_[i].type.empty())
+      continue;
     if (screen_types_[i].type.empty() || (!stateful && !screens_[i]))
       return false;
   }
@@ -410,6 +412,11 @@ void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const 
   ScreenContext ctx{now_ms, kStepMs, clock_, rng, status};
   if (slot == Slot::OTA)
     ctx.progress = ota_progress_;
+  if (slot == Slot::TRANSFER) {
+    ctx.progress = float(shown_transfer_.percent) / 100.0f;
+    ctx.name = shown_transfer_.name.c_str();
+    ctx.kilobytes = shown_transfer_.kilobytes;
+  }
   screen->render(canvas, ctx);
 }
 
@@ -448,6 +455,10 @@ void Controller::advance_(uint32_t step) {
     current_.since_step += shift;
     changed_at_ += shift;
     ha_lost_step_ += shift;
+    transfer_heard_ += shift;
+    transfer_told_ += shift;
+    if (shown_transfer_.shown)
+      shown_transfer_.since += shift;
     step_ += shift;
     gap = 1;
   }
@@ -457,9 +468,9 @@ void Controller::advance_(uint32_t step) {
 }
 
 // Effects run on every step of the effects mode, under a notification too: the device and its mirrors then
-// share the same effect state whatever was on screen.
+// share the same effect state whatever was on screen. Not while a file received has the screen: it starts again after.
 void Controller::advance_effect_() {
-  if (!effect_ || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
+  if (!effect_ || shown_transfer_.shown || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
     return;
   const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
   const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_, clock_};
@@ -660,6 +671,7 @@ void Controller::run_step_(uint32_t step) {
     advance_lifecycle_();
     advance_stream_();
     advance_assets_();
+    advance_transfer_();
   }
   advance_effect_();
   if (live_recorder_ && live_followable())
@@ -793,10 +805,12 @@ void Controller::render_state_() {
       }
       break;
     case State::MAIN:
-      if (setup_.extension().empty())
-        render_mode_();
-      else
+      if (!setup_.extension().empty())
         setup_.render(canvas_);
+      else if (shown_transfer_.shown)
+        render_slot_(Slot::TRANSFER, canvas_, elapsed_ms_(shown_transfer_.since), transfer_status(shown_transfer_.phase));
+      else
+        render_mode_();
       break;
     case State::NOTIFY:
       notification_done_ = !render_notification_();  // a blank frame at its end

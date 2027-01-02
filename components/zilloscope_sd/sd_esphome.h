@@ -21,6 +21,7 @@
 #include <freertos/semphr.h>
 #include <freertos/task.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -79,6 +80,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   // The packs the display expects on the card, told once; `pack_received`, in poll(): one of them has come.
   void expect_packs(std::vector<::zilloscope::AssetRequest> packs);
   std::function<void()> pack_received;
+  // In poll(): how far the file being received is (card_files.h), each percent and at least every second.
+  std::function<void(const ::zilloscope::Transfer &)> transfer;
 
   // Work on the card's files (card_files.h), done in the task, after what was asked before; a job it starts goes on
   // there, a step at a time. Waits for it: never from ESPHome's loop. False if it was not done, and will not be: the
@@ -106,7 +109,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   };
   // What the task tells the loop.
   struct Event {
-    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED, ASSET, PACK } kind;
+    enum Kind { MOUNTED, UNMOUNTED, ROOM, LOST, READ, LOOKED, TESTED, EJECTED, ASSET, PACK, TRANSFER } kind;
     std::vector<::zilloscope::StoredImageInfo> images;  // MOUNTED
     uint64_t used = 0, total = 0;                       // MOUNTED, ROOM
     std::string id;                                     // LOST
@@ -117,6 +120,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
     ::zilloscope::SdCard::State state = ::zilloscope::SdCard::NONE;  // LOOKED: no card mounted, and why
     ::zilloscope::SdWitness witness;                    // TESTED
     ::zilloscope::AssetRead asset;                      // ASSET
+    ::zilloscope::Transfer transfer;                    // TRANSFER
   };
 
   static void task_(void *self);
@@ -131,6 +135,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
   void looked_(::zilloscope::SdCard::State state);
   void tell_(Event *event);
   void tell_room_();
+  void tell_transfer_(const ::zilloscope::Transfer &transfer);
   bool ask_(Op *op);
   void handle_(Event &event);
 
@@ -141,6 +146,8 @@ class SdImageStore : public ::zilloscope::ImageStore {
   std::unique_ptr<::zilloscope::FileImageStore> files_;
   ::zilloscope::AssetFiles assets_;
   ::zilloscope::CardFiles card_files_;
+  ::zilloscope::Transfer told_transfer_;  // as last told to the loop, and when
+  TickType_t told_transfer_at_{0};
   uint64_t told_free_{0};  // the card's free bytes, as last told to the loop
   bool writing_ok_ = false;
   bool ejected_ = false;  // ejected, not taken out yet
@@ -172,10 +179,13 @@ class CardRoute : public zilloscope_web_esphome::WebRoute {
   void begin(size_t total) override { this->exchange_.begin(total); }
   void receive(const uint8_t *data, size_t length) override;
   void answer(AsyncWebServerRequest *request) override;
+  // From ESPHome's loop: whether what is received may come as fast as the network brings it.
+  void set_full_speed(bool full) { this->full_speed_ = full; }
 
  protected:
   ::zilloscope::CardExchange exchange_;
   size_t unpaused_{0};  // bytes received since the last pause
+  std::atomic<bool> full_speed_{false};
 };
 
 class SdBinding : public CapabilityBinding {
@@ -197,6 +207,9 @@ class SdBinding : public CapabilityBinding {
   CardRoute route_{store_};
   zilloscope_web_esphome::ZilloscopeWebComponent *web_ = nullptr;
   ::zilloscope::SdExtension *extension_ = nullptr;
+  void pace_();
+  uint32_t late_seen_{0};   // ZilloscopeComponent::late_steps()
+  bool transfer_slow_{false};  // the file being received made the display late
 };
 
 }  // namespace esphome::zilloscope_esphome

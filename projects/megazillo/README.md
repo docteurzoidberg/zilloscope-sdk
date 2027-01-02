@@ -9,7 +9,7 @@ enclosure in 3D, assembled or exploded: [the mockup](https://docteurzoidberg.git
 
 | Folder | Content |
 |---|---|
-| `esphome/components/megazillo_screens/megazillo_screen_<name>/` | a screen, in a component of its own: `splash` (the falling title), `waiting` (the radar), `notification`, `ota` (its progress), `stream_waiting`, `stream_remote` (a stream whose frames a mirror cannot get), `offline` |
+| `esphome/components/megazillo_screens/megazillo_screen_<name>/` | a screen, in a component of its own: `splash` (the falling title), `waiting` (the radar), `notification`, `ota` (its progress), `stream_waiting`, `stream_remote` (a stream whose frames a mirror cannot get), `offline`, `transfer` (a file received on the memory card) |
 | `esphome/components/megazillo_views/megazillo_view_<name>/` | the view of a mode, in a component of its own: `clock`, `weather`, `tiles`, `media`, `flights`; its options and what it declares in `__init__.py` |
 | `esphome/components/megazillo_effects/megazillo_effect_<type>/` | an effect type, in a component of its own: its code, its options and its icon (`__init__.py`), its tests (`tests/`); their options: [Megazillo's effects](https://docteurzoidberg.github.io/zilloscope-docs/user/projects/megazillo-effects) |
 | `esphome/devices/megazillo.yaml` | shared YAML: screens, modes `clock`, `weather`, `effects`, `paint`, `tiles`, `media`, `flights`, the list of effects, the core's entities, the paint extension (`zilloscope_paint:`), the web page (`zilloscope_web:`), the capabilities |

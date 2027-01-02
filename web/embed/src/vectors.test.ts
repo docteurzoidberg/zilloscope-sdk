@@ -140,7 +140,9 @@ test('the home tab: REQUEST, POWER and BRIGHTNESS written; INFO and STATE read',
     assert.equal(fields[Field.MODE], 'time');
     assert.equal(fields[Field.EFFECT], 'none');
     assert.equal(fields[Field.NOTIFICATION_TYPE], '-1', 'no notification');
-    assert.equal(Object.keys(Field).length, fields.length, 'every field the page knows, none more');
+    // TRANSFER, the last one, is only there during a transfer
+    assert.equal(Field.TRANSFER, fields.length, 'every field the page knows, none more');
+    assert.equal(Object.keys(Field).length, fields.length + 1);
   } finally {
     mock.timers.reset();
   }

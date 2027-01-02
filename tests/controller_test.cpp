@@ -111,6 +111,14 @@ void test_configuration() {
   partial.controller.add_mode("time", "clock", {{"view", "test_clock"}});
   check(!partial.controller.ready(), "config: a missing slot (offline), not ready");
 
+  Device optional(false);
+  for (size_t i = 0; i < size_t(Slot::COUNT); i++)
+    if (!slot_optional(Slot(i)))
+      optional.controller.set_screen(slot_name(Slot(i)), "test_screen", {});
+  optional.controller.set_screen(kNotificationSlot, "test_notification", {});
+  optional.controller.add_mode("time", "clock", {{"view", "test_clock"}});
+  check(optional.controller.ready(), "config: without the optional slot (transfer), ready");
+
   check(c.modes() == std::vector<std::string>({"time", "meteo", "effects"}), "config: modes in order");
   check(c.effects() == std::vector<std::string>({"sparks", "fill"}), "config: effects in order");
   const std::vector<InputSpec> inputs = c.inputs();
@@ -454,7 +462,7 @@ void test_display_state() {
             d.notification_since == 789 && d.notification_timeout_ms == 15000 && d.brightness == 200 &&
             d.seed == 0x4D5A4C4F && !d.live && !d.clock && d.shift == 100000 && d.utc_offset_known &&
             d.utc_offset == -300 && d.capabilities == 0x5a && d.setup_extension == "light" && d.setup_step == 2 &&
-            d.item == s.item && d.asset == 2,
+            d.item == s.item && d.asset == 2 && d.transfer == ShownTransfer(),
         "display state: every field back (" + text + ")");
   DisplayState unchosen = s;
   unchosen.item = ItemChoice();
@@ -493,6 +501,19 @@ void test_display_state() {
   const size_t length = encode_display_state(big).size();
   check(length <= kMaxDisplayState, "display state: the longest is " + std::to_string(length) + " characters, under " +
                                         std::to_string(kMaxDisplayState));
+
+  // A file received has the screen only in the effects mode (no item there), without a setup assistant
+  big.setup_extension.clear();
+  big.setup_step = 0;
+  big.item = ItemChoice();
+  big.transfer = {true, 4294967295u, TransferPhase::FAILED, 100, uint32_t(0x7FFFFFFF / 1024 + 1),
+                  transfer_label(std::string(100, 'x'))};
+  const std::string receiving = encode_display_state(big);
+  check(receiving.size() <= kMaxDisplayState && decode_display_state(receiving, d) && d.transfer == big.transfer,
+        "display state: a transfer, the longest is " + std::to_string(receiving.size()) + " characters");
+  check(transfer_label("a;b:c") == "a_b_c" && transfer_label("été.png") == "été.png" &&
+            transfer_label(std::string(21, 'x') + "éabc") == std::string(21, 'x') + "..",
+        "transfer: a name fit for the display state");
 
   // A device before the stream, clock and shift fields: live, with the time, no shift.
   const std::string old = text.substr(0, text.find(";0;0;100000"));
@@ -2332,6 +2353,68 @@ void test_assets_sent() {
   check(d.device->card_assets().size() == 3, "sent: the packs expected stay the same");
 }
 
+// A file received on the memory card (transfer.h): it takes the screen in the effects mode, the same on the mirror,
+// then the effect starts again; a short one, or one in another mode, does not.
+void test_transfer() {
+  CardDevice d(0);
+  d.run(kStartSteps);
+  d.start("sparks");
+  d.run(30);
+  const auto send = [&d](uint64_t done, TransferPhase phase = TransferPhase::RECEIVING, uint64_t size = 1000000) {
+    d.device->card_transfer({"photo.png", size, done, phase});
+    d.run(1);
+  };
+  const auto shown = [&d] { return d.device->shown_transfer().shown; };
+  const auto red = [&d] { return d.device->frame().data()[(size_t(g_width) * g_height - 1) * 3]; };
+  send(0, TransferPhase::RECEIVING, 200000);
+  check(!shown() && !d.device->transfer_at_full_speed(), "transfer: a short file, the effect goes on, slowly");
+  send(200000, TransferPhase::DONE, 200000);
+  d.run(60);
+
+  uint32_t since = d.device->effect_since();
+  for (uint64_t done = 0; done < 1000000; done += 20000)
+    send(done);
+  check(shown() && red() == slot_red(Slot::TRANSFER) && d.device->transfer_at_full_speed(), "transfer: its screen");
+  check(d.device->shown_transfer().percent >= 80 && d.device->shown_transfer().name == "photo.png" &&
+            d.device->shown_transfer().kilobytes == 977, "transfer: how far it is");
+  check(d.device->effect() == "sparks" && d.device->effect_since() == since, "transfer: the effect waits");
+  send(1000000, TransferPhase::CHECKING);
+  check(d.device->shown_transfer().phase == TransferPhase::CHECKING, "transfer: read back");
+  send(1000000, TransferPhase::DONE);
+  d.run(Controller::kTransferResultSteps - 2);
+  check(shown() && d.device->shown_transfer().phase == TransferPhase::DONE, "transfer: its result stays a moment");
+  d.run(3);
+  check(!shown() && d.device->effect() == "sparks" && d.device->effect_since() > since, "transfer: the effect again");
+
+  // Cut, over a notification; another effect asked for meanwhile
+  send(0);
+  d.device->call("notify", {{"type", "2"}, {"content", "HELLO"}});
+  d.run(5);
+  check(d.device->state() == State::NOTIFY && shown(), "transfer: a notification over it");
+  d.start("fill");
+  d.run(Controller::kTransferSilence);
+  check(shown() && d.device->shown_transfer().phase == TransferPhase::FAILED, "transfer: its sender gone, failed");
+  d.run(Controller::kTransferResultSteps + 2);
+  check(!shown() && d.device->effect() == "fill", "transfer: the effect asked for meanwhile");
+
+  // The mode left, then back while the file still comes; no screen in another mode
+  send(0);
+  check(shown(), "transfer: again");
+  d.device->call("mode", {{"name", "time"}});
+  send(20000);
+  send(40000);
+  check(!shown() && d.device->transfer_running() && d.device->transfer_at_full_speed(), "transfer: not in another mode");
+  d.device->call("mode", {{"name", "effects"}});
+  send(60000);
+  send(80000);
+  check(shown(), "transfer: back to the effects, its screen");
+  send(1000000, TransferPhase::DONE);
+  d.run(60);
+  check(!shown(), "transfer: over");
+  check(d.differences == 0, "transfer: the same on the mirror (" + std::to_string(d.differences) + " of " +
+                                std::to_string(d.compared) + ")");
+}
+
 void test_assets_unavailable() {
   CardDevice d(0, false);
   d.run(kStartSteps);
@@ -2621,6 +2704,7 @@ int main() {
     test_assets_changes_while_loading();
     test_assets_unavailable();
   test_assets_sent();
+  test_transfer();
     std::printf("controller, %d x %d: %d failure(s)\n", g_width, g_height, g_failures - before);
   }
   return g_failures == 0 ? 0 : 1;

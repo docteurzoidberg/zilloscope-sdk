@@ -417,6 +417,14 @@ void test_packs() {
   int received = 0;
   share_card(files, packs, [] { return nullptr; }, [](const std::string &) {});
   files.pack_received = [&received] { received++; };
+  std::string told;  // the transfer's phases, each once, and the last progress
+  Transfer last;
+  files.transfer = [&](const Transfer &transfer) {
+    const char phase = "rcdf"[size_t(transfer.phase)];
+    if (told.empty() || told.back() != phase)
+      told += phase;
+    last = transfer;
+  };
   const std::string folder = "/zilloscope/assets/";
   CardUpload upload{folder + asset_file(one), one.digest, one.size, true};
   uint64_t offset;
@@ -431,6 +439,7 @@ void test_packs() {
   check(packs_of(files) == "-one -two ", "a pack half there: its part is of use");
   expect("a pack, again", files.upload_begin(upload, offset), CardResult::OK);
   check(offset == 20000, "a pack gone on with");
+  check(told == "r" && last.name == "one" && last.done == 20000 && last.size == first.size(), "a pack: how far it is, told");
   expect("a pack, the rest", files.upload_write(upload, 20000, first.data() + 20000, first.size() - 20000), CardResult::OK);
   expect("a pack, ended", files.upload_end(upload), CardResult::OK);
   check(files.job().running && files.job().kind == CardJob::CHECK && !there(upload.path), "read back first");
@@ -443,13 +452,16 @@ void test_packs() {
   expect("a pack, read back", finish(files).result, CardResult::OK);
   check(get(upload.path) == first && received == 1 && files.job().bytes == first.size(), "a pack in its place, told");
   check(packs_of(files) == "+one -two ", "one there");
+  check(told == "rcd" && last.done == last.size, "a pack: received, read back, there (" + told + ")");
   expect("checked", files.start(CardJob::CHECK, upload.path), CardResult::OK);
   expect("checked: good", finish(files).result, CardResult::OK);
+  check(told == "rcd", "checked: nothing received, nothing told");
 
   // Another content: never in its place
   Bytes bad = first;
   bad[30000] ^= 1;
   expect("altered", send_pack(files, upload, bad), CardResult::DAMAGED);
+  check(told == "rcdrcf", "altered: told (" + told + ")");
   expect("another version", send_pack(files, upload, former), CardResult::DAMAGED);
   expect("not a pack", send_pack(files, upload, sample(first.size())), CardResult::DAMAGED);
   check(get(upload.path) == first && received == 1 && packs_of(files) == "+one -two ", "the good one stays, nothing left");

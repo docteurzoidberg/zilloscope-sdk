@@ -61,7 +61,8 @@ dots) is in the core, `zilloscope_fx/look.h`. The skeleton's placeholder goes aw
 
 Required slots: `splash` (with `duration_ms() > 0`), `waiting`, `notification`, `ota` (`ctx.progress`,
 `ctx.status`), `stream_waiting`, `stream_remote`, `offline` (mirrors only). Without one of them, the configuration is
-refused.
+refused. Optional, for a display with a memory card: `transfer`, a file received on it in the effects mode (`ctx.name`,
+`ctx.kilobytes`, `ctx.progress`, `ctx.status`).
 
 **Effects**: to write one, load the `new-effect` skill (in git): mock-ups first, the drawing kits, the rules, the render
 budget, the measurements; and read the core's sheet on fast effects, `components/zilloscope_fx/PERFORMANCE.md`, before
