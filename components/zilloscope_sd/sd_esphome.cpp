@@ -707,7 +707,16 @@ void SdBinding::loop() {
 void SdBinding::pace_() {
   const ::zilloscope::Controller &controller = *this->parent_->controller();
   const uint32_t late = this->parent_->late_steps();
-  if (!controller.transfer_running())
+  const bool receiving = controller.transfer_running();
+  if (receiving && !this->receiving_) {
+    this->receiving_since_ = millis();
+    this->late_before_ = late;
+  } else if (!receiving && this->receiving_) {
+    ESP_LOGI(TAG, "A file received in %u ms, %u late steps%s", unsigned(millis() - this->receiving_since_),
+             unsigned(late - this->late_before_), this->transfer_slow_ ? ", slowed down" : "");
+  }
+  this->receiving_ = receiving;
+  if (!receiving)
     this->transfer_slow_ = false;
   else if (late != this->late_seen_ && !controller.shown_transfer().shown)
     this->transfer_slow_ = true;
