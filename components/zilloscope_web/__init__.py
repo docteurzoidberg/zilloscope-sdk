@@ -1,8 +1,9 @@
 """Web page of a display (PLAN-WEB), served by the display itself: our page at /, its web channel (protocol.h) over a
-WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own interface in a tab of the page.
+WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and the display's entities and logs in two tabs of the page.
 
     zilloscope_web:
-      esphome_ui: true    # ESPHome's interface (entities, logs) in a tab, for a display used without Home Assistant
+      esphome_ui: true    # the Logs and ESPHome (entities) tabs, for a display used without Home Assistant; ESPHome's
+                          # own interface is a component apart (zilloscope_web_original)
       ws_port: 81         # the WebSocket of the web channel
       brightness_light:   # the light whose brightness is the display's (else the core's brightness number)
       mirror: false       # the display live in the home tab: embeds the mirror module (built with Emscripten);
@@ -12,9 +13,7 @@ WebSocket on a second ESP-IDF HTTP server, an HTTP fallback, and ESPHome's own i
                           # the two app partitions; a new partition table, flashed over USB once
 
 Built on ESPHome's web_server_base, without forking it: our handler is added before web_server's, so / is ours.
-With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs); the script
-of its v3 interface is taken at compile time from the installed ESPHome's embedded page and served by us, so that
-the tab creates <esp-app> in our page. Measured on the Zillominee (PLAN-WEB, W1 and W2): Nagle off on every socket,
+With esphome_ui, web_server is loaded for its C++ only (states over /events, REST of the entities, logs). Measured on the Zillominee (PLAN-WEB, W1 and W2): Nagle off on every socket,
 ESPHome's loop woken up for each message.
 """
 import gzip
@@ -153,7 +152,7 @@ def _final_validate(config):
     if web_server is not None:
         if web_server.get("local") and config[CONF_ESPHOME_UI]:
             raise cv.Invalid("web_server local: true embeds ESPHome's page a second time: remove it, "
-                             "zilloscope_web serves the interface (esphome_ui)")
+                             "zilloscope_web_original: has the interface in a tab")
     tab_modules(full)
     registry.extension_routes(full)
     # The HTTP fallback frames each answer with a u16 length: a whole image (paint's CANVAS, storage's IMAGE) must fit.
@@ -182,22 +181,6 @@ def _served(name: str, data: bytes) -> None:
     _progmem(f"{name}_GZ", gzip.compress(data, 9, mtime=0))
     digest = hashlib.sha256(data).hexdigest()[:16]
     cg.add_global(cg.RawStatement(f'extern const char {name}_ETAG[] = "\\"{digest}\\"";'))
-
-
-def _esphome_v3_script() -> bytes:
-    """The <script type=module> of the installed ESPHome's embedded v3 page (INDEX_GZ of server_index_v3.h)."""
-    import esphome.components.web_server as web_server
-
-    path = Path(web_server.__file__).parent / "server_index_v3.h"
-    match = re.search(r"constexpr uint8_t INDEX_GZ\[\] PROGMEM = \{(.*?)\};", path.read_text(encoding="utf-8"), re.S)
-    if match is None:
-        raise cv.Invalid(f"{path} changed: no INDEX_GZ array (esphome_ui: false to build without the interface)")
-    page = gzip.decompress(bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", match.group(1))))
-    scripts = re.findall(rb"<script type=module[^>]*>(.*?)</script>", page, re.S)
-    if len(scripts) != 1:
-        raise cv.Invalid(f"{path} changed: {len(scripts)} module scripts in its page, 1 expected "
-                         "(esphome_ui: false to build without the interface)")
-    return scripts[0]
 
 
 # Set while a mirror module builds: a validation under it must not build one again
@@ -280,14 +263,14 @@ async def to_code(config):
 
     page = (Path(__file__).parent / "page.html").read_bytes()
     _served("ZILLOSCOPE_WEB_PAGE", page)
-    # The views of the extensions' tabs, modules apart: only a display that has the tab pays for it
-    for name, path in tab_modules(CORE.config).items():
-        module = f"ZILLOSCOPE_WEB_TAB_{name.upper()}"
-        _served(module, path.read_bytes())
+    # The views of the extensions' tabs, modules apart, and the scripts they load: only a display that has the tab pays for it
+    views = {name: path.read_bytes() for name, path in tab_modules(CORE.config).items()}
+    for name, script in {**views, **registry.tab_scripts(CORE.config)}.items():
+        module = f"ZILLOSCOPE_WEB_TAB_{name.upper().replace('/', '_')}"
+        _served(module, script)
         cg.add(var.add_tab_module(name, *(cg.RawExpression(module + part) for part in ("_GZ", "_GZ_SIZE", "_ETAG"))))
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
-        _served("ZILLOSCOPE_WEB_ESPHOME_JS", _esphome_v3_script())
     if config[CONF_MIRROR]:
         cg.add_define("USE_ZILLOSCOPE_WEB_MIRROR")
         cg.add(var.set_mirror(True))

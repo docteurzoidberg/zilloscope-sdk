@@ -180,7 +180,7 @@ zilloscope_paint:
   image_count_sensor:
     name: Paint images
 
-# The display's own web page (http://<display>/). ESPHome's interface in a tab of the page (esphome_ui, on by default).
+# The display's own web page (http://<display>/). Logs and entities in two tabs (esphome_ui, on by default).
 # The simulator serves it on its web_port.
 zilloscope_web:
 

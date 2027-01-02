@@ -56,6 +56,10 @@ A component brings two kinds of things to the core, each declared once in its Py
   A view imports Lit, the look and the icons from `zilloscope/page` (`web/embed/src/page.ts`), which the page shares, and
   `zilloscope/common/...` (`web/common/`). The whole example, with a route: `zilloscope_test_extension`
   (`tests/esphome/components/`).
+- **A script a tab's view loads, made when the firmware is built** (`registry.Tab`, `scripts`): a Python function that
+  returns its bytes, served beside the view (`/zilloscope/tabs/<tab>/<script>.js`). ESPHome's own interface is one, in an
+  optional component that only brings a tab (`components/zilloscope_web_original/`): without its block in the device's
+  YAML, neither the script nor a link to it is in the firmware.
 - The core is itself an extension, `core` (`CORE_ENTITIES`, `CORE_SERVICES`, its Home tab), implemented by the
   controller and `core_entities.h`.
 - **Capabilities** are extensions bound to hardware (`light`, `mic`, `motion`, `presence`, `rtc`, `sd`,

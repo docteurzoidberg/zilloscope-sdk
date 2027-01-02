@@ -1,7 +1,6 @@
 /* The page's light or dark theme: chosen with the header's button, kept in the browser, the system's by default. Set
-   on <html> (data-theme, color-scheme): the colour variables of page.html follow it, and so do the native controls,
-   the browser's colours of ESPHome's tab (Canvas, CanvasText) and ESPHome's own interface (esphome-tab). page.html
-   sets it before the page is drawn, from the same key. */
+   on <html> (data-theme, color-scheme): the colour variables of page.html follow it, and so do the native controls
+   and ESPHome's own interface (components/zilloscope_web_original). page.html sets it before the page is drawn, from the same key. */
 export type Theme = 'dark' | 'light';
 
 const KEY = 'zilloscope-theme';

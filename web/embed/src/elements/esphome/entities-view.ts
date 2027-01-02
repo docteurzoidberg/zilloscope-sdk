@@ -1,7 +1,8 @@
 /* The ESPHome tab: the display's entities drawn by the page from ESPHome's web API (esphome/entities.ts), in the
    page's look (mockup esphome-entities of PLAN-WEB: the list, with the console's diagnostics). Nothing is known in
    advance: whatever entities the device's YAML declares come from /events and are drawn by their domain; a domain
-   not drawn here shows its state and a way to ESPHome's own interface. The firmware tells only which entities the
+   not drawn here shows its state, and a way to ESPHome's own interface in a display that has its tab
+   (components/zilloscope_web_original). The firmware tells only which entities the
    home tab already drives (/zilloscope/info home_entities): tagged "home", left out unless "all" is chosen. The
    stream is open only while the tab is shown (each one takes a connection of the display). */
 import { LitElement, css, html, nothing } from 'lit';
@@ -13,6 +14,9 @@ import {
 } from '../../esphome/entities';
 import { icons, type IconName } from '../../icons';
 import { theme } from '../../style';
+
+/* The name of the tab of ESPHome's own interface, when the display has it */
+export const ORIGINAL = 'original';
 
 const ALL_KEY = 'zilloscope-esphome-all';  // "all": the entities the home tab drives shown too
 const OPEN_KEY = 'zilloscope-esphome-closed';  // the groups folded, kept in the browser
@@ -42,6 +46,7 @@ export class EntitiesView extends LitElement {
   static properties = {
     active: { type: Boolean },
     home: { attribute: false },
+    original: { type: Boolean },
     all: { state: true },
     closed: { state: true },
     message: { state: true },
@@ -50,6 +55,7 @@ export class EntitiesView extends LitElement {
 
   declare active: boolean;
   declare home: string[];
+  declare original: boolean;  // the display has ESPHome's own interface, in a tab
   declare all: boolean;
   declare closed: Set<string>;
   declare message: string;
@@ -199,8 +205,8 @@ export class EntitiesView extends LitElement {
       ${this.device?.ota ? this.renderUpdate() : nothing}
 
       ${this.message ? html`<p class="message">${this.message}</p>` : nothing}
-      <p class="note">An entity this tab does not draw shows its state:
-        <button class="link" @click=${() => emit(this, 'classic', true)}>ESPHome's own interface</button> has all of them.</p>
+      ${this.original ? html`<p class="note">An entity this tab does not draw shows its state:
+        <button class="link" @click=${() => emit(this, 'open-tab', ORIGINAL)}>ESPHome's own interface</button> has all of them.</p>` : nothing}
     </div>`;
   }
 
@@ -245,7 +251,7 @@ export class EntitiesView extends LitElement {
       case 'sensor': return this.reading(e);
       case 'text_sensor': return this.text(e);
       default: return html`<span class="value">${e.state || String(e.value ?? '')}</span>
-        <button class="btn small" title="Drawn by ESPHome's own interface" @click=${() => emit(this, 'classic', true)}>ESPHome</button>`;
+        ${this.original ? html`<button class="btn small" title="Drawn by ESPHome's own interface" @click=${() => emit(this, 'open-tab', ORIGINAL)}>ESPHome</button>` : nothing}`;
     }
   }
 

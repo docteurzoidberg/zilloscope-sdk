@@ -337,6 +337,25 @@ class ExtensionEntities(Registered):
             with self.assertRaisesRegex(ValueError, "a tab's view is a module"):
                 self.declare("bad", tab=registry.Tab("Bad", module=module, view=view))
 
+    def test_scripts_of_a_tab(self):
+        # a script made when the firmware is built, for the tab's view; an extension that only brings a tab has no
+        # implementation: the controller adds none
+        tab = registry.Tab("Own", module="own.js", view="zs-own", scripts=(("made", lambda: b"let a;"),))
+        self.declare("own", tab=tab)
+        full = self.full(test_registry={})
+        self.assertEqual(registry.tab_scripts(full), {f"{name('own')}/made": b"let a;"})
+        self.assertEqual(registry.tab_scripts(self.full()), {})
+        self.assertEqual(registry.added_extensions(full), [])
+        for bad in (registry.Tab("Bad", scripts=(("made", bytes),)),  # no view to load it
+                    registry.Tab("Bad", module="own.js", view="zs-own", scripts=(("made", b"let a;"),))):
+            with self.assertRaisesRegex(ValueError, "a tab's scripts are"):
+                self.declare("bad", tab=bad)
+
+    def test_esphome_script(self):
+        # the script of ESPHome's own interface, still found in the installed ESPHome: an element <esp-app>
+        import esphome.components.zilloscope_web_original as original  # noqa: PLC0415
+        self.assertIn(b"esp-app", original.v3_script())
+
     def test_tab_module_built_for_the_page(self):
         # a module missing, without the number of the page's interface, or built for another one: refused
         import esphome.components.zilloscope_web as web  # noqa: PLC0415

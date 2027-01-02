@@ -1,5 +1,5 @@
 /* The page's shell: the top bar (the display's name and size, a button per tab the display lists (tabs.ts), its logs
-   and ESPHome's interface when the display serves it, a heart that beats at each answer of the display, the theme) and
+   and its ESPHome entities when it has ESPHome's web server, a heart that beats at each answer of the display, the theme) and
    the open tab below. */
 import { LitElement, css, html, nothing, svg } from 'lit';
 
@@ -10,7 +10,7 @@ import { displayTabs } from '../views';
 import { icons } from '../icons';
 import { theme } from '../style';
 import { currentTheme, onTheme, setTheme, type Theme } from '../theme';
-import './esphome-tab';
+import { ORIGINAL } from './esphome/entities-view';
 import './logs-view';
 
 /* The page's Z of 8 x 8 pixels, as its icon in page.html (there on a dark square) */
@@ -68,18 +68,9 @@ export class ZilloscopeApp extends LitElement {
       this.stops.push(() => clearInterval(timer));
     }
     this.stopTheme = onTheme((theme) => (this.theme = theme));
-    // ESPHome's interface stays in the document's DOM, outside the shadow roots: a child of this element, slotted
-    if (this.channel.info.esphome_ui && !this.querySelector('zs-esphome')) {
-      const tab = document.createElement('zs-esphome') as HTMLElement & { home: string[] };
-      tab.slot = 'esphome';
-      tab.home = this.channel.info.home_entities ?? [];
-      this.appendChild(tab);
-    }
   }
 
   updated(changed: Map<string, unknown>): void {
-    const tab = this.querySelector('zs-esphome') as (HTMLElement & { active: boolean }) | null;
-    if (tab) tab.active = this.tab === 'esphome';
     if (changed.has('tab')) this.renderRoot.querySelector('nav .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // The heart beats once per answer to a ping
     if (this.channel.pongs !== this.beats) {
@@ -137,7 +128,8 @@ export class ZilloscopeApp extends LitElement {
     <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)} @drawer-closed=${() => (this.drawer = false)}>
       ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name} @drawer=${(e: CustomEvent<string>) => this.setDrawer(f.name, e.detail)}>${f.render(this.channel, this.tab === f.name, this.drawer && this.tab === f.name)}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
-        <section ?hidden=${this.tab !== 'esphome'}><slot name="esphome"></slot></section>` : nothing}
+        <section ?hidden=${this.tab !== 'esphome'}><zs-entities ?active=${this.tab === 'esphome'} .home=${info.home_entities ?? []}
+          ?original=${this.tabs.some((f) => f.name === ORIGINAL)}></zs-entities></section>` : nothing}
       ${this.tabs.length === 0 && !info.esphome_ui ? html`<p class="none">This display's page has no tab: its firmware
         is older than the page.</p>` : nothing}
     </main>`;

@@ -15,16 +15,11 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-// Written by __init__.py into main.cpp (gzip): our page, the script of ESPHome's v3 interface, the mirror module (and the
-// views of the tabs, given by add_tab_module()).
+// Written by __init__.py into main.cpp (gzip): our page, the mirror module (and the views of the tabs, given by
+// add_tab_module()).
 extern const uint8_t ZILLOSCOPE_WEB_PAGE_GZ[];
 extern const size_t ZILLOSCOPE_WEB_PAGE_GZ_SIZE;
 extern const char ZILLOSCOPE_WEB_PAGE_ETAG[];
-#ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
-extern const uint8_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ[];
-extern const size_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE;
-extern const char ZILLOSCOPE_WEB_ESPHOME_JS_ETAG[];
-#endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
 extern const uint8_t ZILLOSCOPE_WEB_MIRROR_GZ[];
 extern const size_t ZILLOSCOPE_WEB_MIRROR_GZ_SIZE;
@@ -182,7 +177,7 @@ void ZilloscopeWebComponent::dump_config() {
                 "Zilloscope web page:\n"
                 "  Size: %u x %u\n"
                 "  WebSocket port: %u (%s)\n"
-                "  ESPHome interface: %s\n"
+                "  Logs and entities: %s\n"
                 "  Mirror: %s",
                 this->api_.width(), this->api_.height(), this->ws_port_,
                 this->ws_server_ != nullptr ? "running" : "NOT STARTED",
@@ -488,11 +483,6 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     this->send_asset_(request, url.c_str() + strlen(ASSETS_PREFIX));
   } else if (url == "/zilloscope/message" && request->method() == HTTP_POST) {
     this->handle_message_post_(request);
-#ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
-  } else if (url == "/zilloscope/esphome.js") {
-    send_file(request, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ, ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE,
-              ZILLOSCOPE_WEB_ESPHOME_JS_ETAG);
-#endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
   } else if (url == "/zilloscope/mirror.js") {
     send_file(request, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE,

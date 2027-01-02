@@ -168,7 +168,7 @@ std::string web_json_list(const std::vector<std::string> &items);
 struct WebInfo {
   std::string name;
   uint16_t ws_port = 81;
-  bool esphome_ui = false;           // ESPHome's interface served in the page
+  bool esphome_ui = false;           // ESPHome's web server is there: the page's Logs and ESPHome tabs
   std::string gallery;               // the add-on's gallery of the display, empty: none
   std::string home_entities = "[]";  // a JSON list of "domain/name": the entities the home tab drives
   std::string ws_token;              // to give in the WebSocket's address (/ws?token=…), empty: none asked

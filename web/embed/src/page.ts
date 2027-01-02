@@ -10,6 +10,7 @@ export { DeviceStore, imageName, sizeText, toPng, volumeLabel } from './display-
 export { emit } from './events';
 export { icons } from './icons';
 export { theme } from './style';
+export { currentTheme, onTheme } from './theme';
 
 /* Types cost nothing: any may be added or changed */
 export type { PropertyValues } from 'lit';

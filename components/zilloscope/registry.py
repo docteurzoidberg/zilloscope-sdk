@@ -139,7 +139,9 @@ class Tab:
     display's storage is there ("sd": the memory card). when: a function of the extension's block, whether the display
     has the tab; always without one. module, view: the tab's own view, a JavaScript file of the component's folder (built
     from its web/ folder by web/embed/build.ts, its CSS inside) and the element it defines ("zs-files"): embedded with the page only in a
-    display that has the tab, and loaded by the page when the tab is first opened (web/embed/src/page.ts)."""
+    display that has the tab, and loaded by the page when the tab is first opened (web/embed/src/page.ts). scripts: other
+    scripts the view loads itself, that are not in the repository but made when the firmware is built: ((name, a function
+    that returns its bytes), ...), served at /zilloscope/tabs/<the tab's name>/<name>.js by the device only."""
 
     label: str
     description: str = ""
@@ -148,6 +150,7 @@ class Tab:
     when: object = None
     module: str = ""
     view: str = ""
+    scripts: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -191,11 +194,15 @@ def _check_tab(tab, what):
                                                              _ELEMENT_PATTERN.match(tab.view)):
         raise ValueError(f"zilloscope: {what}: a tab's view is a module, a .js file of its component's folder, and the "
                          f"element it defines (zs-files), not {tab.module!r} and {tab.view!r}")
+    if tab is not None and tab.scripts and not (tab.module and all(
+            len(script) == 2 and _NAME_PATTERN.match(script[0]) and callable(script[1]) for script in tab.scripts)):
+        raise ValueError(f"zilloscope: {what}: a tab's scripts are ((name, function), ...), loaded by its view, "
+                         f"not {tab.scripts!r}")
     return tab
 
 
 # The addresses under /zilloscope/ that are the display's web server's own (zilloscope_web_esphome.cpp)
-OWN_ROUTES = ("info", "message", "assets", "tabs", "mirror", "esphome")
+OWN_ROUTES = ("info", "message", "assets", "tabs", "mirror")
 
 
 def _check_routes(routes, what):
@@ -258,6 +265,13 @@ class Extension:
     def domain(self):
         """Its component's name, the block that compiles an extension without hardware."""
         return self.component.rsplit(".", 1)[-1]
+
+    @property
+    def page_only(self):
+        """Whether all it brings is a tab of the display's page: nothing for the controller, so no implementation, and
+        nothing of the configuration the simulator and the mirrors share (its block may be in the device's YAML)."""
+        return self.tab is not None and not (self.capability or self.register or self.entities or self.services or
+                                             self.settings or self.routes or self.setup)
 
 
 _EXTENSIONS = {}
@@ -332,9 +346,9 @@ def compiled_extensions(full):
 
 def added_extensions(full):
     """The extensions without hardware a display compiles, by name: the controller adds them (add_extension). Not the
-    core's: the controller is its implementation."""
+    core's: the controller is its implementation; nor one that only brings a tab to the page, which has none."""
     return sorted(name for name in compiled_extensions(full)
-                  if not extension(name).capability and name != CORE_EXTENSION)
+                  if not extension(name).capability and name != CORE_EXTENSION and not extension(name).page_only)
 
 
 def extension_block(full, name):
@@ -390,6 +404,12 @@ def tab_modules(full):
     """The files of these tabs' views, {the tab's name: its path, in the folder of the component that declares it}."""
     return {info.tab.name or info.name: Path(sys.modules[info.component].__file__).parent / info.tab.module
             for info in _shown_tabs(full) if info.tab.module}
+
+
+def tab_scripts(full):
+    """The scripts these tabs' views load (Tab.scripts), made now: {<the tab's name>/<the script's>: its bytes}."""
+    return {f"{info.tab.name or info.name}/{name}": make()
+            for info in _shown_tabs(full) for name, make in info.tab.scripts}
 
 
 def extension_routes(full):

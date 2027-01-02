@@ -60,7 +60,8 @@ test('the SVG elements of the page stay closed', () => {
 
 /* A display pays only for the tabs it has: the view of a module's is in the module only */
 for (const [file, texts] of [['components/zilloscope_sd/files.js', ['Memory card', 'New folder']],
-  ['components/zilloscope_paint/paint.js', ['zs-paint-toolbox', 'Images in this browser']]] as const) test(`${file} is not in the page`, () => {
+  ['components/zilloscope_paint/paint.js', ['zs-paint-toolbox', 'Images in this browser']],
+  ['components/zilloscope_web_original/original.js', ['esp-app', 'esphome.js']]] as const) test(`${file} is not in the page`, () => {
   for (const text of texts) {
     assert.ok(read(file).includes(text), `"${text}" in ${file}`);
     assert.ok(!read(PAGE).includes(text), `"${text}" in the page`);

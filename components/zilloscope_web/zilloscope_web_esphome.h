@@ -2,7 +2,7 @@
 // ESPHome binding of the web channel (protocol.h): the only file of the component that knows ESPHome and ESP-IDF.
 //
 // - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
-//   (POST /zilloscope/message), with esphome_ui the script of ESPHome's v3 interface, with mirror the display's
+//   (POST /zilloscope/message), the views of the tabs (/zilloscope/tabs/<name>.js), with mirror the display's
 //   mirror module (/zilloscope/mirror.js) and the packs of assets it asks for (/zilloscope/assets/<name>-<digest>). The channel always has the home feature (home_feature.h) and the live
 //   feature (live_feature.h). Our handler is added before web_server's (setup priority), so it is asked first for /.
 // - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
@@ -77,7 +77,8 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_home_entities(const std::string &json) { this->home_entities_ = json; }
   // The tabs the extensions bring (registry.extension_tabs), a JSON list.
   void set_tabs(const std::string &json) { this->tabs_ = json; }
-  // The view of one of them, compressed: served at /zilloscope/tabs/<name>.js (registry.tab_modules).
+  // The view of one of them, or a script it loads (<tab>/<script>), compressed: served at /zilloscope/tabs/<name>.js
+  // (registry.tab_modules, tab_scripts).
   void add_tab_module(const char *name, const uint8_t *gz, size_t size, const char *etag) {
     this->tab_modules_.push_back({std::string("/zilloscope/tabs/") + name + ".js", gz, size, etag});
   }
