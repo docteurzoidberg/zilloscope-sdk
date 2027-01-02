@@ -19,7 +19,7 @@ inline constexpr size_t kCapabilityCount = size_t(Capability::COUNT);
 // light: an illuminance sensor; mic: a microphone's sound level; motion: an IMU; presence: a presence sensor; rtc: a
 // battery-backed real-time clock (a chip); sd: a microSD card; speaker: a speaker.
 inline constexpr const char *kCapabilityNames[] = {"light", "mic", "motion", "presence", "rtc", "sd", "speaker"};
-// As the unavailable screen shows them (unavailable.h).
+// As an unavailable screen shows them (screen.h, ScreenContext::missing).
 inline constexpr const char *kCapabilityLabels[] = {"LIGHT", "MIC", "MOTION", "PRESENCE", "RTC", "SD CARD", "SPEAKER"};
 
 // A set of capabilities, one bit each (bit n: Capability n).

@@ -260,6 +260,21 @@ class Extensions(Registered):
                          {"motion": "required", "mic": "optional"})
         self.assertEqual(registry.get(registry.KIND_EFFECT, name("rain")).extensions, {})
 
+    def test_unavailable_screen(self):
+        # an effect that may lack what it needs: the project has the screen that says so, or the YAML is refused
+        def full(type_name, **line):
+            return {"zilloscope": {"capabilities": {"sd": {}}, "screens": {}},
+                    "zilloscope_effects": [{"name": "one", "effect": self.effect(name(type_name)), **line}]}
+
+        registry.check_unavailable_screen(full("rain"))
+        registry.check_unavailable_screen(full("rain", assets="flash"))
+        for refused, message in ((full("sand"), "effect one requires motion: .*screens: unavailable:"),
+                                 (full("rain", assets="sd"), "effect one has its assets on the memory card .*unavailable:")):
+            with self.assertRaisesRegex(cv.Invalid, message):
+                registry.check_unavailable_screen(refused)
+            refused["zilloscope"]["screens"]["unavailable"] = {}
+            registry.check_unavailable_screen(refused)
+
     def test_option_that_needs_one(self):
         written = self.effect({"type": name("rain"), "tilt": True})
         self.assertEqual(written["needs"], {"tilt": "motion"})

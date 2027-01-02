@@ -6,7 +6,7 @@
 // Capabilities (capabilities.h): an effect that uses some says so in capabilities(), the same ones as its Python
 // registration (registry.register_effect). The controller restarts it at the step where one of them appears or goes,
 // so that its state never depends on when they changed: a mirror replays it from that step. While a required one is
-// missing it draws render_unavailable() instead.
+// missing, the project's unavailable screen (screen.h) is drawn instead.
 //
 // A live effect (it draws what the display senses) keeps state from step to step that a mirror cannot compute. If it
 // can write that state and read it back (saves_state(), save_state(), load_state()), a mirror follows it all the same:
@@ -35,7 +35,7 @@ struct EffectContext {
   bool has(Capability capability) const { return (present & capability_bit(capability)) != 0; }
 };
 
-// The capabilities an effect uses. required: without one of them it shows its unavailable screen. optional: it runs
+// The capabilities an effect uses. required: without one of them the unavailable screen shows. optional: it runs
 // without them, minus what depends on them. live: those whose values it draws (a subset of the other two): its
 // frames depend on values the mirrors do not receive, so they show a placeholder while one of them is present.
 struct EffectCapabilities {
@@ -61,9 +61,6 @@ class Effect {
   virtual bool saves_state() const { return false; }
   virtual void save_state(ByteWriter &out) const {}
   virtual bool load_state(ByteReader &in) { return false; }
-  // Draws a step while required capabilities are missing; by default the core's screen (unavailable.h). An effect
-  // may draw its own, with the same rules as draw_step().
-  virtual void render_unavailable(Canvas &canvas, const EffectContext &ctx, CapabilityMask missing);
 };
 
 }  // namespace zilloscope

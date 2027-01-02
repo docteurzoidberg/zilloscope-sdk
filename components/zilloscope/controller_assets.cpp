@@ -11,8 +11,6 @@
 
 #include <algorithm>
 
-#include "unavailable.h"
-
 namespace zilloscope {
 
 bool Controller::has_assets_(int index) const {
@@ -36,10 +34,13 @@ AssetFileState Controller::missing_reason_() const {
   return asset_missing_ != AssetFileState::READY ? asset_missing_ : AssetFileState::UNREADABLE;  // being read: as before
 }
 
-void Controller::draw_missing_asset_(uint64_t now_ms) {
-  const std::string &type = effects_[size_t(effect_index_)].type;
-  const AssetTable::Entry *entry = registry_.assets().find(type);
-  draw_missing_asset(effect_canvas_, asset_missing_, type, entry != nullptr ? entry->digest : 0, now_ms);
+const char *Controller::asset_status_() const {
+  switch (asset_missing_) {
+    case AssetFileState::NO_CARD: return "NO CARD";
+    case AssetFileState::ABSENT: return "NO FILE";
+    case AssetFileState::NO_MEMORY: return "NO MEMORY";
+    default: return "BAD FILE";
+  }
 }
 
 std::vector<AssetRequest> Controller::card_assets() const {

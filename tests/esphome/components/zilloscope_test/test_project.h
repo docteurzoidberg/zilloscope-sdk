@@ -60,6 +60,19 @@ class TestScreen : public Screen {
   std::string label_;
 };
 
+// What an effect lacks, white on black: "NO" and the capabilities, or what is wrong with its pack and its file.
+class TestUnavailable : public Screen {
+ public:
+  void render(Canvas &canvas, const ScreenContext &ctx) override {
+    canvas.clear();
+    std::string text = ctx.missing != 0 ? "NO" : ctx.status;
+    for (size_t i = 0; i < kCapabilityCount; i++)
+      if (ctx.missing & capability_bit(Capability(i)))
+        text += std::string(" ") + kCapabilityLabels[i];
+    label(canvas, text.c_str(), ctx.missing != 0 ? "" : ctx.file);
+  }
+};
+
 class TestNotification : public NotificationScreen {
  public:
   bool render(Canvas &canvas, const Notification &notification, const ScreenContext &ctx) override {

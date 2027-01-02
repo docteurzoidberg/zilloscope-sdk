@@ -29,6 +29,7 @@ zilloscope:
     stream_remote: { type: test_screen, label: STREAM REMOTE }
     offline: { type: test_screen, label: OFFLINE, color: "#100808" }
     transfer: { type: test_screen, label: TRANSFER, color: "#001010" }
+    unavailable: test_unavailable
   full_white_watts: 72
   icons_dir: ../assets/icons  # the icons the effects name (tests/esphome/assets/icons/)
   # Capabilities of the test project's effects tilt (motion, light) and glow (sd): the simulator brings none of them

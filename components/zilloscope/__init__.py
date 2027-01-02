@@ -158,9 +158,11 @@ def button_service(key):
     return service if service in {declared.name for declared in CORE_SERVICES} else None
 
 # Same names and order as Slot (screen.h, kSlotNames), and the notification slot (tests/tools/test_core_tables.py).
-SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline", "transfer"]
+SLOTS = ["splash", "waiting", "ota", "stream_waiting", "stream_remote", "offline", "transfer", "unavailable"]
 # Those a configuration may leave out (slot_optional, screen.h): what they show is then not shown.
-OPTIONAL_SLOTS = ("transfer",)  # a file received on the memory card
+# transfer: a file received on the memory card; unavailable: an effect that cannot run, needed by the effects that may not
+# (registry.check_unavailable_screen).
+OPTIONAL_SLOTS = ("transfer", "unavailable")
 NOTIFICATION_SLOT = "notification"
 
 # Namespace of the binding. Not "zilloscope": the shared code owns ::zilloscope, and main.cpp has
@@ -322,6 +324,7 @@ def _final_validate(config):
         registry.check_size(ref, width, height, f"screens: {slot}")
     registry.loaded_icons(full)  # every icon named: its file there, at its type's size, within the limits
     registry.loaded_assets(full)  # the pack of every type that has one: its file there, whole, of its name
+    registry.check_unavailable_screen(full)
     registry.check_kept_icons(full)  # an icon kept on the display: a storage that keeps it
 
     compiled = registry.compiled_extensions(full)

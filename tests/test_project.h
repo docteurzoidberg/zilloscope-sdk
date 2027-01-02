@@ -26,7 +26,10 @@ inline void configure(Controller &controller, uint32_t splash_ms = 600) {
     Params params{{"color", std::to_string(slot_color(Slot(i)))}, {"label", slot_name(Slot(i))}};
     if (Slot(i) == Slot::SPLASH)
       params["duration_ms"] = std::to_string(splash_ms);
-    controller.set_screen(slot_name(Slot(i)), "test_screen", params);
+    if (Slot(i) == Slot::UNAVAILABLE)
+      controller.set_screen(slot_name(Slot(i)), "test_unavailable", {});
+    else
+      controller.set_screen(slot_name(Slot(i)), "test_screen", params);
   }
   controller.set_screen(kNotificationSlot, "test_notification", {});
   controller.add_mode("time", "clock", {{"view", "test_clock"}});

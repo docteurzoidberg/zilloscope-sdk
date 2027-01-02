@@ -242,7 +242,7 @@ schema `cv.Optional("speed"): registry.SPEED`.
 A display that does not compile a required one refuses the YAML; an optional one may be missing, and the effect then
 runs without it. The effect **uses** extensions, it never declares one. It draws in `draw_step(canvas, ctx)` instead
 of `render`: `ctx.has(Capability::MOTION)`, `ctx.sensed` (the values taken at the start of the step); without a
-required one, the core shows its unavailable screen (`render_unavailable`). An effect that draws such values is
+required one, the project's `unavailable` screen shows (the YAML is refused without that screen). An effect that draws such values is
 *live*: its mirrors follow it from snapshots (`EffectCapabilities::live`). Docs: `dev/custom/component-effect`, and
 `dev/custom/component-extension` for what an extension is (`ARCHITECTURE.md`: the extensions' rule).
 

@@ -400,7 +400,7 @@ void Controller::start_screen_() {
     stateful_screen_->start(canvas_, screen_rng_);
 }
 
-// Stateless screens (OTA, stream, offline): a generator of their own at each step, so that what they draw depends
+// Stateless screens (OTA, stream, offline, unavailable): a generator of their own at each step, so that what they draw depends
 // on the step only.
 void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status) {
   Screen *screen = screens_[size_t(slot)].get();
@@ -416,6 +416,17 @@ void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const 
     ctx.progress = float(shown_transfer_.percent) / 100.0f;
     ctx.name = shown_transfer_.name.c_str();
     ctx.kilobytes = shown_transfer_.kilobytes;
+  }
+  std::string file;
+  if (slot == Slot::UNAVAILABLE) {
+    ctx.missing = effect_capabilities_.required & ~present_;
+    const std::string &type = effects_[size_t(effect_index_)].type;
+    const AssetTable::Entry *pack = registry_.assets().find(type);
+    if (pack != nullptr) {
+      file = asset_file_name(type, pack->digest) + ".zsp";
+      ctx.name = type.c_str();
+      ctx.file = file.c_str();
+    }
   }
   screen->render(canvas, ctx);
 }
@@ -475,10 +486,8 @@ void Controller::advance_effect_() {
   const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
   const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_, clock_};
   const CapabilityMask missing = effect_capabilities_.required & ~present_;
-  if (missing != 0)
-    effect_->render_unavailable(effect_canvas_, ctx, missing);
-  else if (asset_missing_ != AssetFileState::READY)
-    draw_missing_asset_(ctx.now_ms);
+  if (missing != 0 || asset_missing_ != AssetFileState::READY)
+    render_slot_(Slot::UNAVAILABLE, effect_canvas_, ctx.now_ms, missing != 0 ? "" : asset_status_());
   else
     effect_->draw_step(effect_canvas_, ctx);
   if (timing_clock_ != nullptr)

@@ -423,7 +423,7 @@ class Controller {
   void choose_preload_();
   void drop_assets_(const std::string &shown);  // all but those read ahead and this type's
   bool asset_card_in_() const;
-  void draw_missing_asset_(uint64_t now_ms);
+  const char *asset_status_() const;  // why, as the unavailable screen gets it
   AssetFileState missing_reason_() const;  // of the effect shown, which has not its pack
   bool has_assets_(int index) const;     // the effect's pack is there, or it has none
   bool awaits_assets_(int index) const;  // it is not, and may come from the card

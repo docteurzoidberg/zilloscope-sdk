@@ -25,6 +25,7 @@ zilloscope:
     stream_remote: megazillo_stream_remote
     offline: megazillo_offline
     transfer: megazillo_transfer  # a file received on the memory card, in the effects mode
+    unavailable: megazillo_unavailable  # an effect without its sensor (marbles, vu_meter) or its file on the card (fighters)
   seed: 0x4D5A4C4F  # shared with the mirrors (Home Assistant card, simulator page)
   # Stream mode: E1.31 (sACN) on UDP 5568, unicast, 73 universes of 170 RGB lights (index = y * 192 + x) from this one.
   e131_universe: 1

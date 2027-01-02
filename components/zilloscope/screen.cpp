@@ -4,7 +4,7 @@ namespace zilloscope {
 
 namespace {
 const char *const kSlotNames[] = {"splash", "waiting", "ota", "stream_waiting", "stream_remote",
-                                  "offline", "transfer"};
+                                  "offline", "transfer", "unavailable"};
 static_assert(sizeof(kSlotNames) / sizeof(kSlotNames[0]) == size_t(Slot::COUNT), "one name per slot");
 }  // namespace
 

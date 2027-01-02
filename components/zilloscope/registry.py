@@ -236,7 +236,7 @@ class Extension:
     name: str
     component: str  # the module that declares it
     # A capability's: its options in zilloscope: capabilities: <name>: (a schema; {} without any), and its label on
-    # the unavailable screen (capabilities.h, kCapabilityLabels).
+    # an unavailable screen (capabilities.h, kCapabilityLabels).
     capability: bool = False
     options: object = None
     label: str = ""
@@ -1065,6 +1065,23 @@ def assets_on_card(full):
         raise cv.Invalid(f"effect type '{min(on_card)}': 'assets: sd' needs the sd capability (zilloscope: "
                          "capabilities: sd: {})")
     return on_card
+
+
+def check_unavailable_screen(full):
+    """Raises cv.Invalid when an effect may lack what it needs (a required capability, its pack on the memory card) and the
+    project has no unavailable screen to say so."""
+    if "unavailable" in full["zilloscope"].get("screens", {}):
+        return
+    on_card = assets_on_card(full)
+    for effect in full.get("zilloscope_effects", []):
+        info = get(KIND_EFFECT, effect["effect"]["type"])
+        required = [name for name, use in sorted((info.extensions if info else {}).items())
+                    if use == REQUIRED and extension(name).capability]
+        lacks = f"requires {', '.join(required)}" if required else \
+            "has its assets on the memory card (assets: sd)" if effect["effect"]["type"] in on_card else ""
+        if lacks:
+            raise cv.Invalid(f"effect {effect['name']} {lacks}: a screen has to say so when it is not there. Add the "
+                             "project's one (zilloscope: screens: unavailable:), or remove the effect")
 
 
 def loaded_assets(full):

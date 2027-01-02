@@ -4,6 +4,7 @@ namespace zilloscope_test {
 
 void test_project_register(Registry &registry) {
   registry.screens().add<TestScreen>("test_screen");
+  registry.screens().add<TestUnavailable>("test_unavailable");
   registry.notifications().add<TestNotification>("test_notification");
   registry.views<ClockView>().add<TestClockView>("test_clock");
   registry.views<WeatherView>().add<TestWeatherView>("test_weather");

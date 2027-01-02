@@ -117,7 +117,7 @@ void test_configuration() {
       optional.controller.set_screen(slot_name(Slot(i)), "test_screen", {});
   optional.controller.set_screen(kNotificationSlot, "test_notification", {});
   optional.controller.add_mode("time", "clock", {{"view", "test_clock"}});
-  check(optional.controller.ready(), "config: without the optional slot (transfer), ready");
+  check(optional.controller.ready(), "config: without the optional slots (transfer, unavailable), ready");
 
   check(c.modes() == std::vector<std::string>({"time", "meteo", "effects"}), "config: modes in order");
   check(c.effects() == std::vector<std::string>({"sparks", "fill"}), "config: effects in order");
@@ -1510,17 +1510,17 @@ void test_capabilities() {
             device.state().capabilities == 0,
         "capabilities: enabled, none present yet");
 
-  // Motion missing: the core's unavailable screen, black around amber text, drawn from the step's time (mirrored).
-  int lit = 0, amber = 0;
+  // Motion missing: the project's unavailable screen, on the effect's canvas, which says what (mirrored).
+  int lit = 0, white = 0;
   for (int y = 0; y < g_height; y++)
     for (int x = 0; x < g_width; x++) {
       const Rgb p = device.pixel(x, y);
       if (p.r || p.g || p.b) {
         lit++;
-        amber += p.r > 0 && p.b == 0 && p.g <= p.r;
+        white += p == Rgb::hex(0xffffff);
       }
     }
-  check(lit > 20 && amber == lit && device.pixel(0, 0).r == 0, "capabilities: the unavailable screen, " +
+  check(lit > 20 && white == lit && device.pixel(0, 0).r == 0, "capabilities: the unavailable screen, " +
                                                                     std::to_string(lit) + " lit pixels");
   check(c.mirrorable(), "capabilities: the unavailable screen is mirrored");
 

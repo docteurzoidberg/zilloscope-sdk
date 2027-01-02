@@ -16,6 +16,7 @@ _SCREEN_OPTIONS = cv.Schema(
 )
 
 registry.register_screen("test_screen", _REGISTER, schema=_SCREEN_OPTIONS)
+registry.register_screen("test_unavailable", _REGISTER, slots=("unavailable",))
 registry.register_notification("test_notification", _REGISTER)
 registry.register_view("clock", "test_clock", _REGISTER)
 registry.register_view("weather", "test_weather", _REGISTER)
