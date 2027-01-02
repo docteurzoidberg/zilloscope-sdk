@@ -138,7 +138,7 @@ class Tab:
     (the core's is "home"): the page's address names it (#<name>). volume: shown only while this volume of the
     display's storage is there ("sd": the memory card). when: a function of the extension's block, whether the display
     has the tab; always without one. module, view: the tab's own view, a JavaScript file of the component's folder (built
-    by web/embed/build.ts, its CSS inside) and the element it defines ("zs-files"): embedded with the page only in a
+    from its web/ folder by web/embed/build.ts, its CSS inside) and the element it defines ("zs-files"): embedded with the page only in a
     display that has the tab, and loaded by the page when the tab is first opened (web/embed/src/page.ts)."""
 
     label: str

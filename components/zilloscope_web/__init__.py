@@ -87,12 +87,12 @@ def tab_modules(full):
     page = int(_PAGE_INTERFACE.search((Path(__file__).parent / "page.html").read_bytes()).group(1))
     for name, path in modules.items():
         if not path.is_file():
-            raise cv.Invalid(f"the '{name}' tab of the display's page: {path} is missing")
+            raise cv.Invalid(f"the '{name}' tab of the display's page: {path} is missing (`npm run embed` in web/ builds it)")
         built_for = _MODULE_INTERFACE.match(path.read_bytes())
         if built_for is None or int(built_for.group(1)) != page:
             raise cv.Invalid(f"the '{name}' tab of the display's page: {path} is built for "
                              f"{'page interface ' + built_for.group(1).decode() if built_for else 'no page interface'}, "
-                             f"this page has {page}: build it again (web/embed/build.ts)")
+                             f"this page has {page}: build it again (`npm run embed` in web/)")
     return modules
 
 

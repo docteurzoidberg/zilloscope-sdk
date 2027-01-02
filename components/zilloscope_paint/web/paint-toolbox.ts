@@ -2,9 +2,9 @@
    left, a row at the bottom on a phone.
    Events: tool-select (detail: the tool's id), undo, redo, clear, grid-toggle. */
 
-import { LitElement, css, emit, html, icons, theme } from '../../page';
-import type { IconName } from '../../icons';
-import { TOOLS, type Tool, type ToolId } from '../../paint/tools';
+import { LitElement, css, emit, html, icons, theme } from 'zilloscope/page';
+import type { IconName } from 'zilloscope/page';
+import { TOOLS, type Tool, type ToolId } from './tools';
 
 export class PaintToolbox extends LitElement {
   static properties = {

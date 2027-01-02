@@ -1,6 +1,6 @@
 /* The geometry of the tools: the points a shape's outline goes through (drawn as a stroke of the brush), the rows of a
    filled shape, the area of a flood fill. */
-import type { Canvas, Point } from '../../../common/paint';
+import type { Canvas, Point } from 'zilloscope/common/paint';
 import type { Run } from './encode';
 
 const box = (a: Point, b: Point) =>

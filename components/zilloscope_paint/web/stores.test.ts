@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { StorageType } from '../../../common/protocol';
-import { DeviceStore, MAX_NAME, imageName, sizeText, type StorageChannel } from '../display-images';
+import { StorageType } from 'zilloscope/common/protocol';
+import { DeviceStore, MAX_NAME, imageName, sizeText, type StorageChannel } from '../../../web/embed/src/display-images';
 import { AddonStore, imageStores } from './stores';
 
 /* A fake add-on: records the requests, answers as gallery.rs */
@@ -27,7 +27,7 @@ test('the add-on store lists with the PNG addresses', async () => {
 });
 
 test('the add-on store reads the gallery\'s list as the relay writes it (tests/relay-card/vectors.txt)', async () => {
-  const line = readFileSync(new URL('../../../../tests/relay-card/vectors.txt', import.meta.url), 'utf8').split('\n')
+  const line = readFileSync(new URL('../../../tests/relay-card/vectors.txt', import.meta.url), 'utf8').split('\n')
     .find((l) => l.startsWith('gallery_list '));
   assert.ok(line, 'no gallery_list in tests/relay-card/vectors.txt');
   const body = line.replace(/^gallery_list\s+text\s+/, '');

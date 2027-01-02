@@ -2,8 +2,8 @@
    browser's colour picker, a button to swap them, and the palette (left click: main, right click: second).
    Event: colors-change (detail: { primary, secondary }, as 'rrggbb'). */
 
-import { LitElement, css, emit, html, icons, theme } from '../../page';
-import { PALETTE } from '../../paint/tools';
+import { LitElement, css, emit, html, icons, theme } from 'zilloscope/page';
+import { PALETTE } from './tools';
 
 export interface Colors {
   primary: string;

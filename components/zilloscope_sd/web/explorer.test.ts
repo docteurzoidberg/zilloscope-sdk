@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { CardError, type CardEntry } from '../../../common/card-files';
+import { CardError, type CardEntry } from 'zilloscope/common/card-files';
 import {
   canMove, childPath, crumbs, dateText, durationText, isOwn, lossText, nameProblem, parentPath, plural, problemText, seconds, sizeText, sorted,
   useless,

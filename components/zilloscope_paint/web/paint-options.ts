@@ -2,8 +2,8 @@
    and what the tool does.
    Events: size-change (detail: the size), filled-change (detail: true for filled). */
 
-import { LitElement, css, emit, html, icons, nothing, theme } from '../../page';
-import { MAX_SIZE, tool, usesSize, type ToolId } from '../../paint/tools';
+import { LitElement, css, emit, html, icons, nothing, theme } from 'zilloscope/page';
+import { MAX_SIZE, tool, usesSize, type ToolId } from './tools';
 
 export class PaintOptions extends LitElement {
   static properties = {

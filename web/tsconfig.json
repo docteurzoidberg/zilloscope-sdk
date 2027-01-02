@@ -8,7 +8,11 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "zilloscope/page": ["./embed/src/page.ts"],
+      "zilloscope/common/*": ["./common/*"]
+    }
   },
-  "include": ["common", "simulator", "card", "embed"]
+  "include": ["common", "simulator", "card", "embed", "../components/*/web", "../tests/esphome/components/*/web", "../projects/*/esphome/components/**/web"]
 }

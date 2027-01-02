@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Canvas, apply } from '../../../common/paint';
+import { Canvas, apply } from 'zilloscope/common/paint';
 import { pixelOps, strokeOps } from './encode';
 import { History } from './history';
 

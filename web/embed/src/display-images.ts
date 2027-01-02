@@ -1,6 +1,6 @@
 /* The images the display keeps (the channel's storage feature, components/zilloscope_web/storage_feature.h), when it has a
    storage partition (zilloscope_web storage:) or a memory card: its store, for the home tab (the tiles mode's icons) and
-   for paint (page.ts), and what a store of images is (paint has others: paint/stores.ts). */
+   for paint (page.ts), and what a store of images is (paint has others: components/zilloscope_paint/web/stores.ts). */
 import { encodeIconSave, encodeGet, keptIcons, type KeptIcon, type StorageAsk } from '../../common/kept-icons';
 import { ErrorCode, StorageType } from '../../common/protocol';
 

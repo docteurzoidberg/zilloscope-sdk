@@ -2,7 +2,7 @@
 text sensor, a number, a sensor, a declared setting and a service, made by the core from the declaration below
 (extension.py on the device, the simulator from gen_config). test_extension.h is its C++: the service's text shown by
 the text sensor and its length in bytes by the sensor, the number's value echoed back, the setting kept by the display.
-It also brings a tab to the display's page, shown by the page's generic view, and a setup assistant (setup.h) of two
+It also brings a tab to the display's page, whose view is its own (web/test-view.ts, built as test.js), and a setup assistant (setup.h) of two
 steps whose result, an offset, is kept by the display; its text sensor setup_state says where the offset comes from.
 Its route, POST /zilloscope/test_echo, gives back the body it gets.
 
@@ -30,7 +30,8 @@ EXTENSION = registry.register_extension(
         registry.Entity("setup_state", "text_sensor", icon="mdi:tune-variant", entity_category="diagnostic"),
     ),
     services=(registry.Service("test_echo", (("text", "string"),)),),
-    tab=registry.Tab("Test", "The test extension's tab: an extension brings a tab to the display's page."),
+    tab=registry.Tab("Test", "The test extension's tab: an extension brings a tab to the display's page.",
+                     module="test.js", view="zs-test"),
     setup=True,
     routes=("test_echo",),
 )

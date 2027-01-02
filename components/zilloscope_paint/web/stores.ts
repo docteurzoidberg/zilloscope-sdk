@@ -2,8 +2,8 @@
    partition (display-images.ts); the add-on's gallery of the display when the
    display names it (zilloscope_web gallery, told by /zilloscope/info). The last two are shared by every browser.
    The same calls for all: list, save the pixels, delete, read the pixels back. */
-import type { ImageStore, StorageChannel, StoredImage } from '../display-images';
-import { DeviceStore, imageName, toPng } from '../page';
+import type { ImageStore, StorageChannel, StoredImage } from 'zilloscope/page';
+import { DeviceStore, imageName, toPng } from 'zilloscope/page';
 import { Gallery, toPixels } from './gallery';
 
 export class BrowserStore implements ImageStore {

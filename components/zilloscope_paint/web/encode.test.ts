@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Canvas, Op, apply, line, measure, stamp, type Point, type Rgb } from '../../../common/paint';
-import { MAX_MESSAGE, frame } from '../channel';
+import { Canvas, Op, apply, line, measure, stamp, type Point, type Rgb } from 'zilloscope/common/paint';
+import { MAX_MESSAGE, frame } from '../../../web/embed/src/channel';
 import { MAX_BATCH, batches, concat, imageOps, pixelOps, runOps, strokeOps } from './encode';
 import { Type } from './session';
 import { ellipsePoints, ellipseRuns, floodRuns, rectPoints, rectRuns } from './shapes';

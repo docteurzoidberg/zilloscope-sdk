@@ -4,8 +4,8 @@
    It asks for the whole drawing (CANVAS) when it connects, after a refused or lost batch, and when it drew while
    another browser did (the two may have crossed: the display's order wins). Without a DOM: the view gives it a link
    and the time. */
-import { Canvas, apply } from '../../../common/paint';
-import { PaintType as Type } from '../../../common/protocol';
+import { Canvas, apply } from 'zilloscope/common/paint';
+import { PaintType as Type } from 'zilloscope/common/protocol';
 import { batches, concat } from './encode';
 
 export { Type };

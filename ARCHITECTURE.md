@@ -51,8 +51,11 @@ A component brings two kinds of things to the core, each declared once in its Py
   `components/zilloscope/extension.h`) gets the commands and publishes the states.
 - **A tab's own view is a module of its component** (`registry.Tab`, `module` and `view`): one JavaScript file, its CSS
   inside, embedded only in a display that has the tab, served at `/zilloscope/tabs/<name>.js` and loaded when the tab is
-  first opened. It takes Lit, the look and the icons from the page (`web/embed/src/page.ts`), and is built by
-  `npm run embed` (`web/embed/modules.ts`).
+  first opened. Its sources are beside it, in the component: `web/<name>-view.ts` is built as `<name>.js` by
+  `npm run embed` in `web/` (`web/embed/modules.ts`), `npm run embed -- <folder>` for a component of another repository.
+  A view imports Lit, the look and the icons from `zilloscope/page` (`web/embed/src/page.ts`), which the page shares, and
+  `zilloscope/common/...` (`web/common/`). The whole example, with a route: `zilloscope_test_extension`
+  (`tests/esphome/components/`).
 - The core is itself an extension, `core` (`CORE_ENTITIES`, `CORE_SERVICES`, its Home tab), implemented by the
   controller and `core_entities.h`.
 - **Capabilities** are extensions bound to hardware (`light`, `mic`, `motion`, `presence`, `rtc`, `sd`,
@@ -100,7 +103,7 @@ its component, written by a script of its `art/` through `components/zilloscope/
   renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
   the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it, hidden unless
   the YAML says `files: all` (`zilloscope: capabilities: sd:`; `none`: nothing shown). The page's Files tab is there while
-  the card is; its view is a module of its own (`web/embed/src/files/`, built as `components/zilloscope_sd/files.js`). Over HTTP by
+  the card is; its view is a module of its own (`components/zilloscope_sd/web/`, built as `files.js`). Over HTTP by
   `card_http.h` (`POST /zilloscope/files`, the extension's route), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).

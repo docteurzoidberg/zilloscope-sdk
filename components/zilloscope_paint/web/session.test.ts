@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Canvas, apply, type Point } from '../../../common/paint';
+import { Canvas, apply, type Point } from 'zilloscope/common/paint';
 import { strokeOps } from './encode';
 import { PaintSession, Type } from './session';
 

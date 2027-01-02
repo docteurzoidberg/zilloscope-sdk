@@ -4,8 +4,8 @@
    image-show and image-delete (detail: the StoredImage), files-closed. The thumbnails of the display's images are
    read when they come into view (thumbnail), one by one by the store. */
 
-import { LitElement, css, emit, html, icons, nothing, sizeText, theme, volumeLabel } from '../../page';
-import type { DeviceVolume, StoredImage } from '../../display-images';
+import { LitElement, css, emit, html, icons, nothing, sizeText, theme, volumeLabel } from 'zilloscope/page';
+import type { DeviceVolume, StoredImage } from 'zilloscope/page';
 
 export interface StoreTab {
   id: string;

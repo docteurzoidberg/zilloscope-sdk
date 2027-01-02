@@ -12,7 +12,7 @@ import { Writer } from '../../common/paint';
 import { HomeType, PaintType, SetupType, StorageType } from '../../common/protocol';
 import { Channel, ErrorCode, HEADER, Type, VERSION, frame, helloFeatures, unframe, type ChannelHost } from './channel';
 import { HomeClient, encodeCall, parseInfo, parseState } from './home/client';
-import { PaintSession } from './paint/session';
+import { PaintSession } from '../../../components/zilloscope_paint/web/session';
 import { encodeCommand, encodeText, parseProcedure, parseSetupState } from './setup/client';
 import { DeviceStore, encodeSave, type StorageChannel } from './display-images';
 import { encodeIconSave } from '../../common/kept-icons';

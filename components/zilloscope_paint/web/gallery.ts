@@ -1,6 +1,6 @@
 /* The images kept in this browser (localStorage), for one size of display: saved drawings and imported pictures,
    as PNG. The display keeps only the drawing it shows, and loses it when it restarts (PLAN-WEB, study E1). */
-import { toPng } from '../page';
+import { toPng } from 'zilloscope/page';
 
 export interface SavedImage {
   id: string;

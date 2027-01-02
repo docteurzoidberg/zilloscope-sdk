@@ -16,6 +16,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 import { DENIED_FILES } from '../simulator/server/access';
 import { minifyTemplates } from './minify';
+import { aliases } from './modules';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const device = process.env.ZS_DEVICE ?? '';
@@ -62,6 +63,7 @@ export default defineConfig({
   base: './',
   logLevel: 'warn',
   plugins: [pageAtRoot(), minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
+  resolve: { alias: aliases },  // the modules, served from their sources by the simulator
   define: { __ZS_DEVICE__: JSON.stringify(device) },
   server: {
     // web/ but the simulators' state and local notes: the simulator serves the page from its sources to the network

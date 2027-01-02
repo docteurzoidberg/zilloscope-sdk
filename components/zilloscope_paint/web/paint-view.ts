@@ -5,20 +5,21 @@
    module of its own, paint.js, that only a display with the paint extension has (module-tab.ts). It turns the gestures into operations (encode.ts, shapes.ts)
    drawn by the session, which keeps every browser on the display's drawing (session.ts). */
 
-import { LitElement, css, emit, html, imageName, theme, toPng } from '../../page';
-import { Canvas, Writer, apply, type Point, type Rgb } from '../../../../common/paint';
-import { type Channel, ErrorCode } from '../../channel';
-import { imageOps, pixelOps, runOps, strokeOps } from '../../paint/encode';
-import { download, toPixels } from '../../paint/gallery';
-import { StorageType } from '../../../../common/protocol';
-import type { ImageStore, StoredImage } from '../../display-images';
-import { imageStores } from '../../paint/stores';
-import { History } from '../../paint/history';
+import { LitElement, css, emit, html, imageName, theme, toPng } from 'zilloscope/page';
+import { Canvas, Writer, apply, type Point, type Rgb } from 'zilloscope/common/paint';
+import type { Channel } from 'zilloscope/page';
+import { ErrorCode } from 'zilloscope/common/protocol';
+import { imageOps, pixelOps, runOps, strokeOps } from './encode';
+import { download, toPixels } from './gallery';
+import { StorageType } from 'zilloscope/common/protocol';
+import type { ImageStore, StoredImage } from 'zilloscope/page';
+import { imageStores } from './stores';
+import { History } from './history';
 import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
-import { PaintSession, Type } from '../../paint/session';
-import { ellipsePoints, ellipseRuns, floodRuns, rectPoints, rectRuns } from '../../paint/shapes';
-import { MAX_SIZE, TOOLS, hexOf, keptSettings, rgbOf, tool, usesSize, type ToolId } from '../../paint/tools';
+import { PaintSession, Type } from './session';
+import { ellipsePoints, ellipseRuns, floodRuns, rectPoints, rectRuns } from './shapes';
+import { MAX_SIZE, TOOLS, hexOf, keptSettings, rgbOf, tool, usesSize, type ToolId } from './tools';
 import './paint-colors';
 import './paint-files';
 import './paint-options';

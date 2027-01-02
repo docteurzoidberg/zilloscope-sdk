@@ -1,6 +1,6 @@
 /* What the paint feature offers: its tools, the brush sizes, its palette. */
-import type { Rgb } from '../../../common/paint';
-import { MAX_BRUSH } from '../../../common/paint';
+import type { Rgb } from 'zilloscope/common/paint';
+import { MAX_BRUSH } from 'zilloscope/common/paint';
 
 export type ToolId = 'pencil' | 'eraser' | 'fill' | 'picker' | 'line' | 'rect' | 'ellipse';
 

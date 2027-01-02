@@ -7,14 +7,14 @@
    (esphome_ui false).
    The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
    built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
-import { MODULES } from '../../embed/modules.js';
+import { sourceOf } from '../../embed/modules.js';
 import { Client, MAX_MESSAGE } from '../../common/protocol.js';
 import { originCheck } from './access.js';
 import { serveAsset } from './assets.js';
@@ -117,10 +117,10 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(firmware().webInfo(options.name, options.port, options.gallery));
     } else if (tab && options.modules?.[tab]) {
-      // A tab's view, a module of its component: from its source when it is one of the page's (web/embed/modules.ts)
-      const file = options.modules[tab];
+      // A tab's view, a module of its component: from its source, beside it (web/embed/modules.ts)
+      const file = join(ROOT, options.modules[tab]), source = sourceOf(file);
       res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' })
-        .end(vite && MODULES[file] ? `import '/${MODULES[file]}';` : readFileSync(join(ROOT, file)));
+        .end(vite && existsSync(source) ? `import '/@fs${source}';` : readFileSync(file));
     } else if (path === '/zilloscope/mirror.js') {
       try {
         const module = readFileSync(options.mirror);
@@ -159,7 +159,8 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
   if (FROM_SOURCES) {
     createViteServer({
       configFile: join(SOURCES, 'vite.config.ts'),
-      server: { middlewareMode: true, hmr: { server } },
+      // With the folders of its tabs' views: web/ of their components
+      server: { middlewareMode: true, hmr: { server }, fs: { allow: Object.values(options.modules ?? {}).map((file) => dirname(sourceOf(join(ROOT, file)))) } },
       appType: 'custom',
       logLevel: 'warn',
     }).then((v) => (vite = v), (e) => options.log(`web page: Vite failed, the built page is served (${e})`));

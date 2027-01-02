@@ -1,7 +1,7 @@
 /* Undo and redo of this browser's gestures: what a gesture changed is kept (the pixels, their colours before and
    after). Undoing sets back only those pixels, and only those that still have the gesture's colour: what another
    browser drew meanwhile stays, over the gesture too. Redo likewise. */
-import type { Rgb } from '../../../common/paint';
+import type { Rgb } from 'zilloscope/common/paint';
 
 interface Change {
   indexes: number[];

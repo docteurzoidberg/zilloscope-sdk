@@ -66,6 +66,9 @@ can have its own `CLAUDE.md` (Megazillo has one).
   one too (`core`: its entities, services and Home tab), and `paint` (`components/zilloscope_paint`, compiled by its
   block `zilloscope_paint:`) is the complete example. Map and rule: `ARCHITECTURE.md`; docs:
   `dev/custom/component-extension`.
+- **The view of a component's tab** has its sources in the component, `web/<name>-view.ts`, built as `<name>.js` beside
+  `__init__.py` by `npm run embed` in `web/`: commit both. It imports `zilloscope/page` and `zilloscope/common/...`, never
+  `lit`. Example: `tests/esphome/components/zilloscope_test_extension/`.
 - **Guarantees** (`SPECS.md`): what must stay true between the device, the simulator, the mirrors, the page, the card
   and the add-on (determinism, fingerprint, the contracts' shared sources and vectors, the reference lists of Home
   Assistant), and the check of each. A deliberate change of a contract updates its check in the same commit.

@@ -1,8 +1,8 @@
 /* Turns what the page draws (strokes, shapes, filled areas, pixels, whole images) into drawing operations
    (common/paint.ts) that the display accepts: each operation alone within the limits of a batch (work, and the size
    of a message of the web channel), so that the session can group them into batches freely. */
-import { Canvas, MAX_WORK, Writer, measure, type Point, type Rgb } from '../../../common/paint';
-import { HEADER, MAX_MESSAGE } from '../channel';
+import { Canvas, MAX_WORK, Writer, measure, type Point, type Rgb } from 'zilloscope/common/paint';
+import { HEADER, MAX_MESSAGE } from 'zilloscope/common/protocol';
 
 /* The operations of one OPS message: what the channel's header and the batch's seq (u16) leave of a message */
 export const MAX_BATCH = MAX_MESSAGE - HEADER - 2;

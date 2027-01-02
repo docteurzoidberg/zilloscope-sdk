@@ -1,6 +1,6 @@
 # The messages between the add-on's relay (addon/relay/src/main.rs) and the Home Assistant card (web/card/relay.ts)
 # over the cards' WebSocket, and the list of the add-on's gallery (addon/relay/src/gallery.rs) as the display's page
-# reads it (web/embed/src/paint/stores.ts). One line each: a name, its kind, then the message:
+# reads it (components/zilloscope_paint/web/stores.ts). One line each: a name, its kind, then the message:
 #   text     a WebSocket text message or an HTTP body, JSON: compared as JSON (whatever the order of the keys)
 #   binary   a WebSocket binary message in hexadecimal (spaces only for reading): a frame after the byte that says
 #            what it is (0 the stream, 1 the paint mode's drawing), for a card that asked for it (frames_tagged);
@@ -15,7 +15,7 @@
 #                                        watch_paint, watch_stop, watch_live, watch_live_stop (reads)
 #   web/card/relay.test.ts               the card: frames_tagged, watch_paint, watch_stop (writes); relay_hello,
 #                                        paint_live, paint_problem, stream_frame, paint_frame (reads)
-#   web/embed/src/paint/stores.test.ts   the display's page: gallery_list (reads)
+#   components/zilloscope_paint/web/stores.test.ts   the display's page: gallery_list (reads)
 
 # The relay's hello, at the connection and at each start or end of a stream (display "Mini", 35 x 25)
 relay_hello     text    {"t":"relay","name":"Mini","width":35,"height":25,"active":false}

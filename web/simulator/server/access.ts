@@ -1,6 +1,7 @@
 /* What the simulator lets the network reach. Its Vite servers (its page, the display's page from its sources) serve
-   files under web/ but DENIED_FILES. And which browser pages may open the simulator's WebSocket /ws. A WebSocket is not bound by CORS: any page open in
-   a browser of the PC or of the network could drive the simulator through it, so its Origin header is checked.
+   files under web/, and the sources of the tabs' views (web/ of their components), but DENIED_FILES. And which browser
+   pages may open the simulator's WebSocket /ws. A WebSocket is not bound by CORS: any page open in a browser of the PC or
+   of the network could drive the simulator through it, so its Origin header is checked.
    Let in:
    - no Origin: a client that is not a browser page (tools/simulator.py, web/simulator/tools/stream.ts);
    - the simulator's own page: the Origin is the address the request came to (Host), by an IP address, localhost,
