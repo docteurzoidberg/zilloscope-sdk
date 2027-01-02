@@ -55,7 +55,7 @@ SetupValues step(SdProcedure &procedure) {
 }
 
 void test_check() {
-  SdExtension extension;
+  SdExtension extension{Params{}};
   SdProcedure &procedure = extension.procedure();
   check(extension.setup() == &procedure && procedure.info().results.empty(), "check: nothing kept");
   procedure.begin(StepContext());

@@ -274,6 +274,13 @@ void SdImageStore::expect_packs(std::vector<::zilloscope::AssetRequest> packs) {
     ESP_LOGE(TAG, "The card's task does not know the packs expected");
 }
 
+void SdImageStore::show_files(::zilloscope::CardShown shown) {
+  auto *op = new Op{Op::FILES};
+  op->files = [shown](::zilloscope::CardFiles &files) { files.show(shown); };
+  if (!this->ask_(op))
+    ESP_LOGE(TAG, "The card's task does not know what to show");
+}
+
 bool SdImageStore::with_files(const std::function<void(::zilloscope::CardFiles &)> &work) {
   // `work` and what it refers to belong to the caller: the task takes its turn only if the caller still waits, and the
   // caller leaves only before that, or once it is done
@@ -682,6 +689,7 @@ void SdBinding::loop() {
     controller->set_asset_preload(
         std::min(size_t(4 * 1024 * 1024), heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 4));
     this->store_.expect_packs(controller->card_assets());
+    this->store_.show_files(this->extension_->shown());
     this->store_.pack_received = [controller] { controller->card_assets_changed(); };
     this->store_.transfer = [controller](const ::zilloscope::Transfer &transfer) { controller->card_transfer(transfer); };
     this->store_.asset_read = [controller](::zilloscope::AssetRead &&read) { take_asset(*controller, std::move(read)); };

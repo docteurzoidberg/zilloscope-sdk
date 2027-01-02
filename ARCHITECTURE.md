@@ -94,7 +94,10 @@ its component, written by a script of its `art/` through `components/zilloscope/
   says why and names the file (`unavailable.h`); the reason is in the display state, for the mirrors.
 - **The card's other files** (`components/zilloscope_sd/card_files.h`): folders listed, files read, received by slices,
   renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
-  the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it. Over HTTP by
+  the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it, hidden unless
+  the YAML says `files: all` (`zilloscope: capabilities: sd:`; `none`: nothing shown). The page's Files tab is there while
+  the card is; its view (`web/embed/src/files/`) is a module apart, `components/zilloscope_web/files.js`, that only the
+  firmware of a display with the tab embeds and that the page loads when the tab is opened. Over HTTP by
   `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).

@@ -313,6 +313,7 @@ void test_own(CardFiles &files) {
   std::string gone;
   share_card(files, packs, [&] { return &store; }, [&](const std::string &id) { gone += id; });
 
+  Bytes none_bytes;
   check(names(files, "/").empty(), "hidden");
   for (const char *path : {"/zilloscope", "/ZilloScope", "/ZILLOS~1", "/zilloscope/0000abcd.zsi"}) {
     Bytes bytes;
@@ -321,7 +322,24 @@ void test_own(CardFiles &files) {
     expect(std::string("hidden, moved: ") + path, files.move(path, "/a"), CardResult::PROTECTED);
     expect(std::string("hidden, made: ") + path, files.make_folder(path), CardResult::PROTECTED);
   }
-  files.show_own(true);
+  // Nothing of the card, but the packs received
+  files.show(CardShown::NONE);
+  std::vector<CardEntry> none;
+  bool more;
+  expect("none, listed", files.list("/", 0, 10, none, more), CardResult::PROTECTED);
+  expect("none, a folder made", files.make_folder("/a"), CardResult::PROTECTED);
+  uint64_t begun;
+  expect("none, received", files.upload_begin({"/a", 1, 5, false}, begun), CardResult::PROTECTED);
+  expect("none, its own", files.read("/zilloscope/0000abcd.zsi", 0, 1, none_bytes), CardResult::NOT_FOUND);
+  files.expect_packs({request});
+  const CardUpload upload{pack, 1, 50, true};
+  expect("none, a pack", files.upload_begin(upload, begun), CardResult::OK);
+  expect("none, a pack left", files.upload_cancel(upload), CardResult::OK);
+  files.expect_packs({});
+  check(card_shown("none") == CardShown::NONE && card_shown("all") == CardShown::ALL && card_shown("") == CardShown::OWN,
+        "what is shown, by its name");
+
+  files.show(CardShown::ALL);
   check(names(files, "/") == "zilloscope/" && names(files, "/zilloscope") == "0000abcd.zsi assets/", "shown");
   Bytes bytes;
   expect("own, read", files.read("/zilloscope/0000abcd.zsi", 0, 4, bytes), CardResult::OK);

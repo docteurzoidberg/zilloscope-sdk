@@ -133,11 +133,15 @@ class Entity:
 class Tab:
     """A tab an extension brings to the display's page (zilloscope_web): its label, what it is for (shown by the page
     when it has no element of its own for the tab: web/embed/src/tabs.ts), and its name, the extension's unless given
-    (the core's is "home"): the page's address names it (#<name>)."""
+    (the core's is "home"): the page's address names it (#<name>). volume: shown only while this volume of the
+    display's storage is there ("sd": the memory card). when: a function of the extension's block, whether the display
+    has the tab; always without one."""
 
     label: str
     description: str = ""
     name: str = ""
+    volume: str = ""
+    when: object = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +219,8 @@ class Extension:
     # its implementation as Params when the controller creates it (types.h, ControllerConfig::extension_params);
     # None, or {} returned: none.
     settings: object = None
+    # The settings no pixel depends on, by their keys: left out of the fingerprint, so that the mirrors stay the same.
+    undrawn: tuple = ()
     tab: object = None  # Tab, or None
     # Whether its implementation has a setup assistant (setup.h, Extension::setup): the display's page then has the
     # Setup tab (zilloscope_web's setup feature).
@@ -244,19 +250,19 @@ def _check_uses(uses, what):
 
 
 def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
-                       entities=(), services=(), settings=None, tab=None, setup=False):
+                       entities=(), services=(), settings=None, undrawn=(), tab=None, setup=False):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
     hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
     compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant.
-    settings: what its implementation gets of its block (Extension.settings). tab: a Tab of the display's page.
-    setup: its implementation has a setup assistant (setup.h)."""
+    settings: what its implementation gets of its block (Extension.settings); undrawn: those no pixel
+    depends on. tab: a Tab of the display's page. setup: its implementation has a setup assistant (setup.h)."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
     what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
                           cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
                           _check_entities(entities, what), _check_services(services, what), settings,
-                          _check_tab(tab, what), bool(setup))
+                          tuple(undrawn), _check_tab(tab, what), bool(setup))
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -323,14 +329,27 @@ def extension_settings(full):
     return found
 
 
+def drawn_settings(settings):
+    """The settings of a configuration its pixels depend on: without its extensions' undrawn ones, and without an
+    extension left with none."""
+    kept = {name: {key: value for key, value in params.items() if key not in extension(name).undrawn}
+            for name, params in settings.get("extensions", {}).items()}
+    kept = {name: params for name, params in kept.items() if params}
+    rest = {key: value for key, value in settings.items() if key != "extensions"}
+    return {**rest, "extensions": kept} if kept else rest
+
+
 def extension_tabs(full):
-    """The tabs of the display's page the compiled extensions bring: [{name, label, description}], the core's first
+    """The tabs of the display's page the compiled extensions bring: [{name, label, description, volume (only if
+    it has one)}], the core's first
     (its home tab), then by extension name (zilloscope_web's page_tabs adds its own; /zilloscope/info, protocol.h
     WebInfo.tabs)."""
     compiled = compiled_extensions(full)
     found = [(name != CORE_EXTENSION, name, info.tab) for name, info in extensions().items()
-             if name in compiled and info.tab is not None]
-    return [{"name": tab.name or name, "label": tab.label, "description": tab.description}
+             if name in compiled and info.tab is not None and
+             (info.tab.when is None or info.tab.when(extension_block(full, name)))]
+    return [{"name": tab.name or name, "label": tab.label, "description": tab.description,
+             **({"volume": tab.volume} if tab.volume else {})}
             for _, name, tab in sorted(found, key=lambda entry: entry[:2])]
 
 
@@ -1066,7 +1085,7 @@ def configuration(full):
         settings["extensions"] = params
     project = str(block["project"])
     code = code_digest()
-    fingerprinted = [project, settings, registers, [list(call) for call in calls], code]
+    fingerprinted = [project, drawn_settings(settings), registers, [list(call) for call in calls], code]
     # The extensions without hardware it compiles (added_extensions): absent without any, so that the fingerprint of
     # a display without them stays what it was.
     added = added_extensions(full)

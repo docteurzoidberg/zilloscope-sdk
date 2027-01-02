@@ -531,6 +531,7 @@ static void serve_card() {
   auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
   if (sd == nullptr)  // a display without the sd capability
     return;
+  g_card_files.show(sd->shown());
   zilloscope::SdProcedure &procedure = sd->procedure();
   zilloscope::SdCard card;
   if (g_sd_store && g_sd_store->available()) {

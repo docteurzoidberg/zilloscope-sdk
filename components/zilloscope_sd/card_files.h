@@ -7,7 +7,7 @@
 // and ".." with it: a path never leaves the card.
 //
 // The display has its own folder on it, kOwnFolder. Its files are only read and removed here: their names are what they
-// are. Hidden altogether unless show_own(). Its packs of assets are apart, shown or not: those it expects are received,
+// are. Hidden altogether unless CardShown::ALL. Its packs of assets are apart, shown or not: those it expects are received,
 // read back before they are in their place, and those it no longer expects are removed.
 //
 // Every call is one short piece of work, so that the card's other users are served in between: a slice, a page of a
@@ -54,6 +54,15 @@ enum class CardResult : uint8_t {
 };
 const char *card_result_name(CardResult result);  // "ok", "no_card"...
 
+// What of the card is shown, listed, read and changed (the option files: of the sd capability). Whatever it is, the packs
+// of assets are received.
+enum class CardShown : uint8_t {
+  NONE,
+  OWN,  // the user's files: all but the display's own folder
+  ALL,
+};
+CardShown card_shown(const std::string &files);  // "none", "all"; "own" otherwise
+
 struct CardEntry {
   std::string name;
   bool folder{false};
@@ -94,7 +103,7 @@ class CardFiles {
   void open(const std::string &root);
   // The card goes: nothing stays open, the job ends.
   void close();
-  void show_own(bool show) { this->show_own_ = show; }
+  void show(CardShown shown) { this->shown_ = shown; }
   // The packs of assets the display expects on the card.
   void expect_packs(const std::vector<AssetRequest> &packs);
 
@@ -156,7 +165,7 @@ class CardFiles {
   CardResult place_(const std::string &partial, const std::string &path);
 
   std::string root_;  // empty: no card
-  bool show_own_{false};
+  CardShown shown_{CardShown::OWN};
   // The file left open by the last slice
   int file_{-1};
   bool writing_{false};

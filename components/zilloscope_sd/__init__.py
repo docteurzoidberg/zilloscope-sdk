@@ -12,6 +12,13 @@ feature), the default one while the card is in. The card is never formatted. Dev
 Its setup assistant (sd_setup.h, the display page's Setup tab) checks the card (mounted, unreadable, its file system,
 size and free room), writes and reads a witness file, and ejects it. A check: nothing kept, so no calibration:.
 
+The shared YAML says what of the card the display's page shows, in its Files tab, while the card is in:
+
+    zilloscope:
+      capabilities:
+        sd:
+          files: own          # the default; all: the display's own folder too; none: no tab
+
 The packs of assets of the effects that say `assets: sd` are read from it into the PSRAM. Compiling writes them as they
 go on the card, in card/zilloscope/assets/ of the build folder.
 """
@@ -38,7 +45,18 @@ CONF_CMD_PIN = "cmd_pin"
 CONF_D0_PIN = "d0_pin"
 CONF_D3_PIN = "d3_pin"
 
-capability.declare("sd", label="SD CARD", setup=True, component=__name__)
+CONF_FILES = "files"
+FILES = ("own", "all", "none")
+OPTIONS = cv.Schema({
+    # What of the card the display's page shows, in its Files tab: the user's files, without the display's own folder
+    # (zilloscope/); all of them, its folder too, whose files are only downloaded and deleted there; none: no tab.
+    cv.Optional(CONF_FILES, default="own"): cv.one_of(*FILES, lower=True),
+})
+
+capability.declare("sd", label="SD CARD", options=OPTIONS, settings=lambda sd: {CONF_FILES: sd[CONF_FILES]},
+                   undrawn=(CONF_FILES,), setup=True, component=__name__,
+                   tab=registry.Tab("Files", "The files of the memory card", name="files", volume="sd",
+                                    when=lambda sd: sd[CONF_FILES] != "none"))
 
 SdBinding = zilloscope_ns.class_("SdBinding", capability.CapabilityBinding)
 

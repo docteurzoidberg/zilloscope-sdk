@@ -49,7 +49,12 @@ try {
   firmware.capability('sd', true);
   tick();
   assert.ok(existsSync(join(card, 'zilloscope')), 'the card in: its root has the folder of the display');
-  assert.deepEqual(await names('/'), [], 'which is hidden');
+  // files: own, hidden; all: there, its files only read and removed
+  const shown = await names('/');
+  const all = shown.length > 0;
+  assert.deepEqual(shown, all ? ['zilloscope/'] : [], "the display's own folder");
+  const { extensions } = projectConfig() as { extensions?: { sd?: { files?: string } } };
+  assert.equal(all, extensions?.sd?.files === 'all', 'as the YAML says');
 
   const bytes = Uint8Array.from({ length: 700_000 }, (_, i) => (i * 7 + (i >> 8)) & 0xff);
   const token = uploadToken('été.bin', bytes.length, 5);
@@ -80,7 +85,7 @@ try {
   await assert.rejects(files.upload('/b.bin', new Blob([bytes.slice(1)]), 9, true,
                                     { signal: other.signal, progress: (at) => { if (at) other.abort(); } }));
   await files.cancelUpload('/b.bin', bytes.length - 1, 9);
-  assert.deepEqual(await names('/'), ['Mes été/', 'b.bin'], 'cancelled: nothing left');
+  assert.deepEqual(await names('/'), ['Mes été/', 'b.bin', ...shown], 'cancelled: nothing left');
   await files.upload('/b.bin', new Blob(['new']), 10, true);
   assert.equal(readFileSync(join(card, 'b.bin'), 'utf8'), 'new', 'replaced');
   await files.upload('/empty', new Blob([]), 11);
@@ -91,10 +96,10 @@ try {
   for (let i = 0; i < 130; i++) writeFileSync(join(card, 'many', `${i}`), 'x');
   assert.equal((await files.list('/many')).length, 130, 'a folder in several pages');
   const count = await files.count('/');
-  assert.deepEqual([count.files, count.folders, count.bytes], [133, 3, 700_133]);
+  assert.deepEqual([count.files, count.folders, count.bytes], [133, all ? 4 : 3, 700_133]);
   assert.equal((await files.remove('/many')).files, 130);
   assert.ok(!existsSync(join(card, 'many')));
-  await assert.rejects(files.remove('/zilloscope'), refused('not_found'));
+  await assert.rejects(files.remove('/zilloscope'), refused(all ? 'protected' : 'not_found'));
   await assert.rejects(files.upload('/zilloscope/a', new Blob(['a']), 1), refused('protected'));
   await assert.rejects(files.list('/../'), refused('bad_name'));
 
@@ -123,9 +128,12 @@ try {
   await assert.rejects(files.upload('/zilloscope/assets/other-00000000.zsp', new Blob(['a']), 1), refused('unexpected'));
   mkdirSync(join(card, 'zilloscope', 'assets'), { recursive: true });
   writeFileSync(join(card, 'zilloscope', 'assets', 'old-00000001.zsp'), 'old');
+  // Never proposed: the packs expected, a drawing or an icon, the user's files, whatever their names
+  for (const path of ['zilloscope/0000abcd.zsi', 'mine.zsp', 'mine.zspart']) writeFileSync(join(card, path), 'kept');
   const { others } = await files.packs();
   assert.deepEqual(others, [{ path: '/zilloscope/assets/old-00000001.zsp', size: 3 }]);
   await files.remove(others[0].path);
+  for (const path of ['zilloscope/0000abcd.zsi', 'mine.zsp', 'mine.zspart']) rmSync(join(card, path));
   assert.deepEqual((await files.packs()).others, []);
 
   // Who may ask

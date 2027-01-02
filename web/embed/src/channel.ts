@@ -32,6 +32,7 @@ export interface ExtensionTab {
   name: string;
   label: string;
   description?: string;
+  volume?: string;  // shown only while this volume of the display's storage is there
 }
 
 /* connecting: no channel yet; live: the WebSocket; http: the fallback (no message from the other browsers: the

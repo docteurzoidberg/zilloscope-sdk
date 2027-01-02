@@ -4,6 +4,8 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 
 import { SILENCE_MS, type Channel } from '../channel';
+import { StorageType } from '../../../common/protocol';
+import { storageVolumes } from '../tabs';
 import { displayTabs } from '../views';
 import { icons } from '../icons';
 import { theme } from '../style';
@@ -27,19 +29,23 @@ export class ZilloscopeApp extends LitElement {
     tab: { state: true },
     files: { state: true },
     theme: { state: true },
+    volumes: { state: true },
   };
 
   declare channel: Channel;
   declare tab: string;
   declare files: boolean;
   declare theme: Theme;
-  private stopListening?: () => void;
+  declare volumes: string[];  // of the display's storage, those there
+  private asked = '';  // the tab the address names, not there yet
+  private stops: (() => void)[] = [];
   private stopTheme?: () => void;
   private beats = 0;
 
   constructor() {
     super();
     this.files = false;
+    this.volumes = [];
     this.theme = currentTheme();
   }
 
@@ -48,8 +54,18 @@ export class ZilloscopeApp extends LitElement {
     // A tab named by the address (#setup: the simulator's page leads there), else the first one
     const asked = location.hash.slice(1);
     if (!this.tab && this.tabs.some((f) => f.name === asked)) this.tab = asked;
-    this.tab ??= this.tabs[0]?.name ?? (this.channel.info.esphome_ui ? 'logs' : '');
-    this.stopListening = this.channel.onState(() => this.requestUpdate());
+    else if (!this.tab) this.asked = asked;
+    this.tab ??= this.firstTab;
+    this.stops.push(this.channel.onState(() => this.requestUpdate()));
+    // A tab that goes with a volume (the memory card's files): the display tells its volumes each time they change
+    if ((this.channel.info.tabs ?? []).some((tab) => tab.volume)) {
+      const ask = () => this.channel.send(StorageType.LIST);
+      this.stops.push(this.channel.on(StorageType.ITEMS, (items) => this.setVolumes(storageVolumes(items))),
+        this.channel.onConnect(ask));
+      // The fallback brings nothing on the display's own
+      const timer = setInterval(() => this.channel.state === 'http' && ask(), 5000);
+      this.stops.push(() => clearInterval(timer));
+    }
     this.stopTheme = onTheme((theme) => (this.theme = theme));
     // ESPHome's interface stays in the document's DOM, outside the shadow roots: a child of this element, slotted
     if (this.channel.info.esphome_ui && !this.querySelector('zs-esphome')) {
@@ -60,9 +76,10 @@ export class ZilloscopeApp extends LitElement {
     }
   }
 
-  updated(): void {
+  updated(changed: Map<string, unknown>): void {
     const tab = this.querySelector('zs-esphome') as (HTMLElement & { active: boolean }) | null;
     if (tab) tab.active = this.tab === 'esphome';
+    if (changed.has('tab')) this.renderRoot.querySelector('nav .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     // The heart beats once per answer to a ping
     if (this.channel.pongs !== this.beats) {
       this.beats = this.channel.pongs;
@@ -72,13 +89,26 @@ export class ZilloscopeApp extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.stopListening?.();
+    for (const stop of this.stops.splice(0)) stop();
     this.stopTheme?.();
   }
 
   /* The display's tabs, each with its view (views.ts) */
   private get tabs() {
-    return displayTabs(this.channel.info);
+    return displayTabs(this.channel.info, this.volumes);
+  }
+  private get firstTab(): string {
+    return this.tabs[0]?.name ?? (this.channel.info.esphome_ui ? 'logs' : '');
+  }
+
+  private setVolumes(volumes: string[]): void {
+    if (volumes.join() === this.volumes.join()) return;
+    const before = this.tabs;
+    this.volumes = volumes;
+    const there = (name: string) => this.tabs.some((f) => f.name === name);
+    if (this.asked && there(this.asked)) this.tab = this.asked;  // the page opened at its address
+    else if (before.some((f) => f.name === this.tab) && !there(this.tab)) this.tab = this.firstTab;  // the card went
+    this.asked = '';
   }
 
   render() {
@@ -99,7 +129,7 @@ export class ZilloscopeApp extends LitElement {
     </header>
     ${this.channel.problem ? html`<p class="problem" role="alert">${this.channel.problem}</p>` : nothing}
     <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)}>
-      ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false))}</section>`)}
+      ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false), this.tab === f.name)}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
         <section ?hidden=${this.tab !== 'esphome'}><slot name="esphome"></slot></section>` : nothing}
       ${this.tabs.length === 0 && !info.esphome_ui ? html`<p class="none">This display's page has no tab: its firmware
@@ -147,6 +177,12 @@ export class ZilloscopeApp extends LitElement {
     @media (max-width: 860px) {
       header { gap: 8px; padding: 0 10px; }
       h1 small, .ms { display: none; }
+      /* The tabs slide under the finger; the heart and the theme stay */
+      nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      nav .btn, .link { flex: none; }
+    }
+    @media (max-width: 600px) {
+      h1 { flex: none; font-size: 0; }  /* the logo alone */
     }
   `];
 }

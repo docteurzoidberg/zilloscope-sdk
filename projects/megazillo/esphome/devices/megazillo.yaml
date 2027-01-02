@@ -40,7 +40,8 @@ zilloscope:
     motion:
       on_tap: next_effect
     rtc: {}
-    sd: {}
+    sd:
+      files: all  # the page's Files tab: the whole card, the display's own folder too (own: without it; none: no tab)
     speaker:
       notifications: [warning, alert]
       quiet_hours: { from: "22:00", to: "08:00" }

@@ -79,6 +79,7 @@ class SdImageStore : public ::zilloscope::ImageStore {
 
   // The packs the display expects on the card, told once; `pack_received`, in poll(): one of them has come.
   void expect_packs(std::vector<::zilloscope::AssetRequest> packs);
+  void show_files(::zilloscope::CardShown shown);  // told once (card_files.h)
   std::function<void()> pack_received;
   // In poll(): how far the file being received is (card_files.h), each percent and at least every second.
   std::function<void(const ::zilloscope::Transfer &)> transfer;

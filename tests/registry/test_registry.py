@@ -318,6 +318,30 @@ class ExtensionEntities(Registered):
         with self.assertRaisesRegex(ValueError, "a tab is a registry.Tab"):
             self.declare("bad", tab=registry.Tab(""))
 
+    def test_tab_of_a_volume_when_chosen(self):
+        # a tab that goes with a volume of the storage, and that the extension's block may refuse
+        self.declare("files", tab=registry.Tab("Files", volume="sd", when=lambda block: block.get("files") != "none"))
+        self.assertEqual(registry.extension_tabs(self.full(test_registry={"files": "all"})),
+                         [{"name": name("files"), "label": "Files", "description": "", "volume": "sd"}])
+        self.assertEqual(registry.extension_tabs(self.full(test_registry={"files": "none"})), [])
+
+    def test_undrawn_settings(self):
+        # a setting no pixel depends on is the extension's, and not the fingerprint's
+        self.declare("files", settings=dict, undrawn=("files",))
+        full = self.full(test_registry={"files": "all"})
+        params = registry.extension_settings(full)
+        self.assertEqual(params, {name("files"): {"files": "all"}})
+        self.assertEqual(registry.drawn_settings({"width": 1, "extensions": params}), {"width": 1})
+        params[name("files")]["curve"] = "2"
+        self.assertEqual(registry.drawn_settings({"extensions": params}), {"extensions": {name("files"): {"curve": "2"}}})
+
+    def test_card_files_option(self):
+        import esphome.components.zilloscope_sd as sd  # noqa: PLC0415
+        self.assertEqual(sd.OPTIONS({}), {"files": "own"})
+        self.assertEqual(sd.OPTIONS({"files": "ALL"}), {"files": "all"})
+        with self.assertRaises(cv.Invalid):
+            sd.OPTIONS({"files": "some"})
+
     def test_tab_names_and_order(self):
         # a tab named otherwise than its extension (the core's is "home", and comes first: its order is checked on the
         # projects' generated tab lists), the others by extension name

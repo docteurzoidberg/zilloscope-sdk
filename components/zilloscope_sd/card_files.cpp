@@ -143,6 +143,10 @@ const char *card_result_name(CardResult result) {
   return "?";
 }
 
+CardShown card_shown(const std::string &files) {
+  return files == "none" ? CardShown::NONE : files == "all" ? CardShown::ALL : CardShown::OWN;
+}
+
 void CardFiles::open(const std::string &root) {
   this->close();
   this->root_ = root;
@@ -179,6 +183,8 @@ CardResult CardFiles::check_(const std::string &path, Use use) const {
     return CardResult::NO_CARD;
   if (!valid_path(path))
     return CardResult::BAD_NAME;
+  if (this->shown_ == CardShown::NONE && !is_own(path))
+    return CardResult::PROTECTED;
   if (path == "/")
     return use == Use::READ ? CardResult::OK : CardResult::PROTECTED;
   if (!is_own(path))
@@ -189,7 +195,7 @@ CardResult CardFiles::check_(const std::string &path, Use use) const {
     return parent_of(path) == packs_folder() ? CardResult::UNEXPECTED : CardResult::PROTECTED;
   }
   const bool useless = use == Use::REMOVE && is_pack_file(path) && this->pack_(path) == nullptr;
-  if (!this->show_own_ && !useless)
+  if (this->shown_ != CardShown::ALL && !useless)
     return use == Use::CHANGE ? CardResult::PROTECTED : CardResult::NOT_FOUND;
   if (use == Use::CHANGE)
     return CardResult::PROTECTED;
@@ -255,7 +261,7 @@ CardResult CardFiles::list(const std::string &path, size_t from, size_t most, st
   size_t index = 0;
   while (struct dirent *entry = readdir(dir)) {
     const std::string name = entry->d_name;
-    if (name == "." || name == ".." || (path == "/" && !this->show_own_ && is_own("/" + name)))
+    if (name == "." || name == ".." || (path == "/" && this->shown_ != CardShown::ALL && is_own("/" + name)))
       continue;
     if (index++ < from)
       continue;

@@ -36,14 +36,17 @@ SETUP_STATE = registry.Entity(CONF_SETUP_STATE, "text_sensor", icon="mdi:tune-va
                               in_binding=True)
 
 
-def declare(name, *, label, options=None, entities=(), services=(), settings=None, setup=False, component):
+def declare(name, *, label, options=None, entities=(), services=(), settings=None, undrawn=(), tab=None,
+            setup=False, component):
     """Declares a capability's extension (registry.register_extension): its options in the shared YAML (a schema),
     its label on the unavailable screen, its entities (present, then its own, declared in its block of the shared
-    YAML) and services, its settings (what its implementation gets of its options), whether it has a setup assistant
+    YAML) and services, its settings (what its implementation gets of its options; undrawn: those no pixel depends on), its tab of the
+    display's page, whether it has a setup assistant
     (setup.h; its binding then takes a calibration, binding_schema), and its C++ implementation,
     zilloscope::<name>_extension_register (<name>_extension.h in the component)."""
     return registry.register_extension(name, capability=True, label=label, options=options,
-                                       entities=(PRESENT, *entities), services=services, settings=settings, setup=setup,
+                                       entities=(PRESENT, *entities), services=services, settings=settings, undrawn=undrawn,
+                                       tab=tab, setup=setup,
                                        register=f"zilloscope::{name}_extension_register", component=component)
 
 

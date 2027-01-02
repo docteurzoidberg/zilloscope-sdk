@@ -75,6 +75,9 @@ MAX_IMAGE_HEADER = PROTOCOL["header"] + 1 + 16
 # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h).
 SETUP_TAB = {"name": "setup", "label": "Setup", "description": "The extensions' setup assistants"}
 
+# The tab whose view is a file apart, files.js (web/embed/src/files)
+FILES_TAB = "files"
+
 
 def page_tabs(full):
     """The tabs of the display's page, in their order, as /zilloscope/info gives them (protocol.h WebInfo.tabs; the page
@@ -254,6 +257,10 @@ async def to_code(config):
 
     page = (Path(__file__).parent / "page.html").read_bytes()
     _served("ZILLOSCOPE_WEB_PAGE", page)
+    # The Files tab (the sd capability's), a module apart: only a display that has the tab pays for it
+    if any(tab["name"] == FILES_TAB for tab in page_tabs(CORE.config)):
+        cg.add_define("USE_ZILLOSCOPE_WEB_FILES")
+        _served("ZILLOSCOPE_WEB_FILES", (Path(__file__).parent / "files.js").read_bytes())
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
         _served("ZILLOSCOPE_WEB_ESPHOME_JS", _esphome_v3_script())

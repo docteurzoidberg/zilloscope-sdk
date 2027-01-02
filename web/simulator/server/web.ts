@@ -21,6 +21,7 @@ import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
 const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
+const FILES_MODULE = join(ROOT, 'components/zilloscope_web/files.js');
 const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
 const HTTP_CLIENT = Client.HTTP;  // the fallback's client
@@ -112,6 +113,10 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(firmware().webInfo(options.name, options.port, options.gallery));
+    } else if (path === '/zilloscope/files.js') {
+      // The Files tab, a module apart (web/embed/files.config.ts)
+      res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' })
+        .end(vite ? "import '/src/files/files-view.ts';" : readFileSync(FILES_MODULE));
     } else if (path === '/zilloscope/mirror.js') {
       try {
         const module = readFileSync(options.mirror);
