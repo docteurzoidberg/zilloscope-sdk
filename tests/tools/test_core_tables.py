@@ -265,7 +265,7 @@ class WebChannel(unittest.TestCase):
         """The longest image name: the device's, the page's and the add-on gallery's."""
         device = re.search(r"kMaxName = (\d+);", (self.WEB / "storage_feature.h").read_text(encoding="utf-8"))
         page = re.search(r"export const MAX_NAME = (\d+);",
-                         (ROOT / "web" / "embed" / "src" / "paint" / "stores.ts").read_text(encoding="utf-8"))
+                         (ROOT / "web" / "embed" / "src" / "display-images.ts").read_text(encoding="utf-8"))
         gallery = re.search(r"const MAX_NAME: usize = (\d+);",
                             (ROOT / "addon" / "relay" / "src" / "gallery.rs").read_text(encoding="utf-8"))
         self.assertEqual(int(device.group(1)), int(page.group(1)))
