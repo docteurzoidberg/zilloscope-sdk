@@ -41,7 +41,6 @@
 #include "card_http.h"
 #include "sd_extension.h"
 
-
 namespace esphome::zilloscope_esphome {
 
 struct SdPins {
@@ -169,34 +168,12 @@ class SdImageStore : public ::zilloscope::ImageStore {
 };
 
 // zilloscope_sd: the card's binding. The sd capability present while a card is mounted; its images, the "sd" volume
-// of the display's page (zilloscope_web).
-// The card's files over HTTP (card_http.h), on the task of the page's server.
-class CardRoute : public zilloscope_web_esphome::WebRoute {
- public:
-  explicit CardRoute(SdImageStore &store)
-      : exchange_([&store](const std::function<void(::zilloscope::CardFiles &)> &work) {
-          return store.with_files(work);
-        }) {}
-  void begin(size_t total) override { this->exchange_.begin(total); }
-  void receive(const uint8_t *data, size_t length) override;
-  void answer(AsyncWebServerRequest *request) override;
-  // From ESPHome's loop: whether what is received may come as fast as the network brings it.
-  void set_full_speed(bool full) { this->full_speed_ = full; }
-
- protected:
-  ::zilloscope::CardExchange exchange_;
-  size_t unpaused_{0};  // bytes received since the last pause
-  std::atomic<bool> full_speed_{false};
-};
-
+// of the display's page (zilloscope_web); its files over HTTP (card_http.h), the extension's route.
 class SdBinding : public CapabilityBinding {
  public:
   SdBinding() : CapabilityBinding(::zilloscope::Capability::SD) {}
   void set_pins(int clk, int cmd, int d0, int d3) { this->pins_ = SdPins{clk, cmd, d0, d3}; }
-  void set_web(zilloscope_web_esphome::ZilloscopeWebComponent *web) {
-    this->web_ = web;
-    web->set_route(::zilloscope::kCardFilesUrl, &this->route_);
-  }
+  void set_web(zilloscope_web_esphome::ZilloscopeWebComponent *web) { this->web_ = web; }
   SdImageStore *store() { return &this->store_; }
   void setup() override;
   void loop() override;
@@ -205,7 +182,9 @@ class SdBinding : public CapabilityBinding {
  protected:
   SdPins pins_{};
   SdImageStore store_;
-  CardRoute route_{store_};
+  ::zilloscope::CardExchange files_{[this](const std::function<void(::zilloscope::CardFiles &)> &work) {
+    return this->store_.with_files(work);
+  }};
   zilloscope_web_esphome::ZilloscopeWebComponent *web_ = nullptr;
   ::zilloscope::SdExtension *extension_ = nullptr;
   void pace_();

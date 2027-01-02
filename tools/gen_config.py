@@ -260,7 +260,8 @@ def generate(shared, out_root, check_device=False):
     write_if_changed(out / "zilloscope_config.h",
                      header(project, source, settings, registers, calls, fingerprint, led, lab,
                             page_tabs(config), icons, assets,
-                            registry.assets_module().source(lab_assets, "zilloscope_lab_assets") if lab_assets else "")
+                            registry.assets_module().source(lab_assets, "zilloscope_lab_assets") if lab_assets else "",
+                            registry.extension_routes(config))
                      + extension_tables(registry.configured_entities(config), registry.extension_services(config)))
     registry.assets_module().write_files(out / "assets", [*identity.assets, *lab_assets])
     description = {
@@ -376,7 +377,7 @@ inline const std::vector<ExtensionService> &extension_services() {{
 
 
 def header(project, source, settings, registers, calls, fingerprint, led, lab=(), tabs=(), icons="", assets="",
-           lab_assets=""):
+           lab_assets="", routes=()):
     declarations = []
     for function in [*registers, *lab]:
         *namespace, name = function.split("::")
@@ -416,6 +417,10 @@ inline constexpr const char *kLedLook = {cpp_string(json.dumps(led, sort_keys=Tr
 // The tabs of the display's page (zilloscope_web's page_tabs; /zilloscope/info), not part of the
 // fingerprint.
 inline constexpr const char *kPageTabs = {cpp_string(json.dumps(tabs, ensure_ascii=False))};
+// What the extensions answer on the display's web server (web_route.h), not part of the fingerprint either.
+inline zilloscope::WebRoutes web_routes() {{
+  return {{{", ".join("{%s, %s}" % (cpp_string(name), cpp_string(extension)) for name, extension in routes)}}};
+}}
 
 inline zilloscope::ControllerConfig controller_config() {{
   zilloscope::ControllerConfig config;

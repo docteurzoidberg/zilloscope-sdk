@@ -112,19 +112,19 @@ void CardExchange::write_(const uint8_t *data, size_t length) {
   }
 }
 
-CardAnswer CardExchange::answer_(CardResult result, const std::string &more) const {
-  CardAnswer answer;
+WebAnswer CardExchange::answer_(CardResult result, const std::string &more) const {
+  WebAnswer answer;
   answer.status = result == CardResult::OK ? 200 : 409;
-  answer.json = std::string("{\"result\":\"") + card_result_name(result) + "\"" + more + "}";
+  answer.body = std::string("{\"result\":\"") + card_result_name(result) + "\"" + more + "}";
   return answer;
 }
 
-CardAnswer CardExchange::finish() {
+WebAnswer CardExchange::finish() {
   const CardCall &call = this->call_;
-  CardAnswer answer;
+  WebAnswer answer;
   if (this->refused_ || !this->parsed_ || this->received_ != this->total_) {
     answer.status = 400;
-    answer.json = "{\"result\":\"not_a_call\"}";
+    answer.body = "{\"result\":\"not_a_call\"}";
     this->begin(0);
     return answer;
   }
@@ -160,7 +160,7 @@ CardAnswer CardExchange::finish() {
         case op::kRead:
           this->left_ = std::min(call.length, uint32_t(op::kMaxSlice));
           result = files.read(call.path, call.offset, std::min(size_t(this->left_), kPiece), this->first_);
-          answer.bytes = result == CardResult::OK;
+          answer.pieces = result == CardResult::OK;
           break;
         case op::kFolder:
           result = files.make_folder(call.path);
@@ -230,16 +230,19 @@ CardAnswer CardExchange::finish() {
           more = job_json(files.job());
           break;
       }
-      const bool bytes = answer.bytes;
+      const bool pieces = answer.pieces;
       answer = this->answer_(result, more);
-      answer.bytes = bytes;
+      if (pieces) {
+        answer.pieces = true;
+        answer.type = "application/octet-stream";
+      }
     });
   else if (done)
     answer = this->answer_(this->result_);  // a piece of the slice was refused
   if (!done) {
-    answer = CardAnswer();
+    answer = WebAnswer();
     answer.status = 500;
-    answer.json = "{\"result\":\"no_answer\"}";
+    answer.body = "{\"result\":\"no_answer\"}";
   }
   std::vector<uint8_t>().swap(this->held_);
   return answer;

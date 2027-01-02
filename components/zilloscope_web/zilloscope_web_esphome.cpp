@@ -40,6 +40,19 @@ static const size_t QUEUE_LIMIT = 32;
 static const uint32_t HTTP_WAIT_MS = 500;
 static const size_t PACED_SLICE = 8192;
 static const uint32_t PACED_PAUSE_MS = 20;
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
+// A body received at the network's own pace (640 KB/s) takes the processor from the loop, whatever this task's priority
+// and even if nothing is made of it: measured on Megazillo with `fighters`, one step in five to one in two late. Nothing
+// is read from the connection during a pause, and TCP holds the sender: at 200 KB/s, one step late in 900, or none. The
+// heaviest effects stay late even so (getaway_night). Without any pause when the route says so (WebRoute::full_speed).
+static const size_t RECEIVE_PIECE = 4096;
+static const uint32_t RECEIVE_PAUSE_MS = 20;
+
+// The guard of ESPHome's server, which refuses other sites' pages and asks for the password before a body is read, for
+// every route: an ESPHome without it does not compile here, rather than leave them open to any page.
+using Guard = web_server_base::internal::GuardMiddlewareHandler;
+static_assert(sizeof(Guard) > 0, "ESPHome's web server must check where a request comes from");
+#endif
 
 static void set_nodelay(int fd) {
   int one = 1;
@@ -313,15 +326,15 @@ bool ZilloscopeWebComponent::canHandle(AsyncWebServerRequest *request) const {
 
 void ZilloscopeWebComponent::handleBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index,
                                         size_t total) {
-#ifdef USE_ZILLOSCOPE_SD
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
   if (index == 0) {
-    char buf[AsyncWebServerRequest::URL_BUF_SIZE];
-    this->body_routed_ = this->route_ != nullptr && request->url_to(buf) == this->route_url_;
-    if (this->body_routed_)
-      this->route_->begin(total);
+    this->body_routed_ = this->find_route_(request, this->body_route_);
+    if (this->body_route_ != nullptr)
+      this->body_route_->begin(total);
   }
   if (this->body_routed_) {
-    this->route_->receive(data, len);
+    if (this->body_route_ != nullptr)
+      this->receive_(data, len);
     return;
   }
 #endif
@@ -334,6 +347,65 @@ void ZilloscopeWebComponent::handleBody(AsyncWebServerRequest *request, uint8_t 
   if (!this->body_too_long_)
     this->body_.insert(this->body_.end(), data, data + len);
 }
+
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
+bool ZilloscopeWebComponent::find_route_(AsyncWebServerRequest *request, ::zilloscope::WebRoute *&route) const {
+  route = nullptr;
+  char buf[AsyncWebServerRequest::URL_BUF_SIZE];
+  const StringRef url = request->url_to(buf);
+  if (url.size() <= strlen(PREFIX) || strncmp(url.c_str(), PREFIX, strlen(PREFIX)) != 0)
+    return false;
+  for (const ::zilloscope::WebRouteEntry &entry : this->routes_) {
+    if (entry.name != url.c_str() + strlen(PREFIX))
+      continue;
+    // The extensions are fixed once the controller is served: safe from the server's task
+    ::zilloscope::Controller *controller = this->served_;
+    ::zilloscope::Extension *extension = controller != nullptr ? controller->extension(entry.extension) : nullptr;
+    if (extension != nullptr)
+      route = extension->web_route(entry.name);
+    return true;
+  }
+  return false;
+}
+
+void ZilloscopeWebComponent::receive_(const uint8_t *data, size_t length) {
+  this->body_route_->receive(data, length);
+  this->unpaused_ += length;
+  if (this->unpaused_ < RECEIVE_PIECE || this->body_route_->full_speed())
+    return;
+  this->unpaused_ = 0;
+  delay(RECEIVE_PAUSE_MS);
+}
+
+void ZilloscopeWebComponent::answer_(AsyncWebServerRequest *request, ::zilloscope::WebRoute *route) {
+  if (route == nullptr) {  // the display starts, or the extension has nothing that answers
+    request->send(request->beginResponse(500, "text/plain", std::string("not ready")));
+    return;
+  }
+  httpd_req_t *req = *request;
+  if (req->content_len == 0)  // no body came: forget the last one's, cut maybe
+    route->begin(0);
+  const ::zilloscope::WebAnswer answer = route->finish();
+  if (!answer.pieces) {
+    request->send(request->beginResponse(answer.status, answer.type, answer.body));
+    return;
+  }
+  // By pieces with a pause after each, as every large answer (send_paced): the display draws meanwhile
+  httpd_resp_set_type(req, answer.type);
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  std::vector<uint8_t> piece;
+  for (;;) {
+    if (!route->read(piece)) {  // the answer stays cut, the client sees it
+      httpd_sess_trigger_close(req->handle, httpd_req_to_sockfd(req));
+      return;
+    }
+    if (httpd_resp_send_chunk(req, reinterpret_cast<const char *>(piece.data()), piece.size()) != ESP_OK ||
+        piece.empty())  // the reader has gone; or the end, which an empty chunk tells
+      return;
+    delay(PACED_PAUSE_MS);
+  }
+}
+#endif
 
 void ZilloscopeWebComponent::send_info_(AsyncWebServerRequest *request) {
   ::zilloscope::WebInfo info;
@@ -416,12 +488,6 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     this->send_asset_(request, url.c_str() + strlen(ASSETS_PREFIX));
   } else if (url == "/zilloscope/message" && request->method() == HTTP_POST) {
     this->handle_message_post_(request);
-#ifdef USE_ZILLOSCOPE_SD
-  } else if (this->route_ != nullptr && url == this->route_url_ && request->method() == HTTP_POST) {
-    if (static_cast<httpd_req_t *>(*request)->content_len == 0)  // none came: forget the last one's, cut maybe
-      this->route_->begin(0);
-    this->route_->answer(request);
-#endif
 #ifdef USE_ZILLOSCOPE_WEB_ESPHOME_UI
   } else if (url == "/zilloscope/esphome.js") {
     send_file(request, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ, ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE,
@@ -436,6 +502,11 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     for (const TabModule &module : this->tab_modules_)
       if (url == module.url)
         return send_file(request, "text/javascript", module.gz, module.size, module.etag);
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
+    ::zilloscope::WebRoute *route;
+    if (request->method() == HTTP_POST && this->find_route_(request, route))
+      return this->answer_(request, route);
+#endif
     request->send(request->beginResponse(404, "text/plain", std::string("not found")));
   }
 }

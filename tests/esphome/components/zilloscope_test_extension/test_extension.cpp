@@ -1,5 +1,6 @@
 #include "test_extension.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "../zilloscope/registry.h"
@@ -22,6 +23,36 @@ bool TestExtension::on_service(const std::string &service, const zilloscope::Ser
   const std::string echo = text == args.end() ? std::string() : text->second;
   publish("echo", echo);
   publish("echo_length", std::to_string(echo.size()));
+  return true;
+}
+
+void TestRoute::begin(size_t total) {
+  body_.clear();
+  given_ = 0;
+  refused_ = total == 0 || total > 65536;
+}
+
+void TestRoute::receive(const uint8_t *data, size_t length) {
+  if (!refused_)
+    body_.insert(body_.end(), data, data + length);
+}
+
+zilloscope::WebAnswer TestRoute::finish() {
+  zilloscope::WebAnswer answer;
+  if (refused_) {
+    answer.status = 400;
+    answer.body = "{\"result\":\"bad_body\"}";
+    return answer;
+  }
+  answer.type = "application/octet-stream";
+  answer.pieces = true;
+  return answer;
+}
+
+bool TestRoute::read(std::vector<uint8_t> &piece) {
+  const size_t length = std::min<size_t>(4096, body_.size() - given_);
+  piece.assign(body_.begin() + given_, body_.begin() + given_ + length);
+  given_ += length;
   return true;
 }
 

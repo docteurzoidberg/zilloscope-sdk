@@ -32,7 +32,7 @@ export class CardSender {
   }
 
   private call(call: CardCall, data?: Uint8Array): void {
-    const answer = this.fw.cardFiles(encodeCall({ path: this.path, token: TOKEN, size: this.size, replace: true, ...call }, data));
+    const answer = this.fw.route('files', encodeCall({ path: this.path, token: TOKEN, size: this.size, replace: true, ...call }, data));
     if (answer?.status !== 200)
       throw new Error(`${this.path}: ${answer ? new TextDecoder().decode(answer.body) : 'the display takes no file'}`);
   }

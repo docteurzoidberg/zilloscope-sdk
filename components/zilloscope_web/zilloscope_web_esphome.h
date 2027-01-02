@@ -27,6 +27,7 @@
 #include "esphome/components/light/light_state.h"
 #endif
 
+#include "../zilloscope/web_route.h"
 #include "../zilloscope/zilloscope_esphome.h"
 #include "home_feature.h"
 #include "live_feature.h"
@@ -39,18 +40,6 @@
 #include "protocol.h"
 
 namespace esphome::zilloscope_web_esphome {
-
-#ifdef USE_ZILLOSCOPE_SD
-// An address of the page's server that another component answers (the memory card's files): a POST whose body is given as
-// it comes, not held. On the server's task. Requests of other sites and without web_server's password never come here.
-class WebRoute {
- public:
-  virtual ~WebRoute() = default;
-  virtual void begin(size_t total) = 0;  // the body's length
-  virtual void receive(const uint8_t *data, size_t length) = 0;
-  virtual void answer(AsyncWebServerRequest *request) = 0;
-};
-#endif
 
 class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
  public:
@@ -68,12 +57,9 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   // A volume was taken out or put back: every client gets the list again.
   void storage_volumes_changed() { this->storage_.volumes_changed(); }
 #endif
-#ifdef USE_ZILLOSCOPE_SD
-  // The one address under /zilloscope/ that is not ours, before setup().
-  void set_route(const char *url, WebRoute *route) {
-    this->route_url_ = url;
-    this->route_ = route;
-  }
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
+  // POST /zilloscope/<name>, answered by this extension (web_route.h; registry.extension_routes). Before setup().
+  void add_route(const char *name, const char *extension) { this->routes_.push_back({name, extension}); }
 #endif
   void dump_config() override;
   // Before web_server (WIFI - 1): our handler comes first.
@@ -148,10 +134,15 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   bool storage_attached_{false};  // it has a volume: its kept icons are served (storage_icons.h)
   bool other_volumes_{false};
 #endif
-#ifdef USE_ZILLOSCOPE_SD
-  const char *route_url_{""};
-  WebRoute *route_{nullptr};
-  bool body_routed_{false};  // the body being received is the route's (the server's task)
+#ifdef USE_ZILLOSCOPE_WEB_ROUTES
+  // On the server's task. Whether this address is a route's; and what answers it, nullptr while nothing does.
+  bool find_route_(AsyncWebServerRequest *request, ::zilloscope::WebRoute *&route) const;
+  void receive_(const uint8_t *data, size_t length);
+  void answer_(AsyncWebServerRequest *request, ::zilloscope::WebRoute *route);
+  ::zilloscope::WebRoutes routes_;
+  bool body_routed_{false};  // the body being received is a route's, `body_route_` when something answers it
+  ::zilloscope::WebRoute *body_route_{nullptr};
+  size_t unpaused_{0};  // bytes of it received since the last pause
 #endif
   std::string project_;
   bool mirror_{false};

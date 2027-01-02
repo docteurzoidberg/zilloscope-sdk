@@ -31,6 +31,7 @@
 #include "services.h"
 #include "setup.h"
 #include "types.h"
+#include "web_route.h"
 
 namespace zilloscope {
 
@@ -100,6 +101,10 @@ class Extension {
 
   // Its setup assistant (setup.h), owned by the extension; nullptr without one.
   virtual SetupProcedure *setup() { return nullptr; }
+
+  // What answers one of the routes it declares (web_route.h), owned by the extension or its binding; nullptr while
+  // nothing does. Called on the web server's task.
+  virtual WebRoute *web_route(const std::string &name) { return nullptr; }
 
   void set_publisher(Publisher publisher) { publisher_ = std::move(publisher); }
 

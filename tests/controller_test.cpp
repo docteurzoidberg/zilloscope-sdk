@@ -1878,6 +1878,24 @@ void test_extensions() {
         "extensions: an entity's value handed to its extension");
   check(published == std::vector<std::string>{"test.echo=hi", "test.echo_length=2", "test.level=3", "test.echo=level 3"},
         "extensions: the extension publishes its entities by key");
+
+  // Its route (web_route.h): a body given back by pieces, one that was cut forgotten, none refused.
+  WebRoute *route = t.extension("test")->web_route("test_echo");
+  check(route != nullptr && t.extension("test")->web_route("other") == nullptr && !route->full_speed(),
+        "extensions: what answers its route, nothing for another name");
+  const std::vector<uint8_t> body(5000, 7);
+  route->begin(9000);
+  route->receive(body.data(), 100);
+  route->begin(body.size());
+  route->receive(body.data(), 4000);
+  route->receive(body.data() + 4000, 1000);
+  const WebAnswer answer = route->finish();
+  std::vector<uint8_t> piece, all_pieces;
+  while (route->read(piece) && !piece.empty())
+    all_pieces.insert(all_pieces.end(), piece.begin(), piece.end());
+  check(answer.status == 200 && answer.pieces && all_pieces == body, "extensions: a route's answer by pieces");
+  route->begin(0);
+  check(route->finish().status == 400, "extensions: a route without its body");
 }
 
 void test_live_mirror() {

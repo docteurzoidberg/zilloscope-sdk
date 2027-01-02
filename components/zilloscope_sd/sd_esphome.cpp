@@ -26,15 +26,8 @@ static const char *const FOLDER = "/sd/zilloscope";
 static constexpr TickType_t kLookEvery = pdMS_TO_TICKS(2000);
 static constexpr TickType_t kReadWait = pdMS_TO_TICKS(3000);
 static constexpr TickType_t kFilesWait = pdMS_TO_TICKS(5000);
-static constexpr TickType_t kReadPause = pdMS_TO_TICKS(20);
-// A file received at the network's own pace (640 KB/s) takes the processor from the loop, whatever this task's priority
-// and even if nothing is written: measured on Megazillo with `fighters`, one step in five to one in two late. Nothing is
-// read from the connection during a pause, and TCP holds the sender: at 200 KB/s, one step late in 900, or none. The
-// heaviest effects stay late even so (getaway_night): a long file stops the effect and has a screen (transfer.h), without
-// any pause. Nor is there one in the other modes, until the display is late (SdBinding::pace_).
-static constexpr size_t kReceivePiece = 4096;
-static constexpr TickType_t kReceivePause = pdMS_TO_TICKS(20);
-// More late steps than this in a second (one in five) slow a file down. At full speed, one in ten is usual, on the
+// A file is received without the pauses of zilloscope_web_esphome.cpp (RECEIVE_PAUSE_MS) until the display is late
+// (SdBinding::pace_): more late steps than this in a second (one in five) slow it down. At full speed, one in ten is usual, on the
 // transfer screen as elsewhere: not seen on the panels.
 static constexpr uint32_t kLateSteps = 6;
 static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in pieces of 1000 bytes fits
@@ -611,46 +604,6 @@ void SdImageStore::tell_transfer_(const ::zilloscope::Transfer &transfer) {
   this->tell_(event);
 }
 
-// ---- The card's files over HTTP
-
-// The guard of ESPHome's server, which refuses other sites' pages and asks for the password before a body is read: an
-// ESPHome without it does not compile here, rather than leave the card open to any page.
-using Guard = web_server_base::internal::GuardMiddlewareHandler;
-static_assert(sizeof(Guard) > 0, "ESPHome's web server must check where a request comes from");
-
-void CardRoute::receive(const uint8_t *data, size_t length) {
-  this->exchange_.receive(data, length);
-  this->unpaused_ += length;
-  if (this->unpaused_ < kReceivePiece || this->full_speed_)
-    return;
-  this->unpaused_ = 0;
-  vTaskDelay(kReceivePause);
-}
-
-void CardRoute::answer(AsyncWebServerRequest *request) {
-  const ::zilloscope::CardAnswer answer = this->exchange_.finish();
-  if (!answer.bytes) {
-    request->send(request->beginResponse(answer.status, "application/json", answer.json));
-    return;
-  }
-  // By pieces with a pause after each, as every large answer (zilloscope_web_esphome.cpp, send_paced): the display
-  // draws meanwhile
-  httpd_req_t *req = *request;
-  httpd_resp_set_type(req, "application/octet-stream");
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-  std::vector<uint8_t> piece;
-  for (;;) {
-    if (!this->exchange_.read(piece)) {  // the card went: the answer stays cut, the client sees it
-      httpd_sess_trigger_close(req->handle, httpd_req_to_sockfd(req));
-      return;
-    }
-    if (httpd_resp_send_chunk(req, reinterpret_cast<const char *>(piece.data()), piece.size()) != ESP_OK ||
-        piece.empty())  // the reader has gone; or the end, which an empty chunk tells
-      return;
-    vTaskDelay(kReadPause);
-  }
-}
-
 // ---- The binding
 
 // A pack the card's task has read, or why it could not.
@@ -690,6 +643,7 @@ void SdBinding::loop() {
     this->extension_ = static_cast<::zilloscope::SdExtension *>(controller->extension("sd"));
     if (this->extension_ == nullptr)
       return;
+    this->extension_->set_files(&this->files_);
     ::zilloscope::SdProcedure *procedure = &this->extension_->procedure();
     this->store_.tested = [procedure](const ::zilloscope::SdWitness &witness) { procedure->report_test(witness); };
     this->store_.ejected = [procedure](bool ok) { procedure->report_eject(ok); };
@@ -742,7 +696,7 @@ void SdBinding::pace_() {
     this->late_seen_ = late;
     this->late_since_ = millis();
   }
-  this->route_.set_full_speed(controller.transfer_at_full_speed() &&
+  this->files_.set_full_speed(controller.transfer_at_full_speed() &&
                               (controller.shown_transfer().shown || !this->transfer_slow_));
 }
 

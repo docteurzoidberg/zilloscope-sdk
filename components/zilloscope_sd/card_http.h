@@ -1,7 +1,7 @@
 #pragma once
 // The memory card's files over HTTP (card_files.h), for the page's file explorer and the tools: one address,
-// POST /zilloscope/files, Content-Type application/octet-stream. The device (sd_esphome.cpp) and the simulator
-// (sim/port/sim.cpp, web/simulator/server/web.ts) share this code; the client is web/common/card-files.ts.
+// POST /zilloscope/files, Content-Type application/octet-stream: the route "files" of the sd extension (web_route.h), the
+// same code on the device (sd_esphome.h) and in the simulator (sim/port/sim.cpp); the client is web/common/card-files.ts.
 //
 // The body of a call, little endian (a text: its length u16, then its UTF-8 bytes; all the fields, whatever the call):
 //   op u8 (web_protocol::files, from protocol.json), flags u8 (1: replace), token u32, size u32, offset u32, length u32,
@@ -23,22 +23,22 @@
 //                                            more use. END of a pack answers a "job" too, CHECK: it is read back first.
 //
 // Answered by JSON with "result" (card_result_name): status 200 when it is "ok", 409 otherwise; READ by the bytes. 400: not a
-// call; 500: the card's task does not answer. Requests of other sites' pages are refused before they come here (403).
+// call; 500: the card's task does not answer.
 //
 // A transfer goes by slices, each a request with its position: progress, cancel, and a cut that costs one slice. A call
 // that is not WRITE does nothing until its body is whole.
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "../zilloscope/web_route.h"
 #include "../zilloscope_web/protocol_types.h"
 #include "card_files.h"
 
 namespace zilloscope {
-
-constexpr const char *kCardFilesUrl = "/zilloscope/files";
 
 struct CardCall {
   uint8_t op{0};
@@ -47,13 +47,7 @@ struct CardCall {
   std::string path, to;
 };
 
-struct CardAnswer {
-  int status{200};
-  bool bytes{false};  // READ: the bytes follow, by read()
-  std::string json;
-};
-
-class CardExchange {
+class CardExchange : public WebRoute {
  public:
   static constexpr size_t kMaxPage = 50;
   static constexpr size_t kPiece = 8192;  // read or written at once: the card's other users wait for no more
@@ -65,21 +59,22 @@ class CardExchange {
   using Run = std::function<bool(const std::function<void(CardFiles &)> &work)>;
   explicit CardExchange(Run run) : run_(std::move(run)) {}
 
-  // A request: begin with its body's length, its bytes as they come, then finish. One at a time; a begin forgets a
-  // request that was cut.
-  void begin(size_t total);
-  void receive(const uint8_t *data, size_t length);
-  CardAnswer finish();
-  // After an answer with bytes: the next ones, none at the end. False: the card failed meanwhile, the answer cannot
-  // be whole.
-  bool read(std::vector<uint8_t> &piece);
+  void begin(size_t total) override;
+  void receive(const uint8_t *data, size_t length) override;
+  WebAnswer finish() override;
+  // READ's bytes. False: the card failed meanwhile.
+  bool read(std::vector<uint8_t> &piece) override;
+  // Told by the display's loop, as it goes late or not.
+  void set_full_speed(bool full) { full_speed_ = full; }
+  bool full_speed() const override { return full_speed_; }
 
  private:
   bool parse_();
   void write_(const uint8_t *data, size_t length);
-  CardAnswer answer_(CardResult result, const std::string &more = "") const;
+  WebAnswer answer_(CardResult result, const std::string &more = "") const;
 
   Run run_;
+  std::atomic<bool> full_speed_{false};
   size_t total_{0}, received_{0};
   bool parsed_{false}, refused_{false}, lost_{false};
   CardCall call_;

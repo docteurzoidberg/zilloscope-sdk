@@ -31,8 +31,9 @@ const firmware = {
     return [{ to: -1, except: client, data }];  // to every other client
   },
   asset: (file: string) => file === 'mosaic-0000abcd' ? Uint8Array.of(90, 83, 80, 49) : undefined,
-  cardFiles: (body: Uint8Array) => body[0] === 3 ? { status: 200, json: false, body: body.slice(1) }
-    : body[0] === 0 ? undefined : { status: 409, json: true, body: Buffer.from('{"result":"no_card"}') },
+  route: (name: string, body: Uint8Array) => name !== 'files' ? undefined
+    : body[0] === 3 ? { status: 200, type: 'application/octet-stream', body: body.slice(1) }
+    : { status: 409, type: 'application/json', body: Buffer.from('{"result":"no_card"}') },
   webClosed: (client: number): WebMessage[] => { closed.push(client); return []; },
   webPending: (): WebMessage[] => [],
 } as unknown as Firmware;
@@ -89,17 +90,21 @@ test('a pack of assets, kept for ever; another name or version: not found', asyn
     assert.equal((await fetch(`http://${base}/zilloscope/assets/${other.replace('/', '%2F')}`)).status, 404, other);
 });
 
-test('the memory card\'s files: a call with its answer, refused to the pages of other sites', async () => {
+test('an extension\'s route: a request with its answer, refused to the pages of other sites', async () => {
   const ask = (body: BodyInit, headers: Record<string, string> = { 'content-type': 'application/octet-stream' }) =>
     fetch(`http://${base}/zilloscope/files`, { method: 'POST', body, headers });
+  const other = (name: string, method = 'POST') => fetch(`http://${base}/zilloscope/${name}`,
+    { method, body: method === 'POST' ? Uint8Array.of(3) : undefined, headers: { 'content-type': 'application/octet-stream' } });
   const bytes = await ask(Uint8Array.of(3, 1, 2));
   assert.equal(bytes.headers.get('content-type'), 'application/octet-stream');
   assert.deepEqual([...new Uint8Array(await bytes.arrayBuffer())], [1, 2]);
   const refused = await ask(Uint8Array.of(1));
   assert.equal(refused.status, 409);
   assert.deepEqual(await refused.json(), { result: 'no_card' });
-  assert.equal((await ask(Uint8Array.of(0))).status, 404, 'a display without a card reader');
-  assert.equal((await ask(new Uint8Array(MAX_SLICE + 4096).fill(1))).status, 400, 'longer than a slice');
+  assert.equal((await other('unknown')).status, 404, 'a route the display has not');
+  assert.equal((await other('files', 'GET')).status, 404, 'POST only');
+  assert.equal((await ask(new Uint8Array(MAX_SLICE + 4096).fill(3))).status, 200, 'a whole slice');
+  assert.equal((await ask(new Uint8Array((1 << 20) + 1).fill(3))).status, 413, 'longer than the simulator holds');
   assert.equal((await ask('a=1', { 'content-type': 'application/x-www-form-urlencoded' })).status, 400, 'a form');
   const type = { 'content-type': 'application/octet-stream' };
   assert.equal((await ask(Uint8Array.of(3), { ...type, origin: 'http://elsewhere.example' })).status, 403);

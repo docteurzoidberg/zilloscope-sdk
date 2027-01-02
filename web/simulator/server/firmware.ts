@@ -313,16 +313,17 @@ export class Firmware {
     return this.wasm.HEAPU8.slice(pointer, pointer + (this.wasm.ccall('zs_asset_length', 'number', [], []) as number));
   }
 
-  /* A call of /zilloscope/files (zilloscope_sd/card_http.h), its whole body; undefined: no card reader */
-  cardFiles(body: Uint8Array): { status: number; json: boolean; body: Uint8Array } | undefined {
-    if (!('_zs_files' in this.wasm)) return undefined;  // a build from before it, under a server that runs on
+  /* A request of an extension's route (components/zilloscope/web_route.h), POST /zilloscope/<name>, its whole body;
+     undefined: not one of the display's */
+  route(name: string, body: Uint8Array): { status: number; type: string; body: Uint8Array } | undefined {
+    if (!('_zs_route' in this.wasm)) return undefined;  // a build from before it, under a server that runs on
     const pointer = this.wasm.ccall('zs_api_buffer', 'number', ['number'], [body.length]) as number;
     this.wasm.HEAPU8.set(body, pointer);
-    const status = this.wasm.ccall('zs_files', 'number', ['number'], [body.length]) as number;
+    const status = this.wasm.ccall('zs_route', 'number', ['string', 'number'], [name, body.length]) as number;
     if (!status) return undefined;
-    const start = this.wasm.ccall('zs_files_output', 'number', [], []) as number;
-    const length = this.wasm.ccall('zs_files_output_length', 'number', [], []) as number;
-    return { status, json: !this.wasm.ccall('zs_files_bytes', 'number', [], []),
+    const start = this.wasm.ccall('zs_route_output', 'number', [], []) as number;
+    const length = this.wasm.ccall('zs_route_output_length', 'number', [], []) as number;
+    return { status, type: this.wasm.ccall('zs_route_type', 'string', [], []) as string,
              body: this.wasm.HEAPU8.slice(start, start + length) };
   }
 

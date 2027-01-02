@@ -4,6 +4,7 @@ text sensor, a number, a sensor, a declared setting and a service, made by the c
 the text sensor and its length in bytes by the sensor, the number's value echoed back, the setting kept by the display.
 It also brings a tab to the display's page, shown by the page's generic view, and a setup assistant (setup.h) of two
 steps whose result, an offset, is kept by the display; its text sensor setup_state says where the offset comes from.
+Its route, POST /zilloscope/test_echo, gives back the body it gets.
 
     zilloscope_test_extension:
       echo: { name: Test echo }
@@ -31,6 +32,7 @@ EXTENSION = registry.register_extension(
     services=(registry.Service("test_echo", (("text", "string"),)),),
     tab=registry.Tab("Test", "The test extension's tab: an extension brings a tab to the display's page."),
     setup=True,
+    routes=("test_echo",),
 )
 
 CONFIG_SCHEMA = registry.extension_schema(EXTENSION)

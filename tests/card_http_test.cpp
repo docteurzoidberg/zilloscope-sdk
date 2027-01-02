@@ -33,15 +33,12 @@ void check(bool ok, const std::string &what) {
 
 using Bytes = std::vector<uint8_t>;
 
-CardExchange exchange_of() {
-  return CardExchange([](const std::function<void(CardFiles &)> &work) {
-    g_runs++;
-    if (g_answers)
-      work(g_files);
-    return g_answers;
-  });
-}
-CardExchange g_exchange = exchange_of();
+CardExchange g_exchange([](const std::function<void(CardFiles &)> &work) {
+  g_runs++;
+  if (g_answers)
+    work(g_files);
+  return g_answers;
+});
 
 Bytes encode(const CardCall &call, const Bytes &data = {}) {
   Bytes out;
@@ -52,20 +49,20 @@ Bytes encode(const CardCall &call, const Bytes &data = {}) {
 }
 
 // A request, its body by pieces of `step` bytes, as a network gives it.
-CardAnswer send(const Bytes &body, size_t step = 1460) {
+WebAnswer send(const Bytes &body, size_t step = 1460) {
   g_exchange.begin(body.size());
   for (size_t at = 0; at < body.size(); at += step)
     g_exchange.receive(body.data() + at, std::min(step, body.size() - at));
   return g_exchange.finish();
 }
 
-void expect(const std::string &what, const CardAnswer &answer, int status, const std::string &json) {
-  check(answer.status == status && answer.json == json,
-        what + ": " + std::to_string(answer.status) + " " + answer.json + ", not " + std::to_string(status) + " " + json);
+void expect(const std::string &what, const WebAnswer &answer, int status, const std::string &json) {
+  check(answer.status == status && answer.body == json,
+        what + ": " + std::to_string(answer.status) + " " + answer.body + ", not " + std::to_string(status) + " " + json);
 }
-void expect_has(const std::string &what, const CardAnswer &answer, const std::string &part) {
-  check(answer.status == 200 && answer.json.find(part) != std::string::npos,
-        what + ": " + std::to_string(answer.status) + " " + answer.json + ", without " + part);
+void expect_has(const std::string &what, const WebAnswer &answer, const std::string &part) {
+  check(answer.status == 200 && answer.body.find(part) != std::string::npos,
+        what + ": " + std::to_string(answer.status) + " " + answer.body + ", without " + part);
 }
 
 CardCall call_of(uint8_t number, const std::string &path) {
@@ -144,7 +141,7 @@ void test_transfer() {
   g_exchange.begin(body.size());
   for (size_t at = 0; at < 100000; at += 1000)
     g_exchange.receive(body.data() + at, 1000);
-  const CardAnswer again = send(encode(begin));
+  const WebAnswer again = send(encode(begin));
   expect("begin again", again, 200, "{\"result\":\"ok\",\"offset\":98304}");  // 12 whole pieces
   expect("out of order", send(body), 409, "{\"result\":\"bad_offset\"}");
   write.offset = 98304;
@@ -176,8 +173,8 @@ void test_whole() {
   for (size_t at = 0; at < bytes.size(); at += op::kMaxSlice) {
     read.offset = uint32_t(at);
     read.length = op::kMaxSlice;
-    const CardAnswer answer = send(encode(read));
-    check(answer.status == 200 && answer.bytes, "read: bytes");
+    const WebAnswer answer = send(encode(read));
+    check(answer.status == 200 && answer.pieces, "read: bytes");
     do {
       check(g_exchange.read(piece) && piece.size() <= CardExchange::kPiece, "read: a piece");
       got.insert(got.end(), piece.begin(), piece.end());
@@ -185,12 +182,12 @@ void test_whole() {
   }
   check(got == bytes, "read: what was sent");
   read.offset = uint32_t(bytes.size());
-  check(send(encode(read)).bytes && g_exchange.read(piece) && piece.empty(), "read: nothing after the end");
+  check(send(encode(read)).pieces && g_exchange.read(piece) && piece.empty(), "read: nothing after the end");
   expect("read, nothing there", send(encode(call_of(op::kRead, "/none"))), 409, "{\"result\":\"not_found\"}");
 
   // The card's task no longer answers, in the middle of a file
   read.offset = 0;
-  check(send(encode(read)).bytes && g_exchange.read(piece) && piece.size() == CardExchange::kPiece, "read: begun");
+  check(send(encode(read)).pieces && g_exchange.read(piece) && piece.size() == CardExchange::kPiece, "read: begun");
   g_answers = false;
   check(!g_exchange.read(piece), "read: cut, and told");
   expect("no answer", send(encode(call_of(op::kInfo, "/"))), 500, "{\"result\":\"no_answer\"}");
@@ -219,7 +216,7 @@ void test_calls() {
   move.to = "/été/whole.bin";
   expect("moved", send(encode(move)), 200, "{\"result\":\"ok\"}");
   CardCall list = call_of(op::kList, "/");
-  const CardAnswer all = send(encode(list));
+  const WebAnswer all = send(encode(list));
   expect_has("list", all, "\"entries\":[{\"name\":\"");
   expect_has("list, a folder", all, "{\"name\":\"été\",\"folder\":true,\"modified\":");
   expect_has("list, its end", all, "\"more\":false}");

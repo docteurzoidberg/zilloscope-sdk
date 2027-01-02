@@ -155,6 +155,7 @@ def _final_validate(config):
             raise cv.Invalid("web_server local: true embeds ESPHome's page a second time: remove it, "
                              "zilloscope_web serves the interface (esphome_ui)")
     tab_modules(full)
+    registry.extension_routes(full)
     # The HTTP fallback frames each answer with a u16 length: a whole image (paint's CANVAS, storage's IMAGE) must fit.
     if "zilloscope_paint" in full or CONF_STORAGE in config:
         core = full.get("zilloscope", {})
@@ -254,6 +255,10 @@ async def to_code(config):
     cg.add(var.set_project(core["project"]))
     cg.add(var.set_home_entities(json.dumps(home_entities(core), ensure_ascii=False)))
     cg.add(var.set_tabs(json.dumps(page_tabs(CORE.config), ensure_ascii=False)))
+    # What the extensions answer (web_route.h)
+    for route, extension in registry.extension_routes(CORE.config):
+        cg.add_define("USE_ZILLOSCOPE_WEB_ROUTES")
+        cg.add(var.add_route(route, extension))
     # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h)
     if registry.setup_extensions(CORE.config):
         cg.add_define("USE_ZILLOSCOPE_WEB_SETUP")

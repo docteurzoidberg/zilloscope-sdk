@@ -194,6 +194,21 @@ def _check_tab(tab, what):
     return tab
 
 
+# The addresses under /zilloscope/ that are the display's web server's own (zilloscope_web_esphome.cpp)
+OWN_ROUTES = ("info", "message", "assets", "tabs", "mirror", "esphome")
+
+
+def _check_routes(routes, what):
+    routes = (routes,) if isinstance(routes, str) else tuple(routes)
+    for route in routes:
+        if not isinstance(route, str) or not _NAME_PATTERN.match(route) or routes.count(route) > 1:
+            raise ValueError(f"zilloscope: {what}: a route is a name of lowercase letters, digits and '_', once, "
+                             f"not {route!r}")
+        if route in OWN_ROUTES:
+            raise ValueError(f"zilloscope: {what}: the route '{route}' is the web server's own")
+    return routes
+
+
 def _check_services(services, what):
     names = set()
     for service in services:
@@ -235,6 +250,9 @@ class Extension:
     # Whether its implementation has a setup assistant (setup.h, Extension::setup): the display's page then has the
     # Setup tab (zilloscope_web's setup feature).
     setup: bool = False
+    # The addresses of the display's web server it answers, POST /zilloscope/<name> (web_route.h, Extension::web_route):
+    # their names.
+    routes: tuple = ()
 
     @property
     def domain(self):
@@ -260,19 +278,20 @@ def _check_uses(uses, what):
 
 
 def register_extension(name, *, capability=False, options=None, label="", requires=None, register="", component="",
-                       entities=(), services=(), settings=None, undrawn=(), tab=None, setup=False):
+                       entities=(), services=(), settings=None, undrawn=(), tab=None, setup=False, routes=()):
     """Declares an extension; called by its component when it is imported. capability: an extension bound to
     hardware, enabled in zilloscope: capabilities:, with its options (a schema) and its label; otherwise it is
     compiled by its component's block in the shared YAML. entities, services: what it brings to Home Assistant.
     settings: what its implementation gets of its block (Extension.settings); undrawn: those no pixel
-    depends on. tab: a Tab of the display's page. setup: its implementation has a setup assistant (setup.h)."""
+    depends on. tab: a Tab of the display's page. setup: its implementation has a setup assistant (setup.h).
+    routes: the names of the addresses of the display's web server it answers (web_route.h)."""
     if not _NAME_PATTERN.match(name):
         raise ValueError(f"zilloscope: extension '{name}': lowercase letters, digits and '_' only")
     what = f"extension '{name}'"
     extension = Extension(name, component or _caller(), bool(capability), options if options is not None else
                           cv.Schema({}), label or name.upper(), _check_uses(requires, what), register,
                           _check_entities(entities, what), _check_services(services, what), settings,
-                          tuple(undrawn), _check_tab(tab, what), bool(setup))
+                          tuple(undrawn), _check_tab(tab, what), bool(setup), _check_routes(routes, what))
     known = _EXTENSIONS.get(name)
     if known is not None and known.component != extension.component:
         raise ValueError(f"zilloscope: extension '{name}' declared twice ({known.component}, {extension.component})")
@@ -371,6 +390,18 @@ def tab_modules(full):
     """The files of these tabs' views, {the tab's name: its path, in the folder of the component that declares it}."""
     return {info.tab.name or info.name: Path(sys.modules[info.component].__file__).parent / info.tab.module
             for info in _shown_tabs(full) if info.tab.module}
+
+
+def extension_routes(full):
+    """The routes of the extensions a display compiles: [(name, extension)], by extension then as declared (web_route.h,
+    WebRoutes). cv.Invalid when two have the same name."""
+    found = {}
+    for name in sorted(compiled_extensions(full)):
+        for route in extension(name).routes:
+            if route in found:
+                raise cv.Invalid(f"the route '{route}' of the extension {name} is also {found[route]}'s")
+            found[route] = name
+    return list(found.items())
 
 
 def setup_extensions(full):

@@ -3,7 +3,8 @@
    80 and 81). The messages go through the simulated device's web channel (sim.cpp, zs_web), so the page draws on
    the simulator as on the display; the home feature adds itself, and the mirror module is served at
    /zilloscope/mirror.js (as a device with mirror: true), the packs of assets under /zilloscope/assets/ (assets.ts),
-   the memory card's files at /zilloscope/files. ESPHome's own interface is not simulated (esphome_ui false).
+   what the extensions answer at /zilloscope/<name> (the memory card's files). ESPHome's own interface is not simulated
+   (esphome_ui false).
    The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
    built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
 import { readFileSync } from 'node:fs';
@@ -14,8 +15,7 @@ import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import { MODULES } from '../../embed/modules.js';
-import { Client, MAX_MESSAGE, MAX_SLICE } from '../../common/protocol.js';
-import { CARD_FILES_URL } from '../../common/card-files.js';
+import { Client, MAX_MESSAGE } from '../../common/protocol.js';
 import { originCheck } from './access.js';
 import { serveAsset } from './assets.js';
 import type { Firmware, WebMessage } from './firmware.js';
@@ -26,7 +26,7 @@ const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
 const HTTP_CLIENT = Client.HTTP;  // the fallback's client
 const BROADCAST = Client.BROADCAST;
-const MAX_CARD_CALL = MAX_SLICE + 2048;  // a slice, its fields before it
+const MAX_ROUTE_BODY = 1 << 20;  // the simulator holds a route's body whole; the device gives it as it comes
 
 export interface WebOptions {
   port: number;
@@ -41,7 +41,7 @@ export interface WebOptions {
   /* The modules of its tabs' views, by the tab's name: the file, from the repository (config.json) */
   modules?: Record<string, string>;
   log: (line: string) => void;
-  /* Whether a page of that origin may reach the memory card's files (access.ts); by default only the page itself */
+  /* Whether a page of that origin may reach the extensions' routes (access.ts); by default only the page itself */
   allowed?: (origin: string | undefined, host: string | undefined) => boolean;
 }
 
@@ -84,10 +84,10 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
   }
 
-  /* The memory card's files (zilloscope_sd/card_http.h). ESPHome's server refuses the pages of other sites before it
-     reads a body: here too */
+  /* What the extensions answer (components/zilloscope/web_route.h), POST /zilloscope/<name>. ESPHome's server refuses
+     the pages of other sites before it reads a body: here too, for every route */
   const allowed = options.allowed ?? originCheck([]);
-  function serveCardFiles(req: IncomingMessage, res: ServerResponse): void {
+  function serveRoute(name: string, req: IncomingMessage, res: ServerResponse): void {
     const refuse = (status: number, text: string) => {
       res.writeHead(status, { 'content-type': 'text/plain' }).end(text);
       req.resume();
@@ -96,18 +96,18 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     if (!rawBody(req)) return refuse(400, 'bad body');
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on('data', (chunk: Buffer) => { size += chunk.length; if (size <= MAX_CARD_CALL) chunks.push(chunk); });
+    req.on('data', (chunk: Buffer) => { size += chunk.length; if (size <= MAX_ROUTE_BODY) chunks.push(chunk); });
     req.on('end', () => {
-      const answer = size > MAX_CARD_CALL ? { status: 400, json: true, body: Buffer.from('{"result":"not_a_call"}') }
-        : firmware().cardFiles(new Uint8Array(Buffer.concat(chunks)));
+      if (size > MAX_ROUTE_BODY) return void res.writeHead(413, { 'content-type': 'text/plain' }).end('bad body');
+      const answer = firmware().route(name, new Uint8Array(Buffer.concat(chunks)));
       if (!answer) return notFound(res);
-      res.writeHead(answer.status, { 'content-type': answer.json ? 'application/json' : 'application/octet-stream',
-                                     'cache-control': 'no-store' }).end(answer.body);
+      res.writeHead(answer.status, { 'content-type': answer.type, 'cache-control': 'no-store' }).end(answer.body);
     });
   }
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const path = (req.url ?? '/').split('?')[0];
+    const route = /^\/zilloscope\/(\w+)$/.exec(path)?.[1];
     const tab = /^\/zilloscope\/tabs\/(\w+)\.js$/.exec(path)?.[1];
     if (path === '/' && req.method === 'GET') {
       sendPage(res).catch((e) => res.writeHead(500, { 'content-type': 'text/plain' }).end(String(e)));
@@ -148,8 +148,8 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
         const replies = deliver(firmware().web(HTTP_CLIENT, new Uint8Array(Buffer.concat(chunks))));
         res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(replies);
       });
-    } else if (path === CARD_FILES_URL && req.method === 'POST') {
-      serveCardFiles(req, res);
+    } else if (route && req.method === 'POST') {
+      serveRoute(route, req, res);
     } else if (vite) {
       vite.middlewares(req, res, () => notFound(res));  // the page's modules
     } else {

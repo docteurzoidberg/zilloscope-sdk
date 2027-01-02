@@ -41,7 +41,7 @@ A component brings two kinds of things to the core, each declared once in its Py
 | It brings | Declared by | Used how |
 |---|---|---|
 | **types**: screens, notification screens, mode platforms, views, effects | `registry.register_screen`, `register_mode_platform`, `register_view`, `register_effect` | named in the YAML (`zilloscope_mode:`, `zilloscope_effects:`, `screens:`) |
-| **an extension**: Home Assistant entities and services, settings, declared settings, rules of the step, a setup assistant, a tab of the display's page | `registry.register_extension` (`capability.declare` for a capability) | compiled by its block in the shared YAML; a capability by `zilloscope: capabilities:` and its binding |
+| **an extension**: Home Assistant entities and services, settings, declared settings, rules of the step, a setup assistant, a tab of the display's page, addresses of its web server (`routes=`, answered by `Extension::web_route`: `components/zilloscope/web_route.h`) | `registry.register_extension` (`capability.declare` for a capability) | compiled by its block in the shared YAML; a capability by `zilloscope: capabilities:` and its binding |
 
 **The rule, from now on:** whatever a component brings besides types goes through an extension.
 
@@ -101,7 +101,7 @@ its component, written by a script of its `art/` through `components/zilloscope/
   the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it, hidden unless
   the YAML says `files: all` (`zilloscope: capabilities: sd:`; `none`: nothing shown). The page's Files tab is there while
   the card is; its view is a module of its own (`web/embed/src/files/`, built as `components/zilloscope_sd/files.js`). Over HTTP by
-  `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
+  `card_http.h` (`POST /zilloscope/files`, the extension's route), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).
 - **A long file takes the screen in the effects mode** (`components/zilloscope/transfer.h`): the project's `transfer` screen,

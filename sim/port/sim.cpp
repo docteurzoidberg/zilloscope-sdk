@@ -114,6 +114,11 @@ std::string sd_folder() { return g_web_sd_storage_dir + "/" + zilloscope::kOwnFo
 zilloscope::AssetFiles g_sd_assets([](size_t size) { return static_cast<uint8_t *>(std::malloc(size)); });
 // Its files (card_files.h), a job's step a tick
 zilloscope::CardFiles g_card_files;
+// And over HTTP (card_http.h), the sd extension's route
+zilloscope::CardExchange g_card_exchange([](const std::function<void(zilloscope::CardFiles &)> &work) {
+  work(g_card_files);
+  return true;
+});
 // Ejected by the sd setup assistant (sd_setup.h): out until the page takes the card out and puts it back
 bool g_sd_ejected = false;
 zilloscope::StorageFeature g_storage;
@@ -531,6 +536,7 @@ static void serve_card() {
   auto *sd = static_cast<zilloscope::SdExtension *>(g_controller->extension("sd"));
   if (sd == nullptr)  // a display without the sd capability
     return;
+  sd->set_files(&g_card_exchange);
   g_card_files.show(sd->shown());
   zilloscope::SdProcedure &procedure = sd->procedure();
   zilloscope::SdCard card;
@@ -843,35 +849,38 @@ EMSCRIPTEN_KEEPALIVE const char *zs_web_info(const char *name, int ws_port, cons
   return g_json.c_str();
 }
 
-// A call of /zilloscope/files (card_http.h), its body in zs_api_buffer: the answer's status, then its bytes, which are
-// JSON unless zs_files_bytes(). 0: a display without a card reader.
-static std::vector<uint8_t> g_files_out;
-static bool g_files_bytes = false;
-EMSCRIPTEN_KEEPALIVE int zs_files(uint32_t length) {
-  g_files_out.clear();
-  g_files_bytes = false;
-  if (!g_sd_store)
-    return 0;
-  zilloscope::CardExchange exchange([](const std::function<void(zilloscope::CardFiles &)> &work) {
-    work(g_card_files);
-    return true;
-  });
-  exchange.begin(length);
-  exchange.receive(g_api_buffer.data(), length);
-  zilloscope::CardAnswer answer = exchange.finish();
-  g_files_bytes = answer.bytes;
-  g_files_out.assign(answer.json.begin(), answer.json.end());
-  if (answer.bytes) {
-    g_files_out.clear();
+// A request of one of the extensions' routes (web_route.h), POST /zilloscope/<name>, its body in zs_api_buffer: the
+// answer's status, then its type and its bytes. 0: not one of the display's; 500 and no bytes: nothing answers it.
+static std::vector<uint8_t> g_route_out;
+static const char *g_route_type = "text/plain";
+EMSCRIPTEN_KEEPALIVE int zs_route(const char *name, uint32_t length) {
+  static const zilloscope::WebRoutes routes = zilloscope_config::web_routes();
+  g_route_out.clear();
+  g_route_type = "text/plain";
+  const std::string asked = name;
+  for (const zilloscope::WebRouteEntry &entry : routes) {
+    if (entry.name != asked)
+      continue;
+    zilloscope::Extension *extension = g_controller->extension(entry.extension);
+    zilloscope::WebRoute *route = extension != nullptr ? extension->web_route(asked) : nullptr;
+    if (route == nullptr)
+      return 500;
+    route->begin(length);
+    route->receive(g_api_buffer.data(), length);
+    const zilloscope::WebAnswer answer = route->finish();
+    g_route_type = answer.type;
+    if (!answer.pieces)
+      g_route_out.assign(answer.body.begin(), answer.body.end());
     std::vector<uint8_t> piece;
-    while (exchange.read(piece) && !piece.empty())
-      g_files_out.insert(g_files_out.end(), piece.begin(), piece.end());
+    while (answer.pieces && route->read(piece) && !piece.empty())
+      g_route_out.insert(g_route_out.end(), piece.begin(), piece.end());
+    return answer.status;
   }
-  return answer.status;
+  return 0;
 }
-EMSCRIPTEN_KEEPALIVE int zs_files_bytes() { return g_files_bytes ? 1 : 0; }
-EMSCRIPTEN_KEEPALIVE const uint8_t *zs_files_output() { return g_files_out.data(); }
-EMSCRIPTEN_KEEPALIVE uint32_t zs_files_output_length() { return uint32_t(g_files_out.size()); }
+EMSCRIPTEN_KEEPALIVE const char *zs_route_type() { return g_route_type; }
+EMSCRIPTEN_KEEPALIVE const uint8_t *zs_route_output() { return g_route_out.data(); }
+EMSCRIPTEN_KEEPALIVE uint32_t zs_route_output_length() { return uint32_t(g_route_out.size()); }
 
 EMSCRIPTEN_KEEPALIVE uint8_t *zs_api_buffer(uint32_t length) {
   g_api_buffer.resize(length);

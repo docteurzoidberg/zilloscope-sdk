@@ -426,6 +426,21 @@ class ExtensionEntities(Registered):
         full = self.full(capabilities={name("radar"): {"present": {"name": "P"}, "range": {"name": "R"}}})
         self.assertEqual([(n, e.key) for n, e, _ in registry.configured_entities(full)], [(name("radar"), "range")])
 
+    def test_routes(self):
+        # a route of the web server, in the displays that have its extension; refused: a name taken, one of the
+        # server's own, one that is not a name
+        self.declare("store", routes=(name("echo"),))
+        self.declare("other", routes=(name("echo"),), component="x.y.other_block")
+        self.assertEqual(registry.extension_routes(self.full()), [])
+        full = self.full(test_registry={})
+        self.assertEqual(registry.extension_routes(full), [(name("echo"), name("store"))])
+        with self.assertRaisesRegex(cv.Invalid, "is also"):
+            registry.extension_routes({**full, "other_block": {}})
+        for routes, message in ((("info",), "web server's own"), (("a/b",), "a route is a name"),
+                                (("one", "one"), "once")):
+            with self.assertRaisesRegex(ValueError, message):
+                self.declare("bad", routes=routes)
+
     def test_services(self):
         echo = registry.Service(name("echo"), (("text", "string"),))
         self.declare("store", services=(echo,))
