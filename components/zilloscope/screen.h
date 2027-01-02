@@ -21,9 +21,9 @@ enum class Slot : uint8_t { SPLASH, WAITING, OTA, STREAM_WAITING, STREAM_REMOTE,
 // slot is "notification".
 const char *slot_name(Slot slot);
 bool slot_from_name(const std::string &name, Slot &slot);
-// The transfer screen: for a display with a memory card (transfer.h). The unavailable one: for a display with an effect
-// that may lack what it needs, a required capability or its pack of assets on the card: the configuration is then
-// refused without it (registry.check_unavailable_screen).
+// The transfer screen: for a display with a memory card (zilloscope_sd/card_transfer.h). The unavailable one: for a
+// display with an effect that may lack what it needs, a required capability or its pack of assets on the card: the
+// configuration is then refused without it (registry.check_unavailable_screen).
 constexpr bool slot_optional(Slot slot) { return slot == Slot::TRANSFER || slot == Slot::UNAVAILABLE; }
 constexpr const char *kNotificationSlot = "notification";
 
@@ -37,7 +37,7 @@ struct ScreenContext {
                         // "ERROR"; transfer: the same, and "CHECKING" between the two; unavailable: what is wrong with the
                         // pack, "NO CARD", "NO FILE", "BAD FILE" or "NO MEMORY"; else ""
   float progress{0};    // ota, transfer: 0 to 1
-  const char *name{""};    // transfer: the file's name, UTF-8, kMaxTransferLabel bytes at most; unavailable: the pack's
+  const char *name{""};    // transfer: the file's name, UTF-8, 24 bytes at most; unavailable: the pack's
   uint32_t kilobytes{0};  // transfer: its size
   const char *file{""};       // unavailable: the pack's file, to put on the card
   CapabilityMask missing{0};  // unavailable: the required capabilities not present (kCapabilityLabels); 0: the pack is

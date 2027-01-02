@@ -60,6 +60,10 @@ A component brings two kinds of things to the core, each declared once in its Py
   returns its bytes, served beside the view (`/zilloscope/tabs/<tab>/<script>.js`). ESPHome's own interface is one, in an
   optional component that only brings a tab (`components/zilloscope_web_original/`): without its block in the device's
   YAML, neither the script nor a link to it is in the firmware.
+- **An extension may take the screen in the effects mode** (`Extension::takeover`, `components/zilloscope/takeover.h`): a
+  screen of the project instead of the effect, which is not computed meanwhile and starts again after it. The extension
+  decides at each step and says what it shows as a short text, in the display state; its implementation, on the mirrors
+  too, gives it to the screen. The memory card does it for a long file it receives.
 - The core is itself an extension, `core` (`CORE_ENTITIES`, `CORE_SERVICES`, its Home tab), implemented by the
   controller and `core_entities.h`.
 - **Capabilities** are extensions bound to hardware (`light`, `mic`, `motion`, `presence`, `rtc`, `sd`,
@@ -112,7 +116,7 @@ its component, written by a script of its `art/` through `components/zilloscope/
   `card_http.h` (`POST /zilloscope/files`, the extension's route), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).
-- **A long file takes the screen in the effects mode** (`components/zilloscope/transfer.h`): the project's `transfer` screen,
+- **A long file takes the screen in the effects mode** (`components/zilloscope_sd/card_transfer.h`): the project's `transfer` screen,
   optional, instead of the effect, which starts again after it. An effect and a reception at full speed do not fit together
   on the ESP32.
 

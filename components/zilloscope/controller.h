@@ -32,7 +32,7 @@
 #include "services.h"
 #include "settings_store.h"
 #include "setup_session.h"
-#include "transfer.h"
+#include "takeover.h"
 #include "types.h"
 
 namespace zilloscope {
@@ -174,19 +174,13 @@ class Controller {
   std::vector<AssetRequest> card_assets() const;
   // One of them has come to the card: what could not be read is asked for again, the effect shown without it starts.
   void card_assets_changed() { asset_card_was_in_ = false; }
-  // A file the display receives on its memory card (transfer.h), told by the platform as it comes: at its start, as it
-  // goes on (at least every second), at its end. In the effects mode, one with kTransferShownBytes still to come takes
-  // the screen of the transfer slot, when the configuration has one, for as long as it lasts and kTransferResultSteps
-  // more; the effect is not computed meanwhile, and starts again after it. Not heard of for kTransferSilence: failed.
-  void card_transfer(const Transfer &transfer);
-  bool transfer_running() const;
-  const ShownTransfer &shown_transfer() const { return shown_transfer_; }
-  // Nothing heavy is drawn: a file may come as fast as the network brings it. Else the platform slows it down.
-  bool transfer_at_full_speed() const;
-  static constexpr uint64_t kTransferShownBytes = 300 * 1024;  // ~2 s at the slow speed: less is not worth a cut
-  static constexpr uint32_t kTransferResultSteps = 45;         // 1.5 s, long enough to read it
-  static constexpr uint32_t kTransferSilence = 150;            // 5 s
-  static constexpr uint32_t kTransferTellSteps = 6;            // 0.2 s between two progresses published
+  // The screen an extension shows instead of the effect, in the effects mode (takeover.h): who has it; the effect is not
+  // computed meanwhile, and starts again after it.
+  const ShownTakeover &takeover() const { return takeover_; }
+  bool taken_over() const { return !takeover_.extension.empty(); }
+  // Something heavy is drawn at every step (an effect, a stream): what the platform does beside it has to spare the
+  // processor.
+  bool draws_heavily() const { return !taken_over() && (effects_mode_() || mode_ == kStreamMode); }
   // Why the effect shown has not its pack on the display; READY when it has it, or needs none.
   AssetFileState asset_missing() const { return asset_missing_; }
   // The effect asked for, its pack on its way from the card; empty for none.
@@ -427,7 +421,8 @@ class Controller {
   AssetFileState missing_reason_() const;  // of the effect shown, which has not its pack
   bool has_assets_(int index) const;     // the effect's pack is there, or it has none
   bool awaits_assets_(int index) const;  // it is not, and may come from the card
-  void advance_transfer_();              // controller_transfer.cpp
+  void advance_takeover_();
+  void render_takeover_();
   uint32_t asset_step_() const { return mirror_ ? tick_step_ : change_step_(); }
   // Mirror: whether the effect about to start waits for its pack of assets, at the step asked for.
   bool waits_for_assets_(uint32_t target);
@@ -463,7 +458,7 @@ class Controller {
   std::string default_mode_() const;
   Mode *current_mode_() const;
   bool effects_mode_() const;
-  void render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status);
+  void render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status, ScreenTakeover *takeover = nullptr);
   // Services (call()), one handler each.
   struct ServiceHandler {
     const char *name;
@@ -644,11 +639,7 @@ class Controller {
   uint32_t tick_step_{0};         // the step asked for by the last tick, which a mirror may not have reached
   std::string lacking_assets_;    // the running effect's type, started without the bytes of its pack; else empty
   AssetFileState asset_missing_{AssetFileState::READY};  // the display's; a mirror has it from the display state
-  // The file received on the memory card: as the platform last told it, and when; what the screen shows of it
-  Transfer transfer_;
-  bool transfer_known_{false};
-  uint32_t transfer_heard_{0}, transfer_told_{0};
-  ShownTransfer shown_transfer_;
+  ShownTakeover takeover_;  // who has the screen instead of the effect; a mirror has it from the display state
   int loading_effect_{-1};        // asked for, started once its pack has come from the card
   std::vector<std::string> preload_;  // the types whose packs are read ahead, and kept
   size_t preload_next_{0};

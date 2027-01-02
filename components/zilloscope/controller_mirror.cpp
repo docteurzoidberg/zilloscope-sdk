@@ -24,7 +24,7 @@ bool Controller::known_(bool live_followed) const {
   // OTA screen stuck at 0 %; it shows a placeholder instead, the simulator its own frames.
   if (!offline_ && state_ == State::OTA)
     return false;
-  if (offline_ || state_ != State::MAIN || shown_transfer_.shown)
+  if (offline_ || state_ != State::MAIN || taken_over())
     return true;
   const Mode *mode = current_mode_();
   if (mode != nullptr && !mode->mirrored())
@@ -41,7 +41,7 @@ bool Controller::known_(bool live_followed) const {
 
 bool Controller::live_drawn_() const {
   const EffectCapabilities &uses = effect_capabilities_;
-  return effect_ && !shown_transfer_.shown && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY) &&
+  return effect_ && !taken_over() && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY) &&
          (uses.required & ~present_) == 0 && (uses.live & present_) != 0 && asset_missing_ == AssetFileState::READY;
 }
 
@@ -126,7 +126,7 @@ AssetResult Controller::asset_bytes(const std::string &name, AssetBytes bytes, s
 
 bool Controller::waits_for_assets_(uint32_t target) {
   bool wait = false;
-  if (replay_effect_ && effect_index_ >= 0 && !shown_transfer_.shown && effects_mode_() && asset_missing_ == AssetFileState::READY) {
+  if (replay_effect_ && effect_index_ >= 0 && !taken_over() && effects_mode_() && asset_missing_ == AssetFileState::READY) {
     const Configured &entry = effects_[size_t(effect_index_)];
     wait = asset_loader_.want(entry.type, target) == AssetLoader::Want::WAITING && lacking_assets_ != entry.type;
     // The device has gone on to another effect, or started this one again: no need to wait for this start
@@ -176,7 +176,7 @@ std::string Controller::display_state() const {
   s.setup_step = setup_.step();
   s.item = item_choice_;
   s.asset = uint8_t(asset_missing_);
-  s.transfer = shown_transfer_;
+  s.takeover = takeover_;
   return encode_display_state(s);
 }
 
@@ -275,7 +275,7 @@ void Controller::apply_mirror_(const PendingState &p) {
   setup_.follow(d.setup_extension, d.setup_step);
   item_choice_ = d.item;
   asset_missing_ = AssetFileState(d.asset);
-  shown_transfer_ = d.transfer;
+  takeover_ = d.takeover;
 
   State state = state_;
   for (int s = int(State::SPLASH); s <= int(State::SHUTDOWN); s++)

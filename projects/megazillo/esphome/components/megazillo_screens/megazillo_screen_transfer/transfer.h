@@ -1,5 +1,5 @@
 #pragma once
-// The transfer screen: a file received on the memory card (zilloscope/transfer.h). A card that fills with the progress,
+// The transfer screen: a file received on the memory card (zilloscope_sd/card_transfer.h). A card that fills with the progress,
 // bytes falling into it; beside it RECEIVING, CHECKING, then READY or FAILED, the file's name, a bar, its percentage and
 // its size.
 #include "../zilloscope/registry.h"

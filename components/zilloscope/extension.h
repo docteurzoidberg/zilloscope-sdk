@@ -67,6 +67,8 @@ struct StepRequests {
   std::vector<StepAction> actions;                        // played in this order
 };
 
+class ScreenTakeover;
+
 class Extension {
  public:
   // Publishes a state of one of an extension's entities: (extension, key, value as text). Set by the platform; an
@@ -101,6 +103,10 @@ class Extension {
 
   // Its setup assistant (setup.h), owned by the extension; nullptr without one.
   virtual SetupProcedure *setup() { return nullptr; }
+
+  // What it shows instead of the effect while it is busy (takeover.h), owned by the extension; nullptr without one. Its
+  // implementation draws it on the mirrors too.
+  virtual ScreenTakeover *takeover() { return nullptr; }
 
   // What answers one of the routes it declares (web_route.h), owned by the extension or its binding; nullptr while
   // nothing does. Called on the web server's task.

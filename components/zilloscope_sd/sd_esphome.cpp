@@ -652,7 +652,7 @@ void SdBinding::loop() {
     this->store_.expect_packs(controller->card_assets());
     this->store_.show_files(this->extension_->shown());
     this->store_.pack_received = [controller] { controller->card_assets_changed(); };
-    this->store_.transfer = [controller](const ::zilloscope::Transfer &transfer) { controller->card_transfer(transfer); };
+    this->store_.transfer = [this](const ::zilloscope::Transfer &transfer) { this->extension_->transfer().report(transfer); };
     this->store_.asset_read = [controller](::zilloscope::AssetRead &&read) { take_asset(*controller, std::move(read)); };
   }
   for (const ::zilloscope::AssetRequest &request : this->parent_->controller()->asset_requests())
@@ -679,7 +679,8 @@ void SdBinding::loop() {
 void SdBinding::pace_() {
   const ::zilloscope::Controller &controller = *this->parent_->controller();
   const uint32_t late = this->parent_->late_steps();
-  const bool receiving = controller.transfer_running();
+  const ::zilloscope::CardTransfer &transfer = this->extension_->transfer();
+  const bool receiving = transfer.running();
   if (receiving && !this->receiving_) {
     this->receiving_since_ = millis();
     this->late_before_ = late;
@@ -696,8 +697,8 @@ void SdBinding::pace_() {
     this->late_seen_ = late;
     this->late_since_ = millis();
   }
-  this->files_.set_full_speed(controller.transfer_at_full_speed() &&
-                              (controller.shown_transfer().shown || !this->transfer_slow_));
+  // As fast as the network brings it when nothing heavy is drawn
+  this->files_.set_full_speed(!controller.draws_heavily() && (transfer.has_screen() || !this->transfer_slow_));
 }
 
 void SdBinding::dump_config() {

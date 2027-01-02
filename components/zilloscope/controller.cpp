@@ -402,7 +402,8 @@ void Controller::start_screen_() {
 
 // Stateless screens (OTA, stream, offline, unavailable): a generator of their own at each step, so that what they draw depends
 // on the step only.
-void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status) {
+void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const char *status,
+                              ScreenTakeover *takeover) {
   Screen *screen = screens_[size_t(slot)].get();
   if (screen == nullptr) {
     canvas.clear();
@@ -412,11 +413,8 @@ void Controller::render_slot_(Slot slot, Canvas &canvas, uint64_t now_ms, const 
   ScreenContext ctx{now_ms, kStepMs, clock_, rng, status};
   if (slot == Slot::OTA)
     ctx.progress = ota_progress_;
-  if (slot == Slot::TRANSFER) {
-    ctx.progress = float(shown_transfer_.percent) / 100.0f;
-    ctx.name = shown_transfer_.name.c_str();
-    ctx.kilobytes = shown_transfer_.kilobytes;
-  }
+  if (takeover != nullptr)
+    takeover->fill(takeover_.text, ctx);
   std::string file;
   if (slot == Slot::UNAVAILABLE) {
     ctx.missing = effect_capabilities_.required & ~present_;
@@ -466,10 +464,7 @@ void Controller::advance_(uint32_t step) {
     current_.since_step += shift;
     changed_at_ += shift;
     ha_lost_step_ += shift;
-    transfer_heard_ += shift;
-    transfer_told_ += shift;
-    if (shown_transfer_.shown)
-      shown_transfer_.since += shift;
+    takeover_.since += shift;
     step_ += shift;
     gap = 1;
   }
@@ -479,9 +474,9 @@ void Controller::advance_(uint32_t step) {
 }
 
 // Effects run on every step of the effects mode, under a notification too: the device and its mirrors then
-// share the same effect state whatever was on screen. Not while a file received has the screen: it starts again after.
+// share the same effect state whatever was on screen. Not while an extension has the screen (takeover.h).
 void Controller::advance_effect_() {
-  if (!effect_ || shown_transfer_.shown || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
+  if (!effect_ || taken_over() || !effects_mode_() || (state_ != State::MAIN && state_ != State::NOTIFY))
     return;
   const uint32_t start = timing_clock_ != nullptr ? timing_clock_() : 0;
   const EffectContext ctx{elapsed_ms_(effect_since_), kStepMs, effect_rng_, present_, sensed_, clock_};
@@ -680,7 +675,7 @@ void Controller::run_step_(uint32_t step) {
     advance_lifecycle_();
     advance_stream_();
     advance_assets_();
-    advance_transfer_();
+    advance_takeover_();
   }
   advance_effect_();
   if (live_recorder_ && live_followable())
@@ -801,6 +796,40 @@ void Controller::advance_lifecycle_() {
   }
 }
 
+// Whether an extension takes the screen, keeps it or leaves it (takeover.h): decided at this step, before drawing it,
+// and published with the display state.
+void Controller::advance_takeover_() {
+  for (const auto &made : extensions_) {
+    ScreenTakeover *asked = made->takeover();
+    if (asked == nullptr)
+      continue;
+    const bool has = takeover_.extension == made->name();
+    const bool possible = (has || !taken_over()) && effects_mode_() && (state_ == State::MAIN || state_ == State::NOTIFY) &&
+                          setup_.extension().empty() && screens_[size_t(asked->slot())];
+    const std::string &text = asked->step(possible);
+    if (!possible || text.empty()) {
+      if (!has)
+        continue;
+      takeover_ = ShownTakeover();
+      changed_();
+      if (effect_ && effects_mode_())
+        start_effect_at_(effect_index_, step_);
+    } else if (!has || text != takeover_.text) {
+      takeover_ = {made->name(), has ? takeover_.since : step_, text};
+      changed_();
+    }
+  }
+}
+
+void Controller::render_takeover_() {
+  Extension *owner = extension(takeover_.extension);
+  ScreenTakeover *shown = owner != nullptr ? owner->takeover() : nullptr;
+  if (shown == nullptr)  // a mirror without that extension
+    canvas_.clear();
+  else
+    render_slot_(shown->slot(), canvas_, elapsed_ms_(takeover_.since), "", shown);
+}
+
 void Controller::render_state_() {
   const uint64_t elapsed = elapsed_ms_(state_since_);
   switch (state_) {
@@ -816,8 +845,8 @@ void Controller::render_state_() {
     case State::MAIN:
       if (!setup_.extension().empty())
         setup_.render(canvas_);
-      else if (shown_transfer_.shown)
-        render_slot_(Slot::TRANSFER, canvas_, elapsed_ms_(shown_transfer_.since), transfer_status(shown_transfer_.phase));
+      else if (taken_over())
+        render_takeover_();
       else
         render_mode_();
       break;

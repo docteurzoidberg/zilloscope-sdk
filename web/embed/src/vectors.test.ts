@@ -140,8 +140,8 @@ test('the home tab: REQUEST, POWER and BRIGHTNESS written; INFO and STATE read',
     assert.equal(fields[Field.MODE], 'time');
     assert.equal(fields[Field.EFFECT], 'none');
     assert.equal(fields[Field.NOTIFICATION_TYPE], '-1', 'no notification');
-    // TRANSFER, the last one, is only there during a transfer
-    assert.equal(Field.TRANSFER, fields.length, 'every field the page knows, none more');
+    // TAKEOVER, the last one, is only there while an extension has the screen
+    assert.equal(Field.TAKEOVER, fields.length, 'every field the page knows, none more');
     assert.equal(Object.keys(Field).length, fields.length + 1);
   } finally {
     mock.timers.reset();

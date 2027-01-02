@@ -5,7 +5,7 @@
 // which names the same fields:
 //
 //   "2;project;width;height;fingerprint;at;state;since;mode;effect;effect_since;ntype;nsince;ntimeout;brightness;
-//    seed;live;clock;shift;utc_offset;capabilities;setup;item;asset;transfer"
+//    seed;live;clock;shift;utc_offset;capabilities;setup;item;asset;takeover"
 //
 // at: the step from which it applies (every change applies from the start of a step); state: state_name(); ntype:
 // the shown notification's type, -1 without one; seed: hexadecimal; live: the stream has a live source; clock: the
@@ -16,14 +16,14 @@
 // in the current mode (ItemChoice), "<item>:<from>:<since step>:<rotate 1|0>" in hexadecimal (from empty
 // for none), empty for none (the rotation from the
 // epoch); asset: why the effect has not its pack of assets, an AssetFileState by its number (asset_loader.h), empty
-// when it has it, or needs none: it then shows its unavailable screen; transfer: the file received on the memory card
-// while it has the screen (transfer.h), "<since step>:<phase>:<percent>:<kilobytes>:<name>", the numbers in hexadecimal;
-// no such field without one (the longest state fills kMaxDisplayState).
+// when it has it, or needs none: the unavailable screen then shows; takeover: the extension that has the screen instead of
+// the effect (takeover.h), "<extension>:<since step, hexadecimal>:<its text>"; no such field without one (the longest state
+// fills kMaxDisplayState).
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-#include "transfer.h"
+#include "takeover.h"
 
 namespace zilloscope {
 
@@ -74,13 +74,13 @@ struct DisplayState {
   uint32_t setup_step{0};
   ItemChoice item;               // in the current mode; none from an older device
   uint8_t asset{0};              // why the effect has not its pack, 0: it has
-  ShownTransfer transfer;        // only in the effects mode, without a setup assistant
+  ShownTakeover takeover;        // only in the effects mode, without a setup assistant
 };
 
 std::string encode_display_state(const DisplayState &state);
 // False if the text is not a display state of this version. The fields after the seed may be missing (a device
 // older than them): live and clock are then true, shift 0, utc_offset unknown, no capability, no setup, no item
-// chosen, no pack missing, no transfer.
+// chosen, no pack missing, no takeover.
 bool decode_display_state(const std::string &text, DisplayState &state);
 
 }  // namespace zilloscope

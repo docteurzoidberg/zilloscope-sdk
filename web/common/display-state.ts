@@ -31,7 +31,7 @@ export const Field = {
   SETUP: 21,  // the setup assistant running, "<extension>:<step>" (components/zilloscope/setup.h), empty without one
   ITEM: 22,  // Home Assistant's choice of an item in the current mode, "<item>:<from>:<since>:<rotate>" (hexadecimal), empty for none
   ASSET: 23,  // why the effect has not its pack of assets (components/zilloscope/asset_loader.h, AssetFileState), empty when it has
-  TRANSFER: 24,  // the file received on the memory card while it has the screen (components/zilloscope/transfer.h), "<since>:<phase>:<percent>:<kilobytes>:<name>" (hexadecimal), no field for none
+  TAKEOVER: 24,  // the extension that has the screen instead of the effect (components/zilloscope/takeover.h), "<extension>:<since, hexadecimal>:<its text>", no field for none
 } as const;
 
 /* The fields of a display state of this version, undefined for another or a truncated one */

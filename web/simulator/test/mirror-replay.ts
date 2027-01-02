@@ -13,7 +13,7 @@
    built without the packs' bytes, gets them late, as a page that asks the display for them. With packs on the memory
    card (`assets: sd`), the card is put in just before: the device reads them, and the effect starts once it has its own;
    then again without the card (nocard:<effect>): both draw the unavailable screen.
-   transfer: files sent to the memory card in the effects mode, which take the screen (components/zilloscope/transfer.h),
+   transfer: files sent to the memory card in the effects mode, which take the screen (components/zilloscope_sd/card_transfer.h),
    one in two cut on its way, a notification over one of them.
 
    Both get the Home Assistant values of the display's simulator.json (its inputs), as the server gives them.

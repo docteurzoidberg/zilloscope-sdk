@@ -35,7 +35,7 @@ enum Field : size_t {
   SETUP,
   ITEM,
   ASSET,
-  TRANSFER,
+  TAKEOVER,
   COUNT,
 };
 constexpr char kVersion[] = "2";
@@ -114,11 +114,10 @@ std::string encode_display_state(const DisplayState &s) {
     field(item);
   }
   field(s.asset != 0 ? std::to_string(s.asset) : std::string());
-  if (s.transfer.shown) {  // no field without one: the longest state has no room for its separator
-    char transfer[32];
-    std::snprintf(transfer, sizeof(transfer), "%x:%x:%x:%x:", unsigned(s.transfer.since), unsigned(s.transfer.phase),
-                  unsigned(s.transfer.percent), unsigned(s.transfer.kilobytes));
-    field(transfer + s.transfer.name);
+  if (!s.takeover.extension.empty()) {  // no field without one: the longest state has no room for its separator
+    char since[12];
+    std::snprintf(since, sizeof(since), ":%x:", unsigned(s.takeover.since));
+    field(s.takeover.extension + since + s.takeover.text);
   }
   return out;
 }
@@ -168,17 +167,12 @@ bool decode_display_state(const std::string &text, DisplayState &s) {
     }
   }
   s.asset = f.size() > ASSET ? uint8_t(number(f[ASSET])) : 0;
-  s.transfer = ShownTransfer();
-  if (f.size() > TRANSFER) {
-    const std::vector<std::string> parts = split(f[TRANSFER], ':');
-    if (parts.size() == 5) {
-      s.transfer.shown = true;
-      s.transfer.since = number(parts[0], 16);
-      s.transfer.phase = TransferPhase(std::min(number(parts[1], 16), uint32_t(TransferPhase::FAILED)));
-      s.transfer.percent = uint8_t(std::min(number(parts[2], 16), uint32_t(100)));
-      s.transfer.kilobytes = number(parts[3], 16);
-      s.transfer.name = parts[4];
-    }
+  s.takeover = ShownTakeover();
+  if (f.size() > TAKEOVER) {
+    const std::string &field = f[TAKEOVER];
+    const size_t name = field.find(':'), since = name == std::string::npos ? name : field.find(':', name + 1);
+    if (since != std::string::npos && name > 0)
+      s.takeover = {field.substr(0, name), number(field.substr(name + 1, since - name - 1), 16), field.substr(since + 1)};
   }
   return true;
 }

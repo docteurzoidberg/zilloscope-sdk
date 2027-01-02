@@ -6,6 +6,7 @@
 
 #include "../zilloscope/extension.h"
 #include "card_files.h"
+#include "card_transfer.h"
 #include "sd_setup.h"
 
 namespace zilloscope {
@@ -19,6 +20,9 @@ class SdExtension : public Extension {
   SetupProcedure *setup() override { return &procedure_; }
   SdProcedure &procedure() { return procedure_; }
   CardShown shown() const { return shown_; }
+  // The file the card receives: told by the binding or the simulator, shown by the project's transfer screen.
+  CardTransfer &transfer() { return transfer_; }
+  ScreenTakeover *takeover() override { return &transfer_; }
   // The card's files (card_http.h), once the binding or the simulator can reach them: its route "files".
   void set_files(WebRoute *files) { files_ = files; }
   WebRoute *web_route(const std::string &name) override { return name == "files" ? files_.load() : nullptr; }
@@ -26,6 +30,7 @@ class SdExtension : public Extension {
  private:
   SdProcedure procedure_;
   CardShown shown_;
+  CardTransfer transfer_;
   std::atomic<WebRoute *> files_{nullptr};
 };
 

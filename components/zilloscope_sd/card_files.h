@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "../zilloscope/transfer.h"
+#include "card_transfer.h"
 
 namespace zilloscope {
 
