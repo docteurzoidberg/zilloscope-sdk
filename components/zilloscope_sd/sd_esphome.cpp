@@ -33,6 +33,9 @@ static constexpr TickType_t kReadPause = pdMS_TO_TICKS(20);
 // any pause. Nor is there one in the other modes, until the display is late (SdBinding::pace_).
 static constexpr size_t kReceivePiece = 4096;
 static constexpr TickType_t kReceivePause = pdMS_TO_TICKS(20);
+// More late steps than this in a second (one in five) slow a file down. At full speed, one in ten is usual, on the
+// transfer screen as elsewhere: not seen on the panels.
+static constexpr uint32_t kLateSteps = 6;
 static constexpr UBaseType_t kQueue = 64;  // a whole image of Megazillo in pieces of 1000 bytes fits
 
 // ---- The loop's side
@@ -718,9 +721,12 @@ void SdBinding::pace_() {
   this->receiving_ = receiving;
   if (!receiving)
     this->transfer_slow_ = false;
-  else if (late != this->late_seen_ && !controller.shown_transfer().shown)
-    this->transfer_slow_ = true;
-  this->late_seen_ = late;
+  if (!receiving || millis() - this->late_since_ >= 1000) {
+    if (receiving && late - this->late_seen_ > kLateSteps)
+      this->transfer_slow_ = true;
+    this->late_seen_ = late;
+    this->late_since_ = millis();
+  }
   this->route_.set_full_speed(controller.transfer_at_full_speed() &&
                               (controller.shown_transfer().shown || !this->transfer_slow_));
 }

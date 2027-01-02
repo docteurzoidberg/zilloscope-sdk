@@ -208,7 +208,7 @@ class SdBinding : public CapabilityBinding {
   zilloscope_web_esphome::ZilloscopeWebComponent *web_ = nullptr;
   ::zilloscope::SdExtension *extension_ = nullptr;
   void pace_();
-  uint32_t late_seen_{0};   // ZilloscopeComponent::late_steps()
+  uint32_t late_seen_{0}, late_since_{0};  // ZilloscopeComponent::late_steps() at the start of the last second, and when
   bool transfer_slow_{false};  // the file being received made the display late
   // For the log, at its end: whether one was being received, since when (ms), the late steps before it
   bool receiving_{false};
