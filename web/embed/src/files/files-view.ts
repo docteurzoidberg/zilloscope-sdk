@@ -584,7 +584,7 @@ export class FilesView extends LitElement {
 
   static styles = [theme, css`
     :host { display: block; padding: 24px 16px; }
-    .panel { max-width: 900px; padding: 20px 14px 14px; }
+    .panel { max-width: 900px; margin: 0 auto; padding: 20px 14px 14px; }
     .panel.dropping { border-color: var(--on); }
     .top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
     nav { flex: 1; min-width: 0; overflow-wrap: anywhere; }
