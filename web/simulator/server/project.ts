@@ -28,7 +28,7 @@ export interface ProjectConfig {
   /* The packs of assets of its types, in GENERATED/assets/<name>-<digest>.zsp; `sd`: the device has it on its memory card */
   assets?: Array<{ name: string; digest: string; size: number; sd?: boolean }>;
   /* The display's own web page (zilloscope_web): its features; ESPHome's interface is not simulated */
-  web?: { features: string[]; esphome_ui: boolean; gallery?: string; storage?: number };
+  web?: { features: string[]; esphome_ui: boolean; modules?: Record<string, string>; gallery?: string; storage?: number };
 }
 
 export interface SimulatorSettings {

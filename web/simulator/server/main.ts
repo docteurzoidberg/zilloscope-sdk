@@ -75,7 +75,7 @@ if (config.web)
   startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: [...config.web.features, ...(process.env.ZS_WEB_STORAGE ?? config.web.storage ? ['storage'] : [])],
     // The add-on's gallery: the YAML's, or another (ZS_GALLERY_URL, empty for none)
     gallery: process.env.ZS_GALLERY_URL ?? config.web.gallery ?? '',
-    mirror: WEB_MODULE, log: (line) => console.log(line), allowed }, () => firmware);
+    mirror: WEB_MODULE, modules: config.web.modules, log: (line) => console.log(line), allowed }, () => firmware);
 
 const httpServer = createHttpServer();
 const vite = await createViteServer({

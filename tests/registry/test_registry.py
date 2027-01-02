@@ -325,6 +325,34 @@ class ExtensionEntities(Registered):
                          [{"name": name("files"), "label": "Files", "description": "", "volume": "sd"}])
         self.assertEqual(registry.extension_tabs(self.full(test_registry={"files": "none"})), [])
 
+    def test_tab_with_a_view_of_its_own(self):
+        # a module of the component's folder, and the element it defines: both or neither
+        self.declare("own", tab=registry.Tab("Own", name="own", module="own.js", view="zs-own"))
+        full = self.full(test_registry={})
+        self.assertEqual(registry.extension_tabs(full),
+                         [{"name": "own", "label": "Own", "description": "", "view": "zs-own"}])
+        self.assertEqual(registry.tab_modules(full), {"own": Path(__file__).parent / "own.js"})
+        self.assertEqual(registry.tab_modules(self.full()), {})
+        for module, view in (("own.js", ""), ("", "zs-own"), ("../own.js", "zs-own"), ("own.js", "own")):
+            with self.assertRaisesRegex(ValueError, "a tab's view is a module"):
+                self.declare("bad", tab=registry.Tab("Bad", module=module, view=view))
+
+    def test_tab_module_built_for_the_page(self):
+        # a module missing, without the number of the page's interface, or built for another one: refused
+        import esphome.components.zilloscope_web as web  # noqa: PLC0415
+        page = int(web._PAGE_INTERFACE.search((Path(web.__file__).parent / "page.html").read_bytes()).group(1))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "own.js"
+            with mock.patch.object(web.registry, "tab_modules", return_value={"own": path}):
+                for text, message in ((None, "is missing"), ("let a;", "no page interface"),
+                                      (f"/*zilloscope-page {page + 1}*/let a;", f"interface {page + 1}, this page has {page}")):
+                    if text is not None:
+                        path.write_text(text, encoding="utf-8")
+                    with self.assertRaisesRegex(cv.Invalid, message):
+                        web.tab_modules({})
+                path.write_text(f"/*zilloscope-page {page}*/let a;", encoding="utf-8")
+                self.assertEqual(web.tab_modules({}), {"own": path})
+
     def test_undrawn_settings(self):
         # a setting no pixel depends on is the extension's, and not the fingerprint's
         self.declare("files", settings=dict, undrawn=("files",))

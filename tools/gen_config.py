@@ -24,6 +24,7 @@ else the simulator would not run what the device runs.
 import argparse
 import json
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -220,7 +221,7 @@ def check(calls, project, fingerprint, settings, icons="", assets=""):
 def generate(shared, out_root, check_device=False):
     stem, config = validate(shared)
     from esphome.components.zilloscope import catalog, registry
-    from esphome.components.zilloscope_web import page_tabs
+    from esphome.components.zilloscope_web import page_tabs, tab_modules
 
     # The test bench offers every type of the display's components, used or not (catalog.py).
     registry.discover()
@@ -283,6 +284,8 @@ def generate(shared, out_root, check_device=False):
         **({"web": {"features": (["paint"] if "paint" in registry.added_extensions(config) else []) +
                                 (["setup"] if registry.setup_extensions(config) else []),
                     "esphome_ui": bool(config["zilloscope_web"]["esphome_ui"]),
+                    # The views of its tabs (registry.Tab, module): {the tab's name: the file, from the repository}
+                    "modules": {name: os.path.relpath(path, ROOT) for name, path in tab_modules(config).items()},
                     **({"gallery": config["zilloscope_web"]["gallery"].rstrip("/")}
                        if "gallery" in config["zilloscope_web"] else {}),
                     **({"storage": config["zilloscope_web"]["storage"]}

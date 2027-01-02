@@ -91,6 +91,10 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_home_entities(const std::string &json) { this->home_entities_ = json; }
   // The tabs the extensions bring (registry.extension_tabs), a JSON list.
   void set_tabs(const std::string &json) { this->tabs_ = json; }
+  // The view of one of them, compressed: served at /zilloscope/tabs/<name>.js (registry.tab_modules).
+  void add_tab_module(const char *name, const uint8_t *gz, size_t size, const char *etag) {
+    this->tab_modules_.push_back({std::string("/zilloscope/tabs/") + name + ".js", gz, size, etag});
+  }
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
   // The display's brightness is this light's (the Zillominee): the home tab sets and shows the light's.
   void set_brightness_light(light::LightState *light) { this->brightness_light_ = light; }
@@ -153,6 +157,13 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   bool mirror_{false};
   std::string home_entities_ = "[]";
   std::string tabs_ = "[]";
+  struct TabModule {
+    std::string url;
+    const uint8_t *gz;
+    size_t size;
+    const char *etag;
+  };
+  std::vector<TabModule> tab_modules_;
   std::string gallery_;  // the add-on's gallery of the display, told to the page (/zilloscope/info)
   std::string ws_token_;  // with web_server's auth: drawn at setup, given by /zilloscope/info (behind the password)
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT

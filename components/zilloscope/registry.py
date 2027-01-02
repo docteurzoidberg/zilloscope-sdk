@@ -86,6 +86,8 @@ def tour(*places):
 
 
 _NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,23}$")
+_MODULE_PATTERN = re.compile(r"^[a-z0-9_-]+\.js$")
+_ELEMENT_PATTERN = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)+$")
 # An entity's key: an option of the YAML (the core's display_notification_sensor is 27 characters long).
 _KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 
@@ -135,13 +137,17 @@ class Tab:
     when it has no element of its own for the tab: web/embed/src/tabs.ts), and its name, the extension's unless given
     (the core's is "home"): the page's address names it (#<name>). volume: shown only while this volume of the
     display's storage is there ("sd": the memory card). when: a function of the extension's block, whether the display
-    has the tab; always without one."""
+    has the tab; always without one. module, view: the tab's own view, a JavaScript file of the component's folder (built
+    by web/embed/build.ts, its CSS inside) and the element it defines ("zs-files"): embedded with the page only in a
+    display that has the tab, and loaded by the page when the tab is first opened (web/embed/src/page.ts)."""
 
     label: str
     description: str = ""
     name: str = ""
     volume: str = ""
     when: object = None
+    module: str = ""
+    view: str = ""
 
 
 @dataclass(frozen=True)
@@ -181,6 +187,10 @@ def _check_tab(tab, what):
                             (tab.name and not _NAME_PATTERN.match(tab.name))):
         raise ValueError(f"zilloscope: {what}: a tab is a registry.Tab with a label (and a name of lowercase letters, "
                          f"digits and '_'), not {tab!r}")
+    if tab is not None and (tab.module or tab.view) and not (_MODULE_PATTERN.match(tab.module) and
+                                                             _ELEMENT_PATTERN.match(tab.view)):
+        raise ValueError(f"zilloscope: {what}: a tab's view is a module, a .js file of its component's folder, and the "
+                         f"element it defines (zs-files), not {tab.module!r} and {tab.view!r}")
     return tab
 
 
@@ -339,18 +349,28 @@ def drawn_settings(settings):
     return {**rest, "extensions": kept} if kept else rest
 
 
-def extension_tabs(full):
-    """The tabs of the display's page the compiled extensions bring: [{name, label, description, volume (only if
-    it has one)}], the core's first
-    (its home tab), then by extension name (zilloscope_web's page_tabs adds its own; /zilloscope/info, protocol.h
-    WebInfo.tabs)."""
+def _shown_tabs(full):
+    """The compiled extensions whose tab the display has, in the order of its page: the core's first (its home tab),
+    then by name."""
     compiled = compiled_extensions(full)
-    found = [(name != CORE_EXTENSION, name, info.tab) for name, info in extensions().items()
-             if name in compiled and info.tab is not None and
+    found = [info for name, info in extensions().items() if name in compiled and info.tab is not None and
              (info.tab.when is None or info.tab.when(extension_block(full, name)))]
-    return [{"name": tab.name or name, "label": tab.label, "description": tab.description,
-             **({"volume": tab.volume} if tab.volume else {})}
-            for _, name, tab in sorted(found, key=lambda entry: entry[:2])]
+    return sorted(found, key=lambda info: (info.name != CORE_EXTENSION, info.name))
+
+
+def extension_tabs(full):
+    """The tabs of the display's page the compiled extensions bring: [{name, label, description, volume and view (only
+    if it has one)}] (zilloscope_web's page_tabs adds its own; /zilloscope/info, protocol.h WebInfo.tabs)."""
+    return [{"name": info.tab.name or info.name, "label": info.tab.label, "description": info.tab.description,
+             **({"volume": info.tab.volume} if info.tab.volume else {}),
+             **({"view": info.tab.view} if info.tab.view else {})}
+            for info in _shown_tabs(full)]
+
+
+def tab_modules(full):
+    """The files of these tabs' views, {the tab's name: its path, in the folder of the component that declares it}."""
+    return {info.tab.name or info.name: Path(sys.modules[info.component].__file__).parent / info.tab.module
+            for info in _shown_tabs(full) if info.tab.module}
 
 
 def setup_extensions(full):

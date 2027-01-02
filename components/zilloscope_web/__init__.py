@@ -75,8 +75,25 @@ MAX_IMAGE_HEADER = PROTOCOL["header"] + 1 + 16
 # The Setup tab, when a compiled extension has a setup assistant (setup_feature.h).
 SETUP_TAB = {"name": "setup", "label": "Setup", "description": "The extensions' setup assistants"}
 
-# The tab whose view is a file apart, files.js (web/embed/src/files)
-FILES_TAB = "files"
+# The number of the page's interface for its tabs' modules (web/embed/src/page.ts), as the built files say it
+_PAGE_INTERFACE = re.compile(rb'<meta name="?zilloscope-page"? content="?(\d+)')
+_MODULE_INTERFACE = re.compile(rb"/\*zilloscope-page (\d+)\*/")
+
+
+def tab_modules(full):
+    """The modules of the tabs' views (registry.tab_modules), {the tab's name: its path}; cv.Invalid for one that is
+    missing, or built for another page than this one."""
+    modules = registry.tab_modules(full)
+    page = int(_PAGE_INTERFACE.search((Path(__file__).parent / "page.html").read_bytes()).group(1))
+    for name, path in modules.items():
+        if not path.is_file():
+            raise cv.Invalid(f"the '{name}' tab of the display's page: {path} is missing")
+        built_for = _MODULE_INTERFACE.match(path.read_bytes())
+        if built_for is None or int(built_for.group(1)) != page:
+            raise cv.Invalid(f"the '{name}' tab of the display's page: {path} is built for "
+                             f"{'page interface ' + built_for.group(1).decode() if built_for else 'no page interface'}, "
+                             f"this page has {page}: build it again (web/embed/build.ts)")
+    return modules
 
 
 def page_tabs(full):
@@ -137,6 +154,7 @@ def _final_validate(config):
         if web_server.get("local") and config[CONF_ESPHOME_UI]:
             raise cv.Invalid("web_server local: true embeds ESPHome's page a second time: remove it, "
                              "zilloscope_web serves the interface (esphome_ui)")
+    tab_modules(full)
     # The HTTP fallback frames each answer with a u16 length: a whole image (paint's CANVAS, storage's IMAGE) must fit.
     if "zilloscope_paint" in full or CONF_STORAGE in config:
         core = full.get("zilloscope", {})
@@ -257,10 +275,11 @@ async def to_code(config):
 
     page = (Path(__file__).parent / "page.html").read_bytes()
     _served("ZILLOSCOPE_WEB_PAGE", page)
-    # The Files tab (the sd capability's), a module apart: only a display that has the tab pays for it
-    if any(tab["name"] == FILES_TAB for tab in page_tabs(CORE.config)):
-        cg.add_define("USE_ZILLOSCOPE_WEB_FILES")
-        _served("ZILLOSCOPE_WEB_FILES", (Path(__file__).parent / "files.js").read_bytes())
+    # The views of the extensions' tabs, modules apart: only a display that has the tab pays for it
+    for name, path in tab_modules(CORE.config).items():
+        module = f"ZILLOSCOPE_WEB_TAB_{name.upper()}"
+        _served(module, path.read_bytes())
+        cg.add(var.add_tab_module(name, *(cg.RawExpression(module + part) for part in ("_GZ", "_GZ_SIZE", "_ETAG"))))
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
         _served("ZILLOSCOPE_WEB_ESPHOME_JS", _esphome_v3_script())

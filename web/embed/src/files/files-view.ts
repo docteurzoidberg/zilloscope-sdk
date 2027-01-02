@@ -1,12 +1,9 @@
 /* The Files tab: the memory card's files (common/card-files.ts). Folders and their path, order, room left, files sent
    (several, dropped too) and downloaded, shown (preview.ts), renamed, moved, deleted, folders made. A module of its own, files.js, that only
    a display with a card reader has and that the page loads when the tab is first opened (elements/module-tab.ts). */
-import { LitElement, css, html, nothing } from 'lit';
-
 import { CardError, CardFiles, uploadToken, type CardEntry, type CardJob } from '../../../common/card-files';
 import type { Channel } from '../channel';
-import { icons } from '../icons';
-import { theme } from '../style';
+import { LitElement, css, html, icons, nothing, theme } from '../page';
 import {
   LARGE, USUAL_SPEED, canMove, childPath, crumbs, dateText, durationText, isOwn, lossText, nameProblem, plural, problemText, seconds,
   sizeText, sorted, useless, type SortKey,

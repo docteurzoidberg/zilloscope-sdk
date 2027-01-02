@@ -15,8 +15,8 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-// Written by __init__.py into main.cpp (gzip): our page, its Files tab when the display has it, the script of ESPHome's
-// v3 interface, the mirror module.
+// Written by __init__.py into main.cpp (gzip): our page, the script of ESPHome's v3 interface, the mirror module (and the
+// views of the tabs, given by add_tab_module()).
 extern const uint8_t ZILLOSCOPE_WEB_PAGE_GZ[];
 extern const size_t ZILLOSCOPE_WEB_PAGE_GZ_SIZE;
 extern const char ZILLOSCOPE_WEB_PAGE_ETAG[];
@@ -24,11 +24,6 @@ extern const char ZILLOSCOPE_WEB_PAGE_ETAG[];
 extern const uint8_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ[];
 extern const size_t ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE;
 extern const char ZILLOSCOPE_WEB_ESPHOME_JS_ETAG[];
-#endif
-#ifdef USE_ZILLOSCOPE_WEB_FILES
-extern const uint8_t ZILLOSCOPE_WEB_FILES_GZ[];
-extern const size_t ZILLOSCOPE_WEB_FILES_GZ_SIZE;
-extern const char ZILLOSCOPE_WEB_FILES_ETAG[];
 #endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
 extern const uint8_t ZILLOSCOPE_WEB_MIRROR_GZ[];
@@ -432,17 +427,15 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
     send_file(request, "text/javascript", ZILLOSCOPE_WEB_ESPHOME_JS_GZ, ZILLOSCOPE_WEB_ESPHOME_JS_GZ_SIZE,
               ZILLOSCOPE_WEB_ESPHOME_JS_ETAG);
 #endif
-#ifdef USE_ZILLOSCOPE_WEB_FILES
-  } else if (url == "/zilloscope/files.js") {
-    send_file(request, "text/javascript", ZILLOSCOPE_WEB_FILES_GZ, ZILLOSCOPE_WEB_FILES_GZ_SIZE,
-              ZILLOSCOPE_WEB_FILES_ETAG);
-#endif
 #ifdef USE_ZILLOSCOPE_WEB_MIRROR
   } else if (url == "/zilloscope/mirror.js") {
     send_file(request, "text/javascript", ZILLOSCOPE_WEB_MIRROR_GZ, ZILLOSCOPE_WEB_MIRROR_GZ_SIZE,
               ZILLOSCOPE_WEB_MIRROR_ETAG);
 #endif
   } else {
+    for (const TabModule &module : this->tab_modules_)
+      if (url == module.url)
+        return send_file(request, "text/javascript", module.gz, module.size, module.etag);
     request->send(request->beginResponse(404, "text/plain", std::string("not found")));
   }
 }

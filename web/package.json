@@ -15,7 +15,7 @@
     "test:files": "tsx simulator/test/card-files.ts",
     "card": "vite build && tsx simulator/tools/python.ts ../tools/build_card.py",
     "illustrate": "tsx simulator/tools/illustrate.ts",
-    "embed": "vite build --config embed/vite.config.ts && vite build --config embed/files.config.ts"
+    "embed": "tsx embed/build.ts"
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",

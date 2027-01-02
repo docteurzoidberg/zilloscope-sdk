@@ -2,9 +2,11 @@
    channel, then the page's shell. Built into one file, components/zilloscope_web/page.html (npm run embed). */
 import { Channel, loadInfo } from './channel';
 import './elements/app';
+import * as page from './page';
 import { applyTheme } from './theme';
 
 applyTheme();
+Object.assign(globalThis, { zilloscopePage: page });  // for the modules of its tabs (page.ts)
 
 const root = document.getElementById('app')!;
 try {

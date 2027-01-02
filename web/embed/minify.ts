@@ -1,5 +1,5 @@
 /* The HTML and CSS inside the html`` and css`` templates, minified before TypeScript is stripped: for the page
-   (vite.config.ts) and its modules (files.config.ts). */
+   (vite.config.ts) and its modules (modules.ts). */
 import { minifyHTMLLiterals } from 'minify-literals';
 import type { Plugin } from 'vite';
 

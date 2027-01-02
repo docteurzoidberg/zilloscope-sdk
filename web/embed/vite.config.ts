@@ -1,5 +1,5 @@
 /* Builds the display's web page into one minified file, components/zilloscope_web/page.html (npm run embed), the
-   stack of ESPHome's own web_server page (the Files tab apart: files.config.ts): Lit, the HTML and CSS of its templates minified (minify-literals), the
+   stack of ESPHome's own web_server page (the views of some tabs apart: modules.ts): Lit, the HTML and CSS of its templates minified (minify-literals), the
    scripts and styles inlined (vite-plugin-singlefile), the page minified (html-minifier-next). The file is committed:
    building a firmware does not need Node.js; __init__.py gzips it into the firmware. A test checks it is the build of
    the sources (embed.test.ts). In development the simulator serves the sources through Vite (web/simulator/server);

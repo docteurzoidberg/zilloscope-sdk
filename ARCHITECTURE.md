@@ -49,6 +49,10 @@ A component brings two kinds of things to the core, each declared once in its Py
   (`registry.Entity`, `registry.Service`, `registry.Tab`), the core makes it on every platform (`extension.py` on the
   device, the generated tables in the simulator), and the extension's C++ (`zilloscope::Extension`,
   `components/zilloscope/extension.h`) gets the commands and publishes the states.
+- **A tab's own view is a module of its component** (`registry.Tab`, `module` and `view`): one JavaScript file, its CSS
+  inside, embedded only in a display that has the tab, served at `/zilloscope/tabs/<name>.js` and loaded when the tab is
+  first opened. It takes Lit, the look and the icons from the page (`web/embed/src/page.ts`), and is built by
+  `npm run embed` (`web/embed/modules.ts`).
 - The core is itself an extension, `core` (`CORE_ENTITIES`, `CORE_SERVICES`, its Home tab), implemented by the
   controller and `core_entities.h`.
 - **Capabilities** are extensions bound to hardware (`light`, `mic`, `motion`, `presence`, `rtc`, `sd`,
@@ -96,8 +100,7 @@ its component, written by a script of its `art/` through `components/zilloscope/
   renamed, moved, removed, for a file explorer and for what sends files to the display. One code for the card's task and
   the simulator's folder, whose root is the card's: the display's own folder, `zilloscope/`, is in it, hidden unless
   the YAML says `files: all` (`zilloscope: capabilities: sd:`; `none`: nothing shown). The page's Files tab is there while
-  the card is; its view (`web/embed/src/files/`) is a module apart, `components/zilloscope_web/files.js`, that only the
-  firmware of a display with the tab embeds and that the page loads when the tab is opened. Over HTTP by
+  the card is; its view is a module of its own (`web/embed/src/files/`, built as `components/zilloscope_sd/files.js`). Over HTTP by
   `card_http.h` (`POST /zilloscope/files`), a slice at a time; the client is `web/common/card-files.ts`. So are the packs of
   assets sent, the only files received in the display's own folder: those it expects, read back first. After a firmware
   update, `tools/sd_assets.py <address>` asks what is missing and sends it (the `sd-assets` skill).

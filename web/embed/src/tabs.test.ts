@@ -26,6 +26,11 @@ test('a tab that goes with a volume, there only while the volume is', () => {
   assert.deepEqual(storageVolumes(new TextEncoder().encode('{"images":[]}')), []);
 });
 
+test('a tab whose view is a module of its component', () => {
+  const [tab] = pageTabs(info([{ name: 'own', label: 'Own', view: 'zs-own' }]));
+  assert.equal(tab.view, 'zs-own');
+});
+
 test('a tab given twice, or malformed, left out', () => {
   const tabs = pageTabs(info([{ name: 'home', label: 'Home' }, { name: 'home', label: 'Other' },
     { name: '', label: 'X' }, { name: 'setup', label: '' }]));

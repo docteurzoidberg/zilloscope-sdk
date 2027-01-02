@@ -33,6 +33,7 @@ export interface ExtensionTab {
   label: string;
   description?: string;
   volume?: string;  // shown only while this volume of the display's storage is there
+  view?: string;  // the element of its module, /zilloscope/tabs/<name>.js
 }
 
 /* connecting: no channel yet; live: the WebSocket; http: the fallback (no message from the other browsers: the

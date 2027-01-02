@@ -56,6 +56,7 @@ OPTIONS = cv.Schema({
 capability.declare("sd", label="SD CARD", options=OPTIONS, settings=lambda sd: {CONF_FILES: sd[CONF_FILES]},
                    undrawn=(CONF_FILES,), setup=True, component=__name__,
                    tab=registry.Tab("Files", "The files of the memory card", name="files", volume="sd",
+                                    module="files.js", view="zs-files",
                                     when=lambda sd: sd[CONF_FILES] != "none"))
 
 SdBinding = zilloscope_ns.class_("SdBinding", capability.CapabilityBinding)

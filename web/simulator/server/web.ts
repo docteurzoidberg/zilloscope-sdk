@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { createServer as createViteServer, type ViteDevServer } from 'vite';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { MODULES } from '../../embed/modules.js';
 import { Client, MAX_MESSAGE, MAX_SLICE } from '../../common/protocol.js';
 import { CARD_FILES_URL } from '../../common/card-files.js';
 import { originCheck } from './access.js';
@@ -21,7 +22,6 @@ import type { Firmware, WebMessage } from './firmware.js';
 import { ROOT } from './project.js';
 
 const PAGE = join(ROOT, 'components/zilloscope_web/page.html');
-const FILES_MODULE = join(ROOT, 'components/zilloscope_web/files.js');
 const SOURCES = join(ROOT, 'web/embed');
 const FROM_SOURCES = process.env.ZS_WEB_PAGE !== 'built';
 const HTTP_CLIENT = Client.HTTP;  // the fallback's client
@@ -38,6 +38,8 @@ export interface WebOptions {
   mirror: string;
   /* The add-on's gallery of the display (zilloscope_web gallery), told to the page; empty: none */
   gallery: string;
+  /* The modules of its tabs' views, by the tab's name: the file, from the repository (config.json) */
+  modules?: Record<string, string>;
   log: (line: string) => void;
   /* Whether a page of that origin may reach the memory card's files (access.ts); by default only the page itself */
   allowed?: (origin: string | undefined, host: string | undefined) => boolean;
@@ -106,6 +108,7 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const path = (req.url ?? '/').split('?')[0];
+    const tab = /^\/zilloscope\/tabs\/(\w+)\.js$/.exec(path)?.[1];
     if (path === '/' && req.method === 'GET') {
       sendPage(res).catch((e) => res.writeHead(500, { 'content-type': 'text/plain' }).end(String(e)));
     } else if (path === '/favicon.ico') {
@@ -113,10 +116,11 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
     } else if (path === '/zilloscope/info') {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(firmware().webInfo(options.name, options.port, options.gallery));
-    } else if (path === '/zilloscope/files.js') {
-      // The Files tab, a module apart (web/embed/files.config.ts)
+    } else if (tab && options.modules?.[tab]) {
+      // A tab's view, a module of its component: from its source when it is one of the page's (web/embed/modules.ts)
+      const file = options.modules[tab];
       res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' })
-        .end(vite ? "import '/src/files/files-view.ts';" : readFileSync(FILES_MODULE));
+        .end(vite && MODULES[file] ? `import '/${MODULES[file]}';` : readFileSync(join(ROOT, file)));
     } else if (path === '/zilloscope/mirror.js') {
       try {
         const module = readFileSync(options.mirror);
