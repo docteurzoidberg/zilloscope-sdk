@@ -13,6 +13,7 @@ const PAGE = here('src/page.ts');
 
 /* By the built file, from the repository: its source, from web/embed */
 export const MODULES: Record<string, string> = {
+  'components/zilloscope_paint/paint.js': 'src/elements/paint/paint-view.ts',
   'components/zilloscope_sd/files.js': 'src/files/files-view.ts',
 };
 

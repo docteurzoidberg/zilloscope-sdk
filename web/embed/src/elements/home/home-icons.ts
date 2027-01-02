@@ -6,8 +6,8 @@ import { LitElement, css, html, nothing } from 'lit';
 
 import { iconNameOf, type KeptIcon } from '../../../../common/kept-icons.js';
 import { icons } from '../../icons';
-import type { DeviceStore } from '../../paint/stores';
-import { volumeLabel } from '../../paint/stores';
+import type { DeviceStore } from '../../display-images';
+import { volumeLabel } from '../../display-images';
 import { theme } from '../../style';
 
 const MAX_FILE = 60000;  // storage_feature.h kMaxIconFile

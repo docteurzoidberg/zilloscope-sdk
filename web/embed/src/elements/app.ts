@@ -27,14 +27,15 @@ export class ZilloscopeApp extends LitElement {
   static properties = {
     channel: { attribute: false },
     tab: { state: true },
-    files: { state: true },
+    drawer: { state: true },
     theme: { state: true },
     volumes: { state: true },
   };
 
   declare channel: Channel;
   declare tab: string;
-  declare files: boolean;
+  declare drawer: boolean;  // the open tab's drawer is open
+  private drawers: Record<string, string> = {};  // by tab, the name of its view's drawer, once loaded (module-tab.ts)
   declare theme: Theme;
   declare volumes: string[];  // of the display's storage, those there
   private asked = '';  // the tab the address names, not there yet
@@ -44,7 +45,7 @@ export class ZilloscopeApp extends LitElement {
 
   constructor() {
     super();
-    this.files = false;
+    this.drawer = false;
     this.volumes = [];
     this.theme = currentTheme();
   }
@@ -111,6 +112,11 @@ export class ZilloscopeApp extends LitElement {
     this.asked = '';
   }
 
+  private setDrawer(tab: string, name: string): void {
+    this.drawers[tab] = name;
+    this.requestUpdate();
+  }
+
   render() {
     const { info, state, ping } = this.channel;
     const current = this.tabs.find((f) => f.name === this.tab);
@@ -122,14 +128,14 @@ export class ZilloscopeApp extends LitElement {
           <button class="btn ${this.tab === 'esphome' ? 'on' : ''}" @click=${() => (this.tab = 'esphome')}>ESPHome</button>` : nothing}
       </nav>
       <span class="grow"></span>
-      ${current?.hasFiles ? html`<button class="btn ${this.files ? 'on' : ''}" @click=${() => (this.files = !this.files)}>Images</button>` : nothing}
+      ${current && this.drawers[current.name] ? html`<button class="btn ${this.drawer ? 'on' : ''}" @click=${() => (this.drawer = !this.drawer)}>${this.drawers[current.name]}</button>` : nothing}
       ${this.renderHeart(state, ping)}
       <button class="btn theme" title=${this.theme === 'dark' ? 'Light theme' : 'Dark theme'} aria-label="Theme"
         @click=${() => setTheme(this.theme === 'dark' ? 'light' : 'dark')}>${this.theme === 'dark' ? icons.sun : icons.moon}</button>
     </header>
     ${this.channel.problem ? html`<p class="problem" role="alert">${this.channel.problem}</p>` : nothing}
-    <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)}>
-      ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name}>${f.render(this.channel, this.files && this.tab === f.name, () => (this.files = false), this.tab === f.name)}</section>`)}
+    <main @open-tab=${(e: CustomEvent<string>) => (this.tab = e.detail)} @drawer-closed=${() => (this.drawer = false)}>
+      ${this.tabs.map((f) => html`<section ?hidden=${this.tab !== f.name} @drawer=${(e: CustomEvent<string>) => this.setDrawer(f.name, e.detail)}>${f.render(this.channel, this.tab === f.name, this.drawer && this.tab === f.name)}</section>`)}
       ${info.esphome_ui ? html`<section ?hidden=${this.tab !== 'logs'}><zs-logs ?active=${this.tab === 'logs'}></zs-logs></section>
         <section ?hidden=${this.tab !== 'esphome'}><slot name="esphome"></slot></section>` : nothing}
       ${this.tabs.length === 0 && !info.esphome_ui ? html`<p class="none">This display's page has no tab: its firmware

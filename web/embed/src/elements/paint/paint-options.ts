@@ -1,11 +1,8 @@
 /* The options of the selected tool, above the display: its name, the brush size, outline or filled for the shapes,
    and what the tool does.
    Events: size-change (detail: the size), filled-change (detail: true for filled). */
-import { LitElement, css, html, nothing } from 'lit';
 
-import { emit } from '../../events';
-import { icons } from '../../icons';
-import { theme } from '../../style';
+import { LitElement, css, emit, html, icons, nothing, theme } from '../../page';
 import { MAX_SIZE, tool, usesSize, type ToolId } from '../../paint/tools';
 
 export class PaintOptions extends LitElement {

@@ -1,5 +1,6 @@
 /* The images kept in this browser (localStorage), for one size of display: saved drawings and imported pictures,
    as PNG. The display keeps only the drawing it shows, and loses it when it restarts (PLAN-WEB, study E1). */
+import { toPng } from '../page';
 
 export interface SavedImage {
   id: string;
@@ -42,21 +43,6 @@ export class Gallery {
   private store(images: SavedImage[]): void {
     localStorage.setItem(this.key, JSON.stringify(images));
   }
-}
-
-/* RGB pixels as a PNG data: URL */
-export function toPng(width: number, height: number, pixels: Uint8Array): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d')!;
-  const image = context.createImageData(width, height);
-  for (let i = 0; i < width * height; i++) {
-    image.data.set(pixels.subarray(i * 3, i * 3 + 3), i * 4);
-    image.data[i * 4 + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-  return canvas.toDataURL('image/png');
 }
 
 /* Any picture (a file, a data: URL) as RGB pixels of the display's size: scaled to fit, centred on black; a picture

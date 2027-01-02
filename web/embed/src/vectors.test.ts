@@ -14,7 +14,7 @@ import { Channel, ErrorCode, HEADER, Type, VERSION, frame, helloFeatures, unfram
 import { HomeClient, encodeCall, parseInfo, parseState } from './home/client';
 import { PaintSession } from './paint/session';
 import { encodeCommand, encodeText, parseProcedure, parseSetupState } from './setup/client';
-import { DeviceStore, encodeSave, type StorageChannel } from './paint/stores';
+import { DeviceStore, encodeSave, type StorageChannel } from './display-images';
 import { encodeIconSave } from '../../common/kept-icons';
 
 const VECTORS = new Map<string, Uint8Array>();

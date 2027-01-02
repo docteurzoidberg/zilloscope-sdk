@@ -1,6 +1,6 @@
 /* What the Files tab knows without drawing: paths, order, what may be done where, and what it says. Without the DOM. */
 import { CardError, type CardEntry } from '../../../common/card-files';
-import { sizeText as roomText } from '../paint/stores';
+import { sizeText as roomText } from '../page';
 
 export const LARGE = 50 * 1024 * 1024;  // beyond it, told how long it takes before it starts
 /* Before one was seen on this page: a file of 930 KB received by Megazillo over the Wi-Fi took 2 s, 6 s at the slow pace */

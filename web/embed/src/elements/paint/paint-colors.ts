@@ -1,11 +1,8 @@
 /* The colours, below the display: the main one (left button) over the second one (right button), each opening the
    browser's colour picker, a button to swap them, and the palette (left click: main, right click: second).
    Event: colors-change (detail: { primary, secondary }, as 'rrggbb'). */
-import { LitElement, css, html } from 'lit';
 
-import { emit } from '../../events';
-import { icons } from '../../icons';
-import { theme } from '../../style';
+import { LitElement, css, emit, html, icons, theme } from '../../page';
 import { PALETTE } from '../../paint/tools';
 
 export interface Colors {

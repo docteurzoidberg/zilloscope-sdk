@@ -44,7 +44,7 @@ EXTENSION = registry.register_extension(
         registry.Entity("image_count_sensor", "sensor", icon="mdi:image-multiple"),
     ),
     services=(registry.Service("paint_clear", ()), registry.Service("paint_show", (("name", "string"),))),
-    tab=registry.Tab("Paint", "Draw on the display, keep and show images"),
+    tab=registry.Tab("Paint", "Draw on the display, keep and show images", module="paint.js", view="zs-paint"),
     component=__name__,
 )
 

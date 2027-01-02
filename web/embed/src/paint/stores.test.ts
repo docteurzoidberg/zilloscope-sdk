@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { AddonStore, DeviceStore, MAX_NAME, StorageType, imageName, imageStores, sizeText, type StorageChannel } from './stores';
+import { StorageType } from '../../../common/protocol';
+import { DeviceStore, MAX_NAME, imageName, sizeText, type StorageChannel } from '../display-images';
+import { AddonStore, imageStores } from './stores';
 
 /* A fake add-on: records the requests, answers as gallery.rs */
 function fakeAddon() {

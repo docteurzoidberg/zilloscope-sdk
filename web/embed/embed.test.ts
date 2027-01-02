@@ -42,10 +42,11 @@ test('the SVG elements of the page stay closed', () => {
   assert.ok(page.includes('<path d="M13.5 7l3 3"/>'), 'the pencil icon whole');
 });
 
-/* A display without a card reader pays nothing for the Files tab: its view is in the module only */
-test('the Files tab is not in the page', () => {
-  for (const text of ['Memory card', 'New folder']) {
-    assert.ok(read('components/zilloscope_sd/files.js').includes(text), `"${text}" in files.js`);
-    assert.ok(!read(PAGE).includes(text), `"${text}" in page.html`);
+/* A display pays only for the tabs it has: the view of a module's is in the module only */
+for (const [file, texts] of [['components/zilloscope_sd/files.js', ['Memory card', 'New folder']],
+  ['components/zilloscope_paint/paint.js', ['zs-paint-toolbox', 'Images in this browser']]] as const) test(`${file} is not in the page`, () => {
+  for (const text of texts) {
+    assert.ok(read(file).includes(text), `"${text}" in ${file}`);
+    assert.ok(!read(PAGE).includes(text), `"${text}" in the page`);
   }
 });

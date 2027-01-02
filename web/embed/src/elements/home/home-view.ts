@@ -6,7 +6,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { displayFields, Field } from '../../../../common/display-state.js';
 import type { Channel } from '../../channel';
 import { HomeClient } from '../../home/client';
-import { DeviceStore } from '../../paint/stores';
+import { DeviceStore } from '../../display-images';
 import { icons, type IconName } from '../../icons';
 import { theme } from '../../style';
 import './home-icons';

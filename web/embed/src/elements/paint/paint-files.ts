@@ -3,12 +3,9 @@
    Events: store-select (detail: the store's id), image-save, image-import (detail: the File), image-export,
    image-show and image-delete (detail: the StoredImage), files-closed. The thumbnails of the display's images are
    read when they come into view (thumbnail), one by one by the store. */
-import { LitElement, css, html, nothing } from 'lit';
 
-import { emit } from '../../events';
-import { icons } from '../../icons';
-import { theme } from '../../style';
-import { sizeText, volumeLabel, type DeviceVolume, type StoredImage } from '../../paint/stores';
+import { LitElement, css, emit, html, icons, nothing, sizeText, theme, volumeLabel } from '../../page';
+import type { DeviceVolume, StoredImage } from '../../display-images';
 
 export interface StoreTab {
   id: string;

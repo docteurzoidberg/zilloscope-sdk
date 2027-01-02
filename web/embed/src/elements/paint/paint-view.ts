@@ -1,16 +1,18 @@
 /* The paint feature of the page: draw on the display from the browser (PLAN-WEB, step W7, mockup E). This element
    lays out its parts and ties them together: the display (paint-screen) in the middle, the toolbox (paint-toolbox) on
    the left, at the bottom on a phone; the tool's options (paint-options) above, the colours (paint-colors) below; the
-   images kept in this browser, on the display or in the add-on's gallery in a drawer (paint-files, paint/stores.ts). It turns the gestures into operations (encode.ts, shapes.ts)
+   images kept in this browser, on the display or in the add-on's gallery in a drawer (paint-files, paint/stores.ts). A
+   module of its own, paint.js, that only a display with the paint extension has (module-tab.ts). It turns the gestures into operations (encode.ts, shapes.ts)
    drawn by the session, which keeps every browser on the display's drawing (session.ts). */
-import { LitElement, css, html } from 'lit';
 
+import { LitElement, css, emit, html, imageName, theme, toPng } from '../../page';
 import { Canvas, Writer, apply, type Point, type Rgb } from '../../../../common/paint';
 import { type Channel, ErrorCode } from '../../channel';
-import { theme } from '../../style';
 import { imageOps, pixelOps, runOps, strokeOps } from '../../paint/encode';
-import { download, toPixels, toPng } from '../../paint/gallery';
-import { StorageType, imageName, imageStores, type ImageStore, type StoredImage } from '../../paint/stores';
+import { download, toPixels } from '../../paint/gallery';
+import { StorageType } from '../../../../common/protocol';
+import type { ImageStore, StoredImage } from '../../display-images';
+import { imageStores } from '../../paint/stores';
 import { History } from '../../paint/history';
 import type { Colors } from './paint-colors';
 import type { CellEvent, PaintScreen } from './paint-screen';
@@ -39,7 +41,7 @@ interface Gesture {
 export class PaintView extends LitElement {
   static properties = {
     channel: { attribute: false },
-    filesOpen: { type: Boolean, attribute: 'files-open', reflect: true },
+    drawerOpen: { type: Boolean },
     tool: { state: true },
     size: { state: true },
     filled: { state: true },
@@ -54,7 +56,8 @@ export class PaintView extends LitElement {
   };
 
   declare channel: Channel;
-  declare filesOpen: boolean;
+  readonly drawer = 'Images';  // the button the page's top bar has for it (module-tab.ts)
+  declare drawerOpen: boolean;
   declare tool: ToolId;
   declare size: number;
   declare filled: boolean;
@@ -78,7 +81,7 @@ export class PaintView extends LitElement {
 
   constructor() {
     super();
-    this.filesOpen = false;
+    this.drawerOpen = false;
     this.store = 'browser';
     this.loading = false;
     this.tool = 'pencil';
@@ -129,7 +132,7 @@ export class PaintView extends LitElement {
     // for the answer to this page's own LIST (a request number): the list it gives is the one being shown
     let itemsTimer = 0;
     this.unlisten.push(this.channel.on(StorageType.ITEMS, (_payload, request) => {
-      if (request !== 0 || this.store !== 'device' || !this.filesOpen) return;
+      if (request !== 0 || this.store !== 'device' || !this.drawerOpen) return;
       clearTimeout(itemsTimer);
       itemsTimer = window.setTimeout(() => void this.refresh(), 300);
     }));
@@ -156,7 +159,7 @@ export class PaintView extends LitElement {
 
   updated(changed: Map<string, unknown>): void {
     // The stores shared with other browsers may have changed since: the list again at each opening
-    if (changed.has('filesOpen') && this.filesOpen && changed.get('filesOpen') !== undefined) {
+    if (changed.has('drawerOpen') && this.drawerOpen && changed.get('drawerOpen') !== undefined) {
       void this.refresh();
       void this.probeAddon();
     }
@@ -308,7 +311,7 @@ export class PaintView extends LitElement {
 
   /* The list of the drawer's store: only while the drawer is open (it is asked again at each opening) */
   private async refresh(): Promise<void> {
-    if (!this.filesOpen) return;
+    if (!this.drawerOpen) return;
     const store = this.current;
     this.loading = true;
     try {
@@ -419,8 +422,8 @@ export class PaintView extends LitElement {
 
   /* The drawer is opened from the page's top bar: closed here, the page is told */
   private closeFiles(): void {
-    this.filesOpen = false;
-    this.dispatchEvent(new CustomEvent('files-closed', { bubbles: true, composed: true }));
+    this.drawerOpen = false;
+    emit(this, 'drawer-closed');
   }
 
   // ---- keyboard
@@ -472,7 +475,7 @@ export class PaintView extends LitElement {
         @undo=${this.undo} @redo=${this.redo} @clear=${this.clear}
         @grid-toggle=${() => (this.grid = !this.grid)}></zs-paint-toolbox>
     </div>
-    <zs-paint-files class="files" ?hidden=${!this.filesOpen} .images=${this.images} .store=${this.store}
+    <zs-paint-files class="files" ?hidden=${!this.drawerOpen} .images=${this.images} .store=${this.store}
       .thumbnail=${this.thumbnailOf}
       .stores=${this.stores.map(({ id, label, title }) => ({ id, label, title }))} ?loading=${this.loading}
       .room=${this.current?.room} .volumes=${this.current?.volumes}

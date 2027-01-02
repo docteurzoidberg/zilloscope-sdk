@@ -1,11 +1,9 @@
 /* The toolbox: the drawing tools, the shapes, then the actions (undo, redo, clear, the LEDs apart). A column on the
    left, a row at the bottom on a phone.
    Events: tool-select (detail: the tool's id), undo, redo, clear, grid-toggle. */
-import { LitElement, css, html } from 'lit';
 
-import { emit } from '../../events';
-import { icons, type IconName } from '../../icons';
-import { theme } from '../../style';
+import { LitElement, css, emit, html, icons, theme } from '../../page';
+import type { IconName } from '../../icons';
 import { TOOLS, type Tool, type ToolId } from '../../paint/tools';
 
 export class PaintToolbox extends LitElement {

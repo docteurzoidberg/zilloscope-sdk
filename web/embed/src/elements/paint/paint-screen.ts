@@ -1,11 +1,9 @@
 /* The display in the page: its pixels as LEDs (apart when `grid` is set), as big as its box allows, the brush
    outlined under the pointer; the pointer told in the display's pixels.
    Events: cell-down (detail: { cell, button }), cell-move (detail: { cell }), cell-up, cell-leave. */
-import { LitElement, css, html, type PropertyValues } from 'lit';
-
+import { LitElement, css, emit, html, theme } from '../../page';
+import type { PropertyValues } from 'lit';
 import type { Point, Rgb } from '../../../../common/paint';
-import { emit } from '../../events';
-import { theme } from '../../style';
 
 export interface CellEvent {
   cell: Point;
