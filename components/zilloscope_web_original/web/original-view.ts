@@ -1,4 +1,4 @@
-/* ESPHome's own interface, the view of its tab: the script of its v3 page, served by the display beside this module (taken
+/* ESPHome's own interface, the view of its tab: the script of its v3 page, served by the display at an address of its own (taken
    from the installed ESPHome when the firmware is built), loaded when the tab is first opened; then <esp-app> stays there,
    hidden with the tab rather than removed (removed, it drops its listeners). It follows the page's theme (its `scheme`, which
    it sets as `color-scheme` on <html>, as the page does): the tab takes the browser's colours for it (Canvas, CanvasText),
@@ -6,7 +6,7 @@
    their tab (web_server's log: false would take their events away from it); its heartbeat as well. */
 import { LitElement, css, currentTheme, html, onTheme, theme } from 'zilloscope/page';
 
-const SCRIPT = '/zilloscope/tabs/original/esphome.js';
+const SCRIPT = new URL('/zilloscope/tabs/original/esphome.js', location.href).href;
 
 /* Into <esp-app>'s shadow root: rules of ours, to check against each new version of ESPHome's page (#scheme: its
    theme button; #beat: its heartbeat; #col_logs: its log panel, the second column of .flex-grid-half, whose first column

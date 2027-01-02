@@ -387,6 +387,17 @@ class ExtensionEntities(Registered):
                 path.write_text(f"/*zilloscope-page {page}*/let a;", encoding="utf-8")
                 self.assertEqual(web.tab_modules({}), {"own": path})
 
+    def test_page_with_the_modules_of_its_tabs(self):
+        # each in an element the browser does not run, whose end the module's text cannot be taken for
+        import esphome.components.zilloscope_web as web  # noqa: PLC0415
+        page = (Path(web.__file__).parent / "page.html").read_bytes()
+        self.assertEqual(web.whole_page({}), page)
+        whole = web.whole_page({"own": b"let a = '</SCRIPT><!--' < 1;", "other": b"let b;"})
+        end = b"</body></html>"
+        self.assertEqual(whole, page.removesuffix(end) +
+                         b"<script type=zs-tab id=zs-tab-own>let a = '<\\/SCRIPT><\\!--' < 1;</script>"
+                         b"<script type=zs-tab id=zs-tab-other>let b;</script>" + end)
+
     def test_undrawn_settings(self):
         # a setting no pixel depends on is the extension's, and not the fingerprint's
         self.declare("files", settings=dict, undrawn=("files",))

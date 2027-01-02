@@ -1,4 +1,4 @@
-/* A tab whose view is a file of its own, which only the displays that have the tab carry: loaded when it is first opened.
+/* A tab whose view is a module of its own, which only the displays that have the tab carry: run when it is first opened.
    The view is an element given the channel, told `active` (its tab is the open one). One that has a drawer names it
    (`drawer`): the top bar then has a button of that name, which sets `drawerOpen`; the view closes it by the event
    drawer-closed. */
@@ -10,12 +10,20 @@ import { theme } from '../style';
 
 type View = HTMLElement & { channel: Channel; active: boolean; readonly drawer?: string; drawerOpen?: boolean };
 
+/* The module is in the page a display serves, as text (components/zilloscope_web, whole_page); a page served from its
+   sources has it as a file */
+async function run(tab: string): Promise<void> {
+  const text = document.getElementById(`zs-tab-${tab}`)?.textContent;
+  const url = text ? URL.createObjectURL(new Blob([text], { type: 'text/javascript' })) : `/zilloscope/tabs/${tab}.js`;
+  await import(/* @vite-ignore */ url);
+}
+
 export class ModuleTab extends LitElement {
   static properties = {
     channel: { attribute: false },
     active: { type: Boolean },
     drawerOpen: { type: Boolean, attribute: 'drawer-open' },
-    src: {},
+    tab: {},
     view: {},  // the element the module defines; given the channel, and told `active`
     problem: { state: true },
   };
@@ -23,7 +31,7 @@ export class ModuleTab extends LitElement {
   declare channel: Channel;
   declare active: boolean;
   declare drawerOpen: boolean;
-  declare src: string;
+  declare tab: string;
   declare view: string;
   declare problem: string;
   private element?: View;
@@ -42,7 +50,7 @@ export class ModuleTab extends LitElement {
   private async load(): Promise<void> {
     this.loading = true;
     try {
-      await import(/* @vite-ignore */ this.src);
+      await run(this.tab);
       const element = document.createElement(this.view) as View;
       element.channel = this.channel;
       this.tell(element);

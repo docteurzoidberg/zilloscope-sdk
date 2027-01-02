@@ -221,7 +221,7 @@ def check(calls, project, fingerprint, settings, icons="", assets=""):
 def generate(shared, out_root, check_device=False):
     stem, config = validate(shared)
     from esphome.components.zilloscope import catalog, registry
-    from esphome.components.zilloscope_web import page_tabs, tab_modules
+    from esphome.components.zilloscope_web import page_tabs, tab_modules, whole_page
 
     # The test bench offers every type of the display's components, used or not (catalog.py).
     registry.discover()
@@ -293,6 +293,9 @@ def generate(shared, out_root, check_device=False):
                        if "storage" in config["zilloscope_web"] else {})}}
            if "zilloscope_web" in config else {}),
     }
+    if "zilloscope_web" in config:  # the page as the device serves it (ZS_WEB_PAGE=built, web/simulator/server/web.ts)
+        views = {name: path.read_bytes() for name, path in tab_modules(config).items()}
+        write_if_changed(out / "page.html", whole_page(views).decode("utf-8"))
     write_if_changed(out / "config.json", json.dumps(description, indent=2) + "\n")
     return out, fingerprint
 

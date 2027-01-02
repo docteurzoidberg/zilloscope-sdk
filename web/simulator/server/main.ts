@@ -19,8 +19,8 @@ import { keptAtStart, onPageMessage, type PageContext } from './page-protocol.js
 import { IconRelay } from './icon-relay.js';
 import { KeptState } from './kept-state.js';
 import { startWeb } from './web.js';
-import { deviceSettings, PROJECT, projectConfig, SERVED_FILES, simulatorSettings, startInputs, STATE_DIR,
-  WEB_MODULE } from './project.js';
+import { deviceSettings, GENERATED, PROJECT, projectConfig, SERVED_FILES, simulatorSettings, startInputs,
+  STATE_DIR, WEB_MODULE } from './project.js';
 import { originCheck } from './access.js';
 import { LiveCache, liveToText } from '../../common/live-cache.js';
 
@@ -75,7 +75,7 @@ if (config.web)
   startWeb({ port: WEB_PORT, name: deviceSettings(config, settings).friendly_name, width: config.width, height: config.height, features: [...config.web.features, ...(process.env.ZS_WEB_STORAGE ?? config.web.storage ? ['storage'] : [])],
     // The add-on's gallery: the YAML's, or another (ZS_GALLERY_URL, empty for none)
     gallery: process.env.ZS_GALLERY_URL ?? config.web.gallery ?? '',
-    mirror: WEB_MODULE, modules: config.web.modules, log: (line) => console.log(line), allowed }, () => firmware);
+    mirror: WEB_MODULE, page: join(GENERATED, 'page.html'), modules: config.web.modules, log: (line) => console.log(line), allowed }, () => firmware);
 
 const httpServer = createHttpServer();
 const vite = await createViteServer({

@@ -11,7 +11,7 @@ export interface PageTab {
   name: string;
   label: string;
   description: string;
-  view?: string;  // the element of its own module, /zilloscope/tabs/<name>.js
+  view?: string;  // the element of its own module (elements/module-tab.ts)
 }
 
 export function pageTabs(info: Info, volumes: readonly string[] = []): PageTab[] {

@@ -1,5 +1,6 @@
 /* What the firmwares embed of the web, built from its sources (npm run embed) and committed: the page
-   (components/zilloscope_web/page.html) and the modules of its tabs (modules.ts). Building a firmware needs no Node.js.
+   (components/zilloscope_web/page.html) and the modules of its tabs (modules.ts). Building a firmware needs no Node.js:
+   zilloscope_web puts in the page the modules of the tabs the display has, and compresses them together.
    npm run embed -- <folder>...: the modules of these components only, wherever they are. */
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

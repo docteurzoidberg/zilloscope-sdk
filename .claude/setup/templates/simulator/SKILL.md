@@ -51,7 +51,7 @@ A container has no mDNS here (Docker Desktop has no host network): its ports are
   the device, in `web/simulator/.state/<project>/storage/flash`, kept across restarts; `ZS_STORAGE_DIR` for another
   folder). With the `sd` capability, a second volume, the memory card, in `storage/sd` (64 MB, `ZS_SD_STORAGE`): out
   until the page's **Capabilities** card puts it in, and out again after a restart of the server. From the sources by default (`ZS_WEB_PAGE=built`: the built
-  `page.html`, as on the device). `ZS_GALLERY_URL` gives the page an add-on gallery (empty: none), `ZS_WEB_STORAGE`
+  page with its tabs' modules inside, as on the device, made by `build`). `ZS_GALLERY_URL` gives the page an add-on gallery (empty: none), `ZS_WEB_STORAGE`
   another storage size in bytes.
 - Ports and mDNS of every display: `{{python}} tools/simulator.py list`. A new display gets free ports in its
   `simulator.json` (`tools/new_display.py` picks them). `run` refuses a port already taken.

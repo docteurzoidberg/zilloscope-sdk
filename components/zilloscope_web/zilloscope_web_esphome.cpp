@@ -15,8 +15,8 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-// Written by __init__.py into main.cpp (gzip): our page, the mirror module (and the views of the tabs, given by
-// add_tab_module()).
+// Written by __init__.py into main.cpp (gzip): our page, the mirror module (and the scripts of the tabs' views,
+// given by add_tab_script()).
 extern const uint8_t ZILLOSCOPE_WEB_PAGE_GZ[];
 extern const size_t ZILLOSCOPE_WEB_PAGE_GZ_SIZE;
 extern const char ZILLOSCOPE_WEB_PAGE_ETAG[];
@@ -489,9 +489,11 @@ void ZilloscopeWebComponent::handleRequest(AsyncWebServerRequest *request) {
               ZILLOSCOPE_WEB_MIRROR_ETAG);
 #endif
   } else {
-    for (const TabModule &module : this->tab_modules_)
-      if (url == module.url)
-        return send_file(request, "text/javascript", module.gz, module.size, module.etag);
+#ifdef USE_ZILLOSCOPE_WEB_TAB_SCRIPTS
+    for (const TabScript &script : this->tab_scripts_)
+      if (url == script.url)
+        return send_file(request, "text/javascript", script.gz, script.size, script.etag);
+#endif
 #ifdef USE_ZILLOSCOPE_WEB_ROUTES
     ::zilloscope::WebRoute *route;
     if (request->method() == HTTP_POST && this->find_route_(request, route))

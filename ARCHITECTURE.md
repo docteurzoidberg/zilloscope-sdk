@@ -50,14 +50,14 @@ A component brings two kinds of things to the core, each declared once in its Py
   device, the generated tables in the simulator), and the extension's C++ (`zilloscope::Extension`,
   `components/zilloscope/extension.h`) gets the commands and publishes the states.
 - **A tab's own view is a module of its component** (`registry.Tab`, `module` and `view`): one JavaScript file, its CSS
-  inside, embedded only in a display that has the tab, served at `/zilloscope/tabs/<name>.js` and loaded when the tab is
-  first opened. Its sources are beside it, in the component: `web/<name>-view.ts` is built as `<name>.js` by
+  inside, embedded only in a display that has the tab: put in its page when the firmware is built, to be compressed with
+  it (`whole_page`, `components/zilloscope_web/__init__.py`), and run when the tab is first opened. Its sources are beside it, in the component: `web/<name>-view.ts` is built as `<name>.js` by
   `npm run embed` in `web/` (`web/embed/modules.ts`), `npm run embed -- <folder>` for a component of another repository.
   A view imports Lit, the look and the icons from `zilloscope/page` (`web/embed/src/page.ts`), which the page shares, and
   `zilloscope/common/...` (`web/common/`). The whole example, with a route: `zilloscope_test_extension`
   (`tests/esphome/components/`).
 - **A script a tab's view loads, made when the firmware is built** (`registry.Tab`, `scripts`): a Python function that
-  returns its bytes, served beside the view (`/zilloscope/tabs/<tab>/<script>.js`). ESPHome's own interface is one, in an
+  returns its bytes, served at an address of its own (`/zilloscope/tabs/<tab>/<script>.js`). ESPHome's own interface is one, in an
   optional component that only brings a tab (`components/zilloscope_web_original/`): without its block in the device's
   YAML, neither the script nor a link to it is in the firmware.
 - **An extension may take the screen in the effects mode** (`Extension::takeover`, `components/zilloscope/takeover.h`): a

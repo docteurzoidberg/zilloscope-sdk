@@ -6,7 +6,8 @@
    what the extensions answer at /zilloscope/<name> (the memory card's files). ESPHome's own interface is not simulated
    (esphome_ui false).
    The page comes from its sources through Vite (web/embed, reloaded as they change); ZS_WEB_PAGE=built serves the
-   built one instead, components/zilloscope_web/page.html, as the firmware embeds it (npm run embed). */
+   built one instead, as the firmware embeds it: with the modules of its tabs' views inside, as the last build of the
+   simulator made it (npm run embed, then simulator.py <project> build). */
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -38,6 +39,8 @@ export interface WebOptions {
   mirror: string;
   /* The add-on's gallery of the display (zilloscope_web gallery), told to the page; empty: none */
   gallery: string;
+  /* The built page with those modules inside (tools/gen_config.py); by default the page alone */
+  page?: string;
   /* The modules of its tabs' views, by the tab's name: the file, from the repository (config.json) */
   modules?: Record<string, string>;
   log: (line: string) => void;
@@ -76,7 +79,7 @@ export function startWeb(options: WebOptions, firmware: () => Firmware): Server 
   let vite: ViteDevServer | null = null;
   async function sendPage(res: ServerResponse): Promise<void> {
     // Read each time: an edited page shows at the next reload
-    const page = vite ? await vite.transformIndexHtml('/', readFileSync(join(SOURCES, 'page.html'), 'utf8')) : readFileSync(PAGE);
+    const page = vite ? await vite.transformIndexHtml('/', readFileSync(join(SOURCES, 'page.html'), 'utf8')) : readFileSync(options.page ?? PAGE);
     res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-cache' });
     res.end(page);
   }

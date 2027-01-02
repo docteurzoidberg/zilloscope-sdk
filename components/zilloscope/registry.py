@@ -139,9 +139,10 @@ class Tab:
     display's storage is there ("sd": the memory card). when: a function of the extension's block, whether the display
     has the tab; always without one. module, view: the tab's own view, a JavaScript file of the component's folder (built
     from its web/ folder by web/embed/build.ts, its CSS inside) and the element it defines ("zs-files"): embedded with the page only in a
-    display that has the tab, and loaded by the page when the tab is first opened (web/embed/src/page.ts). scripts: other
+    display that has the tab, and run by the page when the tab is first opened (web/embed/src/page.ts). scripts: other
     scripts the view loads itself, that are not in the repository but made when the firmware is built: ((name, a function
-    that returns its bytes), ...), served at /zilloscope/tabs/<the tab's name>/<name>.js by the device only."""
+    that returns its bytes), ...), served at /zilloscope/tabs/<the tab's name>/<name>.js by the device only
+    (the view imports it by its whole address, from location.href: it has no address of its own)."""
 
     label: str
     description: str = ""

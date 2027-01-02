@@ -31,7 +31,7 @@ export const VIEWS: Record<string, View> = {
 export function displayTabs(info: Channel['info'], volumes: readonly string[]): DisplayTab[] {
   return pageTabs(info, volumes).map((tab) => {
     const view: View = VIEWS[tab.name] ?? (tab.view ? {
-      render: (channel, active, drawer) => html`<zs-module-tab .channel=${channel} src=${`/zilloscope/tabs/${tab.name}.js`}
+      render: (channel, active, drawer) => html`<zs-module-tab .channel=${channel} tab=${tab.name}
         view=${tab.view!} ?active=${active} ?drawer-open=${drawer}></zs-module-tab>`,
     } : {
       render: () => html`<zs-extension-tab .label=${tab.label} .description=${tab.description}

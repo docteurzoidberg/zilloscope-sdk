@@ -2,7 +2,7 @@
 // ESPHome binding of the web channel (protocol.h): the only file of the component that knows ESPHome and ESP-IDF.
 //
 // - On ESPHome's web_server_base (port 80): our page at /, /zilloscope/info, the HTTP fallback of the channel
-//   (POST /zilloscope/message), the views of the tabs (/zilloscope/tabs/<name>.js), with mirror the display's
+//   (POST /zilloscope/message), the scripts of the tabs' views (/zilloscope/tabs/<tab>/<script>.js), with mirror the display's
 //   mirror module (/zilloscope/mirror.js) and the packs of assets it asks for (/zilloscope/assets/<name>-<digest>). The channel always has the home feature (home_feature.h) and the live
 //   feature (live_feature.h). Our handler is added before web_server's (setup priority), so it is asked first for /.
 // - A second ESP-IDF HTTP server (ws_port) for the WebSocket of the channel: ESPHome's server answers every URL
@@ -77,11 +77,13 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   void set_home_entities(const std::string &json) { this->home_entities_ = json; }
   // The tabs the extensions bring (registry.extension_tabs), a JSON list.
   void set_tabs(const std::string &json) { this->tabs_ = json; }
-  // The view of one of them, or a script it loads (<tab>/<script>), compressed: served at /zilloscope/tabs/<name>.js
-  // (registry.tab_modules, tab_scripts).
-  void add_tab_module(const char *name, const uint8_t *gz, size_t size, const char *etag) {
-    this->tab_modules_.push_back({std::string("/zilloscope/tabs/") + name + ".js", gz, size, etag});
+#ifdef USE_ZILLOSCOPE_WEB_TAB_SCRIPTS
+  // A script the view of one of them loads (<tab>/<script>), compressed: served at /zilloscope/tabs/<name>.js
+  // (registry.tab_scripts). The views are in the page.
+  void add_tab_script(const char *name, const uint8_t *gz, size_t size, const char *etag) {
+    this->tab_scripts_.push_back({std::string("/zilloscope/tabs/") + name + ".js", gz, size, etag});
   }
+#endif
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT
   // The display's brightness is this light's (the Zillominee): the home tab sets and shows the light's.
   void set_brightness_light(light::LightState *light) { this->brightness_light_ = light; }
@@ -149,13 +151,15 @@ class ZilloscopeWebComponent : public Component, public AsyncWebHandler {
   bool mirror_{false};
   std::string home_entities_ = "[]";
   std::string tabs_ = "[]";
-  struct TabModule {
+#ifdef USE_ZILLOSCOPE_WEB_TAB_SCRIPTS
+  struct TabScript {
     std::string url;
     const uint8_t *gz;
     size_t size;
     const char *etag;
   };
-  std::vector<TabModule> tab_modules_;
+  std::vector<TabScript> tab_scripts_;
+#endif
   std::string gallery_;  // the add-on's gallery of the display, told to the page (/zilloscope/info)
   std::string ws_token_;  // with web_server's auth: drawn at setup, given by /zilloscope/info (behind the password)
 #ifdef USE_ZILLOSCOPE_WEB_BRIGHTNESS_LIGHT

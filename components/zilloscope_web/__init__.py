@@ -95,6 +95,19 @@ def tab_modules(full):
     return modules
 
 
+def whole_page(views) -> bytes:
+    """The page as the display serves it: page.html with the modules of its tabs' views inside ({the tab's name: its
+    bytes}), compressed with it rather than each apart. The browser does not run them: the page does, when the tab is
+    first opened (web/embed/src/elements/module-tab.ts)."""
+    page, end = (Path(__file__).parent / "page.html").read_bytes(), b"</body></html>"
+    if not page.endswith(end):
+        raise cv.Invalid("zilloscope_web: page.html does not end as its build does (`npm run embed` in web/)")
+    return page.removesuffix(end) + b"".join(
+        # What would end the element, or change how it ends: escaped, the same text for JavaScript
+        b"<script type=zs-tab id=zs-tab-%s>%s</script>" % (name.encode(), re.sub(rb"<(?=/script|!--)", rb"<\\", view, flags=re.I))
+        for name, view in views.items()) + end
+
+
 def page_tabs(full):
     """The tabs of the display's page, in their order, as /zilloscope/info gives them (protocol.h WebInfo.tabs; the page
     shows those and no other: web/embed/src/tabs.ts): those of the compiled extensions, the core's home tab first
@@ -261,14 +274,13 @@ async def to_code(config):
     # Origin and token checked before the handshake (zilloscope_web_esphome.cpp, ws_pre_handshake_)
     add_idf_sdkconfig_option("CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT", True)
 
-    page = (Path(__file__).parent / "page.html").read_bytes()
-    _served("ZILLOSCOPE_WEB_PAGE", page)
-    # The views of the extensions' tabs, modules apart, and the scripts they load: only a display that has the tab pays for it
-    views = {name: path.read_bytes() for name, path in tab_modules(CORE.config).items()}
-    for name, script in {**views, **registry.tab_scripts(CORE.config)}.items():
-        module = f"ZILLOSCOPE_WEB_TAB_{name.upper().replace('/', '_')}"
-        _served(module, script)
-        cg.add(var.add_tab_module(name, *(cg.RawExpression(module + part) for part in ("_GZ", "_GZ_SIZE", "_ETAG"))))
+    # With the views of the tabs this display has; the scripts they load apart
+    _served("ZILLOSCOPE_WEB_PAGE", whole_page({name: path.read_bytes() for name, path in tab_modules(CORE.config).items()}))
+    for name, script in registry.tab_scripts(CORE.config).items():
+        cg.add_define("USE_ZILLOSCOPE_WEB_TAB_SCRIPTS")
+        array = f"ZILLOSCOPE_WEB_TAB_{name.upper().replace('/', '_')}"
+        _served(array, script)
+        cg.add(var.add_tab_script(name, *(cg.RawExpression(array + part) for part in ("_GZ", "_GZ_SIZE", "_ETAG"))))
     if config[CONF_ESPHOME_UI]:
         cg.add_define("USE_ZILLOSCOPE_WEB_ESPHOME_UI")
     if config[CONF_MIRROR]:

@@ -7,7 +7,7 @@
    display's routes to it (its info, the HTTP fallback, ESPHome's interface, events and REST API), the WebSocket going
    straight to the display (__ZS_DEVICE__ in channel.ts). */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { minify } from 'html-minifier-next';
@@ -16,7 +16,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 import { DENIED_FILES } from '../simulator/server/access';
 import { minifyTemplates } from './minify';
-import { aliases } from './modules';
+import { aliases, repositoryModules, sourceOf } from './modules';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const device = process.env.ZS_DEVICE ?? '';
@@ -58,16 +58,34 @@ function pageAtRoot(): Plugin {
   };
 }
 
+/* In development against a display, the views of its tabs from their sources too: in the page it serves, they have no
+   address */
+function tabsFromSources(): Plugin {
+  return {
+    name: 'zilloscope-tabs-from-sources',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const tab = /^\/zilloscope\/tabs\/(\w+)\.js$/.exec(request.url ?? '')?.[1];
+        const built = tab && repositoryModules().find((file) => basename(file) === `${tab}.js`);
+        if (!built) return next();
+        response.setHeader('content-type', 'text/javascript');
+        response.end(`import '/@fs${sourceOf(built)}';`);
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: here('.'),
   base: './',
   logLevel: 'warn',
-  plugins: [pageAtRoot(), minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
+  plugins: [pageAtRoot(), tabsFromSources(), minifyTemplates(), viteSingleFile({ removeViteModuleLoader: true }), minifyPage()],
   resolve: { alias: aliases },  // the modules, served from their sources by the simulator
   define: { __ZS_DEVICE__: JSON.stringify(device) },
   server: {
     // web/ but the simulators' state and local notes: the simulator serves the page from its sources to the network
-    fs: { allow: [here('..')], deny: DENIED_FILES },
+    fs: { allow: [here('..'), ...repositoryModules().map((file) => dirname(sourceOf(file)))], deny: DENIED_FILES },
     // Everything but the page's sources: the display's. Without the page's origin: the display refuses (403) a
     // request from another one, as a module script or a POST sends.
     proxy: device ? {
